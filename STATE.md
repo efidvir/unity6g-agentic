@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-11-26, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-11-30, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -9,9 +9,16 @@
 - Two sessions: this one writes the code and keeps this file and the guide; a Claude Code session on the
   owner's laptop does the work on cersrv-029. They exchange messages through the folder u6g-handover in the
   laptop's Downloads (its README.md sets the form; HANDOVER.md is the laptop session's brief)
-- Next: the laptop session's report and plan (kubectl access, the inventory, where our TeraFlowSDN, aerOS and
-  the SRS RAN domain run); meanwhile the fault proxy and the TeraFlowSDN adapter; the guide's next version
-  takes the lab's own TeraFlowSDN (Sections 19.6 and 19.9)
+- The lab (laptop session, messages 0001-0008 of 2026-11-26 to 2026-11-30): the plan is approved; the
+  TeraFlowSDN images of the fork (ddd4aaf) and the OCUDU 26.10 gNB are built and staged on the server; the k3d
+  cluster waits for the admin's step (inotify limits, SCTP). This session answered its questions in
+  to-laptop/0002 (2026-11-30)
+- [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
+  October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
+- Next: the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component;
+  [IMPL] 3.2 against the provisional contracts; the guide's next version takes the lab as it is built: our own
+  TeraFlowSDN on one k3d cluster under efid, one Orion-LD, the stream layer, OCUDU 26.10 rebuilt with ZMQ, the
+  near-RT RIC later, the licences of MongoDB and CockroachDB in Annex C (Sections 2, 17.2, 19.6, 19.9, 22)
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -19,7 +26,7 @@
 | 0.1 | done | make setup and make check pass locally (Checks below) and in the pipeline: runs 45612680111 (push) and 45612688927 (pull request #1), both success | 2026-11-25 |
 | 0.2 | in progress | the tuple's contracts are done and checked, provisional until [IMPL] 3.2 (pull request #2): make check passes locally (Checks below) and in the pipeline: runs 45619948464 (push) and 45619959912 (pull request #2), both success; the rest of Table 26-1 comes with the items that use it | 2026-11-25 |
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
-| 0.7 | in progress | reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn; the server is reached from the owner's laptop, whose Claude Code session does the work there (first probe: SSH works, the microk8s command fails in non-interactive sessions) | 2026-11-26 |
+| 0.7 | blocked | reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 1.1 | open | | 2026-11-25 |
 | 1.2 | open | | 2026-11-25 |
@@ -130,6 +137,15 @@
 - 2026-11-25 The protos of Annex F keep their names as written, and buf lint leaves out five naming rules of
   STANDARD; the alternative is the STANDARD names (prefixed enum values, ConflictFabricService, SubmitRequest)
   before contributors build on them -> open; kept as written
+- 2026-11-30 [IMPL] 3.2 predates [FW] v8 and the rulings since: it is IDMO-centred (the IDMO named about 400
+  times, the AI/ML domains 8), where [FW] v8 hosts the global agents in the AI/ML domains and narrows the
+  service-based management bus to service intents and domain control; its agent self-reports have no
+  counterpart in [FW] v8. Bring it to a version aligned with [FW] v8 and the platform, or keep it as a reference
+  where it agrees with [FW] v8 -> open
+- 2026-11-30 DEVICEDRIVER_CERAGON = 22 collides with upstream TeraFlowSDN v8.0.0 (22 = NETCONF_OC_PLUGGABLE):
+  renumber at the fork's rebase onto v8, which changes every image -> open
+- 2026-11-30 The lab's stream layer: a single-node Kafka in u6g-aeros (the image already approved, about 0.5 CPU
+  and 1 GiB), one topic per domain keyed on object and metric -> open, with the laptop session's plan for step 6
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -215,6 +231,26 @@
 - 2026-11-26 cersrv-029 is cersrv-029.ceragon.com: Ubuntu 24.04.1, 32 cores, 62 GB of memory, no swap, 41 GB
   of its 208 GB disk free; from a non-interactive SSH session the microk8s command fails because snap cannot
   start its transient scope, so the laptop session finds another way to run kubectl (source: finding)
+- 2026-11-30 cersrv-029 has 16 cores with 32 threads; its MicroK8s (v1.24.17) has been down since 2026-11-03,
+  and with it the TeraFlowSDN of the account ceragonit (v7.0.0, six components, no radios on record); the
+  server reaches Docker Hub and PyPI through the corporate JFrog only (source: finding) [replaces: "32 cores"]
+- 2026-11-30 The lab runs on one k3d cluster under efid in Docker, with namespaces u6g-tfs, u6g-crdb, u6g-nats,
+  u6g-kafka, u6g-qdb, u6g-aeros, u6g-ran and u6g-lab, its image store on /local-models/EYEDOL/u6g-k3d; the
+  admin raises the inotify limits and loads SCTP before the cluster is created (source: owner) [replaces: aerOS
+  on cersrv-029's MicroK8s]
+- 2026-11-30 The context component had no database members for DEVICEDRIVER_CERAGON and KPI types 801-814, so a
+  Ceragon radio could not be onboarded; the fork fixes it at f4748dd, with a test (source: finding)
+- 2026-11-30 The radio KPIs reach the Monitoring System through TeraFlowSDN's monitoring component (SetKpi,
+  MonitorKpi, SetKpiSubscription); the KPI framework (kpi_manager, telemetry) stays out of the lab, and the
+  catalog's radio metrics move to a source kind for the monitoring component (source: finding)
+- 2026-11-30 Observations leave the Monitoring System on a stream of the domain's stream layer, keyed on object and
+  metric, with the envelope unchanged; Orion-LD holds the live state the context producers write, and the
+  Monitoring System reads it as a source (source: guide Section 5.6)
+- 2026-11-30 The fault proxy reports the controller's interface version on a path of its own, from the catalog's
+  binding version and the build revision in tfs-build-info; versionChange changes what it reports (source:
+  finding)
+- 2026-11-30 The lab's changes to TeraFlowSDN's deploy scripts live as an overlay in deploy/lab/tfs of this
+  repository; the fixes useful to anyone go to the fork later (source: finding)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
