@@ -45,7 +45,6 @@ from u6g.runtime import (
     duration_seconds,
     parameters_struct,
 )
-from u6g_catalog.build import build_index, load
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "contracts"
@@ -483,6 +482,40 @@ def test_the_digest_of_a_parameter_block_ignores_order_and_spacing() -> None:
 
 # The names of the faults
 
+# Guide Table F-5, the reason codes of the families the runtime raises, as the guide lists them.
+TABLE_F_5 = {
+    "GEN-STALE",
+    "ING-SCHEMA",
+    "ING-ENVELOPE",
+    "ING-ORIGIN",
+    "PRE-AUTHORITY-STATE",
+    "PRE-DEGRADED-EVIDENCE",
+    "PRE-MODEL-INVALID",
+    "PRE-BUDGET",
+    "PRE-AUTHORITY-UNKNOWN",
+    "POST-CONTRACT",
+    "POST-BOUNDS",
+    "POST-SCOPE",
+    "POST-RATIONALE",
+    "POST-STABILITY",
+    "POST-PLATFORM-FIELD",
+    "AE-UNDECLARED-TYPE",
+    "AE-ACTION-SHAPED",
+    "AE-VALIDITY",
+    "MS-OUT-OF-SCOPE",
+    "MS-SOURCE-SILENT",
+    "MS-LATE",
+    "AE-FALLBACK",
+    "GATE-LIVE-OBSERVATION",
+    "GATE-MODEL",
+    "GATE-AUTHORITY",
+    "GATE-CONTROLLER",
+    "GATE-VERIFICATION",
+    "GATE-ROLLBACK",
+    "GATE-CONFLICT",
+    "GATE-FEEDBACK",
+    "GATE-DRY-RUN",
+}
 # Guide Table F-6, the kinds of conformance fault, row by row.
 TABLE_F_6 = {
     "outOfScopeRecord",
@@ -506,8 +539,9 @@ RUNTIME_OWN = {"logicError"}
 
 
 def test_every_fault_is_named_as_the_guide_names_it() -> None:
-    codes = set(build_index(load(ROOT / "catalog"))["reasonCodes"])
-    assert [k.value for k in FaultKind if k.value not in codes | TABLE_F_6 | RUNTIME_OWN] == []
+    """The codes are the guide's; their entries in the catalog wait for the category of the runtime's
+    codes, which [FW] Section 3.6 leaves open (STATE.md, question of 2026-11-26)."""
+    assert [k.value for k in FaultKind if k.value not in TABLE_F_5 | TABLE_F_6 | RUNTIME_OWN] == []
     assert set(CONFORMANCE_FAULTS.values()) <= TABLE_F_6
     assert {k for k in FaultKind if k.value in TABLE_F_6} <= set(CONFORMANCE_FAULTS)
 

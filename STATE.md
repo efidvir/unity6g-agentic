@@ -94,9 +94,9 @@
   pull request #6 (run 46422563268)
 - 2026-11-30, branch item-1.1-runtime-core, the faults named as guide Annex F.10 names them: the reason codes
   GEN-STALE, ING-SCHEMA, ING-ENVELOPE, ING-ORIGIN, POST-CONTRACT, POST-PLATFORM-FIELD and GATE-MODEL, and
-  the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6; the seven codes
-  entered in the catalog (the category runtime added to the reason schema, make gen); make check -> exit 0,
-  pytest 535 passed
+  the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6, checked against the
+  guide's tables; their catalog entries wait for the owner's answer on the category of the runtime's codes
+  (question of 2026-11-26); make check -> exit 0
 
 ## Documents delivered
 - UNITY6G_Agentic_Implementation_Guide_v1.3.docx, version 1.3, 2026-11-26, 223 pages: the real TeraFlowSDN of
