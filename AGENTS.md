@@ -4,7 +4,7 @@
 The platform of the UNITY-6G agentic framework: the capability runtime, the descriptor toolchain,
 the agent host of the DMOs, the platform services of the AI/ML domains, the agent-support module
 beside the IDMO, the conflict mediator, the adapters and the twin service.
-Concepts: [FW] version 8. Formats: [IMPL]. Practice: the implementation guide version 1.2.
+Concepts: [FW] version 8. Formats: [IMPL]. Practice: the implementation guide version 1.3.
 
 ## Read first
 1. STATE.md: where the work stands and the next item.
@@ -32,6 +32,11 @@ make bench        # overhead benchmarks against the previous release
 - Every guarantee of [FW] you touch gets a property test naming its clause.
 - Secrets come from OpenBao at run time; the repository holds references only.
 - Run make check before every commit, and record the commands and results in the merge request.
+- The documents change by decision. [FW] states the concepts; the guide is the baseline, and a difference
+  from it is fixed in the code. A change to the guide is a change request with its reason, approved by the
+  owner, recorded in STATE.md's decision log and released with the guide's next version at the end of the
+  phase. A site's workarounds stay in its lab notes (docs/lab). A finding that only the real systems reveal
+  may take effect at once by a recorded decision the owner approves.
 
 ## When to stop and ask the owner
 Concept changes, disagreements between [FW], [IMPL] and the guide, changes to components owned by
