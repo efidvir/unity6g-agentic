@@ -895,10 +895,15 @@ def test_over_mutual_tls_refusals_carry_their_reason_code() -> None:
 
 
 def test_every_code_the_mediator_raises_is_an_entry_of_the_catalog() -> None:
+    """The FAB- codes are entries of the catalog, in the category mediation; GEN-STALE is the guide's name
+    (Annex F, the conventions), whose entry waits for the category of the runtime's codes."""
     import u6g_mediator.mediator as module
 
-    codes = {v for k, v in vars(module).items() if k.startswith(("FAB_", "GEN_")) and isinstance(v, str)}
-    assert codes - set(build_index(load(ROOT / "catalog"))["reasonCodes"]) == set()
+    codes = {v for k, v in vars(module).items() if k.startswith("FAB_") and isinstance(v, str)}
+    index = build_index(load(ROOT / "catalog"))
+    assert codes - set(index["reasonCodes"]) == set()
+    assert {index["entries"][index["reasonCodes"][c]]["entry"]["category"] for c in codes} == {"mediation"}
+    assert module.GEN_STALE == "GEN-STALE"
 
 
 def test_the_settings_name_every_field() -> None:
