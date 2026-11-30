@@ -1,0 +1,35 @@
+# The runtime configuration of an Analytics Engine: the form of guide Annex F.11, with the settings of Chapter 6
+# the agent host resolves from the descriptor (examples/contracts/descriptor/link-assurance.yaml: the analytics
+# function, the failure policy, the model hook, the freshness of the flow obs-links) and from the catalog (the
+# insight type's payload). Written at /etc/u6g/runtime.yaml, one per capability and generation.
+instance: tx-1/example.link-assurance/i-0042
+capability: ae
+generation: 4
+latencyClass: nonRealTime
+deadline: PT0.4S
+authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
+state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
+descriptor: { digest: "sha256:5c0db00cb44b9afa5ec18f93e4129724cc6537ffb241c651524b4bf3ad757609", parameters: {} }
+logic: { image: "sha256:9a1ff92645765a9768795753c61a23d67c3ab0986774b3c00cd0d769ead4391e", statePolicy: retained }
+inputs:
+  - { binding: b-0042-ms-ae, flow: observation, schema: "transport/contract/link-observation@2.1.0" }
+outputs:
+  - { binding: b-0042-ae-de, flow: insight, delivery: atLeastOnce }
+analytics:
+  trigger: onInput
+  insightTypes:
+    - type: forecast
+      insightType: transport/insight/link-fade-forecast@1.3.0
+      contract: transport/contract/link-forecast@1.3.0
+      payload: {"type": "object", "additionalProperties": false, "required": ["p_outage_15min", "horizon"], "properties": {"p_outage_15min": {"type": "number", "minimum": 0, "maximum": 1}, "horizon": {"type": "string", "minLength": 3}}}
+  models:
+    - hook: link-fade-forecaster
+      version: "7"
+      digest: "sha256:9b1ec76c91a3cfea2ad8b620dee021c7576a7df723dcfaaeb3756a9d0c0d47e8"
+      validity:
+        all: [ { feature: rain-rate-mm-h, lt: 80 }, { feature: rsl-dbm-mean-10s, between: [-75, -25] } ]
+  featureSet: { service: link-fade-v3, version: 3 }
+  fallbackDeclared: true
+  policy: { staleInput: noInsight, minInputCoverage: 0.6, maxInputStaleness: PT2S, outsideValidity: publishFlagged,
+            modelUnavailable: fallback, drift: signalAndFallback }
+telemetry: { endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1 }

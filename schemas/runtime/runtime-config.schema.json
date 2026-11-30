@@ -66,6 +66,9 @@
     "gates": {
       "$ref": "#/$defs/Gates"
     },
+    "analytics": {
+      "$ref": "#/$defs/Analytics"
+    },
     "stability": {
       "type": "array",
       "items": {
@@ -335,6 +338,178 @@
         },
         "sampling": {
           "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        }
+      }
+    },
+    "Analytics": {
+      "description": "The settings of an Analytics Engine (guide Chapter 6), resolved by the agent host from the descriptor's analytics function, failure policy and model hooks, and from the catalog's insight types.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trigger",
+        "insightTypes",
+        "fallbackDeclared",
+        "policy"
+      ],
+      "properties": {
+        "trigger": {
+          "description": "When the logic is invoked: onInput, with every admitted input.",
+          "type": "string",
+          "enum": [
+            "onInput"
+          ]
+        },
+        "insightTypes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/InsightTypeSetting"
+          }
+        },
+        "models": {
+          "description": "The model hooks the capability uses, pinned by version and digest.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelPin"
+          }
+        },
+        "featureSet": {
+          "$ref": "../common/defs.schema.json#/$defs/FeatureSetRef"
+        },
+        "fallbackDeclared": {
+          "description": "Whether the descriptor declares a fallback heuristic; a response that runs the fallback needs one.",
+          "type": "boolean"
+        },
+        "policy": {
+          "$ref": "#/$defs/AnalyticsPolicy"
+        }
+      }
+    },
+    "InsightTypeSetting": {
+      "description": "A declared insight type: the name insights carry, its catalog entry, the contract of its flow and the schema of its payload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "insightType",
+        "contract",
+        "payload"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "insightType": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "contract": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "payload": {
+          "description": "The JSON Schema of the payload, from the catalog's entry.",
+          "type": "object"
+        }
+      }
+    },
+    "ModelPin": {
+      "description": "A model hook with the version and digest it pins, its validity conditions and, where the hook keeps one, the previous version.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hook",
+        "version",
+        "digest"
+      ],
+      "properties": {
+        "hook": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "$ref": "../common/defs.schema.json#/$defs/Digest"
+        },
+        "validity": {
+          "$ref": "../common/defs.schema.json#/$defs/Condition"
+        },
+        "previous": {
+          "$ref": "#/$defs/PreviousModel"
+        }
+      }
+    },
+    "PreviousModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "digest"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "digest": {
+          "$ref": "../common/defs.schema.json#/$defs/Digest"
+        }
+      }
+    },
+    "AnalyticsPolicy": {
+      "description": "The five declared responses of the failure policy (guide Section 6.7) and their thresholds.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "staleInput",
+        "minInputCoverage",
+        "maxInputStaleness",
+        "outsideValidity",
+        "modelUnavailable",
+        "drift"
+      ],
+      "properties": {
+        "staleInput": {
+          "type": "string",
+          "enum": [
+            "noInsight",
+            "lowerConfidence",
+            "fallback"
+          ]
+        },
+        "confidenceFactor": {
+          "description": "The factor applied to the confidence of insights on stale input; required with lowerConfidence, which the runtime checks.",
+          "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        },
+        "minInputCoverage": {
+          "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        },
+        "maxInputStaleness": {
+          "description": "The greatest age of an input's event time before the input is stale: the freshness of the input flow.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "outsideValidity": {
+          "type": "string",
+          "enum": [
+            "noInsight",
+            "publishFlagged"
+          ]
+        },
+        "modelUnavailable": {
+          "type": "string",
+          "enum": [
+            "noInsight",
+            "fallback",
+            "previousModel"
+          ]
+        },
+        "drift": {
+          "type": "string",
+          "enum": [
+            "signal",
+            "signalAndFallback",
+            "signalAndWithdraw"
+          ]
         }
       }
     }
