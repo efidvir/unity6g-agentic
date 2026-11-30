@@ -15,8 +15,9 @@
   to-laptop/0002 (2026-11-30)
 - [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
   October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
-- Next: work item 1.1 on the lab node once the cluster exists; 1.2 (the state store layer, which needs a Valkey
-  service in the pipeline); the model, feature and source gateways of the runtime; the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
+- Next: work item 1.1 on the lab node once the cluster exists; 1.6 (the Decision Engine runtime, whose
+  dependencies 1.2, 1.3 and 1.14 are done); the model, feature and source gateways of the runtime; the fault
+  proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
   component; [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next
   release (by the rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the
   monitoring path of the radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current release
@@ -24,7 +25,9 @@
   verdict rules (Section 13.4), the intent digest without the fields written after mediation (Section 13.6),
   a path of the mediator for its key set (Annex F.5) and the reason codes added to the FAB- family (Annex
   F.10); from work item 1.5, the analytics settings of the runtime configuration (Annex F.11), the order of the
-  situations and the staleness taken from the input flow's freshness (Section 6.7). The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC
+  situations and the staleness taken from the input flow's freshness (Section 6.7); from work item 1.2, the
+  unique member of rate_check.lua (Section 7.4), the script txq_release.lua and the hash of the logic's state
+  (Annex F.8). The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC
   later) stay in docs/lab
 
 ## Items
@@ -36,7 +39,7 @@
 | 0.7 | blocked | reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
-| 1.2 | open | | 2026-11-25 |
+| 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
 | 1.4 | open | | 2026-11-25 |
@@ -101,6 +104,12 @@
   the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6, checked against the
   guide's tables; their catalog entries wait for the owner's answer on the category of the runtime's codes
   (question of 2026-11-26); make check -> exit 0
+- 2026-11-30, branch item-1.2-state: tests/test_state_store.py -> 13 passed against redis-server 7.0.15 started by
+  the tests with append-only persistence (the rate limit and the budget under bursts of concurrent replicas over
+  70 generated sequences, the cooldown and the reversal hold against a reference over 60 sequences, replicas
+  recording one execution, egress checks without reservation, a restart keeping limits, budget and the last
+  execution, a lost store failing closed and its return, the queue, repeated messages, the logic's versions,
+  two instances apart); make check -> exit 0, pytest 654 passed
 - 2026-11-30, branch item-1.5-analytics: tests/test_ae_runtime.py -> 27 passed (input quality against a
   reference computation over 200 generated input sets; every combination of the declared responses with stale
   input, an unavailable model, drift and input outside validity, 200 examples, against the decision table of
@@ -336,6 +345,16 @@
   (insight_unavailable, degrade_confidence, declared_fallback, emit_with_validity_flag, previous_model,
   signal_only, signal_and_fallback, signal_and_unavailable) (source: implementation, for the owner's approval as
   a change request)
+- 2026-11-30 The listing of rate_check.lua in guide Section 7.4 records a reservation under its time alone, so two
+  reservations of concurrent replicas in the same millisecond count once and the limit can be passed; the
+  property test of work item 1.2 found it. The script records each reservation under a unique member, and
+  budget_take.lua does the same (source: finding, for the owner's approval; the guide's listing changes at its
+  next release)
+- 2026-11-30 The state store: txq_release.lua releases a target for the transaction that holds it, which Table
+  F-3 leaves to the closure; the logic's state is a hash of its value and version; a lost store raises
+  StoreUnavailable and the call is not repeated, because a script whose answer was lost may have run; the client
+  is valkey-py (MIT); the pipeline installs Ubuntu's redis-server, the runtime using only the Redis protocol
+  (source: implementation)
 - 2026-11-30 An Analytics Engine's input is stale beyond the freshness of its input flow, the descriptor's
   failure policy having no threshold of its own; the situations are taken in the order thin input, model,
   drift, staleness, validity; one model hook per Analytics Engine until an insight names the hook that produced
