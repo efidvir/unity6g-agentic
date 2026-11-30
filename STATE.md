@@ -15,12 +15,13 @@
   to-laptop/0002 (2026-11-30)
 - [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
   October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
-- Next: the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component;
-  [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next release (by the
-  rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the monitoring path of the
-  radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current release (17.2), the version
-  the fault proxy reports. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one
-  Orion-LD, the near-RT RIC later) stay in docs/lab
+- Next: work item 1.1 on the lab node once the cluster exists; 1.2 (the state store layer) and 1.3 (the
+  authority client); the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
+  component; [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next
+  release (by the rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the
+  monitoring path of the radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current
+  release (17.2), the version the fault proxy reports. The lab's workarounds (one k3d cluster under efid while
+  MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -30,7 +31,7 @@
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
 | 0.7 | blocked | reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
-| 1.1 | open | | 2026-11-25 |
+| 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | open | | 2026-11-25 |
 | 1.3 | open | authority read from a local file until the AI/ML domain exists | 2026-11-25 |
 | 1.14 | open | | 2026-11-25 |
@@ -83,6 +84,19 @@
 - 2026-11-26, the fork efidvir/teraflowsdn, branch feat/radio-kpis (pull request #2): device/tests/
   test_driver_ceragon.py -> 29 passed (6 new); kpi_sample_types.proto compiled with grpcio-tools, the
   driver's 20 KPI constants equal to the enum
+- 2026-11-30, the fork, feat/radio-kpis at f4748dd: context/tests/test_enums_ceragon.py -> 2 passed, and 2
+  failed with the enum files of ddd4aaf; device/tests/test_driver_ceragon.py -> 29 passed
+- 2026-11-30, branch item-1.1-runtime-core: tests/test_runtime_core.py -> 39 passed (the five stages, the
+  deadline in process and over a real socket, Describe over the socket, 4 property tests); 5000 cycles of the
+  Decision Engine stand-in -> overhead p50 64 us, p90 93 us, p99 138 us, p99.9 326 us; make check -> exit 0:
+  pre-commit, mypy strict, pytest 534 passed, cargo test, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.1-runtime-core (run 46422494455) and on
+  pull request #6 (run 46422563268)
+- 2026-11-30, branch item-1.1-runtime-core, the faults named as guide Annex F.10 names them: the reason codes
+  GEN-STALE, ING-SCHEMA, ING-ENVELOPE, ING-ORIGIN, POST-CONTRACT, POST-PLATFORM-FIELD and GATE-MODEL, and
+  the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6, checked against the
+  guide's tables; their catalog entries wait for the owner's answer on the category of the runtime's codes
+  (question of 2026-11-26); make check -> exit 0
 
 ## Documents delivered
 - UNITY6G_Agentic_Implementation_Guide_v1.3.docx, version 1.3, 2026-11-26, 223 pages: the real TeraFlowSDN of
