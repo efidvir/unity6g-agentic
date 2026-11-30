@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -155,6 +155,68 @@ class Telemetry(BaseModel):
     sampling: defs_schema.Ratio | None = None
 
 
+class InsightTypeSetting(BaseModel):
+    """
+    A declared insight type: the name insights carry, its catalog entry, the contract of its flow and the schema of its payload.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    type: defs_schema.Name
+    insight_type: Annotated[defs_schema.KindPathRef, Field(alias='insightType')]
+    contract: defs_schema.KindPathRef
+    payload: dict[str, Any]
+    """
+    The JSON Schema of the payload, from the catalog's entry.
+    """
+
+
+class PreviousModel(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    version: Annotated[str, Field(min_length=1)]
+    digest: defs_schema.Digest
+
+
+class AnalyticsPolicy(BaseModel):
+    """
+    The five declared responses of the failure policy (guide Section 6.7) and their thresholds.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    stale_input: Annotated[
+        Literal['noInsight', 'lowerConfidence', 'fallback'], Field(alias='staleInput')
+    ]
+    confidence_factor: Annotated[
+        defs_schema.Ratio | None, Field(alias='confidenceFactor')
+    ] = None
+    """
+    The factor applied to the confidence of insights on stale input; required with lowerConfidence, which the runtime checks.
+    """
+    min_input_coverage: Annotated[defs_schema.Ratio, Field(alias='minInputCoverage')]
+    max_input_staleness: Annotated[
+        defs_schema.Duration, Field(alias='maxInputStaleness')
+    ]
+    """
+    The greatest age of an input's event time before the input is stale: the freshness of the input flow.
+    """
+    outside_validity: Annotated[
+        Literal['noInsight', 'publishFlagged'], Field(alias='outsideValidity')
+    ]
+    model_unavailable: Annotated[
+        Literal['noInsight', 'fallback', 'previousModel'],
+        Field(alias='modelUnavailable'),
+    ]
+    drift: Literal['signal', 'signalAndFallback', 'signalAndWithdraw']
+
+
 class Gates(BaseModel):
     """
     The thresholds of the pre-gate of a Decision Engine.
@@ -191,6 +253,52 @@ class StabilityControl(BaseModel):
     rate_per_target: Annotated[Rate | None, Field(alias='ratePerTarget')] = None
 
 
+class ModelPin(BaseModel):
+    """
+    A model hook with the version and digest it pins, its validity conditions and, where the hook keeps one, the previous version.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    hook: defs_schema.Name
+    version: Annotated[str, Field(min_length=1)]
+    digest: defs_schema.Digest
+    validity: defs_schema.Condition | None = None
+    previous: PreviousModel | None = None
+
+
+class Analytics(BaseModel):
+    """
+    The settings of an Analytics Engine (guide Chapter 6), resolved by the agent host from the descriptor's analytics function, failure policy and model hooks, and from the catalog's insight types.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    trigger: Literal['onInput']
+    """
+    When the logic is invoked: onInput, with every admitted input.
+    """
+    insight_types: Annotated[
+        list[InsightTypeSetting], Field(alias='insightTypes', min_length=1)
+    ]
+    models: list[ModelPin] | None = None
+    """
+    The model hooks the capability uses, pinned by version and digest.
+    """
+    feature_set: Annotated[
+        defs_schema.FeatureSetRef | None, Field(alias='featureSet')
+    ] = None
+    fallback_declared: Annotated[bool, Field(alias='fallbackDeclared')]
+    """
+    Whether the descriptor declares a fallback heuristic; a response that runs the fallback needs one.
+    """
+    policy: AnalyticsPolicy
+
+
 class RuntimeConfig(BaseModel):
     """
     The configuration of one capability runtime, written by the agent host at realization and replaced with every generation; mounted read-only at /etc/u6g/runtime.yaml.
@@ -216,6 +324,7 @@ class RuntimeConfig(BaseModel):
     inputs: list[InputBinding]
     outputs: list[OutputBinding]
     gates: Gates | None = None
+    analytics: Analytics | None = None
     stability: list[StabilityControl] | None = None
     reason_codes: Annotated[
         list[defs_schema.ReasonCode] | None, Field(alias='reasonCodes')

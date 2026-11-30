@@ -35,12 +35,15 @@ class FaultKind(StrEnum):
     """An output of a flow without an output binding, or a stamped message that fails its schema."""
     GATE_MODEL = "GATE-MODEL"
     """Describe answered with another build than the descriptor pins: the gate's model check fails."""
+    AE_UNDECLARED_TYPE = "AE-UNDECLARED-TYPE"
+    """An Analytics Engine's logic returned an insight of a type its descriptor does not declare: dropped."""
 
 
 CONFORMANCE_FAULTS: dict[FaultKind, str] = {
     FaultKind.POST_PLATFORM_FIELD: "platformFieldSet",
     FaultKind.DEADLINE_OVERRUN: "deadlineOverrun",
     FaultKind.LOGIC_RESTARTED: "logicRestarted",
+    FaultKind.AE_UNDECLARED_TYPE: "undeclaredInsightType",
 }
 """The faults that count against the agent itself, with their kind of conformance fault (guide Table F-6)."""
 

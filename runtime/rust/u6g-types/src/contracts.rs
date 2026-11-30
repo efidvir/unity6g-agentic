@@ -462,6 +462,333 @@ pub struct AgentScope {
     ///The scope tags that select the objects: region, site, technology; tenant and slice as pseudonyms.
     pub selectors: ::std::vec::Vec<Name>,
 }
+///The settings of an Analytics Engine (guide Chapter 6), resolved by the agent host from the descriptor's analytics function, failure policy and model hooks, and from the catalog's insight types.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Analytics {
+    ///Whether the descriptor declares a fallback heuristic; a response that runs the fallback needs one.
+    #[serde(rename = "fallbackDeclared")]
+    pub fallback_declared: bool,
+    #[serde(
+        rename = "featureSet",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub feature_set: ::std::option::Option<FeatureSetRef>,
+    #[serde(rename = "insightTypes")]
+    pub insight_types: ::std::vec::Vec<InsightTypeSetting>,
+    ///The model hooks the capability uses, pinned by version and digest.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub models: ::std::vec::Vec<ModelPin>,
+    pub policy: AnalyticsPolicy,
+    ///When the logic is invoked: onInput, with every admitted input.
+    pub trigger: AnalyticsTrigger,
+}
+///The five declared responses of the failure policy (guide Section 6.7) and their thresholds.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AnalyticsPolicy {
+    ///The factor applied to the confidence of insights on stale input; required with lowerConfidence, which the runtime checks.
+    #[serde(
+        rename = "confidenceFactor",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub confidence_factor: ::std::option::Option<Ratio>,
+    pub drift: AnalyticsPolicyDrift,
+    ///The greatest age of an input's event time before the input is stale: the freshness of the input flow.
+    #[serde(rename = "maxInputStaleness")]
+    pub max_input_staleness: Duration,
+    #[serde(rename = "minInputCoverage")]
+    pub min_input_coverage: Ratio,
+    #[serde(rename = "modelUnavailable")]
+    pub model_unavailable: AnalyticsPolicyModelUnavailable,
+    #[serde(rename = "outsideValidity")]
+    pub outside_validity: AnalyticsPolicyOutsideValidity,
+    #[serde(rename = "staleInput")]
+    pub stale_input: AnalyticsPolicyStaleInput,
+}
+///`AnalyticsPolicyDrift`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AnalyticsPolicyDrift {
+    #[serde(rename = "signal")]
+    Signal,
+    #[serde(rename = "signalAndFallback")]
+    SignalAndFallback,
+    #[serde(rename = "signalAndWithdraw")]
+    SignalAndWithdraw,
+}
+impl ::std::fmt::Display for AnalyticsPolicyDrift {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Signal => f.write_str("signal"),
+            Self::SignalAndFallback => f.write_str("signalAndFallback"),
+            Self::SignalAndWithdraw => f.write_str("signalAndWithdraw"),
+        }
+    }
+}
+impl ::std::str::FromStr for AnalyticsPolicyDrift {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "signal" => Ok(Self::Signal),
+            "signalAndFallback" => Ok(Self::SignalAndFallback),
+            "signalAndWithdraw" => Ok(Self::SignalAndWithdraw),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AnalyticsPolicyDrift {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AnalyticsPolicyDrift {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AnalyticsPolicyModelUnavailable`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AnalyticsPolicyModelUnavailable {
+    #[serde(rename = "noInsight")]
+    NoInsight,
+    #[serde(rename = "fallback")]
+    Fallback,
+    #[serde(rename = "previousModel")]
+    PreviousModel,
+}
+impl ::std::fmt::Display for AnalyticsPolicyModelUnavailable {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoInsight => f.write_str("noInsight"),
+            Self::Fallback => f.write_str("fallback"),
+            Self::PreviousModel => f.write_str("previousModel"),
+        }
+    }
+}
+impl ::std::str::FromStr for AnalyticsPolicyModelUnavailable {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "noInsight" => Ok(Self::NoInsight),
+            "fallback" => Ok(Self::Fallback),
+            "previousModel" => Ok(Self::PreviousModel),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AnalyticsPolicyModelUnavailable {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AnalyticsPolicyModelUnavailable {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AnalyticsPolicyOutsideValidity`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AnalyticsPolicyOutsideValidity {
+    #[serde(rename = "noInsight")]
+    NoInsight,
+    #[serde(rename = "publishFlagged")]
+    PublishFlagged,
+}
+impl ::std::fmt::Display for AnalyticsPolicyOutsideValidity {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoInsight => f.write_str("noInsight"),
+            Self::PublishFlagged => f.write_str("publishFlagged"),
+        }
+    }
+}
+impl ::std::str::FromStr for AnalyticsPolicyOutsideValidity {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "noInsight" => Ok(Self::NoInsight),
+            "publishFlagged" => Ok(Self::PublishFlagged),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AnalyticsPolicyOutsideValidity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AnalyticsPolicyOutsideValidity {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AnalyticsPolicyStaleInput`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AnalyticsPolicyStaleInput {
+    #[serde(rename = "noInsight")]
+    NoInsight,
+    #[serde(rename = "lowerConfidence")]
+    LowerConfidence,
+    #[serde(rename = "fallback")]
+    Fallback,
+}
+impl ::std::fmt::Display for AnalyticsPolicyStaleInput {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoInsight => f.write_str("noInsight"),
+            Self::LowerConfidence => f.write_str("lowerConfidence"),
+            Self::Fallback => f.write_str("fallback"),
+        }
+    }
+}
+impl ::std::str::FromStr for AnalyticsPolicyStaleInput {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "noInsight" => Ok(Self::NoInsight),
+            "lowerConfidence" => Ok(Self::LowerConfidence),
+            "fallback" => Ok(Self::Fallback),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AnalyticsPolicyStaleInput {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AnalyticsPolicyStaleInput {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///When the logic is invoked: onInput, with every admitted input.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AnalyticsTrigger {
+    #[serde(rename = "onInput")]
+    OnInput,
+}
+impl ::std::fmt::Display for AnalyticsTrigger {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::OnInput => f.write_str("onInput"),
+        }
+    }
+}
+impl ::std::str::FromStr for AnalyticsTrigger {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "onInput" => Ok(Self::OnInput),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AnalyticsTrigger {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AnalyticsTrigger {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`Attempt`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3996,6 +4323,18 @@ impl<'de> ::serde::Deserialize<'de> for InsightTypeEntryMeaning {
             })
     }
 }
+///A declared insight type: the name insights carry, its catalog entry, the contract of its flow and the schema of its payload.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct InsightTypeSetting {
+    pub contract: KindPathRef,
+    #[serde(rename = "insightType")]
+    pub insight_type: KindPathRef,
+    ///The JSON Schema of the payload, from the catalog's entry.
+    pub payload: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[serde(rename = "type")]
+    pub type_: Name,
+}
 ///`InsightTypeSpec`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -4752,6 +5091,73 @@ impl ::std::convert::TryFrom<::std::string::String> for ModelHookVersion {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ModelHookVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A model hook with the version and digest it pins, its validity conditions and, where the hook keeps one, the previous version.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ModelPin {
+    pub digest: Digest,
+    pub hook: Name,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous: ::std::option::Option<PreviousModel>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub validity: ::std::option::Option<Condition>,
+    pub version: ModelPinVersion,
+}
+///`ModelPinVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ModelPinVersion(::std::string::String);
+impl ::std::ops::Deref for ModelPinVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ModelPinVersion> for ::std::string::String {
+    fn from(value: ModelPinVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ModelPinVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModelPinVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ModelPinVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ModelPinVersion {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -6225,6 +6631,68 @@ pub struct Policies {
         ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     >,
 }
+///`PreviousModel`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct PreviousModel {
+    pub digest: Digest,
+    pub version: PreviousModelVersion,
+}
+///`PreviousModelVersion`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct PreviousModelVersion(::std::string::String);
+impl ::std::ops::Deref for PreviousModelVersion {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<PreviousModelVersion> for ::std::string::String {
+    fn from(value: PreviousModelVersion) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for PreviousModelVersion {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for PreviousModelVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for PreviousModelVersion {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for PreviousModelVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`PriorityBandRequest`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -7077,6 +7545,8 @@ pub struct RetryPolicy {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeConfig {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub analytics: ::std::option::Option<Analytics>,
     pub authority: AuthorityEndpoint,
     pub capability: Capability,
     ///The deadline of each call to the logic (guide Section 10.4).
