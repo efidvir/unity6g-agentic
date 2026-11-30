@@ -16,9 +16,11 @@
 - [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
   October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
 - Next: the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component;
-  [IMPL] 3.2 against the provisional contracts; the guide's next version takes the lab as it is built: our own
-  TeraFlowSDN on one k3d cluster under efid, one Orion-LD, the stream layer, OCUDU 26.10 rebuilt with ZMQ, the
-  near-RT RIC later, the licences of MongoDB and CockroachDB in Annex C (Sections 2, 17.2, 19.6, 19.9, 22)
+  [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next release (by the
+  rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the monitoring path of the
+  radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current release (17.2), the version
+  the fault proxy reports. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one
+  Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -251,6 +253,14 @@
   finding)
 - 2026-11-30 The lab's changes to TeraFlowSDN's deploy scripts live as an overlay in deploy/lab/tfs of this
   repository; the fixes useful to anyone go to the fork later (source: finding)
+- 2026-11-30 Change control of the documents. [FW] states the concepts, and the code leaves it as it is. The
+  guide's contracts and interfaces are the baseline the code conforms to, so a difference from the guide is
+  fixed in the code. The guide changes by a recorded decision: a change request with its reason, approved by the
+  owner, entered in this log, and released in the guide's next version at the end of the phase; the code states
+  the guide release it implements (AGENTS.md). A site's workarounds stay in its lab notes (docs/lab). Findings
+  that only the real systems reveal, such as a fact of the real controller or of a partner's code, may take
+  effect at once by a decision of this log with the owner's approval, and enter the guide at its next release
+  (source: owner) [replaces: the implementation documents follow the code (2026-11-26)]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
