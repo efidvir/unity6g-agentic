@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/fab-identity
+version: 1.0.0
+owner: framework
+description: 'The caller''s identity is not the one the call requires: the Decision Engine of the submitting instance,
+  or a platform service for registration'
+deprecated: false
+code: FAB-IDENTITY
+category: mediation
+meaning: 'The caller''s identity is not the one the call requires: the Decision Engine of the submitting instance,
+  or a platform service for registration'
+raisedBy: The mediator of the conflict fabric
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 10.5.1'

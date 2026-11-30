@@ -51,8 +51,13 @@ exclude = ['^\.venv/', '/generated/', '^runtime/rust/', '_pb2(_grpc)?\.pyi?$']
 
 # Generated code: its types are used, its own style is the generator's.
 [[tool.mypy.overrides]]
-module = ["u6g.generated.*", "u6g.common.*", "u6g.logic.*", "u6g.fabric.*", "u6g.impl.*", "u6g.authority.v1.*"]
+module = ["u6g.generated.*", "u6g.common.*", "u6g.logic.*", "u6g.fabric.v1.*", "u6g.impl.*", "u6g.authority.v1.*"]
 ignore_errors = true
+
+# googleapis-common-protos ships stubs without the py.typed marker.
+[[tool.mypy.overrides]]
+module = ["google.rpc", "google.rpc.*"]
+follow_untyped_imports = true
 
 # grpcio-tools publishes no type information.
 [[tool.mypy.overrides]]
