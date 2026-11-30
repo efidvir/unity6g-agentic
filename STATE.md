@@ -15,15 +15,16 @@
   to-laptop/0002 (2026-11-30)
 - [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
   October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
-- Next: work item 1.1 on the lab node once the cluster exists; 1.5 (the Analytics Engine runtime) and 1.2 (the
-  state store layer); the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
+- Next: work item 1.1 on the lab node once the cluster exists; 1.2 (the state store layer, which needs a Valkey
+  service in the pipeline); the model, feature and source gateways of the runtime; the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
   component; [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next
   release (by the rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the
   monitoring path of the radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current release
   (17.2), the version the fault proxy reports; from work item 1.14, the reference resolver's precedence and
   verdict rules (Section 13.4), the intent digest without the fields written after mediation (Section 13.6),
   a path of the mediator for its key set (Annex F.5) and the reason codes added to the FAB- family (Annex
-  F.10). The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC
+  F.10); from work item 1.5, the analytics settings of the runtime configuration (Annex F.11), the order of the
+  situations and the staleness taken from the input flow's freshness (Section 6.7). The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC
   later) stay in docs/lab
 
 ## Items
@@ -39,7 +40,7 @@
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
 | 1.4 | open | | 2026-11-25 |
-| 1.5 | open | | 2026-11-25 |
+| 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | open | | 2026-11-25 |
 | 1.7 | open | | 2026-11-25 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
@@ -100,6 +101,11 @@
   the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6, checked against the
   guide's tables; their catalog entries wait for the owner's answer on the category of the runtime's codes
   (question of 2026-11-26); make check -> exit 0
+- 2026-11-30, branch item-1.5-analytics: tests/test_ae_runtime.py -> 27 passed (input quality against a
+  reference computation over 200 generated input sets; every combination of the declared responses with stale
+  input, an unavailable model, drift and input outside validity, 200 examples, against the decision table of
+  Section 6.7; thin input, the subset of inputs, superseded scope views, the post-gate, the envelope, the
+  refused configurations); make check -> exit 0, pytest 641 passed
 - 2026-11-30, branch item-1.14-mediator: tests/test_mediator.py -> 58 passed (the four verdicts in scripted
   cases, ties within a band, occupancy ended by the outcome and by validity, scope, mapping, expiry, dry run,
   registration and generations; 4 property tests over generated callers, precedences and sequences of up to 25
@@ -178,6 +184,11 @@
   where it agrees with [FW] v8 -> open
 - 2026-11-30 DEVICEDRIVER_CERAGON = 22 collides with upstream TeraFlowSDN v8.0.0 (22 = NETCONF_OC_PLUGGABLE):
   renumber at the fork's rebase onto v8, which changes every image -> open
+- 2026-11-30 How an Analytics Engine emits that no insight is available: [IMPL] 3.2 says insight_unavailable is
+  emitted, without its form, and the guide's insight envelope has no field for it. The runtime publishes nothing,
+  reports the situation with its reason code, and the consumer finds the insight unavailable from the flow's
+  freshness; the codes AE-THIN-INPUT, AE-STALE-INPUT, AE-MODEL-UNAVAILABLE and AE-DRIFT extend the AE- family
+  and wait, with the runtime's other codes, for their category (question of 2026-11-26) -> open
 - 2026-11-30 The lab's stream layer: a single-node Kafka in u6g-aeros (the image already approved, about 0.5 CPU
   and 1 GiB), one topic per domain keyed on object and metric -> open, with the laptop session's plan for step 6
 
@@ -314,6 +325,18 @@
   conventions prescribe; the screening basis, its acknowledgement and the notification stream answer
   UNIMPLEMENTED until work item 2.4, and runtimes without a basis submit every intent (source: guide Annex F,
   Section 13.8)
+- 2026-11-30 The runtime configuration carries the analytics settings of an Analytics Engine, which Annex F.11
+  leaves out: the trigger, the insight types with their payload schemas, the model pins with validity and the
+  previous version, the feature set, whether a fallback is declared, and the five responses named as Section 6.7
+  names them; the agent host maps the descriptor's names onto them, the [IMPL] 3.2 names among them
+  (insight_unavailable, degrade_confidence, declared_fallback, emit_with_validity_flag, previous_model,
+  signal_only, signal_and_fallback, signal_and_unavailable) (source: implementation, for the owner's approval as
+  a change request)
+- 2026-11-30 An Analytics Engine's input is stale beyond the freshness of its input flow, the descriptor's
+  failure policy having no threshold of its own; the situations are taken in the order thin input, model,
+  drift, staleness, validity; one model hook per Analytics Engine until an insight names the hook that produced
+  it; a condition names a metric by the last part of its catalog identity, as the descriptor's constraints do
+  (source: implementation)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
