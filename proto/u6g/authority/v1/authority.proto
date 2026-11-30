@@ -1,0 +1,104 @@
+// proto/u6g/authority/v1/authority.proto
+// Provisional: the reference definition of the implementation guide, Annex F.3, until [IMPL] or a
+// design note settles it; work item D.3 keeps the two aligned.
+syntax = "proto3";
+
+package u6g.authority.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+import "u6g/common/v1/common.proto";
+
+// Served by the agent host to the runtimes of the instances it hosts, over mutual TLS within the cluster.
+service AuthorityService {
+  // Current snapshot, then every change; the stream carries a lease (Section 3.7).
+  rpc WatchAuthority (WatchRequest) returns (stream AuthoritySnapshot);
+  rpc ReportEvent (RuntimeEvent) returns (Ack);   // binding faults, overruns, suppressions, budgets
+}
+
+service ApprovalService {
+  rpc Recommend      (Recommendation)        returns (RecommendationTicket);
+  rpc WatchDecisions (WatchDecisionsRequest) returns (stream ApprovalDecision);
+}
+
+message WatchRequest {
+  string instance = 1;
+  string capability = 2;                       // ms, ae, de or act
+  uint64 generation = 3;
+  uint64 known_version = 4;                    // the last version received, on reconnection
+}
+
+message AuthoritySnapshot {                    // field numbers 1 to 10 as in Section 10.6
+  string instance = 1;
+  uint64 generation = 2;
+  common.v1.AuthorityState state = 3;
+  common.v1.AuthorityState ceiling = 4;
+  common.v1.PriorityBand band = 5;
+  common.v1.ScopeView control_scope = 6;       // the granted control scope, held parameters out
+  repeated BoundOverride narrowed_bounds = 7;
+  repeated common.v1.Grant live_grants = 8;
+  uint64 scope_view_version = 9;
+  google.protobuf.Duration lease = 10;         // beyond it without the stream: authority unknown
+  uint64 version = 11;                         // increases with every change of the copy
+  google.protobuf.Timestamp changed = 12;
+  string cause = 13;                           // the reason code of the last change
+  repeated string held = 14;                   // <object>/<parameter> withdrawn by holds
+}
+
+message BoundOverride {                        // a bound narrowed below the action space
+  string action_type = 1;
+  common.v1.ParameterBound bound = 2;
+  string cause = 3;                            // the authority state, a grant or a policy
+}
+
+message RuntimeEvent {
+  string instance = 1;
+  uint64 generation = 2;
+  string capability = 3;
+  Kind kind = 4;
+  string reason_code = 5;
+  google.protobuf.Timestamp at = 6;
+  google.protobuf.Struct detail = 7;
+  string traceparent = 8;
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    BINDING_FAULT = 1;
+    DEADLINE_OVERRUN = 2;
+    REJECTED_MESSAGE = 3;
+    SUPPRESSED_INTENT = 4;
+    BUDGET_EXHAUSTED = 5;
+    CONFORMANCE_FAULT = 6;
+    LOGIC_RESTARTED = 7;
+    READINESS_CHANGED = 8;
+    TRANSACTION_UNRESOLVED = 9;
+    TARGET_HELD = 10;
+    TARGET_RELEASED = 11;
+    AUTHORITY_UNKNOWN = 12;
+  }
+}
+
+message Ack { uint64 version = 1; }            // the version of the copy when the event was recorded
+
+message Recommendation {
+  string instance = 1;
+  uint64 generation = 2;
+  bytes intent_envelope = 3;                   // the full envelope, with its rationale
+  google.protobuf.Struct explanation = 4;      // where the logic is declared interpretable
+}
+
+message RecommendationTicket {
+  string recommendation_id = 1;                // rec-…
+  google.protobuf.Timestamp expires = 2;       // the end of the intent's validity
+}
+
+message WatchDecisionsRequest { string instance = 1; uint64 generation = 2; }
+
+message ApprovalDecision {
+  string recommendation_id = 1;
+  enum Kind { KIND_UNSPECIFIED = 0; APPROVED = 1; DECLINED = 2; EXPIRED = 3; }
+  Kind kind = 2;
+  string approval_ref = 3;                     // carried by the intent when it is formed again
+  string approver = 4;                         // a person, or the approving function designated
+  google.protobuf.Timestamp at = 5;
+}

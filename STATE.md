@@ -15,13 +15,14 @@
   to-laptop/0002 (2026-11-30)
 - [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
   October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
-- Next: work item 1.1 on the lab node once the cluster exists; 1.2 (the state store layer) and 1.3 (the
-  authority client); the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
-  component; [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next
-  release (by the rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the
-  monitoring path of the radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current
-  release (17.2), the version the fault proxy reports. The lab's workarounds (one k3d cluster under efid while
-  MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
+- Next: work item 1.1 on the lab node once the cluster exists; 1.14 (the reference mediator), 1.5 (the
+  Analytics Engine runtime) and 1.2 (the state store layer); the fault proxy and the TeraFlowSDN adapter; the
+  catalog's source kind for the monitoring component; [IMPL] 3.2 against the provisional contracts. Change
+  requests gathered for the guide's next release (by the rule of 2026-11-30): our own TeraFlowSDN built from
+  the fork (Sections 19.6, 19.9), the monitoring path of the radio KPIs, the licences of MongoDB and
+  CockroachDB (Annex C), OCUDU's current release (17.2), the version the fault proxy reports. The lab's
+  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
+  docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -33,7 +34,7 @@
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | open | | 2026-11-25 |
-| 1.3 | open | authority read from a local file until the AI/ML domain exists | 2026-11-25 |
+| 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences | 2026-11-30 |
 | 1.14 | open | | 2026-11-25 |
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | open | | 2026-11-25 |
@@ -97,6 +98,10 @@
   the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6, checked against the
   guide's tables; their catalog entries wait for the owner's answer on the category of the runtime's codes
   (question of 2026-11-26); make check -> exit 0
+- 2026-11-30, branch item-1.3-authority: authority.proto of Annex F.3 added, buf lint clean, make gen -> 5
+  proto files; tests/test_authority.py -> 21 passed (the copy's transitions on a moved clock, a property
+  test over 300 sequences, the stream on a real socket through loss, lease, return and another
+  generation, the file stand-in)
 
 ## Documents delivered
 - UNITY6G_Agentic_Implementation_Guide_v1.3.docx, version 1.3, 2026-11-26, 223 pages: the real TeraFlowSDN of
@@ -284,6 +289,7 @@
   settles it
 - proto/u6g/common/v1/common.proto and proto/u6g/logic/v1/logic.proto (guide Annex F.1) and
   proto/u6g/fabric/v1/fabric.proto (Annex F.4), until [IMPL] or a design note settles them
+- proto/u6g/authority/v1/authority.proto (guide Annex F.3), until [IMPL] or a design note settles it
 - proto/u6g/impl/v1/semantic.proto is generated from the provisional envelope schemas and follows them
 - schemas/catalog/*.schema.json, the ten kinds of catalog entry, stand in for [IMPL] Annex B until work item
   D.3; their source is [FW] Section 3.6 and guide Section 11.4
