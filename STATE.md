@@ -31,7 +31,7 @@
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
 | 0.7 | blocked | reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
-| 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 39 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
+| 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | open | | 2026-11-25 |
 | 1.3 | open | authority read from a local file until the AI/ML domain exists | 2026-11-25 |
 | 1.14 | open | | 2026-11-25 |
@@ -92,6 +92,11 @@
   pre-commit, mypy strict, pytest 534 passed, cargo test, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.1-runtime-core (run 46422494455) and on
   pull request #6 (run 46422563268)
+- 2026-11-30, branch item-1.1-runtime-core, the faults named as guide Annex F.10 names them: the reason codes
+  GEN-STALE, ING-SCHEMA, ING-ENVELOPE, ING-ORIGIN, POST-CONTRACT, POST-PLATFORM-FIELD and GATE-MODEL, and
+  the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6; the seven codes
+  entered in the catalog (the category runtime added to the reason schema, make gen); make check -> exit 0,
+  pytest 535 passed
 
 ## Documents delivered
 - UNITY6G_Agentic_Implementation_Guide_v1.3.docx, version 1.3, 2026-11-26, 223 pages: the real TeraFlowSDN of

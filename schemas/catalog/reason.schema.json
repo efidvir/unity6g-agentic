@@ -50,8 +50,10 @@
         "decision",
         "mediation",
         "actuation",
-        "lifecycle"
-      ]
+        "lifecycle",
+        "runtime"
+      ],
+      "description": "The kind of step that raises the code; runtime is the ingress, gates and egress of a capability runtime."
     },
     "meaning": {
       "type": "string",

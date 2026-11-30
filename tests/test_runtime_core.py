@@ -27,6 +27,7 @@ from u6g.contracts import Intent, platform_fields
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2, logic_pb2_grpc
 from u6g.runtime import (
+    CONFORMANCE_FAULTS,
     Admitted,
     CapabilityPipeline,
     DeadlineExceeded,
@@ -44,6 +45,7 @@ from u6g.runtime import (
     duration_seconds,
     parameters_struct,
 )
+from u6g_catalog.build import build_index, load
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "contracts"
@@ -252,7 +254,7 @@ def test_a_message_on_an_undeclared_binding_is_rejected_before_the_logic() -> No
     p, bindings, _ = pipeline(logic)
     cycle = run(p.on_input(Inbound("b-0099-elsewhere", insight())))
     assert cycle.outcome is Outcome.REJECTED and logic.requests == [] and bindings.published == []
-    assert p.faults.count(FaultKind.INGRESS_ORIGIN, "b-0099-elsewhere") == 1
+    assert p.faults.count(FaultKind.ING_ORIGIN, "b-0099-elsewhere") == 1
 
 
 MANDATORY = [
@@ -283,7 +285,9 @@ def test_fw_3_3_4_a_message_missing_a_mandatory_structure_is_rejected_where_it_a
     p, bindings, _ = pipeline(logic)
     cycle = run(p.on_input(Inbound(INPUT, document)))
     assert cycle.outcome is Outcome.REJECTED and logic.requests == [] and bindings.published == []
-    assert p.faults.count(FaultKind.INGRESS_STRUCTURE, INPUT) == 1
+    kind = FaultKind.ING_ENVELOPE if path[0] == "envelope" else FaultKind.ING_SCHEMA
+    assert p.faults.count(kind, INPUT) == 1
+    assert p.faults.count(FaultKind.ING_ENVELOPE) + p.faults.count(FaultKind.ING_SCHEMA) == 1
 
 
 @pytest.mark.property
@@ -299,7 +303,7 @@ def test_fw_3_3_4_a_message_of_an_older_generation_than_the_binding_record_is_di
     cycle = run(p.on_input(Inbound(INPUT, insight(generation=generation))))
     if generation < fence:
         assert cycle.outcome is Outcome.DISCARDED and logic.requests == [] and bindings.published == []
-        assert p.faults.count(FaultKind.INGRESS_STALE_GENERATION, INPUT) == 1
+        assert p.faults.count(FaultKind.GEN_STALE, INPUT) == 1
     else:
         assert cycle.outcome is Outcome.PUBLISHED and len(logic.requests) == 1
 
@@ -344,7 +348,7 @@ def test_fw_3_7_3_an_invocation_past_its_deadline_is_abandoned_and_is_an_error_o
     elapsed = time.perf_counter() - started
     assert cycle.outcome is Outcome.FAILED and bindings.published == []
     assert policy.applied == [Situation.DEADLINE_EXCEEDED]
-    assert p.faults.count(FaultKind.LOGIC_DEADLINE, INPUT) == 1
+    assert p.faults.count(FaultKind.DEADLINE_OVERRUN, INPUT) == 1
     assert elapsed < deadline + 0.25
 
 
@@ -352,8 +356,8 @@ def test_repeated_overruns_ask_for_a_restart_of_the_logic() -> None:
     p, _, _ = pipeline(FakeLogic(delay=0.2))
     for _ in range(3):
         run(p.on_input(Inbound(INPUT, insight())))
-    assert p.faults.count(FaultKind.LOGIC_DEADLINE) == 3
-    assert p.faults.count(FaultKind.LOGIC_RESTART) == 1
+    assert p.faults.count(FaultKind.DEADLINE_OVERRUN) == 3
+    assert p.faults.count(FaultKind.LOGIC_RESTARTED) == 1
 
 
 def test_an_answer_in_time_resets_the_count_of_overruns() -> None:
@@ -362,7 +366,7 @@ def test_an_answer_in_time_resets_the_count_of_overruns() -> None:
     for delay in (0.2, 0.2, 0.0, 0.2, 0.2):
         logic.delay = delay
         run(p.on_input(Inbound(INPUT, insight())))
-    assert p.faults.count(FaultKind.LOGIC_RESTART) == 0
+    assert p.faults.count(FaultKind.LOGIC_RESTARTED) == 0
 
 
 @pytest.mark.parametrize("error", [LogicError("UNAVAILABLE: no logic"), DeadlineExceeded("late")])
@@ -405,21 +409,21 @@ def test_fw_3_3_4_a_field_computed_by_the_platform_is_accepted_only_from_the_pla
     p, bindings, _ = pipeline(post=PostGate(extra=_document_with(pointer)))
     cycle = run(p.on_input(Inbound(INPUT, insight())))
     assert cycle.outcome is Outcome.QUIET and bindings.published == []
-    assert p.faults.count(FaultKind.EGRESS_PLATFORM_FIELD, INPUT) == 1
+    assert p.faults.count(FaultKind.POST_PLATFORM_FIELD, INPUT) == 1
 
 
 def test_an_output_of_a_flow_without_an_output_binding_is_refused() -> None:
     p, bindings, _ = pipeline(post=PostGate(flow="insight"))
     cycle = run(p.on_input(Inbound(INPUT, insight())))
     assert cycle.outcome is Outcome.QUIET and bindings.published == []
-    assert p.faults.count(FaultKind.EGRESS_UNBOUND, INPUT) == 1
+    assert p.faults.count(FaultKind.POST_CONTRACT, INPUT) == 1
 
 
 def test_a_stamped_message_that_fails_its_schema_stays_unpublished() -> None:
     p, bindings, _ = pipeline(envelope=EnvelopeFields(contract="not a catalog reference"))
     cycle = run(p.on_input(Inbound(INPUT, insight())))
     assert cycle.outcome is Outcome.QUIET and bindings.published == []
-    assert p.faults.count(FaultKind.EGRESS_INVALID, INPUT) == 1
+    assert p.faults.count(FaultKind.POST_CONTRACT, INPUT) == 1
 
 
 def test_no_proposal_publishes_nothing() -> None:
@@ -475,6 +479,37 @@ def test_the_digest_of_a_parameter_block_ignores_order_and_spacing() -> None:
         json.loads('{"a":[1,"x"],  "b":1}')
     )
     assert canonical_digest({"a": 1}) != canonical_digest({"a": 2})
+
+
+# The names of the faults
+
+# Guide Table F-6, the kinds of conformance fault, row by row.
+TABLE_F_6 = {
+    "outOfScopeRecord",
+    "undeclaredInsightType",
+    "actionShapedInsight",
+    "fallbackBreach",
+    "suppressedIntent",
+    "scopeExceeded",
+    "unmappedCommand",
+    "refusedCommand",
+    "refusedToken",
+    "missingFeedback",
+    "undeclaredTraffic",
+    "platformFieldSet",
+    "gatewayRefused",
+    "deadlineOverrun",
+    "logicRestarted",
+}
+# The faults the guide names neither as a reason code nor as a kind of conformance fault.
+RUNTIME_OWN = {"logicError"}
+
+
+def test_every_fault_is_named_as_the_guide_names_it() -> None:
+    codes = set(build_index(load(ROOT / "catalog"))["reasonCodes"])
+    assert [k.value for k in FaultKind if k.value not in codes | TABLE_F_6 | RUNTIME_OWN] == []
+    assert set(CONFORMANCE_FAULTS.values()) <= TABLE_F_6
+    assert {k for k in FaultKind if k.value in TABLE_F_6} <= set(CONFORMANCE_FAULTS)
 
 
 # The logic service over the shared socket, and the Describe check of the gate
@@ -554,7 +589,7 @@ def test_the_gate_reads_the_build_through_describe_over_the_socket() -> None:
     async def work(client: LogicClient) -> tuple[bool, bool]:
         good, _, _ = pipeline(client)
         first = await good.check_build()
-        return first.passed, good.faults.count(FaultKind.GATE_BUILD) == 0
+        return first.passed, good.faults.count(FaultKind.GATE_MODEL) == 0
 
     assert over_the_socket(Servicer(answer()), work) == (True, True)
 
@@ -563,7 +598,7 @@ def test_a_logic_describing_another_build_fails_the_gate_over_the_socket() -> No
     async def work(client: LogicClient) -> tuple[bool, int]:
         p, _, _ = pipeline(client)
         check = await p.check_build()
-        return check.passed, p.faults.count(FaultKind.GATE_BUILD)
+        return check.passed, p.faults.count(FaultKind.GATE_MODEL)
 
     other = answer(image="sha256:" + "f" * 64)
     assert over_the_socket(Servicer(other), work) == (False, 1)

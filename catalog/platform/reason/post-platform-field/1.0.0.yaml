@@ -1,0 +1,17 @@
+kind: ReasonCode
+id: platform/reason/post-platform-field
+version: 1.0.0
+owner: framework
+description: The logic set a field the platform computes, and the output is refused
+deprecated: false
+code: POST-PLATFORM-FIELD
+category: runtime
+meaning: The logic set a field the platform computes, and the output is refused
+raisedBy: The egress stage of every runtime
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 3.3.4'

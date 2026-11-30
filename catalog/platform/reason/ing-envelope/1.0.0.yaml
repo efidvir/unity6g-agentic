@@ -1,0 +1,17 @@
+kind: ReasonCode
+id: platform/reason/ing-envelope
+version: 1.0.0
+owner: framework
+description: A mandatory structure of the envelope is missing or malformed, and the message is rejected at ingress
+deprecated: false
+code: ING-ENVELOPE
+category: runtime
+meaning: A mandatory structure of the envelope is missing or malformed, and the message is rejected at ingress
+raisedBy: The ingress stage of every runtime
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 3.3.4'

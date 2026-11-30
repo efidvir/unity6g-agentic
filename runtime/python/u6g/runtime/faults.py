@@ -1,8 +1,7 @@
 """What the runtime records when a message, a call or an output fails its checks.
 
 Each fault is counted against the binding it concerns and kept as an event for the agent host, which decides
-what follows (guide Section 3.9). The kinds are the runtime's own; the reason codes of the catalog name the
-outcomes of decisions, verdicts and transactions, and stay apart from them."""
+what follows (guide Section 3.9)."""
 
 import time
 from collections import Counter, deque
@@ -12,26 +11,38 @@ from enum import StrEnum
 
 
 class FaultKind(StrEnum):
-    INGRESS_STRUCTURE = "ingress.structure"
-    """A mandatory structure is missing or the schema fails: rejected where it arrives ([FW] 3.3.4)."""
-    INGRESS_ORIGIN = "ingress.origin"
+    """What the runtime records, named as guide Annex F.10 names it: the reason code where the guide reserves
+    one, otherwise the kind of conformance fault of its Table F-6, and a name of the runtime's own where the
+    guide has neither."""
+
+    ING_ORIGIN = "ING-ORIGIN"
     """The message arrived on a binding the configuration does not declare as an input."""
-    INGRESS_STALE_GENERATION = "ingress.stale-generation"
+    ING_ENVELOPE = "ING-ENVELOPE"
+    """A mandatory structure of the envelope is missing or malformed: rejected at ingress ([FW] 3.3.4)."""
+    ING_SCHEMA = "ING-SCHEMA"
+    """The message fails its schema outside the envelope: rejected at ingress ([FW] 3.3.4)."""
+    GEN_STALE = "GEN-STALE"
     """The message is of an older generation than the binding record: discarded ([FW] 3.3.4)."""
-    LOGIC_DEADLINE = "logic.deadline"
+    DEADLINE_OVERRUN = "deadlineOverrun"
     """The logic did not answer within its deadline: abandoned, an error of the logic ([FW] 3.7.3)."""
-    LOGIC_ERROR = "logic.error"
-    """The logic failed or answered with something other than its contract."""
-    LOGIC_RESTART = "logic.restart"
+    LOGIC_RESTARTED = "logicRestarted"
     """The logic overran its deadline repeatedly; the runtime asks for its container to be restarted."""
-    EGRESS_PLATFORM_FIELD = "egress.platform-field"
-    """The logic set a field the platform computes: refused and dropped ([FW] 3.3.4)."""
-    EGRESS_UNBOUND = "egress.unbound"
-    """The output's flow has no declared output binding."""
-    EGRESS_INVALID = "egress.invalid"
-    """The stamped message fails its schema: a fault of the platform; the message stays unpublished."""
-    GATE_BUILD = "gate.build"
-    """Describe answered with another build than the descriptor pins: a failed activation gate."""
+    LOGIC_ERROR = "logicError"
+    """The logic failed or answered with something other than its contract."""
+    POST_PLATFORM_FIELD = "POST-PLATFORM-FIELD"
+    """The logic set a field the platform computes: refused ([FW] 3.3.4)."""
+    POST_CONTRACT = "POST-CONTRACT"
+    """An output of a flow without an output binding, or a stamped message that fails its schema."""
+    GATE_MODEL = "GATE-MODEL"
+    """Describe answered with another build than the descriptor pins: the gate's model check fails."""
+
+
+CONFORMANCE_FAULTS: dict[FaultKind, str] = {
+    FaultKind.POST_PLATFORM_FIELD: "platformFieldSet",
+    FaultKind.DEADLINE_OVERRUN: "deadlineOverrun",
+    FaultKind.LOGIC_RESTARTED: "logicRestarted",
+}
+"""The faults that count against the agent itself, with their kind of conformance fault (guide Table F-6)."""
 
 
 @dataclass(frozen=True)

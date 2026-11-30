@@ -5,7 +5,7 @@ come with the capability's own runtime; this package holds what the four share."
 
 from u6g.runtime.config import CONFIG_PATH, duration_seconds, load_config
 from u6g.runtime.digest import canonical_digest
-from u6g.runtime.faults import Fault, FaultKind, FaultLog
+from u6g.runtime.faults import CONFORMANCE_FAULTS, Fault, FaultKind, FaultLog
 from u6g.runtime.latency import SlidingQuantile
 from u6g.runtime.logic import (
     CAPABILITY_METHOD,
@@ -42,6 +42,7 @@ from u6g.runtime.pipeline import (
 __all__ = [
     "CAPABILITY_METHOD",
     "CONFIG_PATH",
+    "CONFORMANCE_FAULTS",
     "FLOW_MODELS",
     "ID_PREFIX",
     "LOGIC_SOCKET",

@@ -261,7 +261,7 @@ class CapabilityPipeline:
         else:
             check = check_build(answer, self.config)
         if not check.passed:
-            self.faults.record(Fault(FaultKind.GATE_BUILD, None, "; ".join(check.mismatches)))
+            self.faults.record(Fault(FaultKind.GATE_MODEL, None, "; ".join(check.mismatches)))
         return check
 
     async def on_input(self, inbound: Inbound) -> Cycle:
@@ -291,10 +291,10 @@ class CapabilityPipeline:
         except (DeadlineExceeded, TimeoutError) as err:
             logic_seconds = self._clock() - logic_started
             detail = f"no answer within {self.deadline} s"
-            self._fault(state, FaultKind.LOGIC_DEADLINE, admitted, detail, context)
+            self._fault(state, FaultKind.DEADLINE_OVERRUN, admitted, detail, context)
             self._overruns += 1
             if self._overruns >= self._restart_after:
-                self._fault(state, FaultKind.LOGIC_RESTART, admitted, f"{self._overruns} overruns", context)
+                self._fault(state, FaultKind.LOGIC_RESTARTED, admitted, f"{self._overruns} overruns", context)
                 self._overruns = 0
             await self._failure_policy.apply(Situation.DEADLINE_EXCEEDED, admitted, err)
             return self._close(state, Outcome.FAILED, logic_seconds, context.invocation)
@@ -324,20 +324,23 @@ class CapabilityPipeline:
     def _ingress(self, inbound: Inbound, state: _CycleState) -> Admitted | Outcome:
         binding = self._inputs.get(inbound.binding)
         if binding is None:
-            self._record(state, Fault(FaultKind.INGRESS_ORIGIN, inbound.binding, "not a declared input"))
+            self._record(state, Fault(FaultKind.ING_ORIGIN, inbound.binding, "not a declared input"))
             return Outcome.REJECTED
         model = FLOW_MODELS[str(binding.flow)]
         try:
             message = model.model_validate(inbound.document)
         except ValidationError as err:
-            detail = "; ".join(f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors()[:5])
-            self._record(state, Fault(FaultKind.INGRESS_STRUCTURE, inbound.binding, detail))
+            errors = err.errors()
+            detail = "; ".join(f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in errors[:5])
+            in_envelope = any(e["loc"] and e["loc"][0] == "envelope" for e in errors)
+            kind = FaultKind.ING_ENVELOPE if in_envelope else FaultKind.ING_SCHEMA
+            self._record(state, Fault(kind, inbound.binding, detail))
             return Outcome.REJECTED
         generation = int(inbound.document["envelope"]["generation"])
         fence = self._fences.get(inbound.binding, 0)
         if generation < fence:
             detail = f"generation {generation}, the binding record holds {fence}"
-            self._record(state, Fault(FaultKind.INGRESS_STALE_GENERATION, inbound.binding, detail))
+            self._record(state, Fault(FaultKind.GEN_STALE, inbound.binding, detail))
             return Outcome.DISCARDED
         return Admitted(binding=binding, message=message, document=inbound.document, generation=generation)
 
@@ -347,13 +350,13 @@ class CapabilityPipeline:
         model = FLOW_MODELS.get(output.flow)
         if model is None or output.flow not in self._outputs:
             detail = f"no output binding for {output.flow}"
-            self._fault(state, FaultKind.EGRESS_UNBOUND, admitted, detail, context)
+            self._fault(state, FaultKind.POST_CONTRACT, admitted, detail, context)
             return None
         for path in _platform_pointers(output.flow):
             if _holds(output.document, path):
                 pointer = "/" + "/".join(path)
                 detail = f"set by the logic: {pointer}"
-                self._fault(state, FaultKind.EGRESS_PLATFORM_FIELD, admitted, detail, context)
+                self._fault(state, FaultKind.POST_PLATFORM_FIELD, admitted, detail, context)
                 return None
         envelope = dict(output.document.get("envelope", {}))
         envelope.update(
@@ -369,7 +372,7 @@ class CapabilityPipeline:
             model.model_validate(document)
         except ValidationError as err:
             detail = "; ".join(f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors()[:5])
-            self._fault(state, FaultKind.EGRESS_INVALID, admitted, detail, context)
+            self._fault(state, FaultKind.POST_CONTRACT, admitted, detail, context)
             return None
         return document
 
