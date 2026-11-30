@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/fab-occupied
+version: 1.1.0
+owner: framework
+description: A control parameter of the target is occupied by an allowed intent of another agent that takes precedence,
+  until its outcome arrives or its validity ends
+deprecated: false
+code: FAB-OCCUPIED
+category: mediation
+meaning: A control parameter of the target is occupied by an allowed intent of another agent that takes precedence,
+  until its outcome arrives or its validity ends
+raisedBy: The mediator of the conflict fabric
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: guide
+  ref: Implementation guide v1.3, Section 13.4

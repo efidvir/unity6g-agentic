@@ -1,0 +1,177 @@
+"""The gRPC service of a fabric endpoint (guide Section 13.2, Annex F.4), served over mutual TLS.
+
+The caller's identity is the SPIFFE identity of its certificate, read from the TLS session; the mediator
+decides from it and from its registrations, and the messages' own claims confer nothing. A refusal carries
+a google.rpc.ErrorInfo with its reason code. A verdict that permits action carries the token of Section
+13.6, signed by the endpoint's key. The screening basis, its acknowledgement and the notification stream
+arrive with the screening item of the backlog; until then they answer UNIMPLEMENTED, and a runtime without
+a basis submits every intent (Section 13.8)."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import AsyncIterator, Callable
+from datetime import timedelta
+from typing import Any
+
+import grpc
+import grpc.aio
+import rfc8785
+from u6g.errors import ServiceError, abort
+from u6g.fabric.token import KeySet, Signer, TokenClaims, intent_digest, issue
+from u6g.fabric.v1 import fabric_pb2, fabric_pb2_grpc
+from u6g.names import InstanceName, bare_ref
+from u6g.runtime.latency import SlidingQuantile
+
+from u6g_mediator.mediator import Decision, Mediator
+
+ERROR_DOMAIN = "u6g-mediator"
+MODE = "domain"
+"""The mode of mediation of a domain endpoint, whose verdict latency Health reports (Section 13.11)."""
+KIND = {
+    "allow": fabric_pb2.Verdict.ALLOW,
+    "modify": fabric_pb2.Verdict.MODIFY,
+    "defer": fabric_pb2.Verdict.DEFER,
+    "deny": fabric_pb2.Verdict.DENY,
+}
+LATER = "the screening basis and the notifications are not served yet: submit every intent"
+
+
+def peer_spiffe_id(context: Any) -> str | None:
+    """The SPIFFE identity of the peer's X.509 SVID, as gRPC reads it from the mutual TLS session."""
+    values = context.auth_context().get("peer_spiffe_id") or []
+    return values[0].decode("utf-8") if len(values) == 1 else None
+
+
+class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
+    def __init__(
+        self,
+        mediator: Mediator,
+        signer: Signer,
+        *,
+        identify: Callable[[Any], str | None] = peer_spiffe_id,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self.mediator = mediator
+        self._signer = signer
+        self._identify = identify
+        self._clock = clock
+        self.latency = SlidingQuantile()
+
+    def key_set(self) -> KeySet:
+        """The public key set of the endpoint, for the Actuators' last-mile check."""
+        return KeySet({self._signer.key_id: self._signer.public_key()})
+
+    async def Register(
+        self, request: fabric_pb2.Registration, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.RegistrationResult:
+        try:
+            return self.mediator.register(request, self._identify(context))
+        except ServiceError as err:
+            await abort(context, err, ERROR_DOMAIN)
+
+    async def Submit(
+        self, request: fabric_pb2.Submission, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.Verdict:
+        start = self._clock()
+        try:
+            decision = self.mediator.decide(request, self._identify(context))
+        except ServiceError as err:
+            await abort(context, err, ERROR_DOMAIN)
+        verdict = fabric_pb2.Verdict(
+            kind=KIND[decision.kind],
+            verdict_id=decision.verdict_id,
+            reason_code=decision.reason,
+            resolving_authority=self.mediator.config.issuer,
+            escalated=False,
+        )
+        if decision.modified and decision.intent is not None:
+            verdict.modified_intent = rfc8785.dumps(dict(decision.intent))
+        if decision.retry_at is not None:
+            verdict.retry_at.FromNanoseconds(round(decision.retry_at * 1e9))
+        if decision.permits and not request.dry_run:
+            verdict.token = await self._token(decision)
+        elapsed = self._clock() - start
+        if not request.dry_run:
+            self.latency.record(elapsed)
+        verdict.latency.FromTimedelta(timedelta(seconds=elapsed))
+        return verdict
+
+    async def _token(self, decision: Decision) -> str:
+        intent = decision.intent
+        if intent is None:
+            raise ValueError("a permitting verdict carries its intent")
+        config = self.mediator.config
+        claims = TokenClaims(
+            issuer=config.issuer,
+            audience=InstanceName.parse(decision.instance).workload_identity(config.trust_domain, "act"),
+            instance=decision.instance,
+            generation=decision.generation,
+            verdict_id=decision.verdict_id,
+            issued_at=int(decision.decided_at),
+            expires_at=int(decision.valid_until),
+            verdict=decision.kind,
+            intent=intent_digest(intent),
+            action=bare_ref(intent["actionType"]),
+            targets=tuple(intent["targets"]),
+        )
+        try:
+            return await issue(claims, self._signer)
+        except BaseException:
+            self.mediator.withdraw(decision)
+            raise
+
+    async def Health(
+        self, request: fabric_pb2.HealthRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.HealthReply:
+        reply = fabric_pb2.HealthReply(status=fabric_pb2.HealthReply.SERVING, resolver="reference")
+        p99 = self.latency.quantile(0.99)
+        if p99 is not None:
+            reply.verdict_p99[MODE].FromTimedelta(timedelta(seconds=p99))
+        return reply
+
+    async def Retire(
+        self, request: fabric_pb2.RetireRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.RetireReply:
+        try:
+            ended, released = self.mediator.retire(
+                request.instance, request.generation, self._identify(context)
+            )
+        except ServiceError as err:
+            await abort(context, err, ERROR_DOMAIN)
+        return fabric_pb2.RetireReply(grants_ended=ended, occupancies_released=released)
+
+    async def Deregister(
+        self, request: fabric_pb2.DeregisterRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.Empty:
+        try:
+            self.mediator.deregister(request.instance, self._identify(context))
+        except ServiceError as err:
+            await abort(context, err, ERROR_DOMAIN)
+        return fabric_pb2.Empty()
+
+    async def Screening(
+        self, request: fabric_pb2.ScreeningRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.ScreeningBasis:
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, LATER)
+
+    async def Acknowledge(
+        self, request: fabric_pb2.BasisAck, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> fabric_pb2.Empty:
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, LATER)
+
+    async def Notify(
+        self, request: fabric_pb2.NotifyRequest, context: grpc.aio.ServicerContext[Any, Any]
+    ) -> AsyncIterator[fabric_pb2.Notification]:
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, LATER)
+        yield fabric_pb2.Notification()  # pragma: no cover - abort ends the call
+
+
+def serve(
+    service: FabricService, address: str, credentials: grpc.ServerCredentials
+) -> tuple[grpc.aio.Server, int]:
+    """A server of the service on a secure port; returns it unstarted, with the port it bound."""
+    server = grpc.aio.server()
+    fabric_pb2_grpc.add_ConflictFabricServicer_to_server(service, server)
+    port = server.add_secure_port(address, credentials)
+    return server, port

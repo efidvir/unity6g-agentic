@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "The capability runtime of the UNITY-6G agentic framework, its development kit and shared libraries"
 requires-python = ">=3.12"
 dependencies = [
+    "cryptography>=44",
+    "googleapis-common-protos>=1.66",
     "grpcio>=1.85.4",
     "protobuf>=7.35.1,<8",
     "pydantic>=2.11",

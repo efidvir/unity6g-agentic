@@ -15,14 +15,16 @@
   to-laptop/0002 (2026-11-30)
 - [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
   October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
-- Next: work item 1.1 on the lab node once the cluster exists; 1.14 (the reference mediator), 1.5 (the
-  Analytics Engine runtime) and 1.2 (the state store layer); the fault proxy and the TeraFlowSDN adapter; the
-  catalog's source kind for the monitoring component; [IMPL] 3.2 against the provisional contracts. Change
-  requests gathered for the guide's next release (by the rule of 2026-11-30): our own TeraFlowSDN built from
-  the fork (Sections 19.6, 19.9), the monitoring path of the radio KPIs, the licences of MongoDB and
-  CockroachDB (Annex C), OCUDU's current release (17.2), the version the fault proxy reports. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
-  docs/lab
+- Next: work item 1.1 on the lab node once the cluster exists; 1.5 (the Analytics Engine runtime) and 1.2 (the
+  state store layer); the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
+  component; [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next
+  release (by the rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the
+  monitoring path of the radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current release
+  (17.2), the version the fault proxy reports; from work item 1.14, the reference resolver's precedence and
+  verdict rules (Section 13.4), the intent digest without the fields written after mediation (Section 13.6),
+  a path of the mediator for its key set (Annex F.5) and the reason codes added to the FAB- family (Annex
+  F.10). The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC
+  later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -35,7 +37,7 @@
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | open | | 2026-11-25 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
-| 1.14 | open | | 2026-11-25 |
+| 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7 | 2026-11-30 |
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | open | | 2026-11-25 |
 | 1.6 | open | | 2026-11-25 |
@@ -98,6 +100,12 @@
   the conformance kinds platformFieldSet, deadlineOverrun and logicRestarted of Table F-6, checked against the
   guide's tables; their catalog entries wait for the owner's answer on the category of the runtime's codes
   (question of 2026-11-26); make check -> exit 0
+- 2026-11-30, branch item-1.14-mediator: tests/test_mediator.py -> 58 passed (the four verdicts in scripted
+  cases, ties within a band, occupancy ended by the outcome and by validity, scope, mapping, expiry, dry run,
+  registration and generations; 4 property tests over generated callers, precedences and sequences of up to 25
+  submissions; the token's claims and the last-mile check against changed intents, other audiences,
+  generations, keys, issuers, algorithms and replays; the service over mutual TLS with X.509 SVIDs);
+  make check -> exit 0, pytest 614 passed
 - 2026-11-30, branch item-1.3-authority: authority.proto of Annex F.3 added, buf lint clean, make gen -> 5
   proto files; tests/test_authority.py -> 21 passed (the copy's transitions on a moved clock, a property
   test over 300 sequences, the stream on a real socket through loss, lease, return and another
@@ -282,6 +290,27 @@
   that only the real systems reveal, such as a fact of the real controller or of a partner's code, may take
   effect at once by a decision of this log with the owner's approval, and enter the guide at its next release
   (source: owner) [replaces: the implementation documents follow the code (2026-11-26)]
+- 2026-11-30 The runtime's faults carry the names of guide Annex F.10: the reason codes GEN-STALE, ING-SCHEMA,
+  ING-ENVELOPE, ING-ORIGIN, POST-CONTRACT, POST-PLATFORM-FIELD and GATE-MODEL, and the conformance kinds of
+  Table F-6; their catalog entries wait for the category of the runtime's codes (question of 2026-11-26)
+  (source: guide Annex F.10) [replaces: the runtime's own names of pull request #6]
+- 2026-11-30 The reference resolver decides where Section 13.4 leaves the rule open: a lower band rank precedes,
+  as the descriptor's objective ranks do, and a higher urgency precedes within a band; detection is direct, on
+  the pairs of object and control parameter the catalog's action type sets, parameters compared by catalog
+  identity; an intent no occupant outranks is allowed, one that is outranked gets its first free candidate as a
+  modification, otherwise a deferral to the end of the outranking occupancies within its validity, otherwise a
+  denial (source: implementation, for the owner's approval as a change request)
+- 2026-11-30 The token binds the digest of the intent without the envelope fields the runtime writes after
+  mediation (verdict, correlation, traceparent); keys are named by their RFC 7638 thumbprints; the mediator
+  writes its key set as JWKS to a file until the guide gives it a path (source: implementation, for the
+  owner's approval as a change request)
+- 2026-11-30 The FAB- family gains FAB-EXPIRED, FAB-MALFORMED, FAB-NOT-REGISTERED and FAB-IDENTITY, and
+  FAB-OCCUPIED 1.1.0 names an occupancy by an allowed intent that takes precedence (source: guide Annex F.10,
+  which lists the first entries of each family)
+- 2026-11-30 gRPC refusals carry google.rpc.ErrorInfo from googleapis-common-protos (Apache-2.0), as Annex F's
+  conventions prescribe; the screening basis, its acknowledgement and the notification stream answer
+  UNIMPLEMENTED until work item 2.4, and runtimes without a basis submit every intent (source: guide Annex F,
+  Section 13.8)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
