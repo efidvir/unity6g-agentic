@@ -7147,6 +7147,7 @@ impl<'de> ::serde::Deserialize<'de> for ReasonCode {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ReasonCodeEntry {
+    ///The kind of step that raises the code: the four of [FW] Section 3.6, and runtime for the ingress and egress of a capability runtime and the stages of the Monitoring System and the Analytics Engine.
     pub category: ReasonCodeEntryCategory,
     pub code: ReasonCode,
     ///A deprecated entry stays resolvable; admission warns new descriptors.
@@ -7163,7 +7164,7 @@ pub struct ReasonCodeEntry {
     pub raised_by: ReasonCodeEntryRaisedBy,
     pub version: SemVer,
 }
-///`ReasonCodeEntryCategory`
+///The kind of step that raises the code: the four of [FW] Section 3.6, and runtime for the ingress and egress of a capability runtime and the stages of the Monitoring System and the Analytics Engine.
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -7185,6 +7186,8 @@ pub enum ReasonCodeEntryCategory {
     Actuation,
     #[serde(rename = "lifecycle")]
     Lifecycle,
+    #[serde(rename = "runtime")]
+    Runtime,
 }
 impl ::std::fmt::Display for ReasonCodeEntryCategory {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -7193,6 +7196,7 @@ impl ::std::fmt::Display for ReasonCodeEntryCategory {
             Self::Mediation => f.write_str("mediation"),
             Self::Actuation => f.write_str("actuation"),
             Self::Lifecycle => f.write_str("lifecycle"),
+            Self::Runtime => f.write_str("runtime"),
         }
     }
 }
@@ -7206,6 +7210,7 @@ impl ::std::str::FromStr for ReasonCodeEntryCategory {
             "mediation" => Ok(Self::Mediation),
             "actuation" => Ok(Self::Actuation),
             "lifecycle" => Ok(Self::Lifecycle),
+            "runtime" => Ok(Self::Runtime),
             _ => Err("invalid value".into()),
         }
     }

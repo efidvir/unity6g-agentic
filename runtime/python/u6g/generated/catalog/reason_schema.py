@@ -33,7 +33,10 @@ class ReasonCodeEntry(BaseModel):
     A deprecated entry stays resolvable; admission warns new descriptors.
     """
     code: defs_schema.ReasonCode
-    category: Literal['decision', 'mediation', 'actuation', 'lifecycle']
+    category: Literal['decision', 'mediation', 'actuation', 'lifecycle', 'runtime']
+    """
+    The kind of step that raises the code: the four of [FW] Section 3.6, and runtime for the ingress and egress of a capability runtime and the stages of the Monitoring System and the Analytics Engine.
+    """
     meaning: Annotated[str, Field(min_length=1)]
     raised_by: Annotated[str, Field(alias='raisedBy', min_length=1)]
     provenance: Annotated[list[common_schema.Provenance], Field(min_length=1)]

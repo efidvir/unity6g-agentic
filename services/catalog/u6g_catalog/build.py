@@ -369,6 +369,34 @@ CHECKS = {
 }
 
 
+FAMILY_CATEGORY = {
+    "GEN": "lifecycle",
+    "ADM": "lifecycle",
+    "GATE": "lifecycle",
+    "DEM": "lifecycle",
+    "HOLD": "lifecycle",
+    "DLG": "lifecycle",
+    "BND": "lifecycle",
+    "ING": "runtime",
+    "MS": "runtime",
+    "AE": "runtime",
+    "PRE": "decision",
+    "POST": "decision",
+    "DEC": "decision",
+    "FAB": "mediation",
+    "ACT": "actuation",
+}
+"""The category of each family of reason codes (decision of 2026-12-01): the four of [FW] Section 3.6, and
+runtime for the ingress and egress of a capability runtime and the stages before the Decision Engine."""
+CATEGORY_EXCEPTIONS = {"POST-CONTRACT": "runtime", "POST-PLATFORM-FIELD": "runtime"}
+"""Codes of the POST family that every runtime's egress raises, whatever its capability."""
+
+
+def category_of(code: str) -> str | None:
+    """The category a code belongs to by its family, or None for a family the rule does not know."""
+    return CATEGORY_EXCEPTIONS.get(code) or FAMILY_CATEGORY.get(code.split("-", 1)[0])
+
+
 def _check_codes(catalog: Catalog) -> None:
     owners: dict[str, str] = {}
     for ref, entry in sorted(catalog.entries.items()):
@@ -382,6 +410,13 @@ def _check_codes(catalog: Catalog) -> None:
         owners.setdefault(code, ident)
         if ident.rsplit("/", 1)[-1] != code.lower():
             catalog.find(catalog.files[ref], "identity", f"the entry of {code} is named {code.lower()}")
+        expected = category_of(code)
+        if expected is None:
+            catalog.find(catalog.files[ref], "consistency", f"the family of {code} has no category")
+        elif entry["category"] != expected:
+            catalog.find(
+                catalog.files[ref], "consistency", f"the family of {code} belongs to the category {expected}"
+            )
 
 
 def build_index(catalog: Catalog) -> dict[str, Any]:

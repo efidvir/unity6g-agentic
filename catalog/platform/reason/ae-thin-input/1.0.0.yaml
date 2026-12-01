@@ -1,0 +1,21 @@
+kind: ReasonCode
+id: platform/reason/ae-thin-input
+version: 1.0.0
+owner: framework
+description: 'The coverage of the input lies below the declared minimum: the logic is not invoked and no insight
+  is available'
+deprecated: false
+code: AE-THIN-INPUT
+category: runtime
+meaning: 'The coverage of the input lies below the declared minimum: the logic is not invoked and no insight is
+  available'
+raisedBy: The Analytics Engine runtime
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 5.6'
+- source: guide
+  ref: 'Decision of 2026-12-01: the category runtime'

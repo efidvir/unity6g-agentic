@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/ae-undeclared-type
+version: 1.0.0
+owner: framework
+description: 'The logic returned an insight of a type its descriptor does not declare: the insight is dropped and
+  counted as a conformance fault'
+deprecated: false
+code: AE-UNDECLARED-TYPE
+category: runtime
+meaning: 'The logic returned an insight of a type its descriptor does not declare: the insight is dropped and counted
+  as a conformance fault'
+raisedBy: The Analytics Engine runtime, post-gate
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: guide
+  ref: 'Decision of 2026-12-01: the category runtime'

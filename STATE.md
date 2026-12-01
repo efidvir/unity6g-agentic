@@ -13,8 +13,9 @@
   TeraFlowSDN images of the fork (ddd4aaf) and the OCUDU 26.10 gNB are built and staged on the server; the k3d
   cluster waits for the admin's step (inotify limits, SCTP). This session answered its questions in
   to-laptop/0002 (2026-11-30)
-- [IMPL] 3.2 arrived on 2026-11-30 (T23_Implementation_Spec_v3.2.docx, Chapters 1-12, Annexes A-I). It dates from
-  October and predates [FW] v8 and the rulings since; how it relates to them is an open question below
+- The Implementation Specification 4.0 is being written as a shared doc, "UNITY-6G Agentic Framework —
+  Implementation Specification": it replaces [IMPL] 3.2 and the implementation guide 1.3 (owner, 2026-12-01).
+  Until it is filled, AGENTS.md keeps naming the documents it replaces
 - Next: work item 1.1 on the lab node once the cluster exists; 1.6 (the Decision Engine runtime, whose
   dependencies 1.2, 1.3 and 1.14 are done); the model, feature and source gateways of the runtime; the fault
   proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
@@ -165,7 +166,8 @@
 - 2026-11-26 How the transport adapter learns the interface version of TeraFlowSDN, which the tfs-api does
   not report -> open: the ref of the fork deployed on cersrv-029 is the first source, for work item 1.7
 - 2026-11-26 The category of the reason codes of the runtime's own stages (GEN, ING, PRE, POST, MS, AE):
-  [FW] Section 3.6 names decision, mediation, actuation and lifecycle -> open; those codes wait
+  [FW] Section 3.6 names decision, mediation, actuation and lifecycle -> answered 2026-12-01: the owner left it
+  to the implementation, which adds the category runtime (decision log)
 - 2026-11-26 The UNITY-6G KPIs that kpi/link-availability and kpi/link-capacity-ratio serve, named
   Availability and Capacity for now -> open
 - 2026-11-26 The route into cersrv-029, whose SSH key is on the owner's laptop: a GitHub Actions runner on the
@@ -196,14 +198,18 @@
   times, the AI/ML domains 8), where [FW] v8 hosts the global agents in the AI/ML domains and narrows the
   service-based management bus to service intents and domain control; its agent self-reports have no
   counterpart in [FW] v8. Bring it to a version aligned with [FW] v8 and the platform, or keep it as a reference
-  where it agrees with [FW] v8 -> open
+  where it agrees with [FW] v8 -> answered 2026-12-01: a new specification replaces [IMPL] 3.2 and the guide
+  1.3 and carries everything needed from them (decision log)
 - 2026-11-30 DEVICEDRIVER_CERAGON = 22 collides with upstream TeraFlowSDN v8.0.0 (22 = NETCONF_OC_PLUGGABLE):
   renumber at the fork's rebase onto v8, which changes every image -> open
 - 2026-11-30 How an Analytics Engine emits that no insight is available: [IMPL] 3.2 says insight_unavailable is
   emitted, without its form, and the guide's insight envelope has no field for it. The runtime publishes nothing,
   reports the situation with its reason code, and the consumer finds the insight unavailable from the flow's
   freshness; the codes AE-THIN-INPUT, AE-STALE-INPUT, AE-MODEL-UNAVAILABLE and AE-DRIFT extend the AE- family
-  and wait, with the runtime's other codes, for their category (question of 2026-11-26) -> open
+  and enter the catalog in the category runtime -> proposal 2026-12-01, for the owner's approval: the runtime
+  publishes an unavailable insight, with no payload and with its reason and the time it holds until, one per
+  subject on the same flow, at the change and again at each freshness interval; the consumer applies its
+  declared behavior for unavailable insight at once, and freshness stays the backstop for an engine that is down
 - 2026-11-30 The lab's stream layer: a single-node Kafka in u6g-aeros (the image already approved, about 0.5 CPU
   and 1 GiB), one topic per domain keyed on object and metric -> open, with the laptop session's plan for step 6
 
@@ -347,6 +353,22 @@
   (insight_unavailable, degrade_confidence, declared_fallback, emit_with_validity_flag, previous_model,
   signal_only, signal_and_fallback, signal_and_unavailable) (source: implementation, for the owner's approval as
   a change request)
+- 2026-12-01 The owner approves the change requests of work items 1.14, 1.5 and 1.2: the reference resolver's
+  precedence and verdict rules, the intent digest without the fields written after mediation, the key set of
+  the mediator written to a file until a path serves it, the reason codes added to the FAB- family, the
+  analytics settings of the runtime configuration with the order of the situations and the staleness taken from
+  the input flow's freshness, the unique member of rate_check.lua and budget_take.lua, txq_release.lua and the
+  hash of the logic's state (source: owner)
+- 2026-12-01 Reason codes fall in five categories: decision, mediation, actuation and lifecycle of [FW] Section
+  3.6, and runtime, for the ingress and egress of a capability runtime and the stages of the Monitoring System
+  and the Analytics Engine. The category follows the family: GEN, ADM, GATE, DEM, HOLD, DLG, BND lifecycle; ING,
+  MS, AE runtime; PRE, POST, DEC decision; FAB mediation; ACT actuation; POST-CONTRACT and POST-PLATFORM-FIELD,
+  which every runtime's egress raises, runtime. The catalog checks the rule; the runtime's codes enter it; [FW]'s
+  next version takes the fifth category (source: owner, who left the choice to the implementation)
+  [replaces: the runtime's codes wait for their category (2026-11-30)]
+- 2026-12-01 One new specification, version 4.0, replaces [IMPL] 3.2 and the implementation guide 1.3, and
+  carries everything needed from them, the decisions of this log and the change requests gathered; it is
+  written as a shared doc (source: owner)
 - 2026-11-30 The listing of rate_check.lua in guide Section 7.4 records a reservation under its time alone, so two
   reservations of concurrent replicas in the same millisecond count once and the limit can be passed; the
   property test of work item 1.2 found it. The script records each reservation under a unique member, and

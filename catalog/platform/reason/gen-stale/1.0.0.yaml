@@ -1,0 +1,20 @@
+kind: ReasonCode
+id: platform/reason/gen-stale
+version: 1.0.0
+owner: framework
+description: The request or message is of a retired generation of the instance
+deprecated: false
+code: GEN-STALE
+category: lifecycle
+meaning: The request or message is of a retired generation of the instance
+raisedBy: Every interface, with the status FAILED_PRECONDITION; the ingress stage of every runtime, which discards
+  the message
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 9.6.1'
+- source: guide
+  ref: 'Decision of 2026-12-01: the categories of the runtime''s codes'
