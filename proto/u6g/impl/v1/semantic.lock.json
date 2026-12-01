@@ -141,7 +141,8 @@
         "redecision": 12,
         "verdict": 13,
         "correlation": 14,
-        "traceparent": 15
+        "traceparent": 15,
+        "approval": 16
       },
       "reserved": {}
     },

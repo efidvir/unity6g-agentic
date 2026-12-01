@@ -281,6 +281,10 @@ pub struct IntentEnvelope {
     /// Computed by the platform.
     #[prost(message, optional, tag = "12")]
     pub redecision: ::core::option::Option<RedecisionBudget>,
+    /// The reference of the approval an intent carries when it is formed again after a recommendation
+    /// of the advisory state. Computed by the platform.
+    #[prost(string, optional, tag = "16")]
+    pub approval: ::core::option::Option<::prost::alloc::string::String>,
     /// Computed by the platform.
     #[prost(message, optional, tag = "13")]
     pub verdict: ::core::option::Option<VerdictRef>,

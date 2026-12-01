@@ -68,13 +68,14 @@ class Provenance(BaseModel):
         'device-api',
         'framework',
         'guide',
+        'specification',
     ]
     """
-    The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework or the implementation guide.
+    The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework, the implementation guide or the Implementation Specification that replaces it.
     """
     ref: Annotated[str, Field(min_length=1)]
     """
-    The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW] or of the guide.
+    The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW], of the guide or of the specification.
     """
 
 

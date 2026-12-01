@@ -134,6 +134,9 @@ type CorrelationId = Annotated[str, Field(pattern='^cor-[0-9a-z]+(?:-[0-9a-z]+)*
 type VerdictId = Annotated[str, Field(pattern='^vrd-[0-9a-z]+(?:-[0-9a-z]+)*$')]
 
 
+type ApprovalId = Annotated[str, Field(pattern='^apr-[0-9a-z]+(?:-[0-9a-z]+)*$')]
+
+
 type EvidenceId = Annotated[
     str, Field(pattern='^(?:obs|ins)-[0-9a-z]+(?:-[0-9a-z]+)*$')
 ]

@@ -88,7 +88,7 @@
       ],
       "properties": {
         "source": {
-          "description": "The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework or the implementation guide.",
+          "description": "The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework, the implementation guide or the Implementation Specification that replaces it.",
           "type": "string",
           "enum": [
             "teraflowsdn",
@@ -98,11 +98,12 @@
             "ieee",
             "device-api",
             "framework",
-            "guide"
+            "guide",
+            "specification"
           ]
         },
         "ref": {
-          "description": "The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW] or of the guide.",
+          "description": "The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW], of the guide or of the specification.",
           "type": "string",
           "minLength": 1
         }

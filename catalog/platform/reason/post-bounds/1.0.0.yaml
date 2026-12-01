@@ -1,0 +1,23 @@
+kind: ReasonCode
+id: platform/reason/post-bounds
+version: 1.0.0
+owner: framework
+description: 'The proposal lies outside the action space: an undeclared action type or parameter, a value outside
+  its bounds as the grant and the authority state narrow them, an urgency outside the declared levels, or a validity
+  beyond the longest declared; suppressed'
+deprecated: false
+code: POST-BOUNDS
+category: decision
+meaning: 'The proposal lies outside the action space: an undeclared action type or parameter, a value outside its
+  bounds as the grant and the authority state narrow them, an urgency outside the declared levels, or a validity
+  beyond the longest declared; suppressed'
+raisedBy: The post-gate of the Decision Engine runtime, on each proposal and on each intent formed again
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 11.3
+- source: specification
+  ref: Implementation Specification 4.0, Annex C.2
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 6.3'

@@ -1,0 +1,21 @@
+kind: ReasonCode
+id: platform/reason/post-stability
+version: 1.0.0
+owner: framework
+description: A cooldown, a reversal hold, the largest step or the rate limit per target refuses the proposal, checked
+  against the state store; suppressed
+deprecated: false
+code: POST-STABILITY
+category: decision
+meaning: A cooldown, a reversal hold, the largest step or the rate limit per target refuses the proposal, checked
+  against the state store; suppressed
+raisedBy: The post-gate of the Decision Engine runtime, on each proposal and on each intent formed again
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Sections 11.3 and 11.4
+- source: specification
+  ref: Implementation Specification 4.0, Annex C.2
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 6.3.4'

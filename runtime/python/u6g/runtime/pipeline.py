@@ -10,13 +10,20 @@
    against its schema and published on each output binding of its flow.
 
 The pipeline is the same for the four capabilities. What differs is plugged in: the two gates, the platform's
-envelope fields of each flow, and the failure behavior. Every check counts its faults against the binding."""
+envelope fields of each flow, and the failure behavior. Every check counts its faults against the binding.
+
+The Decision Engine plugs in three things more (specification Section 11): gates that read the state store
+and so answer as awaitables, a pre-gate that may answer with a response the runtime formed itself (the safe
+intent), and a mediation stage between stamping and publication, which returns the documents to publish for
+each stamped output. The pipeline validates every document the stage returns against its flow's schema again
+before it publishes it."""
 
 import asyncio
+import inspect
 import secrets
 import time
 import uuid
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -91,11 +98,15 @@ class Admitted:
 
 @dataclass(frozen=True)
 class GateDecision:
-    """The pre-gate's answer: invoke the logic with this request, apply a declared behavior, or hold."""
+    """The pre-gate's answer: invoke the logic with this request, apply a declared behavior, hold, or answer
+    with a response the runtime formed itself."""
 
     invoke: bool
     request: Message | None = None
     situation: str | None = None
+    response: Message | None = None
+    """A response of the logic's contract formed by the runtime (a Decision Engine's safe intent); the
+    post-gate, egress and mediation apply to it as to the logic's own."""
 
     @classmethod
     def call(cls, request: Message) -> "GateDecision":
@@ -108,6 +119,10 @@ class GateDecision:
     @classmethod
     def hold(cls) -> "GateDecision":
         return cls(invoke=False)
+
+    @classmethod
+    def respond(cls, response: Message) -> "GateDecision":
+        return cls(invoke=False, response=response)
 
 
 @dataclass(frozen=True)
@@ -128,11 +143,23 @@ class StampContext:
 
 
 class PreGate(Protocol):
-    def evaluate(self, admitted: Admitted, authority: Any) -> GateDecision: ...
+    def evaluate(self, admitted: Admitted, authority: Any) -> GateDecision | Awaitable[GateDecision]: ...
 
 
 class PostGate(Protocol):
-    def evaluate(self, response: Message, admitted: Admitted, authority: Any) -> Sequence[Output]: ...
+    def evaluate(
+        self, response: Message, admitted: Admitted, authority: Any
+    ) -> Sequence[Output] | Awaitable[Sequence[Output]]: ...
+
+
+class Mediation(Protocol):
+    """The stage between stamping and publication: for one stamped output, the documents to publish now. None
+    where the output waits (a deferral, a recommendation) or is dropped; the output with its verdict; or a
+    document the stage formed in its place (a modification, a safe intent)."""
+
+    async def mediate(
+        self, output: Output, document: Mapping[str, Any], admitted: Admitted, context: StampContext
+    ) -> Sequence[Mapping[str, Any]]: ...
 
 
 class EnvelopeFields(Protocol):
@@ -187,6 +214,13 @@ def new_traceparent() -> str:
     return f"00-{secrets.token_hex(16)}-{secrets.token_hex(8)}-01"
 
 
+async def _resolved[T](answer: T | Awaitable[T]) -> T:
+    """A gate's answer, awaited where the gate answers with an awaitable."""
+    if inspect.isawaitable(answer):
+        return await answer
+    return answer
+
+
 def parameters_struct(config: RuntimeConfig) -> struct_pb2.Struct:
     """The descriptor's parameter block as the logic receives it, uninterpreted."""
     block = struct_pb2.Struct()
@@ -218,6 +252,7 @@ class CapabilityPipeline:
         bindings: Bindings,
         failure_policy: FailurePolicy,
         authority: AuthoritySource,
+        mediation: Mediation | None = None,
         faults: FaultLog | None = None,
         restart_after: int = 3,
         clock: Callable[[], float] = time.perf_counter,
@@ -238,6 +273,7 @@ class CapabilityPipeline:
         self._bindings = bindings
         self._failure_policy = failure_policy
         self._authority = authority
+        self._mediation = mediation
         self._restart_after = restart_after
         self._clock = clock
         self._wall = wall
@@ -274,52 +310,67 @@ class CapabilityPipeline:
         authority = self._authority.snapshot()
 
         # 2. Pre-gate
-        decision = self._pre_gate.evaluate(admitted, authority)
-        if not decision.invoke or decision.request is None:
+        decision = await _resolved(self._pre_gate.evaluate(admitted, authority))
+        invoked = decision.response is None
+        if invoked and (not decision.invoke or decision.request is None):
             if decision.situation is None:
                 return self._close(state, Outcome.HELD, logic_seconds=0.0)
             await self._failure_policy.apply(decision.situation, admitted, None)
             return self._close(state, Outcome.REFUSED, logic_seconds=0.0)
-
-        # 3. The logic, within its deadline
         context = self._context(admitted)
-        request = self._with_invocation(decision.request, context)
-        logic_started = self._clock()
-        try:
-            async with asyncio.timeout(self.deadline):
-                response = await self._logic.invoke(self.capability, request, self.deadline)
-        except (DeadlineExceeded, TimeoutError) as err:
+
+        # 3. The logic, within its deadline; or the response the runtime formed itself
+        logic_seconds = 0.0
+        if decision.response is not None:
+            response = decision.response
+        else:
+            if decision.request is None:  # excluded above; kept for the type checker
+                return self._close(state, Outcome.HELD, logic_seconds=0.0)
+            request = self._with_invocation(decision.request, context)
+            logic_started = self._clock()
+            try:
+                async with asyncio.timeout(self.deadline):
+                    response = await self._logic.invoke(self.capability, request, self.deadline)
+            except (DeadlineExceeded, TimeoutError) as err:
+                logic_seconds = self._clock() - logic_started
+                detail = f"no answer within {self.deadline} s"
+                self._fault(state, FaultKind.DEADLINE_OVERRUN, admitted, detail, context)
+                self._overruns += 1
+                if self._overruns >= self._restart_after:
+                    overruns = f"{self._overruns} overruns"
+                    self._fault(state, FaultKind.LOGIC_RESTARTED, admitted, overruns, context)
+                    self._overruns = 0
+                await self._failure_policy.apply(Situation.DEADLINE_EXCEEDED, admitted, err)
+                return self._close(state, Outcome.FAILED, logic_seconds, context.invocation)
+            except LogicError as err:
+                logic_seconds = self._clock() - logic_started
+                self._fault(state, FaultKind.LOGIC_ERROR, admitted, str(err), context)
+                await self._failure_policy.apply(Situation.LOGIC_ERROR, admitted, err)
+                return self._close(state, Outcome.FAILED, logic_seconds, context.invocation)
             logic_seconds = self._clock() - logic_started
-            detail = f"no answer within {self.deadline} s"
-            self._fault(state, FaultKind.DEADLINE_OVERRUN, admitted, detail, context)
-            self._overruns += 1
-            if self._overruns >= self._restart_after:
-                self._fault(state, FaultKind.LOGIC_RESTARTED, admitted, f"{self._overruns} overruns", context)
-                self._overruns = 0
-            await self._failure_policy.apply(Situation.DEADLINE_EXCEEDED, admitted, err)
-            return self._close(state, Outcome.FAILED, logic_seconds, context.invocation)
-        except LogicError as err:
-            logic_seconds = self._clock() - logic_started
-            self._fault(state, FaultKind.LOGIC_ERROR, admitted, str(err), context)
-            await self._failure_policy.apply(Situation.LOGIC_ERROR, admitted, err)
-            return self._close(state, Outcome.FAILED, logic_seconds, context.invocation)
-        logic_seconds = self._clock() - logic_started
-        self._overruns = 0
+            self._overruns = 0
 
         # 4. Post-gate
-        outputs = self._post_gate.evaluate(response, admitted, authority)
+        outputs = await _resolved(self._post_gate.evaluate(response, admitted, authority))
 
-        # 5. Egress
+        # 5. Egress, with the mediation stage between stamping and publication where one is plugged in
         published: list[tuple[str, Mapping[str, Any]]] = []
         for output in outputs:
             document = self._egress(output, admitted, context, state)
             if document is None:
                 continue
-            for binding in self._outputs[output.flow]:
-                await self._bindings.publish(binding, document)
-                published.append((binding, document))
+            documents: Sequence[Mapping[str, Any]] = [document]
+            if self._mediation is not None:
+                mediated = await self._mediation.mediate(output, document, admitted, context)
+                documents = [d for d in mediated if self._valid(output.flow, d, admitted, context, state)]
+            for final in documents:
+                for binding in self._outputs[output.flow]:
+                    await self._bindings.publish(binding, final)
+                    published.append((binding, final))
         outcome = Outcome.PUBLISHED if published else Outcome.QUIET
-        return self._close(state, outcome, logic_seconds, context.invocation, tuple(published))
+        return self._close(
+            state, outcome, logic_seconds, context.invocation, tuple(published), invoked=invoked
+        )
 
     def _ingress(self, inbound: Inbound, state: _CycleState) -> Admitted | Outcome:
         binding = self._inputs.get(inbound.binding)
@@ -368,13 +419,26 @@ class CapabilityPipeline:
         )
         envelope.update(self._envelope.fields(output, admitted, context))
         document = {**output.document, "envelope": envelope}
+        if not self._valid(output.flow, document, admitted, context, state):
+            return None
+        return document
+
+    def _valid(
+        self,
+        flow: str,
+        document: Mapping[str, Any],
+        admitted: Admitted,
+        context: StampContext,
+        state: _CycleState,
+    ) -> bool:
+        """Whether a document holds its flow's schema; a document that does not is refused and counted."""
         try:
-            model.model_validate(document)
+            FLOW_MODELS[flow].model_validate(document)
         except ValidationError as err:
             detail = "; ".join(f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors()[:5])
             self._fault(state, FaultKind.POST_CONTRACT, admitted, detail, context)
-            return None
-        return document
+            return False
+        return True
 
     def _context(self, admitted: Admitted) -> StampContext:
         envelope = admitted.document.get("envelope", {})
@@ -416,10 +480,12 @@ class CapabilityPipeline:
         logic_seconds: float,
         invocation: str | None = None,
         published: tuple[tuple[str, Mapping[str, Any]], ...] = (),
+        *,
+        invoked: bool = True,
     ) -> Cycle:
         total = self._clock() - state.started
         overhead = max(0.0, total - logic_seconds)
-        if outcome in (Outcome.PUBLISHED, Outcome.QUIET, Outcome.FAILED):
+        if invoked and outcome in (Outcome.PUBLISHED, Outcome.QUIET, Outcome.FAILED):
             self.logic_latency.record(logic_seconds)
         self.overhead.record(overhead)
         return Cycle(outcome, invocation, published, tuple(state.faults), logic_seconds, overhead)

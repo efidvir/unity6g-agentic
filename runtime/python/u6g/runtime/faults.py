@@ -37,6 +37,19 @@ class FaultKind(StrEnum):
     """Describe answered with another build than the descriptor pins: the gate's model check fails."""
     AE_UNDECLARED_TYPE = "AE-UNDECLARED-TYPE"
     """An Analytics Engine's logic returned an insight of a type its descriptor does not declare: dropped."""
+    POST_BOUNDS = "POST-BOUNDS"
+    """A Decision Engine's proposal outside its action space: an undeclared action type or parameter, a value
+    outside its bounds as the authority narrows them, an urgency outside the declared levels, or a validity
+    beyond the longest declared (specification Section 11.3)."""
+    POST_SCOPE = "POST-SCOPE"
+    """A proposal for a target outside the granted control scope, or for a parameter a hold withdrew."""
+    POST_CONSTRAINT = "POST-CONSTRAINT"
+    """A declared constraint does not hold, or is not known to hold, over the state of a target."""
+    POST_RATIONALE = "POST-RATIONALE"
+    """The rationale names evidence not supplied, an objective not the agent's, an undeclared constraint or
+    an undeclared reason code ([FW] 6.5)."""
+    POST_STABILITY = "POST-STABILITY"
+    """A cooldown, reversal hold, largest step or rate limit refuses the proposal, against the state store."""
 
 
 CONFORMANCE_FAULTS: dict[FaultKind, str] = {
@@ -44,8 +57,14 @@ CONFORMANCE_FAULTS: dict[FaultKind, str] = {
     FaultKind.DEADLINE_OVERRUN: "deadlineOverrun",
     FaultKind.LOGIC_RESTARTED: "logicRestarted",
     FaultKind.AE_UNDECLARED_TYPE: "undeclaredInsightType",
+    FaultKind.POST_BOUNDS: "suppressedIntent",
+    FaultKind.POST_SCOPE: "suppressedIntent",
+    FaultKind.POST_CONSTRAINT: "suppressedIntent",
+    FaultKind.POST_RATIONALE: "suppressedIntent",
+    FaultKind.POST_STABILITY: "suppressedIntent",
 }
-"""The faults that count against the agent itself, with their kind of conformance fault (guide Table F-6)."""
+"""The faults that count against the agent itself, with their kind of conformance fault (specification Annex
+C.3)."""
 
 
 @dataclass(frozen=True)
@@ -55,6 +74,13 @@ class Fault:
     detail: str
     invocation: str | None = None
     at: float = field(default_factory=time.time)
+    conformance: str | None = None
+    """The kind of conformance fault where the capability counts one its kind alone does not imply: a
+    Decision Engine's proposal suppressed for its contract counts suppressedIntent (Section 11.3)."""
+
+    @property
+    def conformance_kind(self) -> str | None:
+        return self.conformance or CONFORMANCE_FAULTS.get(self.kind)
 
 
 class FaultLog:
@@ -62,12 +88,19 @@ class FaultLog:
 
     def __init__(self, keep: int = 1024) -> None:
         self._counts: Counter[tuple[FaultKind, str | None]] = Counter()
+        self._conformance: Counter[str] = Counter()
         self._events: deque[Fault] = deque(maxlen=keep)
 
     def record(self, fault: Fault) -> Fault:
         self._counts[(fault.kind, fault.binding)] += 1
+        if fault.conformance_kind is not None:
+            self._conformance[fault.conformance_kind] += 1
         self._events.append(fault)
         return fault
+
+    def conformance(self, kind: str) -> int:
+        """The conformance faults of a kind, such as suppressedIntent, that count against the agent."""
+        return self._conformance[kind]
 
     def count(self, kind: FaultKind, binding: str | None = None) -> int:
         """The faults of a kind, on one binding or, with binding None, on all of them."""

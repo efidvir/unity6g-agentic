@@ -95,6 +95,10 @@
       "type": "string",
       "pattern": "^vrd-[0-9a-z]+(?:-[0-9a-z]+)*$"
     },
+    "ApprovalId": {
+      "type": "string",
+      "pattern": "^apr-[0-9a-z]+(?:-[0-9a-z]+)*$"
+    },
     "EvidenceId": {
       "description": "The identity of an observation or an insight used as evidence.",
       "type": "string",

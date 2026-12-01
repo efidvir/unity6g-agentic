@@ -69,6 +69,9 @@
     "analytics": {
       "$ref": "#/$defs/Analytics"
     },
+    "decision": {
+      "$ref": "#/$defs/Decision"
+    },
     "stability": {
       "type": "array",
       "items": {
@@ -510,6 +513,206 @@
             "signalAndFallback",
             "signalAndWithdraw"
           ]
+        }
+      }
+    },
+    "Decision": {
+      "description": "The settings of a Decision Engine (specification Section 11), resolved by the agent host from the descriptor's decision function, action space, objectives and failure policy.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "consumes",
+        "maxInputStaleness",
+        "objectives",
+        "actionSpace",
+        "constraints",
+        "maxIntentValidity",
+        "urgencyLevels",
+        "policy"
+      ],
+      "properties": {
+        "contract": {
+          "description": "The contract of the intent flow.",
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "consumes": {
+          "description": "The insight types the logic requires; empty for a Decision Engine that consumes observations alone.",
+          "type": "array",
+          "items": {
+            "$ref": "../common/defs.schema.json#/$defs/Name"
+          }
+        },
+        "maxInputStaleness": {
+          "description": "The greatest age of an input's event time before the input is stale: the freshness of the input flow.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "objectives": {
+          "description": "The agent's objectives by name, in the order of their ranks.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../common/defs.schema.json#/$defs/Name"
+          }
+        },
+        "actionSpace": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ActionSetting"
+          }
+        },
+        "constraints": {
+          "description": "The conditions the agent holds itself to, each evaluated over the state of every target.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConstraintSetting"
+          }
+        },
+        "maxIntentValidity": {
+          "description": "The longest validity an intent may request.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "urgencyLevels": {
+          "description": "The number of urgency levels the agent orders its own intents with; urgency runs from 0 to one less.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "policy": {
+          "$ref": "#/$defs/DecisionPolicy"
+        }
+      }
+    },
+    "ActionSetting": {
+      "description": "An action type of the action space: the object class of its targets and the bounds of its parameters.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "objectClass",
+        "parameters"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "objectClass": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "parameters": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ParameterSetting"
+          }
+        }
+      }
+    },
+    "ParameterSetting": {
+      "description": "A parameter of an action type: its key in the intent's payload, the control parameter it sets, and its bounds: the permitted values, or a range with a step.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "parameter"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "../common/defs.schema.json#/$defs/CamelName"
+        },
+        "parameter": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "ConstraintSetting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "condition"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "condition": {
+          "$ref": "../common/defs.schema.json#/$defs/Condition"
+        }
+      }
+    },
+    "DecisionPolicy": {
+      "description": "The declared responses of a Decision Engine that its gates do not carry: to an unavailable insight and to an unresolved conflict, and the safe intent the responses may select.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unavailableInsight",
+        "unresolvedConflict"
+      ],
+      "properties": {
+        "unavailableInsight": {
+          "type": "string",
+          "enum": [
+            "noAction",
+            "safeIntent",
+            "advisory"
+          ]
+        },
+        "unresolvedConflict": {
+          "type": "string",
+          "enum": [
+            "defer",
+            "safeIntent",
+            "abandon"
+          ]
+        },
+        "safeIntent": {
+          "$ref": "#/$defs/SafeIntentSetting"
+        }
+      }
+    },
+    "SafeIntentSetting": {
+      "description": "The safe intent the descriptor declares within its action space: one parameter of an action type stepped from its current value, with the reason code it carries.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "parameter",
+        "step",
+        "reasonCode"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "parameter": {
+          "$ref": "../common/defs.schema.json#/$defs/CamelName"
+        },
+        "step": {
+          "type": "integer",
+          "minimum": -16,
+          "maximum": 16
+        },
+        "reasonCode": {
+          "$ref": "../common/defs.schema.json#/$defs/ReasonCode"
         }
       }
     }
