@@ -6,30 +6,23 @@
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
   the TeraFlowSDN fork
-- Two sessions: this one writes the code and keeps this file and the guide; a Claude Code session on the
+- Two sessions: this one writes the code and keeps this file and the specification; a Claude Code session on the
   owner's laptop does the work on cersrv-029. They exchange messages through the folder u6g-handover in the
   laptop's Downloads (its README.md sets the form; HANDOVER.md is the laptop session's brief)
 - The lab (laptop session, messages 0001-0008 of 2026-11-26 to 2026-11-30): the plan is approved; the
   TeraFlowSDN images of the fork (ddd4aaf) and the OCUDU 26.10 gNB are built and staged on the server; the k3d
   cluster waits for the admin's step (inotify limits, SCTP). This session answered its questions in
   to-laptop/0002 (2026-11-30)
-- The Implementation Specification 4.0 is being written as a shared doc, "UNITY-6G Agentic Framework —
-  Implementation Specification": it replaces [IMPL] 3.2 and the implementation guide 1.3 (owner, 2026-12-01).
-  Until it is filled, AGENTS.md keeps naming the documents it replaces
-- Next: work item 1.1 on the lab node once the cluster exists; 1.6 (the Decision Engine runtime, whose
-  dependencies 1.2, 1.3 and 1.14 are done); the model, feature and source gateways of the runtime; the fault
-  proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
-  component; [IMPL] 3.2 against the provisional contracts. Change requests gathered for the guide's next
-  release (by the rule of 2026-11-30): our own TeraFlowSDN built from the fork (Sections 19.6, 19.9), the
-  monitoring path of the radio KPIs, the licences of MongoDB and CockroachDB (Annex C), OCUDU's current release
-  (17.2), the version the fault proxy reports; from work item 1.14, the reference resolver's precedence and
-  verdict rules (Section 13.4), the intent digest without the fields written after mediation (Section 13.6),
-  a path of the mediator for its key set (Annex F.5) and the reason codes added to the FAB- family (Annex
-  F.10); from work item 1.5, the analytics settings of the runtime configuration (Annex F.11), the order of the
-  situations and the staleness taken from the input flow's freshness (Section 6.7); from work item 1.2, the
-  unique member of rate_check.lua (Section 7.4), the script txq_release.lua and the hash of the logic's state
-  (Annex F.8). The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC
-  later) stay in docs/lab
+- The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
+  shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
+  implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
+  for the guide's next release (its Section 29.2). AGENTS.md names it. Its Section 29.3 holds five proposals
+  for the owner's approval (Questions below)
+- Next: 1.6 (the Decision Engine runtime, whose dependencies 1.2, 1.3 and 1.14 are done); work item 1.1 on
+  the lab node once the cluster exists; the model, feature and source gateways of the runtime; the fault
+  proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component. The lab's
+  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay
+  in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -137,8 +130,16 @@
   generation, the file stand-in)
 - Pipeline, workflow ci, job check -> success on the push of item-1.3-authority (run 46423902999) and on
   pull request #7 (run 46424027774)
+- 2026-12-01, branch item-1.2-state, the reason codes in five categories and the runtime's codes entered
+  (commit 20755cb): pipeline, workflow ci, job check -> success on the push (run 46603514815) and on pull
+  request #10 (run 46603523512)
 
 ## Documents delivered
+- UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
+  owner's: one document of formats, interfaces, behaviour and practice, replacing [IMPL] 3.2 and the
+  implementation guide 1.3; 29 sections and Annexes A (interfaces), B (runtime configuration), C (reason
+  codes and conformance faults) and D (glossary and references); four drawings: the platform, the runtime's
+  five stages, the authority states, the fabric's flow
 - UNITY6G_Agentic_Implementation_Guide_v1.3.docx, version 1.3, 2026-11-26, 223 pages: the real TeraFlowSDN of
   the lab with a fault proxy where version 1.2 had a mock controller (Sections 19.6 and 19.9, Chapters 20, 22
   and 25, Annex G), the exact catalog (Sections 11.4 and 17.1, Table 17-1), the radio KPIs and the Monitoring
@@ -152,7 +153,9 @@
 
 ## Questions for the owner
 - 2026-11-22 The current file of [IMPL] version 3.2, whose Annex A gives the schemas of item 0.2 (guide
-  Section 23.4, question 1) -> open
+  Section 23.4, question 1) -> answered 2026-12-01: the specification 4.0 replaces [IMPL] 3.2 and carries its
+  message catalog, envelopes and payload list (Annex A); whether the provisional contracts become its
+  contracts is its proposal 5 (Section 29.3)
 - 2026-11-25 The license of the platform's code, which the LICENSE file records (question 11) -> open
 - 2026-11-25 The first tuple: transport link assurance, the guide's reference agent, or a contributed logic
   of the owner's choice -> open; link assurance assumed
@@ -176,8 +179,8 @@
   (Downloads/cersrv029_probe.sh) and the output comes back through the Downloads folder -> answered
   2026-11-26: a Claude Code session on the laptop does the work on the server, and the two sessions exchange
   messages through Downloads/u6g-handover
-- 2026-11-26 [IMPL] version 3.2, for Annex B, whose fields the exact catalog follows -> open; the owner is
-  looking for the file
+- 2026-11-26 [IMPL] version 3.2, for Annex B, whose fields the exact catalog follows -> answered 2026-12-01
+  by the specification 4.0, which replaces it
 - 2026-11-26 Which features of the radio driver were exercised on the MultiHaul MH-T261: the portfolio marks the
   product's API as checked, and the catalog marks an entry verified only for what was exercised; until then
   every device-dependent entry is provisional -> open
@@ -212,6 +215,16 @@
   declared behavior for unavailable insight at once, and freshness stays the backstop for an engine that is down
 - 2026-11-30 The lab's stream layer: a single-node Kafka in u6g-aeros (the image already approved, about 0.5 CPU
   and 1 GiB), one topic per domain keyed on object and metric -> open, with the laptop session's plan for step 6
+- 2026-12-01 The proposals of the specification 4.0, Section 29.3, for the owner's approval: (1) the unavailable
+  insight (the question of 2026-11-30 above); (2) the names of the agent-support module's messages,
+  GlobalAgentRegistration, GenerationRequest, DelegationRequest, DelegationResult, DelegationActivation,
+  DelegationWithdrawal and DelegationReport; (3) FAB-AWAITING-CONFIRMATION for a resolution awaiting human
+  confirmation at the deadline, replacing [IMPL] 3.2's mediation.awaiting_confirmation; (4) a silent resolver
+  ends the call with DEADLINE_EXCEEDED and FAB-RESOLVER-TIMEOUT, which the runtime handles as an unresolved
+  conflict; (5) the provisional contracts below become the contracts of the specification, and the list
+  closes -> open
+- 2026-12-01 Whether a snapshot of the specification goes into this repository, which is public, so that coding
+  agents can read it beside the code, or stays in the shared doc alone -> open
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -369,6 +382,9 @@
 - 2026-12-01 One new specification, version 4.0, replaces [IMPL] 3.2 and the implementation guide 1.3, and
   carries everything needed from them, the decisions of this log and the change requests gathered; it is
   written as a shared doc (source: owner)
+- 2026-12-01 AGENTS.md names the specification 4.0 as the document of formats, interfaces, behaviour and
+  practice, and [FW] 8 as the document of concepts; the replaced documents stay as history (source: owner's
+  decision of the same day)
 - 2026-11-30 The listing of rate_check.lua in guide Section 7.4 records a reservation under its time alone, so two
   reservations of concurrent replicas in the same millisecond count once and the limit can be passed; the
   property test of work item 1.2 found it. The script records each reservation under a unique member, and
