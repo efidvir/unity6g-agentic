@@ -6,7 +6,7 @@ record before it acts, so that a restart resumes each open transaction where it 
 
 - claimed: an intent whose validity ended in the queue closes rejected with ACT-EXPIRED;
 - prepared: the controller's interface version against the accepted range, the target read through the
-  adapter as the rollback snapshot, the preconditions over the snapshot and the latest observations, the
+  adapter as the rollback snapshot, the preconditions over the snapshot and the latest readings, the
   rate allowance reserved, and Translate within its deadline, whose commands must map to the operations the
   action type may use on this target;
 - submitting: the attempt and its time are recorded, then the commands go to the adapter with the
@@ -38,8 +38,8 @@ from google.protobuf import json_format, timestamp_pb2
 from pydantic import ValidationError
 
 from u6g.act.adapter import BindingFault, Command, SouthboundAdapter
-from u6g.act.observe import Observations, Seen
-from u6g.act.settings import ActAction, ActSettings
+from u6g.act.readback import ReadBack, ReadBackUnavailable, Reading, Seen
+from u6g.act.settings import ActAction, ActSettings, names
 from u6g.common.v1 import common_pb2
 from u6g.cond import evaluate
 from u6g.contracts import ExecutionFeedback
@@ -179,7 +179,7 @@ class TransactionEngine:
         store: StateStore,
         adapter: SouthboundAdapter,
         logic: Logic,
-        observations: Observations,
+        read_back: ReadBack,
         publish: Callable[[Mapping[str, Any]], Awaitable[None]],
         report: Callable[[ActuationEvent], None],
         faults: FaultLog,
@@ -194,7 +194,7 @@ class TransactionEngine:
         self._store = store
         self._adapter = adapter
         self._logic = logic
-        self._observations = observations
+        self._read_back_service = read_back
         self._publish = publish
         self._report = report
         self._faults = faults
@@ -381,7 +381,8 @@ class TransactionEngine:
         await self._put(
             txn, version=version.version, snapshot=json.dumps(snapshot, sort_keys=True, default=str)
         )
-        values = self._values(txn, txn.parameters, attributes, self._observations.latest(txn.target))
+        latest = await self._latest(txn, action)
+        values = self._values(txn, txn.parameters, attributes, latest)
         for i, condition in enumerate(action.preconditions):
             result = evaluate(condition, values)
             if result is not True:
@@ -536,7 +537,10 @@ class TransactionEngine:
     async def _after_unknown(self, txn: Txn, reason: str, detail: str, *, resumed: bool = False) -> Step:
         """After no answer, a fault of the binding or a restart in the submitting step: reads back before
         anything else. A resumed submission that did not apply is submitted again as the same attempt, with
-        the same idempotency key, so that the controller applies it at most once."""
+        the same idempotency key, so that the controller applies it at most once. Under holdAndEscalate the
+        target is held at once."""
+        if self.settings.unresolved == "holdAndEscalate":
+            raise _Hold(f"the outcome is unresolved after: {detail}")
         reading = await self._read_back(txn, txn.parameters)
         if reading is True:
             raise self._verified(txn, txn.parameters, "read back after: " + detail)
@@ -572,20 +576,28 @@ class TransactionEngine:
         return await self._unverified(txn, action, f"verification found {found}")
 
     async def _unverified(self, txn: Txn, action: ActAction, detail: str) -> Step:
-        """After an acknowledgement verification does not confirm (Section 12.3)."""
-        if self.settings.unverified != "retryWithReadBack" or not action.idempotent:
+        """After an acknowledgement verification does not confirm (Section 12.3): under retryWithReadBack, for
+        an idempotent action type only, a retry with read-back first where the retry policy declares it;
+        under rollback, a rollback where the action type declares one; otherwise a hold."""
+        behavior = self.settings.unverified
+        if behavior == "rollback":
+            return await self._terminal(txn, action, f"acknowledged and unverified: {detail}", rollback=True)
+        if behavior != "retryWithReadBack" or not action.idempotent:
             raise _Hold(f"acknowledged and unverified: {detail}")
-        reading = await self._read_back(txn, txn.parameters)
-        if reading is True:
-            raise self._verified(txn, txn.parameters, "read back after: " + detail)
-        if reading is None:
-            raise _Hold(f"no reading establishes the state of {txn.target} after: {detail}")
+        if self.settings.retry.precondition == "readBack":
+            reading = await self._read_back(txn, txn.parameters)
+            if reading is True:
+                raise self._verified(txn, txn.parameters, "read back after: " + detail)
+            if reading is None:
+                raise _Hold(f"no reading establishes the state of {txn.target} after: {detail}")
         if await self._retry(txn):
             return Step.SUBMITTING
         return await self._terminal(txn, action, f"{detail}; the attempts are spent")
 
-    async def _terminal(self, txn: Txn, action: ActAction, detail: str) -> Step:
-        if self.settings.terminal == "rollback" and action.rollback:
+    async def _terminal(self, txn: Txn, action: ActAction, detail: str, *, rollback: bool = False) -> Step:
+        """A terminal failure: a rollback from the snapshot where the behavior and the action type declare
+        one, otherwise a hold naming the escalation target."""
+        if (rollback or self.settings.terminal == "rollback") and action.rollback:
             await self._put(txn, step=Step.ROLLING_BACK.value, failure=detail)
             return Step.ROLLING_BACK
         raise _Hold(f"terminal failure: {detail}")
@@ -665,24 +677,15 @@ class TransactionEngine:
         within_s: float,
         first_reading: bool = False,
     ) -> bool | None:
-        """Whether the target's state meets the predicate with these parameters: by observations whose
-        event lies after since, or by queries of a controller whose state reflects the device. True as soon
-        as it does; with first_reading, the first definite answer; otherwise the last answer when within_s
-        seconds end, None where no reading came."""
+        """Whether the target's state meets the predicate with these parameters: by readings through the
+        Monitoring System whose event lies at or after since, or by queries of a controller whose state
+        reflects the device. True as soon as it does; with first_reading, the first definite answer;
+        otherwise the last answer when within_s seconds end, None where no reading came."""
         predicate = action.predicate
         if predicate is None or action.method == "none":
             return None
         if action.method == "msObservation":
-
-            def check(fresh: Mapping[str, Seen]) -> bool | None:
-                return evaluate(predicate, self._values(txn, parameters, {}, fresh))
-
-            result, fresh = await self._observations.wait(
-                txn.target, check, since=since, within_s=within_s, first_reading=first_reading
-            )
-            if result is True:
-                txn.evidence = sorted({s.id for s in fresh.values()})
-            return result
+            return await self._observed(txn, predicate, parameters, since, within_s, first_reading)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + max(0.0, within_s)
         result = None
@@ -705,15 +708,84 @@ class TransactionEngine:
                 return result
             await asyncio.sleep(min(self._poll_s, remaining))
 
+    async def _observed(
+        self,
+        txn: Txn,
+        predicate: Any,
+        parameters: Mapping[str, Any],
+        since: datetime,
+        within_s: float,
+        first_reading: bool,
+    ) -> bool | None:
+        """The predicate over readings through VerifyRead: each call waits for readings at or after the
+        cursor, which then moves past the latest one read, so that a mismatch waits for a newer reading."""
+        metrics = sorted(names(predicate, "metric"))
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, within_s)
+        cursor = since
+        result: bool | None = None
+        while True:
+            remaining = deadline - loop.time()
+            try:
+                reading = await self._read_back_service.read(
+                    txn.target,
+                    metrics,
+                    since=cursor,
+                    within_s=max(0.0, remaining),
+                    transaction=txn.id,
+                    traceparent=self._trace(txn),
+                )
+            except ReadBackUnavailable:
+                reading = Reading({})
+            if reading.seen:
+                result = evaluate(predicate, self._values(txn, parameters, {}, reading.seen))
+                if result is True:
+                    txn.evidence = sorted({s.id for s in reading.seen.values()})
+                    return True
+                if first_reading and result is False:
+                    return False
+            latest = reading.latest
+            if loop.time() >= deadline or latest is None:
+                return result
+            cursor = latest + timedelta(milliseconds=1)
+
+    async def _latest(self, txn: Txn, action: ActAction) -> Mapping[str, Seen]:
+        """The latest readings of the metrics the preconditions name; none where the Monitoring System does
+        not answer, so that a precondition on them is not known to hold."""
+        metrics = sorted(set().union(*(names(c, "metric") for c in action.preconditions)))
+        if not metrics:
+            return {}
+        within_s = action.window_s or self.settings.unresolved_after_s
+        try:
+            reading = await self._read_back_service.read(
+                txn.target,
+                metrics,
+                since=None,
+                within_s=within_s,
+                transaction=txn.id,
+                traceparent=self._trace(txn),
+            )
+        except ReadBackUnavailable:
+            return {}
+        return reading.seen
+
+    def _trace(self, txn: Txn) -> str | None:
+        trace = txn.intent.get("envelope", {}).get("traceparent")
+        return trace if isinstance(trace, str) else None
+
     async def _read_back(self, txn: Txn, parameters: Mapping[str, Any]) -> bool | None:
         """A fresh reading of the target against the predicate: True where it meets it, False where it shows
-        the command did not apply, None where no reading came within the verification window."""
+        the command did not apply, None where no reading came within the verification window. Each read-back
+        is reported with what it found, as the operator's view of a held target lists them."""
         action = txn.action
         if action is None:
             return None
-        return await self._observe(
+        found = await self._observe(
             txn, action, parameters, since=self._wall(), within_s=action.window_s, first_reading=True
         )
+        shown = {True: "the predicate holds", False: "the command did not apply", None: "no reading"}[found]
+        self._event("readBack", "", shown, txn=txn)
+        return found
 
     # Closing and holding
 

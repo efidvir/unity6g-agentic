@@ -49,7 +49,7 @@
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
-| 1.7 | done | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by observation or by a controller whose state reflects the device); the retry table of Section 12.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6. 76 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46654786773 (push) and 46654794406 (pull request #12), both success | 2026-12-01 |
+| 1.7 | done | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46654786773 (push) and 46654794406 (pull request #12), both success | 2026-12-01 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
 
 ## Checks of the last session
@@ -174,6 +174,10 @@
   tests/test_state_store.py -> 1 new test of the record of a transaction; make check -> pytest 934 passed,
   every other step success. Then the adapter's calls of preparation and controller verification are bounded by
   the actuation timeout, a silent controller closing with ACT-TIMEOUT: tests/test_act_runtime.py -> 76 passed
+- 2026-12-01, branch item-1.7-actuator, the reads realigned with Sections 9.6 and 4.3: tests/test_act_runtime.py
+  -> 80 passed (the reads through a VerifyRead double sampling the simulated devices; holdAndEscalate after
+  no answer, rollback after an unverified acknowledgement, the retry's precondition readBack and direct; the
+  gRPC client against a FlowService on a socket)
 - Pipeline, workflow ci, job check -> success on the push of item-1.7-actuator (run 46654392046) and on pull
   request #12 (run 46654401150); after the bounded calls of preparation (commit 7dff62a), success on the push
   (run 46654786773) and on pull request #12 (run 46654794406)
@@ -511,6 +515,17 @@
   implementation, for the owner's approval as a change request)
 - 2026-12-01 The parameters of an action type and what the enforced copy does to them move to
   u6g.runtime.actions, shared by the Decision Engine and the Actuator (source: implementation)
+- 2026-12-01 The Actuator reads the observed state through VerifyRead on its agent's Monitoring System, as the
+  specification's Section 9.6 and Annex A state: the readings of its preconditions, of its verification by
+  observation and of its read-back. The input binding of the observation flow proposed for the Actuator earlier
+  today is withdrawn, and the actuation settings name the address of the Monitoring System's FlowService.
+  proto/u6g/binding/v1/binding.proto gives FlowService its first form with VerifyRead (source: specification;
+  a difference from it fixed in the code, the message form for the owner's approval as a change request to
+  Annex A)
+- 2026-12-01 The actuation settings carry the Actuator's failure policy as Section 4.3 names it: unresolved
+  (readBackAndDecide or holdAndEscalate), unverified (retryWithReadBack, holdAndEscalate or rollback),
+  terminal (hold or rollback) and the retry's precondition (readBack or direct); each read-back is reported
+  with what it found (source: specification; a difference from it fixed in the code)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -521,6 +536,8 @@
 - proto/u6g/common/v1/common.proto and proto/u6g/logic/v1/logic.proto (guide Annex F.1) and
   proto/u6g/fabric/v1/fabric.proto (Annex F.4), until [IMPL] or a design note settles them
 - proto/u6g/authority/v1/authority.proto (guide Annex F.3), until [IMPL] or a design note settles it
+- proto/u6g/binding/v1/binding.proto, the FlowService of the specification's Annex A with VerifyRead, until
+  [IMPL] or a design note settles it
 - proto/u6g/impl/v1/semantic.proto is generated from the provisional envelope schemas and follows them
 - schemas/catalog/*.schema.json, the ten kinds of catalog entry, stand in for [IMPL] Annex B until work item
   D.3; their source is [FW] Section 3.6 and guide Section 11.4

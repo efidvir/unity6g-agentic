@@ -1,8 +1,7 @@
 """The Actuator runtime (specification Section 12): what the platform does around Translate.
 
-The capability pipeline's ingress checks origin, structure, generation and schema. The pre-gate takes the
-Monitoring System's observations into the intake the engine reads, and puts every intent through the
-last-mile check (Section 12.5, [FW] 7.7), in order:
+The capability pipeline's ingress checks origin, structure, generation and schema. The pre-gate puts every
+intent through the last-mile check (Section 12.5, [FW] 7.7), in order:
 
 1. a repeat of an intent already received is dropped: delivery is at least once;
 2. a verdict and its token are present;
@@ -35,11 +34,11 @@ from google.protobuf.message import Message
 
 from u6g.act.adapter import SouthboundAdapter
 from u6g.act.engine import ActuationEvent, Outcome, TransactionEngine, iso, new_transaction
-from u6g.act.observe import Observations
+from u6g.act.readback import ReadBack
 from u6g.act.settings import ActAction, ActSettings, ConfigurationError, check_settings
 from u6g.authority import CLOSED_LOOP_STATES, AuthorityView
 from u6g.common.v1 import common_pb2
-from u6g.contracts import Intent, Observation
+from u6g.contracts import Intent
 from u6g.fabric.token import KeySet, LastMile, TokenRefused, check_token
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.names import bare_ref
@@ -132,6 +131,7 @@ class ActuatorRuntime:
         logic: Logic,
         authority: AuthoritySource,
         bindings: Bindings,
+        read_back: ReadBack,
         keys: Mapping[str, KeySet] | None = None,
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
         store_retry_s: float = 1.0,
@@ -148,14 +148,13 @@ class ActuatorRuntime:
         self._bindings = bindings
         self._wall = wall
         self._refusals: dict[int, _Refusal] = {}
-        self.observations = Observations()
         self.engine = TransactionEngine(
             self.settings,
             config,
             store=store,
             adapter=adapter,
             logic=logic,
-            observations=self.observations,
+            read_back=read_back,
             publish=self._publish,
             report=report,
             faults=faults,
@@ -176,9 +175,6 @@ class ActuatorRuntime:
 
     async def admit(self, admitted: Admitted, authority: Any) -> GateDecision:
         message = admitted.message
-        if isinstance(message, Observation):
-            await self.observations.add(message)
-            return GateDecision.hold()
         if not isinstance(message, Intent):
             return GateDecision.hold()
         document = admitted.document

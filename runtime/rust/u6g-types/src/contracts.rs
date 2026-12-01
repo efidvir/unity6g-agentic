@@ -269,13 +269,18 @@ pub struct Actuation {
     ///The targets in transaction at once ([FW] 7.6).
     #[serde(rename = "maxConcurrentTargets")]
     pub max_concurrent_targets: ::std::num::NonZeroU64,
+    ///The FlowService of the agent's Monitoring System, which serves VerifyRead for verification by observation, read-back and the preconditions (Section 9.6).
+    #[serde(rename = "readBack")]
+    pub read_back: ReadBackEndpoint,
     pub retry: RetrySetting,
-    ///The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.
+    ///The behavior after a terminal failure: hold, or roll back from the snapshot where the action type declares a rollback, naming the escalation target.
     pub terminal: ActuationTerminal,
+    ///The behavior after a submission without an answer: read back and decide, or hold and escalate (Section 12.3).
+    pub unresolved: ActuationUnresolved,
     ///The actuation timeout: a submission without an answer by then is unresolved.
     #[serde(rename = "unresolvedAfter")]
     pub unresolved_after: Duration,
-    ///The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.
+    ///The behavior after an acknowledgement verification does not confirm: retry, for an idempotent action type only, with read-back first where the retry policy declares it; hold and escalate; or roll back from the snapshot where the action type declares a rollback.
     pub unverified: ActuationUnverified,
     ///The controller interface versions the descriptor accepts, as comparisons separated by spaces, for example >=7.0 <8.0.
     pub versions: ActuationVersions,
@@ -495,7 +500,7 @@ impl<'de> ::serde::Deserialize<'de> for ActuationAudience {
             })
     }
 }
-///The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.
+///The behavior after a terminal failure: hold, or roll back from the snapshot where the action type declares a rollback, naming the escalation target.
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -509,16 +514,16 @@ impl<'de> ::serde::Deserialize<'de> for ActuationAudience {
     PartialOrd
 )]
 pub enum ActuationTerminal {
-    #[serde(rename = "rollback")]
-    Rollback,
     #[serde(rename = "hold")]
     Hold,
+    #[serde(rename = "rollback")]
+    Rollback,
 }
 impl ::std::fmt::Display for ActuationTerminal {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
-            Self::Rollback => f.write_str("rollback"),
             Self::Hold => f.write_str("hold"),
+            Self::Rollback => f.write_str("rollback"),
         }
     }
 }
@@ -528,8 +533,8 @@ impl ::std::str::FromStr for ActuationTerminal {
         value: &str,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
-            "rollback" => Ok(Self::Rollback),
             "hold" => Ok(Self::Hold),
+            "rollback" => Ok(Self::Rollback),
             _ => Err("invalid value".into()),
         }
     }
@@ -550,7 +555,62 @@ impl ::std::convert::TryFrom<::std::string::String> for ActuationTerminal {
         value.parse()
     }
 }
-///The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.
+///The behavior after a submission without an answer: read back and decide, or hold and escalate (Section 12.3).
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ActuationUnresolved {
+    #[serde(rename = "readBackAndDecide")]
+    ReadBackAndDecide,
+    #[serde(rename = "holdAndEscalate")]
+    HoldAndEscalate,
+}
+impl ::std::fmt::Display for ActuationUnresolved {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ReadBackAndDecide => f.write_str("readBackAndDecide"),
+            Self::HoldAndEscalate => f.write_str("holdAndEscalate"),
+        }
+    }
+}
+impl ::std::str::FromStr for ActuationUnresolved {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "readBackAndDecide" => Ok(Self::ReadBackAndDecide),
+            "holdAndEscalate" => Ok(Self::HoldAndEscalate),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationUnresolved {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationUnresolved {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The behavior after an acknowledgement verification does not confirm: retry, for an idempotent action type only, with read-back first where the retry policy declares it; hold and escalate; or roll back from the snapshot where the action type declares a rollback.
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -566,14 +626,17 @@ impl ::std::convert::TryFrom<::std::string::String> for ActuationTerminal {
 pub enum ActuationUnverified {
     #[serde(rename = "retryWithReadBack")]
     RetryWithReadBack,
-    #[serde(rename = "hold")]
-    Hold,
+    #[serde(rename = "holdAndEscalate")]
+    HoldAndEscalate,
+    #[serde(rename = "rollback")]
+    Rollback,
 }
 impl ::std::fmt::Display for ActuationUnverified {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::RetryWithReadBack => f.write_str("retryWithReadBack"),
-            Self::Hold => f.write_str("hold"),
+            Self::HoldAndEscalate => f.write_str("holdAndEscalate"),
+            Self::Rollback => f.write_str("rollback"),
         }
     }
 }
@@ -584,7 +647,8 @@ impl ::std::str::FromStr for ActuationUnverified {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         match value {
             "retryWithReadBack" => Ok(Self::RetryWithReadBack),
-            "hold" => Ok(Self::Hold),
+            "holdAndEscalate" => Ok(Self::HoldAndEscalate),
+            "rollback" => Ok(Self::Rollback),
             _ => Err("invalid value".into()),
         }
     }
@@ -7941,6 +8005,67 @@ pub struct Rationale {
     #[serde(rename = "reasonCode")]
     pub reason_code: ReasonCode,
 }
+///The address of a Monitoring System's FlowService, as the agent host resolves it at realization.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ReadBackEndpoint {
+    pub address: ReadBackEndpointAddress,
+}
+///`ReadBackEndpointAddress`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ReadBackEndpointAddress(::std::string::String);
+impl ::std::ops::Deref for ReadBackEndpointAddress {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ReadBackEndpointAddress> for ::std::string::String {
+    fn from(value: ReadBackEndpointAddress) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ReadBackEndpointAddress {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ReadBackEndpointAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ReadBackEndpointAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ReadBackEndpointAddress {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///A reason code of the catalog, made of a family prefix and its words (guide Annex F.10).
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -8408,7 +8533,64 @@ pub struct RetrySetting {
     pub backoff: Duration,
     #[serde(rename = "maxAttempts")]
     pub max_attempts: ::std::num::NonZeroU64,
+    ///Whether a retry after an unverified acknowledgement reads back first (readBack) or submits again at once (direct).
+    pub precondition: RetrySettingPrecondition,
     pub window: Duration,
+}
+///Whether a retry after an unverified acknowledgement reads back first (readBack) or submits again at once (direct).
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum RetrySettingPrecondition {
+    #[serde(rename = "readBack")]
+    ReadBack,
+    #[serde(rename = "direct")]
+    Direct,
+}
+impl ::std::fmt::Display for RetrySettingPrecondition {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ReadBack => f.write_str("readBack"),
+            Self::Direct => f.write_str("direct"),
+        }
+    }
+}
+impl ::std::str::FromStr for RetrySettingPrecondition {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "readBack" => Ok(Self::ReadBack),
+            "direct" => Ok(Self::Direct),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RetrySettingPrecondition {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RetrySettingPrecondition {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///The configuration of one capability runtime, written by the agent host at realization and replaced with every generation; mounted read-only at /etc/u6g/runtime.yaml.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

@@ -729,10 +729,12 @@
         "versions",
         "audience",
         "issuers",
+        "readBack",
         "unresolvedAfter",
         "maxConcurrentTargets",
         "actions",
         "retry",
+        "unresolved",
         "unverified",
         "terminal",
         "escalation"
@@ -765,6 +767,10 @@
             "$ref": "#/$defs/IssuerKeys"
           }
         },
+        "readBack": {
+          "description": "The FlowService of the agent's Monitoring System, which serves VerifyRead for verification by observation, read-back and the preconditions (Section 9.6).",
+          "$ref": "#/$defs/ReadBackEndpoint"
+        },
         "unresolvedAfter": {
           "description": "The actuation timeout: a submission without an answer by then is unresolved.",
           "$ref": "../common/defs.schema.json#/$defs/Duration"
@@ -784,20 +790,29 @@
         "retry": {
           "$ref": "#/$defs/RetrySetting"
         },
+        "unresolved": {
+          "description": "The behavior after a submission without an answer: read back and decide, or hold and escalate (Section 12.3).",
+          "type": "string",
+          "enum": [
+            "readBackAndDecide",
+            "holdAndEscalate"
+          ]
+        },
         "unverified": {
-          "description": "The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.",
+          "description": "The behavior after an acknowledgement verification does not confirm: retry, for an idempotent action type only, with read-back first where the retry policy declares it; hold and escalate; or roll back from the snapshot where the action type declares a rollback.",
           "type": "string",
           "enum": [
             "retryWithReadBack",
-            "hold"
+            "holdAndEscalate",
+            "rollback"
           ]
         },
         "terminal": {
-          "description": "The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.",
+          "description": "The behavior after a terminal failure: hold, or roll back from the snapshot where the action type declares a rollback, naming the escalation target.",
           "type": "string",
           "enum": [
-            "rollback",
-            "hold"
+            "hold",
+            "rollback"
           ]
         },
         "escalation": {
@@ -898,7 +913,8 @@
       "required": [
         "maxAttempts",
         "window",
-        "backoff"
+        "backoff",
+        "precondition"
       ],
       "properties": {
         "maxAttempts": {
@@ -910,6 +926,14 @@
         },
         "backoff": {
           "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "precondition": {
+          "description": "Whether a retry after an unverified acknowledgement reads back first (readBack) or submits again at once (direct).",
+          "type": "string",
+          "enum": [
+            "readBack",
+            "direct"
+          ]
         }
       }
     },
@@ -928,6 +952,20 @@
         },
         "keySet": {
           "description": "The path of the issuer's key set file.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ReadBackEndpoint": {
+      "description": "The address of a Monitoring System's FlowService, as the agent host resolves it at realization.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address"
+      ],
+      "properties": {
+        "address": {
           "type": "string",
           "minLength": 1
         }

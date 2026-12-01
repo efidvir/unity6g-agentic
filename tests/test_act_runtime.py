@@ -24,6 +24,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import grpc
+import grpc.aio
 import pytest
 import yaml
 from google.protobuf import json_format, struct_pb2
@@ -38,9 +40,13 @@ from u6g.act import (
     Command,
     ConfigurationError,
     ControllerVersion,
+    GrpcReadBack,
     ObjectState,
     ProbeResult,
     QueryResult,
+    ReadBackUnavailable,
+    Reading,
+    Seen,
     SubmitResult,
     VersionRange,
     check_settings,
@@ -48,9 +54,12 @@ from u6g.act import (
 )
 from u6g.authority import AuthorityView
 from u6g.authority.v1 import authority_pb2
+from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.common.v1 import common_pb2
+from u6g.contracts import Observation, to_message
 from u6g.fabric import KeySet, LocalSigner, TokenClaims, intent_digest, issue
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.impl.v1 import semantic_pb2
 from u6g.logic.v1 import logic_pb2
 from u6g.runtime import CapabilityPipeline, FaultKind, FaultLog, Inbound, Outcome
 from u6g.runtime.logic import DeadlineExceeded, LogicError
@@ -60,20 +69,16 @@ ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "contracts"
 BASE: dict[str, Any] = yaml.safe_load((EXAMPLES / "runtime" / "runtime-config.act.yaml").read_text())
 EXAMPLE_INTENT: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "intent.json").read_text())
-EXAMPLE_OBSERVATION: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "observation.json").read_text())
 A = str(BASE["instance"])
 AUDIENCE = str(BASE["actuation"]["audience"])
 ISSUER = "fabric://tx-1"
-INTENTS, OBSERVATIONS, OUTCOMES = "b-0042-de-act", "b-0042-ms-act", "b-0042-act-de"
+INTENTS, OUTCOMES = "b-0042-de-act", "b-0042-act-de"
 PROFILE = "transport/action/set-modulation-profile@1.1.0"
 POWER = "transport/action/set-tx-power@1.0.0"
 LINKS = ("link-0041", "link-0042", "link-0043")
 ATTRIBUTE = {"profile": "modulation-profile", "powerDbm": "tx-power"}
-METRIC = {
-    "modulation-profile": "catalog://transport/metric/modulation@1.0.0",
-    "tx-power": "catalog://transport/metric/tx-power@1.0.0",
-    "link-state": "catalog://transport/metric/link-state@1.0.0",
-}
+DEVICE_ATTRIBUTE = {"modulation": "modulation-profile", "tx-power": "tx-power", "link-state": "link-state"}
+"""The attribute of the device state each metric reads, as the Monitoring System's sources report it."""
 DEVICE: dict[str, Any] = {"modulation-profile": "qam-256", "tx-power": 18, "link-state": "up"}
 SIGNER = LocalSigner.generate()
 KEYS = {ISSUER: KeySet.of(SIGNER.public_key())}
@@ -84,7 +89,12 @@ def fast(data: dict[str, Any]) -> None:
     data["deadline"] = "PT1S"
     actuation = data["actuation"]
     actuation["unresolvedAfter"] = "PT0.3S"
-    actuation["retry"] = {"maxAttempts": 2, "window": "PT5S", "backoff": "PT0.05S"}
+    actuation["retry"] = {
+        "maxAttempts": 2,
+        "window": "PT5S",
+        "backoff": "PT0.05S",
+        "precondition": "readBack",
+    }
     for action in actuation["actions"]:
         action["verification"]["window"] = "PT0.4S"
 
@@ -182,21 +192,6 @@ async def intent(
     if claims is not None:
         signed = claims(signed)
     envelope["verdict"] = {"kind": "allow", "ref": ref, "token": await issue(signed, signer)}
-    return doc
-
-
-def observation(target: str, attribute: str, value: Any, at: datetime | None = None) -> dict[str, Any]:
-    doc = copy.deepcopy(EXAMPLE_OBSERVATION)
-    moment = at or now()
-    doc["envelope"]["id"] = f"obs-{uuid.uuid4().hex[:12]}"
-    doc["envelope"]["times"] = {
-        "event": iso(moment),
-        "windowStart": iso(moment - timedelta(seconds=1)),
-        "windowEnd": iso(moment),
-        "ingest": iso(moment),
-    }
-    kind = "state" if isinstance(value, str) else "gauge"
-    doc.update(object=target, metric=METRIC[attribute], value=value, kind=kind, unit="1", aggregation="last")
     return doc
 
 
@@ -323,8 +318,59 @@ class Bindings:
         self.published.append((binding, document))
 
 
+class Monitor:
+    """The agent's Monitoring System as VerifyRead serves it: a reading of each metric of the target from the
+    device's state, sampled at the next tick of its period at or after since, each with an observation's
+    identity. Silent while it does not observe: the call waits and answers without a reading."""
+
+    def __init__(self, controller: Controller, period: float = 0.04) -> None:
+        self.controller = controller
+        self.period = period
+        self.observing = True
+        self.calls: list[tuple[str, tuple[str, ...], datetime | None, float]] = []
+        self.crash = False
+
+    async def read(
+        self,
+        target: str,
+        metrics: Sequence[str],
+        *,
+        since: datetime | None,
+        within_s: float,
+        transaction: str,
+        traceparent: str | None = None,
+    ) -> Reading:
+        self.calls.append((target, tuple(metrics), since, within_s))
+        if self.crash:
+            self.crash = False
+            raise Crash
+        start = now()
+        if not self.observing:
+            await asyncio.sleep(within_s)
+            return Reading({}, tuple(metrics))
+        at = start if since is None else max(start, since)
+        tick = (int(at.timestamp() / self.period) + (0 if since is None else 1)) * self.period
+        wait = tick - start.timestamp() if since is not None else 0.0
+        if wait > within_s:
+            await asyncio.sleep(max(0.0, within_s))
+            return Reading({}, tuple(metrics))
+        await asyncio.sleep(max(0.0, wait))
+        event = max(now(), since) if since is not None else now()
+        device = self.controller.devices.get(target, {})
+        seen = {
+            m: Seen(f"obs-{uuid.uuid4().hex[:12]}", device[DEVICE_ATTRIBUTE[m]], event)
+            for m in metrics
+            if DEVICE_ATTRIBUTE.get(m) in device
+        }
+        return Reading(seen, tuple(m for m in metrics if m not in seen))
+
+    def read_backs(self, window: float) -> int:
+        """The read-backs among the calls: a reading from the moment of the call, within the whole window."""
+        return sum(1 for _, _, since, within in self.calls if since is not None and within == window)
+
+
 class Rig:
-    """One Actuator in its pipeline, with the controller, the Monitoring System observing the devices, and
+    """One Actuator in its pipeline, with the controller, the Monitoring System that serves its reads, and
     what was published and reported."""
 
     def __init__(
@@ -341,6 +387,7 @@ class Rig:
         self.controller = controller
         self.authority = authority
         self.translate = translate or Translate()
+        self.monitor = Monitor(controller)
         self.bindings = Bindings()
         self.faults = FaultLog()
         self.events: list[ActuationEvent] = []
@@ -353,6 +400,7 @@ class Rig:
             logic=self.translate,
             authority=authority,
             bindings=self.bindings,
+            read_back=self.monitor,
             keys=KEYS,
             store_retry_s=0.05,
             poll_s=0.05,
@@ -368,27 +416,16 @@ class Rig:
             authority=authority,
             faults=self.faults,
         )
-        self.observing = True
-        self._monitor: asyncio.Task[None] | None = None
 
-    async def observe_once(self) -> None:
-        for link, attributes in self.controller.devices.items():
-            for attribute, value in attributes.items():
-                await self.pipeline.on_input(Inbound(OBSERVATIONS, observation(link, attribute, value)))
+    @property
+    def observing(self) -> bool:
+        return self.monitor.observing
 
-    async def _observe(self) -> None:
-        while True:
-            if self.observing:
-                await self.observe_once()
-            await asyncio.sleep(0.04)
-
-    def start_monitor(self) -> None:
-        self._monitor = asyncio.get_running_loop().create_task(self._observe())
+    @observing.setter
+    def observing(self, value: bool) -> None:
+        self.monitor.observing = value
 
     async def stop(self) -> None:
-        if self._monitor is not None:
-            self._monitor.cancel()
-            await asyncio.gather(self._monitor, return_exceptions=True)
         await self.runtime.engine.stop()
 
     async def send(self, doc: Mapping[str, Any], binding: str = INTENTS) -> Any:
@@ -427,16 +464,12 @@ async def rig(
     controller: Controller | None = None,
     key_space: str | None = None,
     translate: Translate | None = None,
-    monitor: bool = True,
     resume: bool = False,
 ) -> AsyncIterator[Rig]:
     store = await StateStore.open(server.url, key_space or prefix())
     authority = Authority(snapshot if snapshot is not None else copy_of())
     made = Rig(config(change), store, controller or Controller(), authority, translate=translate)
     try:
-        if monitor:
-            await made.observe_once()
-            made.start_monitor()
         if resume:
             await made.runtime.start()
         yield made
@@ -456,7 +489,7 @@ def test_the_example_configuration_runs() -> None:
     found = check_settings(RuntimeConfig.model_validate(BASE))
     assert found.binding == "transport/binding/tfs-nbi@2.0.0"
     assert set(found.actions) == {PROFILE, POWER}
-    assert found.intent_bindings == (INTENTS,) and found.observation_bindings == (OBSERVATIONS,)
+    assert found.intent_bindings == (INTENTS,) and found.read_back.endswith(":8443")
     assert found.outcome_bindings == (OUTCOMES,)
     assert found.retry.max_attempts == 2 and found.retry.window_s == 120 and found.retry.backoff_s == 10
     assert found.unresolved_after_s == 30 and found.max_concurrent_targets == 8
@@ -495,9 +528,8 @@ def _issuer_twice(data: dict[str, Any]) -> None:
 
 
 UNENFORCEABLE: dict[str, Callable[[dict[str, Any]], object]] = {
-    "no input of intents": _set(["inputs"], [BASE["inputs"][1]]),
+    "no input of intents": _set(["inputs"], []),
     "no output of outcomes": _set(["outputs"], []),
-    "observation without its input": _set(["inputs"], [BASE["inputs"][0]]),
     "verification without its window": _drop(["actuation", "actions", 0, "verification", "window"]),
     "verification without its predicate": _drop(["actuation", "actions", 0, "verification", "predicate"]),
     "unverifiable without a ceiling": _set(["actuation", "actions", 1, "verification"], {"method": "none"}),
@@ -695,7 +727,7 @@ def test_fw_7_7_a_token_that_does_not_match_reaches_no_controller(
     reaches the controller."""
 
     async def main() -> None:
-        async with rig(server, monitor=False) as r:
+        async with rig(server) as r:
             kind, name = case
             doc = await (TOKEN_FAULTS[name]() if kind == "claims" else _tampered(name))
             cycle = await r.send(doc)
@@ -746,7 +778,7 @@ def test_fw_7_7_a_token_is_used_once_and_a_repeated_delivery_runs_once(server: S
 
 def test_an_intent_without_a_verdict_is_refused(server: Server) -> None:
     async def main() -> None:
-        async with rig(server, monitor=False) as r:
+        async with rig(server) as r:
             doc = await intent()
             del doc["envelope"]["verdict"]
             await r.send(doc)
@@ -787,7 +819,7 @@ def test_fw_7_7_an_intent_outside_the_enforced_copy_is_refused_at_the_last_mile(
     server: Server, change: dict[str, Any], snapshot: authority_pb2.AuthoritySnapshot
 ) -> None:
     async def main() -> None:
-        async with rig(server, snapshot=snapshot, monitor=False) as r:
+        async with rig(server, snapshot=snapshot) as r:
             doc = await intent(
                 change.get("targets", "link-0041"),
                 action=change.get("action", PROFILE),
@@ -830,7 +862,7 @@ def test_fw_3_4_7_the_authority_decides_what_the_actuator_executes(server: Serve
 
 def test_a_refused_intent_without_its_correlation_gets_no_feedback(server: Server) -> None:
     async def main() -> None:
-        async with rig(server, snapshot=copy_of(scope=[]), monitor=False) as r:
+        async with rig(server, snapshot=copy_of(scope=[])) as r:
             await r.send(await intent(correlation=False))
             assert r.feedback() == [] and len(r.situations("unpublished")) == 1
 
@@ -997,6 +1029,18 @@ def test_after_no_answer_the_engine_reads_back_before_anything_else(server: Serv
     run(main)
 
 
+def _silent_from_the_submission(r: Rig) -> None:
+    """The Monitoring System stops observing as the controller receives the next commands."""
+    controller_submit = r.controller.submit
+
+    async def submit(commands: Sequence[Command], idempotency_key: str) -> SubmitResult:
+        r.observing = False
+        r.controller.submit = controller_submit  # type: ignore[method-assign]
+        return await controller_submit(commands, idempotency_key)
+
+    r.controller.submit = submit  # type: ignore[method-assign]
+
+
 def test_without_a_reading_the_target_is_held_and_its_queue_stays_blocked(server: Server) -> None:
     """A command against a state that cannot be established is retried by no policy: the target is held, a
     provisional feedback reports it unresolved, the condition escalates, and the target's queue waits while
@@ -1005,7 +1049,7 @@ def test_without_a_reading_the_target_is_held_and_its_queue_stays_blocked(server
     async def main() -> None:
         async with rig(server) as r:
             r.controller.script = ["hang"]
-            r.observing = False
+            _silent_from_the_submission(r)
             first = await intent("link-0041")
             await r.send(first)
             await r.settle()
@@ -1053,11 +1097,17 @@ def test_an_unverified_acknowledgement_reads_back_retries_and_rolls_back(server:
 
 
 def _behavior(
-    unverified: str = "retryWithReadBack", terminal: str = "rollback", idempotent: bool = True
+    unverified: str = "retryWithReadBack",
+    terminal: str = "rollback",
+    idempotent: bool = True,
+    unresolved: str = "readBackAndDecide",
+    precondition: str = "readBack",
 ) -> Callable[[dict[str, Any]], None]:
     def change(data: dict[str, Any]) -> None:
         data["actuation"]["unverified"] = unverified
         data["actuation"]["terminal"] = terminal
+        data["actuation"]["unresolved"] = unresolved
+        data["actuation"]["retry"]["precondition"] = precondition
         data["actuation"]["actions"][0]["idempotent"] = idempotent
 
     return change
@@ -1066,7 +1116,7 @@ def _behavior(
 @pytest.mark.parametrize(
     ("change", "submissions"),
     [
-        (_behavior(unverified="hold"), 1),
+        (_behavior(unverified="holdAndEscalate"), 1),
         (_behavior(idempotent=False), 1),
         (_behavior(terminal="hold"), 2),
     ],
@@ -1094,8 +1144,7 @@ def test_verification_by_a_controller_whose_state_reflects_the_device(server: Se
         verification["predicate"] = {"all": [{"attribute": "modulation-profile", "eq": {"param": "profile"}}]}
 
     async def main() -> None:
-        async with rig(server, change=by_query, monitor=False) as r:
-            await r.observe_once()  # the link state for the precondition
+        async with rig(server, change=by_query) as r:
             r.controller.reflects_device = True
             await r.send(await intent())
             await r.settle()
@@ -1104,6 +1153,49 @@ def test_verification_by_a_controller_whose_state_reflects_the_device(server: Se
             await r.send(await intent(parameters={"profile": "qam-16"}))
             await r.settle()
             assert [f["reasonCode"] for f in r.feedback()][1:] == ["ACT-HELD"]
+
+    run(main)
+
+
+def test_an_unresolved_submission_holds_at_once_under_hold_and_escalate(server: Server) -> None:
+    async def main() -> None:
+        for behavior, read_backs in (("readBackAndDecide", 1), ("holdAndEscalate", 0)):
+            async with rig(server, change=_behavior(unresolved=behavior)) as r:
+                r.controller.script = ["hang"]
+                _silent_from_the_submission(r)
+                await r.send(await intent())
+                await r.settle()
+                assert [f["reasonCode"] for f in r.feedback()] == ["ACT-HELD"]
+                assert len(r.situations("readBack")) == read_backs, behavior
+
+    run(main)
+
+
+def test_an_unverified_acknowledgement_rolls_back_at_once_under_rollback(server: Server) -> None:
+    async def main() -> None:
+        async with rig(server, change=_behavior(unverified="rollback")) as r:
+            r.controller.script = ["silent", "ack"]
+            await r.send(await intent())
+            await r.settle()
+            (feedback,) = r.feedback()
+            assert feedback["reasonCode"] == "ACT-ROLLED-BACK" and feedback["attempt"]["n"] == 1
+            transaction = feedback["envelope"]["id"]
+            assert [k for k, _ in r.controller.submissions] == [f"{transaction}-1", f"{transaction}-rollback"]
+
+    run(main)
+
+
+@pytest.mark.parametrize(("precondition", "read_backs"), [("readBack", 2), ("direct", 0)])
+def test_the_retry_precondition_decides_whether_a_retry_reads_back_first(
+    server: Server, precondition: str, read_backs: int
+) -> None:
+    async def main() -> None:
+        async with rig(server, change=_behavior(precondition=precondition)) as r:
+            r.controller.script = ["silent", "silent", "ack"]
+            await r.send(await intent())
+            await r.settle()
+            assert [f["reasonCode"] for f in r.feedback()] == ["ACT-ROLLED-BACK"]
+            assert len(r.situations("readBack")) == read_backs and len(r.controller.submissions) == 3
 
     run(main)
 
@@ -1216,14 +1308,15 @@ def test_distinct_targets_run_in_parallel_up_to_the_limit(server: Server) -> Non
 
 
 def _crash_verifying(r: Rig) -> None:
-    observations = r.runtime.observations
-    original = observations.wait
+    """The Actuator stops in its first read after the submission: the verification."""
+    controller_submit = r.controller.submit
 
-    async def stop(*args: Any, **kwargs: Any) -> Any:
-        observations.wait = original  # type: ignore[method-assign]
-        raise Crash
+    async def submit(commands: Sequence[Command], idempotency_key: str) -> SubmitResult:
+        result = await controller_submit(commands, idempotency_key)
+        r.monitor.crash = True
+        return result
 
-    observations.wait = stop  # type: ignore[method-assign]
+    r.controller.submit = submit  # type: ignore[method-assign]
 
 
 def _crash_releasing(r: Rig) -> None:
@@ -1326,7 +1419,7 @@ def test_a_held_target_stays_held_across_a_restart(server: Server) -> None:
         controller = Controller()
         async with rig(server, key_space=key_space, controller=controller) as first:
             controller.script = ["hang"]
-            first.observing = False
+            _silent_from_the_submission(first)
             await first.send(await intent())
             await first.settle()
             assert first.runtime.engine.held == {"link-0041"}
@@ -1371,5 +1464,76 @@ def test_a_controller_silent_during_preparation_closes_with_act_timeout(server: 
             await r.settle()
             assert [(f["outcome"], f["reasonCode"]) for f in r.feedback()] == [("rejected", "ACT-TIMEOUT")]
             assert r.controller.submissions == []
+
+    run(main)
+
+
+# VerifyRead over gRPC
+
+
+class Flow(binding_pb2_grpc.FlowServiceServicer):
+    """A FlowService answering VerifyRead with one reading of the example observation, or refusing."""
+
+    def __init__(self) -> None:
+        self.requests: list[binding_pb2.VerifyReadRequest] = []
+        self.refuse = False
+
+    async def VerifyRead(
+        self,
+        request: binding_pb2.VerifyReadRequest,
+        context: grpc.aio.ServicerContext[binding_pb2.VerifyReadRequest, binding_pb2.VerifyReadResponse],
+    ) -> binding_pb2.VerifyReadResponse:
+        self.requests.append(request)
+        if self.refuse:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, "no source for the target")
+        doc = json.loads((EXAMPLES / "envelope" / "observation.json").read_text())
+        doc.update(
+            object=request.target, metric="catalog://transport/metric/modulation@1.0.0", value="qam-64"
+        )
+        doc.update(kind="state", unit="1", aggregation="last")
+        reading = to_message(Observation.model_validate(doc))
+        assert isinstance(reading, semantic_pb2.Observation)
+        return binding_pb2.VerifyReadResponse(readings=[reading], missing=["link-state"])
+
+
+def test_the_read_back_client_calls_verify_read_on_the_monitoring_system() -> None:
+    async def main() -> None:
+        server = grpc.aio.server()
+        flow = Flow()
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(flow, server)
+        port = server.add_insecure_port("127.0.0.1:0")
+        await server.start()
+        try:
+            async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+                client = GrpcReadBack(channel, instance=A, generation=4)
+                since = now()
+                reading = await client.read(
+                    "link-0041",
+                    ["modulation", "link-state"],
+                    since=since,
+                    within_s=0.5,
+                    transaction="txn-1",
+                    traceparent="00-4bf92f3577b34da6a3ce929d0e0e4736-5e1a9c0d2b7f4e83-01",
+                )
+                assert reading.seen["modulation"].value == "qam-64"
+                assert reading.seen["modulation"].id == "obs-7f3c9a52" and reading.missing == ("link-state",)
+                (request,) = flow.requests
+                assert (request.instance, request.generation, request.target) == (A, 4, "link-0041")
+                assert list(request.metrics) == ["modulation", "link-state"]
+                assert abs((request.since.ToDatetime(UTC) - since).total_seconds()) < 0.001
+                assert (
+                    request.within.ToTimedelta() == timedelta(seconds=0.5) and request.transaction == "txn-1"
+                )
+                latest = await client.read(
+                    "link-0041", ["modulation"], since=None, within_s=0.0, transaction="txn-1"
+                )
+                assert not flow.requests[-1].HasField("since") and latest.seen
+                flow.refuse = True
+                with pytest.raises(ReadBackUnavailable, match="UNAVAILABLE"):
+                    await client.read(
+                        "link-0041", ["modulation"], since=None, within_s=0.0, transaction="txn-1"
+                    )
+        finally:
+            await server.stop(None)
 
     run(main)

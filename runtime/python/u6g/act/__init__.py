@@ -14,7 +14,7 @@ from u6g.act.adapter import (
     load_adapter,
 )
 from u6g.act.engine import APPLIED, ActuationEvent, Outcome, Step, TransactionEngine
-from u6g.act.observe import Observations
+from u6g.act.readback import GrpcReadBack, ReadBack, ReadBackUnavailable, Reading, Seen
 from u6g.act.runtime import CONFORMANCE, REASON_CODES, ActSituation, ActuatorRuntime, load_keys
 from u6g.act.settings import ActAction, ActSettings, ConfigurationError, check_settings
 
@@ -31,11 +31,15 @@ __all__ = [
     "Command",
     "ConfigurationError",
     "ControllerVersion",
+    "GrpcReadBack",
     "ObjectState",
-    "Observations",
     "Outcome",
     "ProbeResult",
     "QueryResult",
+    "ReadBack",
+    "ReadBackUnavailable",
+    "Reading",
+    "Seen",
     "SouthboundAdapter",
     "Step",
     "SubmitResult",

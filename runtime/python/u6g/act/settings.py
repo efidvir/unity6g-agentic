@@ -2,10 +2,11 @@
 
 The agent host resolves them from the descriptor's actuation function, action space and failure policy and
 from the catalog's controller binding and action types: the binding and its adapter, the accepted interface
-versions, the Actuator's identity and the fabric endpoints whose tokens it accepts, the actuation timeout,
-the targets in transaction at once, each action type with its bounds, operations, preconditions,
-verification, idempotence and rollback, and the retry policy. The runtime refuses to start on settings it
-could not enforce: a verification with nothing to observe, an unverifiable action type without its ceiling,
+versions, the Actuator's identity and the fabric endpoints whose tokens it accepts, the Monitoring System
+that serves its reads, the actuation timeout, the targets in transaction at once, each action type with its
+bounds, operations, preconditions, verification, idempotence and rollback, the retry policy and the
+behaviors of the failure policy (Section 4.3). The runtime refuses to start on settings it could not
+enforce: a verification without its window or predicate, an unverifiable action type without its ceiling,
 a predicate naming a parameter the action type does not set."""
 
 from collections.abc import Mapping
@@ -67,6 +68,8 @@ class Retry:
     max_attempts: int
     window_s: float
     backoff_s: float
+    precondition: str
+    """readBack: a retry after an unverified acknowledgement reads back first; direct: it submits again."""
 
 
 @dataclass(frozen=True)
@@ -77,17 +80,19 @@ class ActSettings:
     audience: str
     issuers: Mapping[str, str]
     """The key set file of each fabric endpoint whose tokens the Actuator accepts."""
+    read_back: str
+    """The address of the FlowService of the agent's Monitoring System, which serves VerifyRead."""
     unresolved_after_s: float
     max_concurrent_targets: int
     actions: Mapping[str, ActAction]
     """The action types by their catalog reference."""
     retry: Retry
+    unresolved: str
     unverified: str
     terminal: str
     escalation: str
     translate_deadline_s: float
     intent_bindings: tuple[str, ...]
-    observation_bindings: tuple[str, ...]
     outcome_bindings: tuple[str, ...]
 
     def action(self, ref: str) -> ActAction | None:
@@ -159,8 +164,6 @@ def check_settings(config: RuntimeConfig) -> ActSettings:
                 problems.append(f"{where}a verification by {method} without its predicate")
         elif setting.ceiling is None:
             problems.append(f"{where}an action type declared unverifiable runs under the catalog's ceiling")
-        if method == "msObservation" and not flows.get("observation"):
-            problems.append(f"{where}a verification by observation, and no input binding of observations")
         if verification.predicate is not None:
             problems.extend(_condition_problems(f"{where}the predicate", verification.predicate, parameters))
         for i, condition in enumerate(setting.preconditions):
@@ -209,16 +212,17 @@ def check_settings(config: RuntimeConfig) -> ActSettings:
         versions=versions,
         audience=actuation.audience,
         issuers=issuers,
+        read_back=actuation.read_back.address,
         unresolved_after_s=unresolved_s,
         max_concurrent_targets=actuation.max_concurrent_targets,
         actions=actions,
-        retry=Retry(retry.max_attempts, retry_window_s, backoff_s),
+        retry=Retry(retry.max_attempts, retry_window_s, backoff_s, str(retry.precondition)),
+        unresolved=str(actuation.unresolved),
         unverified=str(actuation.unverified),
         terminal=str(actuation.terminal),
         escalation=str(actuation.escalation),
         translate_deadline_s=deadline_s,
         intent_bindings=tuple(flows.get("intent", [])),
-        observation_bindings=tuple(flows.get("observation", [])),
         outcome_bindings=outcomes,
     )
 

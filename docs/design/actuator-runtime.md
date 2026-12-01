@@ -10,7 +10,7 @@ restart resumes each open transaction where it stood ([FW] Chapter 7). The code 
 | --- | --- |
 | `u6g.act.adapter` | the southbound adapter interface of Annex A.6, the range of accepted versions, the loading of an adapter by its catalog name |
 | `u6g.act.settings` | the actuation settings, checked before the runtime starts |
-| `u6g.act.observe` | the intake of the Monitoring System's observations, and the waits of verification and read-back |
+| `u6g.act.readback` | the reads of the observed state through `VerifyRead` on the agent's Monitoring System, and their gRPC client |
 | `u6g.act.engine` | the transaction engine: the workers of the targets, the steps, the retry table, closing and holding |
 | `u6g.act.runtime` | the pre-gate of the capability pipeline with the last-mile check, and the feedback of a refusal |
 | `u6g.runtime.actions` | the parameters of an action type and what the enforced copy does to them, shared with the Decision Engine |
@@ -30,20 +30,24 @@ restart resumes each open transaction where it stood ([FW] Chapter 7). The code 
     binding it may use, its preconditions, its verification (method, window and the predicate the observed
     state must meet), whether it is idempotent, whether it declares a rollback, and the ceiling of an action
     type declared unverifiable;
-  - `retry` (attempts, window, backoff), the behavior after an acknowledgement that stays unverified
-    (`retryWithReadBack` or `hold`), after a terminal failure (`rollback` or `hold`), and the escalation
-    target.
+  - `readBack`: the address of the FlowService of the agent's Monitoring System, which serves `VerifyRead`;
+  - the failure policy of Section 4.3: `retry` (attempts, window, backoff, and its precondition, `readBack`
+    or `direct`), the behavior after a submission without an answer (`unresolved`: `readBackAndDecide` or
+    `holdAndEscalate`), after an acknowledgement that stays unverified (`unverified`: `retryWithReadBack`,
+    `holdAndEscalate` or `rollback`), after a terminal failure (`terminal`: `hold` or `rollback`), and the
+    escalation target.
 
   The runtime refuses to start on settings it could not enforce: no input of intents or output of outcomes,
-  a verification by observation without an input of observations, a verification without its window or its
-  predicate, an unverifiable action type without its ceiling, a predicate or precondition that names a
+  a verification without its window or its predicate, an unverifiable action type without its ceiling, a predicate or precondition that names a
   parameter the action type does not set, an action type or an issuer twice, a stability control for an
   action type the Actuator does not execute, a zero timeout.
 - **The enforced copy**: the authority state, the control scope, the narrowed bounds, the holds and the live
   grants.
-- **The Monitoring System's observations**, on an input binding of the observation flow: the state the
-  preconditions read, the evidence of verification by observation, and the reading of a read-back. A metric
-  is named as a condition names it, by the last part of its catalog identity.
+- **The observed state**, read through `VerifyRead` on the FlowService of the agent's own Monitoring System
+  (Section 9.6, Annex A), which reads the target through its sources and publishes each reading as an
+  observation, the evidence the Data Continuum keeps: the metrics the preconditions name before a submission,
+  the metrics the predicate names after one, and both again in a read-back. A metric is named as a condition
+  names it, by the last part of its catalog identity.
 - **The state store**: the queue of each target, the transaction holding it and its record, the rate
   allowance, the last execution, the intents received and the tokens used.
 
@@ -86,9 +90,9 @@ identity is the identity of its feedback.
 | Step | What the engine does |
 | --- | --- |
 | Claimed | refuses an intent whose validity ended in the queue (`ACT-EXPIRED`) |
-| Prepared | checks the controller's interface version against the accepted range (`ACT-BINDING-VERSION`); reads the target through the adapter as the rollback snapshot, a controller silent beyond `unresolvedAfter` closing with `ACT-TIMEOUT`; evaluates the preconditions over the snapshot's attributes, the latest observations and the intent's parameters (`ACT-PRECONDITION`); reserves the rate allowance, and for an unverifiable action type the catalog's ceiling (`ACT-RATE`); calls `Translate` within the capability's deadline and refuses a command that maps to no operation the action type may use or to another target, and an answer without a command (`ACT-UNMAPPED`, `unmappedCommand`); a failure or overrun of `Translate` closes the same way and counts `logicError` or `deadlineOverrun` |
+| Prepared | checks the controller's interface version against the accepted range (`ACT-BINDING-VERSION`); reads the target through the adapter as the rollback snapshot, a controller silent beyond `unresolvedAfter` closing with `ACT-TIMEOUT`; evaluates the preconditions over the snapshot's attributes, the latest readings of the metrics they name and the intent's parameters, a Monitoring System without an answer leaving them not known to hold (`ACT-PRECONDITION`); reserves the rate allowance, and for an unverifiable action type the catalog's ceiling (`ACT-RATE`); calls `Translate` within the capability's deadline and refuses a command that maps to no operation the action type may use or to another target, and an answer without a command (`ACT-UNMAPPED`, `unmappedCommand`); a failure or overrun of `Translate` closes the same way and counts `logicError` or `deadlineOverrun` |
 | Submitting | records the attempt and its time, then submits through the adapter with the idempotency key `<transaction>-<attempt>`, within `unresolvedAfter`; reports each execution as it occurs |
-| Verifying | by the declared method within its window from the submission: observation through the Monitoring System of the predicate, counting the observations whose event lies at or after the submission, or a controller query where the binding's state reflects the device; an action type declared unverifiable closes as `acknowledgedUnverified` with `ACT-UNVERIFIED` by construction ([FW] 3.5.8) |
+| Verifying | by the declared method within its window from the submission: readings through `VerifyRead` of the metrics the predicate names, from the submission on, each call waiting for a reading newer than the last one read, or a controller query where the binding's state reflects the device; an action type declared unverifiable closes as `acknowledgedUnverified` with `ACT-UNVERIFIED` by construction ([FW] 3.5.8) |
 | Held | the state cannot be established, or the declared behavior holds: the target's queue stays blocked, the condition escalates to the declared target, and a provisional feedback reports `unresolved` with `ACT-HELD` (`final: false`) |
 | Rolling back | a transaction of its own from the snapshot: translated, submitted with the key `<transaction>-rollback` and verified like the first; it closes `acknowledgedUnverified` with `ACT-ROLLED-BACK` and the restored configuration as `applied`; a rollback that cannot be translated, is refused or is not established holds the target |
 | Closing | records the outcome and the feedback; records an applied execution as the target's last (its time, the parameters applied, and the direction along the first parameter, zero for a rollback), which the Decision Engine's cooldown and reversal hold read; publishes the feedback; releases the target and removes the record |
@@ -101,12 +105,13 @@ correlation closes without a feedback, and the event is reported.
 | After | The engine |
 | --- | --- |
 | Rejected | retries under the declared policy (attempts, window, backoff) with the next attempt's key; then closes `rejected` with `ACT-REJECTED`, nothing applied |
-| No answer within `unresolvedAfter`, or a fault of the binding | reads back: the predicate met verifies (`ACT-OK`); a reading that shows the command did not apply allows a retry, and after the last attempt closes `rejected` with `ACT-TIMEOUT`; no reading holds the target and escalates |
-| Acknowledged, unverified | under `retryWithReadBack`, for an idempotent action type only: reads back first, then retries; otherwise holds |
+| No answer within `unresolvedAfter`, or a fault of the binding | under `holdAndEscalate`, holds the target at once; under `readBackAndDecide`, reads back: the predicate met verifies (`ACT-OK`); a reading that shows the command did not apply allows a retry, and after the last attempt closes `rejected` with `ACT-TIMEOUT`; no reading holds the target and escalates |
+| Acknowledged, unverified | under `retryWithReadBack`, for an idempotent action type only: reads back first where the retry's precondition is `readBack`, or retries at once where it is `direct`; under `rollback`, rolls back from the snapshot where the action type declares one; otherwise holds |
 | Terminal failure: the attempts spent and the read-back showing the command not applied | under `rollback`, where the action type declares one: rolls back from the snapshot; otherwise holds |
 
-A read-back counts the observations whose event lies after it starts, or queries a controller whose state
-reflects the device, and ends at the first definite reading or at the verification window. The engine is
+A read-back reads through `VerifyRead` from the moment it starts, or queries a controller whose state
+reflects the device, and ends at the first definite reading or at the verification window; each read-back is
+reported with what it found, as the operator's view of a held target lists the read-backs attempted. The engine is
 the only party that submits, and it stops at the declared attempts. A command against a state that cannot
 be established is retried by no policy: a transaction resumed in its submitting step, whose command may or
 may not have reached the controller, reads back first, like a timeout; when the reading shows the command
@@ -132,8 +137,12 @@ orphaned holder, a feedback without its correlation, and a lost state store. The
 
 ## Change requests
 
-- The runtime configuration gains the actuation settings (Annex B), and the Actuator an input binding of the
-  observation flow.
+- The runtime configuration gains the actuation settings (Annex B), with the address of the Monitoring
+  System that serves the Actuator's reads.
+- The FlowService of Annex A takes its first form, `proto/u6g/binding/v1/binding.proto`, with `VerifyRead`:
+  the target, the metrics by name, the moment the readings start from and the wait, answered with one
+  observation per metric read and the metrics without a reading (provisional; the streams of the flows and the
+  calls `Intent` and `Probe` follow with the binding manager).
 - The state store gains the record of a transaction, `txn:<transaction>` (Section 13.1), written by
   `txq_claim` with the claimed intent and by the engine at each step, so that a restart resumes the
   transaction; `txq_release` removes it.

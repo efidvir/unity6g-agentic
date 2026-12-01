@@ -5,6 +5,11 @@ pub mod u6g {
             include!("u6g.authority.v1.rs");
         }
     }
+    pub mod binding {
+        pub mod v1 {
+            include!("u6g.binding.v1.rs");
+        }
+    }
     pub mod common {
         pub mod v1 {
             include!("u6g.common.v1.rs");

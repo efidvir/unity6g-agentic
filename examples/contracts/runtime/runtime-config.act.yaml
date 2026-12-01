@@ -17,7 +17,6 @@ descriptor:
 logic: { image: "sha256:ae6ccca6f0f6c1ce85bc48f3e1f76de9d22cf04fb6a8db344567c004dec69fc9" }
 inputs:
   - { binding: b-0042-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0" }
-  - { binding: b-0042-ms-act, flow: observation, schema: "transport/contract/link-observation@2.1.0" }
 outputs:
   - { binding: b-0042-act-de, flow: outcome, delivery: atLeastOnce }
 stability:
@@ -32,6 +31,7 @@ actuation:
   audience: "spiffe://unity6g.example/d/tx-1/agent/example.link-assurance-i-0042/act"
   issuers:
     - { issuer: "fabric://tx-1", keySet: /etc/u6g/fabric/tx-1.jwks.json }
+  readBack: { address: "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System
   unresolvedAfter: PT30S
   maxConcurrentTargets: 8
   actions:
@@ -62,7 +62,8 @@ actuation:
         predicate: { all: [ { metric: tx-power, eq: { param: powerDbm } } ] }
       idempotent: true
       rollback: true
-  retry: { maxAttempts: 2, window: PT2M, backoff: PT10S }
+  retry: { maxAttempts: 2, window: PT2M, backoff: PT10S, precondition: readBack }
+  unresolved: readBackAndDecide
   unverified: retryWithReadBack
   terminal: rollback
   escalation: dmo-operations

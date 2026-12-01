@@ -269,6 +269,10 @@ class RetrySetting(BaseModel):
     max_attempts: Annotated[int, Field(alias='maxAttempts', ge=1)]
     window: defs_schema.Duration
     backoff: defs_schema.Duration
+    precondition: Literal['readBack', 'direct']
+    """
+    Whether a retry after an unverified acknowledgement reads back first (readBack) or submits again at once (direct).
+    """
 
 
 class IssuerKeys(BaseModel):
@@ -284,6 +288,18 @@ class IssuerKeys(BaseModel):
     """
     The path of the issuer's key set file.
     """
+
+
+class ReadBackEndpoint(BaseModel):
+    """
+    The address of a Monitoring System's FlowService, as the agent host resolves it at realization.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    address: Annotated[str, Field(min_length=1)]
 
 
 class Gates(BaseModel):
@@ -547,6 +563,10 @@ class Actuation(BaseModel):
     """
     The fabric endpoints the Actuator accepts verdicts from, each with the file of its JWKS key set (RFC 7517), which the runtime reads at start.
     """
+    read_back: Annotated[ReadBackEndpoint, Field(alias='readBack')]
+    """
+    The FlowService of the agent's Monitoring System, which serves VerifyRead for verification by observation, read-back and the preconditions (Section 9.6).
+    """
     unresolved_after: Annotated[defs_schema.Duration, Field(alias='unresolvedAfter')]
     """
     The actuation timeout: a submission without an answer by then is unresolved.
@@ -557,13 +577,17 @@ class Actuation(BaseModel):
     """
     actions: Annotated[list[ActuationAction], Field(min_length=1)]
     retry: RetrySetting
-    unverified: Literal['retryWithReadBack', 'hold']
+    unresolved: Literal['readBackAndDecide', 'holdAndEscalate']
     """
-    The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.
+    The behavior after a submission without an answer: read back and decide, or hold and escalate (Section 12.3).
     """
-    terminal: Literal['rollback', 'hold']
+    unverified: Literal['retryWithReadBack', 'holdAndEscalate', 'rollback']
     """
-    The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.
+    The behavior after an acknowledgement verification does not confirm: retry, for an idempotent action type only, with read-back first where the retry policy declares it; hold and escalate; or roll back from the snapshot where the action type declares a rollback.
+    """
+    terminal: Literal['hold', 'rollback']
+    """
+    The behavior after a terminal failure: hold, or roll back from the snapshot where the action type declares a rollback, naming the escalation target.
     """
     escalation: defs_schema.Name
     """
