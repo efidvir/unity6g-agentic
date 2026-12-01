@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/gate-model
+version: 1.0.0
+owner: framework
+description: 'The check of model availability and compatibility failed: Describe reports another image or parameter
+  digest than the descriptor pins'
+deprecated: false
+code: GATE-MODEL
+category: lifecycle
+meaning: 'The check of model availability and compatibility failed: Describe reports another image or parameter
+  digest than the descriptor pins'
+raisedBy: The gate runner; the runtime when Describe answers with another build
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: guide
+  ref: 'Decision of 2026-12-01: the categories of the runtime''s codes'

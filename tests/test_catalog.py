@@ -220,6 +220,16 @@ def mutated(tmp_path: Path, relative: str, change: Any) -> Catalog:
             lambda d: d["hardware"].update(provisionalOn=[]),
             "consistency",
         ),
+        (  # a code outside the category of its family
+            "platform/reason/ing-schema/1.0.0.yaml",
+            lambda d: d.update(category="decision"),
+            "consistency",
+        ),
+        (  # a code of a family the rule does not know
+            "platform/reason/ing-schema/1.0.0.yaml",
+            lambda d: d.update(code="XYZ-SCHEMA"),
+            "consistency",
+        ),
     ],
     ids=lambda v: v if isinstance(v, str) else "",
 )

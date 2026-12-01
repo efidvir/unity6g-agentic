@@ -16,4 +16,6 @@ jobs:
         with: { workspaces: runtime/rust }
       - uses: bufbuild/buf-action@v1
         with: { setup_only: true }
+      - name: A server of the Redis protocol, for the tests of the state store (work item 1.2)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends redis-server
       - run: make setup && make check

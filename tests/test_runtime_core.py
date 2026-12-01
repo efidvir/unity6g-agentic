@@ -45,6 +45,7 @@ from u6g.runtime import (
     duration_seconds,
     parameters_struct,
 )
+from u6g_catalog.build import build_index, category_of, load
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "examples" / "contracts"
@@ -539,11 +540,16 @@ RUNTIME_OWN = {"logicError"}
 
 
 def test_every_fault_is_named_as_the_guide_names_it() -> None:
-    """The codes are the guide's; their entries in the catalog wait for the category of the runtime's
-    codes, which [FW] Section 3.6 leaves open (STATE.md, question of 2026-11-26)."""
+    """The codes are the guide's and entries of the catalog, in the category of their family (decision of
+    2026-12-01); the conformance kinds are those of Table F-6."""
     assert [k.value for k in FaultKind if k.value not in TABLE_F_5 | TABLE_F_6 | RUNTIME_OWN] == []
     assert set(CONFORMANCE_FAULTS.values()) <= TABLE_F_6
     assert {k for k in FaultKind if k.value in TABLE_F_6} <= set(CONFORMANCE_FAULTS)
+    index = build_index(load(ROOT / "catalog"))
+    codes = {k.value for k in FaultKind if k.value in TABLE_F_5}
+    assert codes - set(index["reasonCodes"]) == set()
+    for code in codes:
+        assert index["entries"][index["reasonCodes"][code]]["entry"]["category"] == category_of(code)
 
 
 # The logic service over the shared socket, and the Describe check of the gate

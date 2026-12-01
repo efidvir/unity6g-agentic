@@ -481,3 +481,12 @@ def test_a_configuration_whose_response_has_nothing_to_run_on_is_refused(
 def test_the_example_configuration_runs() -> None:
     settings_ = check_settings(RuntimeConfig.model_validate(BASE))
     assert settings_.policy.model_unavailable == "fallback" and settings_.fallback_declared
+
+
+def test_the_codes_of_the_situations_are_catalog_entries_in_the_category_runtime() -> None:
+    from u6g.ae import REASON_CODES
+    from u6g_catalog.build import build_index, load
+
+    index = build_index(load(ROOT / "catalog"))
+    for code in [*REASON_CODES.values(), "AE-UNDECLARED-TYPE"]:
+        assert index["entries"][index["reasonCodes"][code]]["entry"]["category"] == "runtime"

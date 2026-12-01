@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/ing-origin
+version: 1.0.0
+owner: framework
+description: The message arrived on a binding the runtime configuration does not declare as an input of the capability
+deprecated: false
+code: ING-ORIGIN
+category: runtime
+meaning: The message arrived on a binding the runtime configuration does not declare as an input of the capability
+raisedBy: The ingress stage of every runtime
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 3.3.4'
+- source: guide
+  ref: 'Decision of 2026-12-01: the category runtime'
