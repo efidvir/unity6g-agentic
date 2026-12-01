@@ -50,6 +50,12 @@ class FaultKind(StrEnum):
     an undeclared reason code ([FW] 6.5)."""
     POST_STABILITY = "POST-STABILITY"
     """A cooldown, reversal hold, largest step or rate limit refuses the proposal, against the state store."""
+    ACT_LAST_MILE = "ACT-LAST-MILE"
+    """An intent failed the Actuator's last-mile check: its token counts refusedToken, its action type, bounds
+    or scope refusedCommand ([FW] 7.7, specification Section 12.5)."""
+    ACT_UNMAPPED = "ACT-UNMAPPED"
+    """Translate gave no command, or a command outside the operations of the action type or on another
+    target; nothing was submitted (specification Section 12.1)."""
 
 
 CONFORMANCE_FAULTS: dict[FaultKind, str] = {
@@ -62,6 +68,7 @@ CONFORMANCE_FAULTS: dict[FaultKind, str] = {
     FaultKind.POST_CONSTRAINT: "suppressedIntent",
     FaultKind.POST_RATIONALE: "suppressedIntent",
     FaultKind.POST_STABILITY: "suppressedIntent",
+    FaultKind.ACT_UNMAPPED: "unmappedCommand",
 }
 """The faults that count against the agent itself, with their kind of conformance fault (specification Annex
 C.3)."""
@@ -76,7 +83,8 @@ class Fault:
     at: float = field(default_factory=time.time)
     conformance: str | None = None
     """The kind of conformance fault where the capability counts one its kind alone does not imply: a
-    Decision Engine's proposal suppressed for its contract counts suppressedIntent (Section 11.3)."""
+    Decision Engine's proposal suppressed for its contract counts suppressedIntent (Section 11.3), and an
+    intent the Actuator refuses at the last mile counts refusedToken or refusedCommand (Section 12.5)."""
 
     @property
     def conformance_kind(self) -> str | None:

@@ -332,6 +332,35 @@ def test_one_transaction_at_a_time_for_each_target(server: Server) -> None:
     ]
 
 
+def test_the_claim_records_the_transaction_and_the_release_removes_it(server: Server) -> None:
+    """Specification Section 12: the claim records the transaction with its intent in the same script, so a
+    restart of the runtime or of the store finds what the holder of a target was doing; the release removes
+    the record with the hold."""
+
+    async def work(replica: Callable[[], Awaitable[StateStore]]) -> list[Any]:
+        store = await replica()
+        await store.txq_push("link-0041", "int-a90c33f1")
+        await store.txq_push("link-0042", "int-b11e0d42")
+        await store.txq_push("link-0042", "int-c22f1e53")
+        out: list[Any] = [await store.txq_claim("link-0041", "txn-1"), await store.txn_get("txn-1")]
+        await store.txn_put("txn-1", {"step": "submitting", "attempt": "1"})
+        server.restart()
+        again = await replica()
+        out.append(await again.txn_get("txn-1"))
+        out.append(await again.txq_targets())
+        out.append(await again.txq_release("link-0041", "txn-1"))
+        out.append(await again.txn_get("txn-1"))
+        out.append(await again.txq_targets())
+        return out
+
+    claim, record, after_restart, targets, released, gone, left = run(server, work)
+    assert claim == Claim(True, intent="int-a90c33f1")
+    assert record == {"intent": "int-a90c33f1", "step": "claimed"}
+    assert after_restart == {"intent": "int-a90c33f1", "step": "submitting", "attempt": "1"}
+    assert targets == {"link-0041": "txn-1", "link-0042": None}
+    assert released is True and gone == {} and left == {"link-0042": None}
+
+
 def test_the_logic_writes_its_state_at_the_version_it_read(server: Server) -> None:
     async def work(replica: Callable[[], Awaitable[StateStore]]) -> list[Any]:
         stores = [await replica() for _ in range(4)]

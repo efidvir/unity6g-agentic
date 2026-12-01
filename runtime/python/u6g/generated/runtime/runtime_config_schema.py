@@ -252,6 +252,40 @@ class SafeIntentSetting(BaseModel):
     reason_code: Annotated[defs_schema.ReasonCode, Field(alias='reasonCode')]
 
 
+type Operation = Annotated[
+    str, Field(pattern='^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$')
+]
+
+
+class RetrySetting(BaseModel):
+    """
+    The declared retry policy (Section 12.3).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    max_attempts: Annotated[int, Field(alias='maxAttempts', ge=1)]
+    window: defs_schema.Duration
+    backoff: defs_schema.Duration
+
+
+class IssuerKeys(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    issuer: Annotated[str, Field(pattern='^fabric://[a-z0-9-]+$')]
+    """
+    The issuer the tokens name, for example fabric://tx-1.
+    """
+    key_set: Annotated[str, Field(alias='keySet', min_length=1)]
+    """
+    The path of the issuer's key set file.
+    """
+
+
 class Gates(BaseModel):
     """
     The thresholds of the pre-gate of a Decision Engine.
@@ -345,6 +379,26 @@ class ConstraintSetting(BaseModel):
     condition: defs_schema.Condition
 
 
+class VerificationSetting(BaseModel):
+    """
+    How an execution is verified: by observation through the Monitoring System, by a query of the controller where the binding's state reflects the device, or none for an action type declared unverifiable ([FW] 3.5.8).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    method: Literal['msObservation', 'controllerQuery', 'none']
+    window: defs_schema.Duration | None = None
+    """
+    How long verification waits after the acknowledgement.
+    """
+    predicate: defs_schema.Condition | None = None
+    """
+    What the observed state meets once the command applied: metrics or attributes of the target compared with the intent's parameters (param).
+    """
+
+
 class Analytics(BaseModel):
     """
     The settings of an Analytics Engine (guide Chapter 6), resolved by the agent host from the descriptor's analytics function, failure policy and model hooks, and from the catalog's insight types.
@@ -422,6 +476,101 @@ class Decision(BaseModel):
     policy: DecisionPolicy
 
 
+class ActuationAction(BaseModel):
+    """
+    An action type as the Actuator executes it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    action: defs_schema.KindPathRef
+    object_class: Annotated[defs_schema.Name, Field(alias='objectClass')]
+    parameters: list[ParameterSetting]
+    operations: Annotated[list[Operation], Field(min_length=1)]
+    """
+    The operations of the binding the action type may use, from its catalog entry.
+    """
+    preconditions: list[defs_schema.Condition]
+    """
+    The conditions the target's state and its latest observations meet before a submission.
+    """
+    verification: VerificationSetting
+    idempotent: bool
+    rollback: bool
+    """
+    Whether the action type declares a rollback from the snapshot.
+    """
+    ceiling: Rate | None = None
+    """
+    The catalog's ceiling of an action type declared unverifiable, beside the agent's own rate limit.
+    """
+
+
+class Actuation(BaseModel):
+    """
+    The settings of an Actuator's transaction engine (specification Section 12), resolved by the agent host from the descriptor's actuation function, action space and failure policy and from the catalog's controller binding and action types.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    binding: defs_schema.KindPathRef
+    """
+    The controller binding.
+    """
+    adapter: Annotated[
+        str,
+        Field(
+            pattern='^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$'
+        ),
+    ]
+    """
+    The southbound adapter of the binding, as its catalog entry names it: module:attribute.
+    """
+    versions: Annotated[
+        str,
+        Field(
+            pattern='^(?:(?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)(?: (?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)*$'
+        ),
+    ]
+    """
+    The controller interface versions the descriptor accepts, as comparisons separated by spaces, for example >=7.0 <8.0.
+    """
+    audience: Annotated[str, Field(pattern='^spiffe://[a-z0-9.-]+/[A-Za-z0-9._/-]+$')]
+    """
+    The Actuator's workload identity, the audience every token names.
+    """
+    issuers: Annotated[list[IssuerKeys], Field(min_length=1)]
+    """
+    The fabric endpoints the Actuator accepts verdicts from, each with the file of its JWKS key set (RFC 7517), which the runtime reads at start.
+    """
+    unresolved_after: Annotated[defs_schema.Duration, Field(alias='unresolvedAfter')]
+    """
+    The actuation timeout: a submission without an answer by then is unresolved.
+    """
+    max_concurrent_targets: Annotated[int, Field(alias='maxConcurrentTargets', ge=1)]
+    """
+    The targets in transaction at once ([FW] 7.6).
+    """
+    actions: Annotated[list[ActuationAction], Field(min_length=1)]
+    retry: RetrySetting
+    unverified: Literal['retryWithReadBack', 'hold']
+    """
+    The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.
+    """
+    terminal: Literal['rollback', 'hold']
+    """
+    The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.
+    """
+    escalation: defs_schema.Name
+    """
+    The escalation target of a held transaction, as the descriptor names it.
+    """
+
+
 class RuntimeConfig(BaseModel):
     """
     The configuration of one capability runtime, written by the agent host at realization and replaced with every generation; mounted read-only at /etc/u6g/runtime.yaml.
@@ -449,6 +598,7 @@ class RuntimeConfig(BaseModel):
     gates: Gates | None = None
     analytics: Analytics | None = None
     decision: Decision | None = None
+    actuation: Actuation | None = None
     stability: list[StabilityControl] | None = None
     reason_codes: Annotated[
         list[defs_schema.ReasonCode] | None, Field(alias='reasonCodes')

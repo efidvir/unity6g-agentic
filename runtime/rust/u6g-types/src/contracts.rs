@@ -251,6 +251,426 @@ pub struct ActionVerification {
     )]
     pub valid_when: ::std::option::Option<ActionValidity>,
 }
+///The settings of an Actuator's transaction engine (specification Section 12), resolved by the agent host from the descriptor's actuation function, action space and failure policy and from the catalog's controller binding and action types.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Actuation {
+    pub actions: ::std::vec::Vec<ActuationAction>,
+    ///The southbound adapter of the binding, as its catalog entry names it: module:attribute.
+    pub adapter: ActuationAdapter,
+    ///The Actuator's workload identity, the audience every token names.
+    pub audience: ActuationAudience,
+    ///The controller binding.
+    pub binding: KindPathRef,
+    ///The escalation target of a held transaction, as the descriptor names it.
+    pub escalation: Name,
+    ///The fabric endpoints the Actuator accepts verdicts from, each with the file of its JWKS key set (RFC 7517), which the runtime reads at start.
+    pub issuers: ::std::vec::Vec<IssuerKeys>,
+    ///The targets in transaction at once ([FW] 7.6).
+    #[serde(rename = "maxConcurrentTargets")]
+    pub max_concurrent_targets: ::std::num::NonZeroU64,
+    pub retry: RetrySetting,
+    ///The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.
+    pub terminal: ActuationTerminal,
+    ///The actuation timeout: a submission without an answer by then is unresolved.
+    #[serde(rename = "unresolvedAfter")]
+    pub unresolved_after: Duration,
+    ///The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.
+    pub unverified: ActuationUnverified,
+    ///The controller interface versions the descriptor accepts, as comparisons separated by spaces, for example >=7.0 <8.0.
+    pub versions: ActuationVersions,
+}
+///An action type as the Actuator executes it.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ActuationAction {
+    pub action: KindPathRef,
+    ///The catalog's ceiling of an action type declared unverifiable, beside the agent's own rate limit.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ceiling: ::std::option::Option<Rate>,
+    pub idempotent: bool,
+    #[serde(rename = "objectClass")]
+    pub object_class: Name,
+    ///The operations of the binding the action type may use, from its catalog entry.
+    pub operations: ::std::vec::Vec<ActuationActionOperationsItem>,
+    pub parameters: ::std::vec::Vec<ParameterSetting>,
+    ///The conditions the target's state and its latest observations meet before a submission.
+    pub preconditions: ::std::vec::Vec<Condition>,
+    ///Whether the action type declares a rollback from the snapshot.
+    pub rollback: bool,
+    pub verification: VerificationSetting,
+}
+///`ActuationActionOperationsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActuationActionOperationsItem(::std::string::String);
+impl ::std::ops::Deref for ActuationActionOperationsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActuationActionOperationsItem> for ::std::string::String {
+    fn from(value: ActuationActionOperationsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActuationActionOperationsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationActionOperationsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationActionOperationsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActuationActionOperationsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The southbound adapter of the binding, as its catalog entry names it: module:attribute.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActuationAdapter(::std::string::String);
+impl ::std::ops::Deref for ActuationAdapter {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActuationAdapter> for ::std::string::String {
+    fn from(value: ActuationAdapter) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActuationAdapter {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationAdapter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationAdapter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActuationAdapter {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The Actuator's workload identity, the audience every token names.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActuationAudience(::std::string::String);
+impl ::std::ops::Deref for ActuationAudience {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActuationAudience> for ::std::string::String {
+    fn from(value: ActuationAudience) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActuationAudience {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationAudience {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^spiffe://[a-z0-9.-]+/[A-Za-z0-9._/-]+$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^spiffe://[a-z0-9.-]+/[A-Za-z0-9._/-]+$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationAudience {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActuationAudience {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The behavior after a terminal failure: roll back from the snapshot where the action type declares a rollback, or hold.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ActuationTerminal {
+    #[serde(rename = "rollback")]
+    Rollback,
+    #[serde(rename = "hold")]
+    Hold,
+}
+impl ::std::fmt::Display for ActuationTerminal {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Rollback => f.write_str("rollback"),
+            Self::Hold => f.write_str("hold"),
+        }
+    }
+}
+impl ::std::str::FromStr for ActuationTerminal {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "rollback" => Ok(Self::Rollback),
+            "hold" => Ok(Self::Hold),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationTerminal {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationTerminal {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The behavior after an acknowledgement verification does not confirm: retry with read-back first (an idempotent action type only), or hold.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ActuationUnverified {
+    #[serde(rename = "retryWithReadBack")]
+    RetryWithReadBack,
+    #[serde(rename = "hold")]
+    Hold,
+}
+impl ::std::fmt::Display for ActuationUnverified {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::RetryWithReadBack => f.write_str("retryWithReadBack"),
+            Self::Hold => f.write_str("hold"),
+        }
+    }
+}
+impl ::std::str::FromStr for ActuationUnverified {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "retryWithReadBack" => Ok(Self::RetryWithReadBack),
+            "hold" => Ok(Self::Hold),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationUnverified {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationUnverified {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The controller interface versions the descriptor accepts, as comparisons separated by spaces, for example >=7.0 <8.0.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActuationVersions(::std::string::String);
+impl ::std::ops::Deref for ActuationVersions {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActuationVersions> for ::std::string::String {
+    fn from(value: ActuationVersions) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActuationVersions {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActuationVersions {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^(?:(?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)(?: (?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)*$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^(?:(?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)(?: (?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)*$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActuationVersions {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActuationVersions {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`AeFailurePolicy`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -4788,6 +5208,128 @@ pub struct Interfaces {
     pub exposed: ::std::vec::Vec<ExposedFlow>,
     pub flows: ::std::vec::Vec<FlowSpec>,
 }
+///`IssuerKeys`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct IssuerKeys {
+    ///The issuer the tokens name, for example fabric://tx-1.
+    pub issuer: IssuerKeysIssuer,
+    ///The path of the issuer's key set file.
+    #[serde(rename = "keySet")]
+    pub key_set: IssuerKeysKeySet,
+}
+///The issuer the tokens name, for example fabric://tx-1.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IssuerKeysIssuer(::std::string::String);
+impl ::std::ops::Deref for IssuerKeysIssuer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<IssuerKeysIssuer> for ::std::string::String {
+    fn from(value: IssuerKeysIssuer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for IssuerKeysIssuer {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for IssuerKeysIssuer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^fabric://[a-z0-9-]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^fabric://[a-z0-9-]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IssuerKeysIssuer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IssuerKeysIssuer {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The path of the issuer's key set file.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct IssuerKeysKeySet(::std::string::String);
+impl ::std::ops::Deref for IssuerKeysKeySet {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<IssuerKeysKeySet> for ::std::string::String {
+    fn from(value: IssuerKeysKeySet) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for IssuerKeysKeySet {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for IssuerKeysKeySet {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for IssuerKeysKeySet {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for IssuerKeysKeySet {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///A reference to an entry of the type catalog with its version, as catalog entries, tokens and runtime configurations write it.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -7859,10 +8401,21 @@ pub struct RetryPolicy {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub window: ::std::option::Option<Duration>,
 }
+///The declared retry policy (Section 12.3).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RetrySetting {
+    pub backoff: Duration,
+    #[serde(rename = "maxAttempts")]
+    pub max_attempts: ::std::num::NonZeroU64,
+    pub window: Duration,
+}
 ///The configuration of one capability runtime, written by the agent host at realization and replaced with every generation; mounted read-only at /etc/u6g/runtime.yaml.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct RuntimeConfig {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub actuation: ::std::option::Option<Actuation>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub analytics: ::std::option::Option<Analytics>,
     pub authority: AuthorityEndpoint,
@@ -11199,6 +11752,77 @@ impl ::std::convert::TryFrom<&str> for VerificationMethodEntryReadBack {
     }
 }
 impl ::std::convert::TryFrom<::std::string::String> for VerificationMethodEntryReadBack {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///How an execution is verified: by observation through the Monitoring System, by a query of the controller where the binding's state reflects the device, or none for an action type declared unverifiable ([FW] 3.5.8).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct VerificationSetting {
+    pub method: VerificationSettingMethod,
+    ///What the observed state meets once the command applied: metrics or attributes of the target compared with the intent's parameters (param).
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub predicate: ::std::option::Option<Condition>,
+    ///How long verification waits after the acknowledgement.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub window: ::std::option::Option<Duration>,
+}
+///`VerificationSettingMethod`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum VerificationSettingMethod {
+    #[serde(rename = "msObservation")]
+    MsObservation,
+    #[serde(rename = "controllerQuery")]
+    ControllerQuery,
+    #[serde(rename = "none")]
+    None,
+}
+impl ::std::fmt::Display for VerificationSettingMethod {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::MsObservation => f.write_str("msObservation"),
+            Self::ControllerQuery => f.write_str("controllerQuery"),
+            Self::None => f.write_str("none"),
+        }
+    }
+}
+impl ::std::str::FromStr for VerificationSettingMethod {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "msObservation" => Ok(Self::MsObservation),
+            "controllerQuery" => Ok(Self::ControllerQuery),
+            "none" => Ok(Self::None),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for VerificationSettingMethod {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for VerificationSettingMethod {
     type Error = self::error::ConversionError;
     fn try_from(
         value: ::std::string::String,

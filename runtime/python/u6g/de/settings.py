@@ -6,8 +6,7 @@ requires, the objectives in rank order, the action space, the constraints, the l
 levels and the declared responses). The runtime refuses to start on settings it could not enforce: a response
 with nothing to run on, a safe intent outside the action space, a bound without its range."""
 
-import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -17,13 +16,12 @@ from u6g.generated.runtime.runtime_config_schema import (
     ConstraintSetting,
     CoverageGate,
     Decision,
-    ParameterSetting,
     RuntimeConfig,
     SafeIntentSetting,
     StabilityControl,
 )
 from u6g.names import bare_ref, catalog_identity
-from u6g.runtime.config import duration_seconds
+from u6g.runtime.actions import Parameter, parameter_of, seconds
 
 RESPONSES = ("noAction", "safeIntent", "advisory")
 """The declared responses of the gates of evidence, availability and confidence ([FW] 6.7)."""
@@ -31,87 +29,6 @@ RESPONSES = ("noAction", "safeIntent", "advisory")
 
 class ConfigurationError(ValueError):
     """The runtime configuration cannot run a Decision Engine; the runtime does not start."""
-
-
-def is_number(value: Any) -> bool:
-    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
-
-
-@dataclass(frozen=True)
-class Parameter:
-    """A parameter of an action type: its key in the intent's payload, the control parameter it sets, and
-    its bounds: the permitted values in their order, or a range with its step."""
-
-    name: str
-    parameter: str
-    """The catalog reference of the control parameter, <kind-path>@<version>."""
-    allowed: tuple[str, ...] | None
-    minimum: float | None
-    maximum: float | None
-    step: float | None
-
-    @property
-    def identity(self) -> str:
-        return catalog_identity(self.parameter)
-
-    @property
-    def attribute(self) -> str:
-        """The name the parameter's value carries in the state of a controlled object: the last part of its
-        catalog identity, as a condition names a metric."""
-        return self.identity.rsplit("/", 1)[-1]
-
-    def position(self, value: Any) -> float | None:
-        """Where a value lies on the parameter's scale: its index among the permitted values, or the number
-        itself. None for a value of another form."""
-        if self.allowed is not None:
-            return (
-                float(self.allowed.index(value)) if isinstance(value, str) and value in self.allowed else None
-            )
-        return float(value) if is_number(value) else None
-
-    def problem(self, value: Any, narrowed: Sequence[Mapping[str, Any]]) -> str | None:
-        """Why a value lies outside the bounds, as the authority's narrowed bounds restrict them; None where
-        it lies within."""
-        if self.allowed is not None:
-            allowed = list(self.allowed)
-            for bound in narrowed:
-                if "allowed" in bound:
-                    kept = {str(v) for v in bound["allowed"]}
-                    allowed = [v for v in allowed if v in kept]
-            if not isinstance(value, str) or value not in allowed:
-                return f"{self.name} {value!r} is not among the permitted values {allowed}"
-            return None
-        if not is_number(value) or self.minimum is None or self.maximum is None:
-            return f"{self.name} {value!r} is not a number"
-        low, high = self.minimum, self.maximum
-        for bound in narrowed:
-            if is_number(bound.get("min")):
-                low = max(low, float(bound["min"]))
-            if is_number(bound.get("max")):
-                high = min(high, float(bound["max"]))
-        if not low <= value <= high:
-            return f"{self.name} {value} lies outside [{low}, {high}]"
-        if self.step is not None:
-            steps = (value - self.minimum) / self.step
-            if abs(steps - round(steps)) > 1e-9:
-                return f"{self.name} {value} is off the step {self.step} from {self.minimum}"
-        return None
-
-    def stepped(self, value: Any, step: int) -> Any:
-        """The value a number of steps away along the scale; None where the value is not on the scale or the
-        steps leave the bounds."""
-        position = self.position(value)
-        if position is None:
-            return None
-        if self.allowed is not None:
-            index = int(position) + step
-            return self.allowed[index] if 0 <= index < len(self.allowed) else None
-        if self.minimum is None or self.maximum is None:
-            return None
-        moved = float(value) + step * (self.step or 1.0)
-        if not self.minimum <= moved <= self.maximum:
-            return None
-        return int(moved) if moved.is_integer() else moved
 
 
 @dataclass(frozen=True)
@@ -164,41 +81,6 @@ class Settings:
         return str(self.decision.policy.unresolved_conflict)
 
 
-def _seconds(text: str, what: str, problems: list[str]) -> float:
-    try:
-        seconds = duration_seconds(text)
-    except ValueError as err:
-        problems.append(f"{what}: {err}")
-        return 0.0
-    if seconds <= 0:
-        problems.append(f"{what} is zero")
-    return seconds
-
-
-def _parameter(action: str, setting: ParameterSetting, problems: list[str]) -> Parameter:
-    where = f"{action}, parameter {setting.name}"
-    allowed = tuple(str(v) for v in setting.enum) if setting.enum is not None else None
-    ranged = setting.min is not None or setting.max is not None
-    if allowed is not None and (ranged or setting.step is not None):
-        problems.append(f"{where}: both permitted values and a range")
-    elif allowed is None and (setting.min is None or setting.max is None):
-        problems.append(f"{where}: a range without its min or its max")
-    elif (
-        allowed is None and setting.min is not None and setting.max is not None and setting.min > setting.max
-    ):
-        problems.append(f"{where}: the min exceeds the max")
-    if allowed is not None and len(set(allowed)) != len(allowed):
-        problems.append(f"{where}: the permitted values repeat")
-    return Parameter(
-        name=str(setting.name),
-        parameter=bare_ref(str(setting.parameter)),
-        allowed=allowed,
-        minimum=setting.min,
-        maximum=setting.max,
-        step=setting.step,
-    )
-
-
 def check_settings(config: RuntimeConfig) -> Settings:
     """The settings of a Decision Engine, refused where the runtime could not enforce them."""
     decision = config.decision
@@ -232,7 +114,7 @@ def check_settings(config: RuntimeConfig) -> Settings:
         ref = bare_ref(str(setting.action))
         if ref in actions:
             problems.append(f"the action type {ref} appears twice in the action space")
-        parameters = tuple(_parameter(ref, p, problems) for p in setting.parameters)
+        parameters = tuple(parameter_of(ref, p, problems) for p in setting.parameters)
         if len({p.name for p in parameters}) != len(parameters):
             problems.append(f"{ref}: two parameters share a name")
         actions[ref] = Action(ref, str(setting.object_class), parameters, controls.get(ref))
@@ -275,11 +157,11 @@ def check_settings(config: RuntimeConfig) -> Settings:
         problems.append("the logic requires insights, and no input binding carries the insight flow")
     if not flows & {"insight", "observation"}:
         problems.append("no input binding carries insights or observations")
-    window_s = _seconds(str(budget.window), "the budget's window", problems) if budget is not None else 0.0
-    validity_s = _seconds(str(decision.max_intent_validity), "the longest validity", problems)
-    staleness_s = _seconds(str(decision.max_input_staleness), "the freshness of the input", problems)
+    window_s = seconds(str(budget.window), "the budget's window", problems) if budget is not None else 0.0
+    validity_s = seconds(str(decision.max_intent_validity), "the longest validity", problems)
+    staleness_s = seconds(str(decision.max_input_staleness), "the freshness of the input", problems)
     deadline_s = (
-        _seconds(str(config.fabric.mediation_deadline), "the mediation deadline", problems)
+        seconds(str(config.fabric.mediation_deadline), "the mediation deadline", problems)
         if config.fabric is not None
         else 0.0
     )

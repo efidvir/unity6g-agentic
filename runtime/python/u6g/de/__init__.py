@@ -11,7 +11,7 @@ from u6g.de.runtime import (
     DecisionSituation,
     Schedule,
 )
-from u6g.de.settings import RESPONSES, Action, ConfigurationError, Parameter, Settings, check_settings
+from u6g.de.settings import RESPONSES, Action, ConfigurationError, Settings, check_settings
 from u6g.de.transport import (
     Approvals,
     ApprovalsUnavailable,
@@ -21,6 +21,7 @@ from u6g.de.transport import (
     GrpcApprovals,
     GrpcFabric,
 )
+from u6g.runtime.actions import Parameter
 
 __all__ = [
     "DROPPING_REFUSALS",

@@ -23,8 +23,13 @@
   routing, the pipeline's awaited gates, runtime-formed responses and mediation stage, and the change requests
   in the decision log below (the decision settings of the runtime configuration, the intent's approval
   reference, three new codes), for the owner's approval
-- Next: 1.4 (the Monitoring System runtime) and 1.7 (the Actuator runtime), which closes the tuple's loop
-  with 1.8; work item 1.1 on the lab node once the cluster exists; the model, feature and source gateways of
+- Work item 1.7, the Actuator runtime, is done on branch item-1.7-actuator (pull request #12, stacked on #11):
+  u6g.act with the last-mile check of Section 12.5 at the pre-gate, the queue of each target and the
+  transaction engine of Sections 12.1 to 12.4 persisted in the state store, the retry table of Section 12.3,
+  verification by observation, rollback and hold, resumption after a restart, and the southbound adapter
+  interface of Annex A.6; the change requests are in the decision log below, for the owner's approval
+- Next: 1.4 (the Monitoring System runtime), then 1.8, the first tuple, which closes the loop; work item 1.1 on
+  the lab node once the cluster exists; the model, feature and source gateways of
   the runtime; the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
   component. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the
   near-RT RIC later) stay in docs/lab
@@ -44,7 +49,7 @@
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
-| 1.7 | open | | 2026-11-25 |
+| 1.7 | done | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by observation or by a controller whose state reflects the device); the retry table of Section 12.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6. 75 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs: see Checks | 2026-12-01 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
 
 ## Checks of the last session
@@ -153,6 +158,21 @@
 - Pipeline, workflow ci, job check -> success on the push of item-1.6-decision (run 46626247585) and on pull
   request #11 (run 46626257670); after the largest step per parameter (commit 8e71e2e), success on the push
   (run 46626706444) and on pull request #11 (run 46626718085)
+
+- 2026-12-01, branch item-1.7-actuator (stacked on item-1.6-decision), development container:
+  tests/test_act_runtime.py -> 75 passed (the settings refused where the runtime could not enforce them; an
+  intent executed, verified and closed with its feedback, one transaction per target of an intent; the token
+  over 40 generated faults of claims, signature and intent, each refused before any controller; a repeat
+  dropped and a token's second use refused across a restart; bounds and scope of the enforced copy, the
+  authority states; expiry in the queue, controller version, preconditions, the rate allowance, commands
+  outside the action type and a failing Translate; the retry table: rejection, no answer, a fault of the
+  binding, no reading, an unverified acknowledgement read back, retried and rolled back, the declared holds,
+  verification by a controller query; an unverifiable action type within its grant and ceiling; [FW] 7.6 over
+  12 generated plans of intents and controller answers, distinct targets in parallel up to the limit; [FW]
+  Chapter 7 with the Actuator stopped inside each of 9 steps and a new one resuming on the same state store, a
+  claimed transaction, a held target across a restart, a holder without its record);
+  tests/test_state_store.py -> 1 new test of the record of a transaction; make check -> pytest 934 passed,
+  every other step success
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -455,12 +475,45 @@
   publication, validating what the stage returns; the fault log counts conformance faults by kind, a fault
   naming its kind where the reason code alone does not imply it (source: implementation)
 
+- 2026-12-01 The runtime configuration gains the actuation settings of an Actuator (Annex B): the controller
+  binding and its adapter, the accepted interface versions, the Actuator's identity and the fabric endpoints
+  whose tokens it accepts with the files of their key sets, the actuation timeout, the targets in transaction at
+  once, each action type with its bounds, operations, preconditions, verification, idempotence, rollback and
+  the ceiling of an unverifiable one, the retry policy and the behaviors after an unverified acknowledgement and
+  a terminal failure, and the escalation target; the Actuator gains an input binding of the observation flow
+  for verification and read-back (source: implementation, for the owner's approval as a change request to
+  Annex B and Section 12)
+- 2026-12-01 The state store gains the record of a transaction, txn:<transaction> (Section 13.1): txq_claim
+  writes it with the claimed intent in the same step as the claim, the engine writes each step before it acts,
+  and txq_release removes it with the target's release, so that a restart resumes each open transaction
+  (source: implementation, for the owner's approval as a change request to Section 13 and its scripts)
+- 2026-12-01 Four codes for outcomes the specification names without one: ACT-EXPIRED, ACT-PRECONDITION,
+  ACT-RATE and ACT-UNMAPPED (Section 12.1), in the category actuation (source: implementation, for the owner's
+  approval as a change request to Annex C)
+- 2026-12-01 The Actuator runtime decides where Section 12 leaves the rule open: a repeat of an intent is
+  dropped without a feedback, its first delivery recorded until its validity ends; the pre-gate raises on a lost
+  state store and leaves the intent unconsumed; every refusal before a submission closes rejected with its
+  code; a binding fault during preparation closes rejected with the adapter's code; after no answer, a reading
+  that shows the command did not apply at the last attempt closes rejected with ACT-TIMEOUT; a terminal failure
+  is an unverified acknowledgement whose read-back shows the command did not apply after the last attempt; the
+  rollback is one attempt with its own key, its failure holding the target, and it closes acknowledgedUnverified
+  with ACT-ROLLED-BACK and the restored configuration as applied; an unverifiable action type closes with
+  ACT-UNVERIFIED, its ceiling reserved under a key of its own; verification counts the observations from the
+  attempt's submission, and a read-back those after its start, ending at the first definite reading; a
+  resumed submission whose reading shows the command did not apply is submitted again as the same attempt
+  with the same key; the last execution is recorded at closing with the parameters applied and the direction
+  along the first parameter, zero for a rollback; the provisional feedback of a hold carries the transaction's
+  identity with final false; an intent without its correlation closes without a feedback (source:
+  implementation, for the owner's approval as a change request)
+- 2026-12-01 The parameters of an action type and what the enforced copy does to them move to
+  u6g.runtime.actions, shared by the Decision Engine and the Actuator (source: implementation)
+
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work
   item D.3; their source is the guide: Sections 4.3, 5.4, 6.6, 7.11 and 8.8, and Annex B
 - schemas/runtime/runtime-config.schema.json stands for guide Annex F.11 until [IMPL] or a design note
-  settles it; its analytics and decision settings are change requests to the specification's Annex B
+  settles it; its analytics, decision and actuation settings are change requests to the specification's Annex B
 - proto/u6g/common/v1/common.proto and proto/u6g/logic/v1/logic.proto (guide Annex F.1) and
   proto/u6g/fabric/v1/fabric.proto (Annex F.4), until [IMPL] or a design note settles them
 - proto/u6g/authority/v1/authority.proto (guide Annex F.3), until [IMPL] or a design note settles it

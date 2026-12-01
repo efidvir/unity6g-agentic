@@ -25,8 +25,10 @@ from u6g.common.v1 import common_pb2
 from u6g.cond import evaluate
 from u6g.contracts import Intent
 from u6g.de.proposal import Content, Proposal, Rationale
-from u6g.de.settings import Action, Parameter, Settings, is_number
-from u6g.names import CATALOG_SCHEME, bare_ref, catalog_identity
+from u6g.de.settings import Action, Settings
+from u6g.names import CATALOG_SCHEME, bare_ref
+from u6g.runtime import actions
+from u6g.runtime.actions import Parameter, is_number
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.faults import FaultKind
 from u6g.state import StateStore
@@ -193,35 +195,17 @@ class Checks:
     @staticmethod
     def scope_of(view: AuthorityView, object_class: str) -> frozenset[str]:
         """The objects of a class in the granted control scope."""
-        snapshot = view.snapshot
-        if not view.known or snapshot is None or object_class not in snapshot.control_scope.objects:
-            return frozenset()
-        return frozenset(snapshot.control_scope.objects[object_class].ids)
+        return actions.scope_of(view, object_class)
 
     @staticmethod
     def held(view: AuthorityView, target: str, parameter: Parameter) -> bool:
-        """Whether a hold withdrew the parameter of the target: <object>/<parameter> in the copy's list."""
-        snapshot = view.snapshot
-        if snapshot is None:
-            return False
-        prefix = f"{target}/"
-        return any(
-            entry.startswith(prefix) and catalog_identity(entry[len(prefix) :]) == parameter.identity
-            for entry in snapshot.held
-        )
+        """Whether a hold withdrew the parameter of the target."""
+        return actions.held(view, target, parameter)
 
     @staticmethod
     def narrowed(view: AuthorityView, action: Action, parameter: Parameter) -> list[dict[str, Any]]:
         """The bounds the authority narrows below the action space for one parameter of an action type."""
-        snapshot = view.snapshot
-        if snapshot is None:
-            return []
-        return [
-            json_format.MessageToDict(o.bound)
-            for o in snapshot.narrowed_bounds
-            if bare_ref(o.action_type) == action.action
-            and catalog_identity(o.bound.parameter) == parameter.identity
-        ]
+        return actions.narrowed(view, action.action, parameter)
 
     # 3. The constraints
 

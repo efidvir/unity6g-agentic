@@ -105,9 +105,9 @@ class StateStore:
         except (ValkeyConnectionError, ValkeyTimeoutError) as err:
             raise StoreUnavailable(str(err)) from err
 
-    async def _read(self, command: str, *args: Any) -> Any:
+    async def _read(self, command: str, *args: Any, **options: Any) -> Any:
         try:
-            return await getattr(self._client, command)(*args)
+            return await getattr(self._client, command)(*args, **options)
         except (ValkeyConnectionError, ValkeyTimeoutError) as err:
             raise StoreUnavailable(str(err)) from err
 
@@ -176,7 +176,9 @@ class StateStore:
         return entry.decode() if isinstance(entry, bytes) else str(entry)
 
     async def txq_claim(self, target: str, transaction: str) -> Claim:
-        keys = [self.key("txq", target), self.key("txq", target, "open")]
+        """Claims the head of the target's queue for a transaction, recording the transaction with the claimed
+        intent; or answers with the transaction holding the target, or with nothing queued."""
+        keys = [self.key("txq", target), self.key("txq", target, "open"), self.key("txn", transaction)]
         claimed, detail = await self._run("txq_claim", keys, [transaction])
         if claimed:
             fields = dict(zip(detail[::2], detail[1::2], strict=True))
@@ -184,7 +186,44 @@ class StateStore:
         return Claim(False, holder=detail.decode() if isinstance(detail, bytes) else None)
 
     async def txq_release(self, target: str, transaction: str) -> bool:
-        return bool(await self._run("txq_release", [self.key("txq", target, "open")], [transaction]))
+        """Releases the target for the transaction that holds it, and removes the transaction's record."""
+        keys = [self.key("txq", target, "open"), self.key("txn", transaction)]
+        return bool(await self._run("txq_release", keys, [transaction]))
+
+    async def txq_targets(self) -> dict[str, str | None]:
+        """The targets with a transaction holding them or an intent queued, each with its holder: where the
+        transaction engine resumes after a restart."""
+        seen: set[str] = set()
+        cursor = 0
+        while True:
+            cursor, keys = await self._read("scan", cursor, match=f"{self.prefix}txq:*", count=256)
+            for key in keys:
+                name = key.decode() if isinstance(key, bytes) else str(key)
+                seen.add(name[len(self.prefix) + len("txq:") :].split(":", 1)[0])
+            if int(cursor) == 0:
+                break
+        found: dict[str, str | None] = {}
+        for target in sorted(seen):
+            holder = await self._read("get", self.key("txq", target, "open"))
+            if holder is not None:
+                found[target] = holder.decode() if isinstance(holder, bytes) else str(holder)
+            elif int(await self._read("xlen", self.key("txq", target))) > 0:
+                found[target] = None
+        return found
+
+    # The record of a transaction (specification Section 12: a restart resumes each open transaction)
+
+    async def txn_get(self, transaction: str) -> dict[str, str]:
+        """The record of a transaction: the claimed intent, and the fields the engine wrote at each step."""
+        raw = await self._read("hgetall", self.key("txn", transaction))
+        return {
+            (k.decode() if isinstance(k, bytes) else str(k)): (v.decode() if isinstance(v, bytes) else str(v))
+            for k, v in raw.items()
+        }
+
+    async def txn_put(self, transaction: str, fields: dict[str, str]) -> None:
+        """Writes fields of a transaction's record before the engine acts on them."""
+        await self._read("hset", self.key("txn", transaction), mapping=fields)
 
     # Deliveries, and the logic's own state
 
