@@ -291,6 +291,10 @@
   closes -> open
 - 2026-12-01 Whether a snapshot of the specification goes into this repository, which is public, so that coding
   agents can read it beside the code, or stays in the shared doc alone -> open
+- 2026-12-01 The change requests of work items 1.6, 1.7 and 1.4 in the decision log below: the decision,
+  actuation and monitoring settings of the runtime configuration, the intent's approval reference, the record of
+  a transaction in the state store, FlowService's VerifyRead, the new reason codes, and the rules each runtime
+  settles where the specification leaves them open, for the owner's approval -> open
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
