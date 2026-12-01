@@ -1,0 +1,21 @@
+kind: ReasonCode
+id: platform/reason/pre-low-confidence
+version: 1.0.0
+owner: framework
+description: The confidence of an insight lies below the declared threshold; the declared lowConfidence response
+  applies
+deprecated: false
+code: PRE-LOW-CONFIDENCE
+category: decision
+meaning: The confidence of an insight lies below the declared threshold; the declared lowConfidence response applies
+raisedBy: The pre-gate of the Decision Engine runtime
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 11.2
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 6.7'
+- source: specification
+  ref: 'Decision of 2026-12-01: change request of item 1.6, the code of a check the specification names without
+    one'

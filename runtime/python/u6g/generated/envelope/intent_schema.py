@@ -108,6 +108,12 @@ class IntentEnvelope(BaseModel):
     redecision: Annotated[
         RedecisionBudget | None, Field(json_schema_extra={'readOnly': True})
     ] = None
+    approval: Annotated[
+        defs_schema.ApprovalId | None, Field(json_schema_extra={'readOnly': True})
+    ] = None
+    """
+    The reference of the approval an intent carries when it is formed again after a recommendation of the advisory state.
+    """
     verdict: Annotated[
         VerdictRef | None, Field(json_schema_extra={'readOnly': True})
     ] = None

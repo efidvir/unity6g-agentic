@@ -217,6 +217,41 @@ class AnalyticsPolicy(BaseModel):
     drift: Literal['signal', 'signalAndFallback', 'signalAndWithdraw']
 
 
+type EnumItem = Annotated[str, Field(min_length=1)]
+
+
+class ParameterSetting(BaseModel):
+    """
+    A parameter of an action type: its key in the intent's payload, the control parameter it sets, and its bounds: the permitted values, or a range with a step.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    name: defs_schema.CamelName
+    parameter: defs_schema.KindPathRef
+    enum: Annotated[list[EnumItem] | None, Field(min_length=1)] = None
+    min: float | None = None
+    max: float | None = None
+    step: Annotated[float | None, Field(gt=0.0)] = None
+
+
+class SafeIntentSetting(BaseModel):
+    """
+    The safe intent the descriptor declares within its action space: one parameter of an action type stepped from its current value, with the reason code it carries.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    action: defs_schema.KindPathRef
+    parameter: defs_schema.CamelName
+    step: Annotated[int, Field(ge=-16, le=16)]
+    reason_code: Annotated[defs_schema.ReasonCode, Field(alias='reasonCode')]
+
+
 class Gates(BaseModel):
     """
     The thresholds of the pre-gate of a Decision Engine.
@@ -253,6 +288,38 @@ class StabilityControl(BaseModel):
     rate_per_target: Annotated[Rate | None, Field(alias='ratePerTarget')] = None
 
 
+class ActionSetting(BaseModel):
+    """
+    An action type of the action space: the object class of its targets and the bounds of its parameters.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    action: defs_schema.KindPathRef
+    object_class: Annotated[defs_schema.Name, Field(alias='objectClass')]
+    parameters: Annotated[list[ParameterSetting], Field(min_length=1)]
+
+
+class DecisionPolicy(BaseModel):
+    """
+    The declared responses of a Decision Engine that its gates do not carry: to an unavailable insight and to an unresolved conflict, and the safe intent the responses may select.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    unavailable_insight: Annotated[
+        Literal['noAction', 'safeIntent', 'advisory'], Field(alias='unavailableInsight')
+    ]
+    unresolved_conflict: Annotated[
+        Literal['defer', 'safeIntent', 'abandon'], Field(alias='unresolvedConflict')
+    ]
+    safe_intent: Annotated[SafeIntentSetting | None, Field(alias='safeIntent')] = None
+
+
 class ModelPin(BaseModel):
     """
     A model hook with the version and digest it pins, its validity conditions and, where the hook keeps one, the previous version.
@@ -267,6 +334,15 @@ class ModelPin(BaseModel):
     digest: defs_schema.Digest
     validity: defs_schema.Condition | None = None
     previous: PreviousModel | None = None
+
+
+class ConstraintSetting(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    id: defs_schema.Name
+    condition: defs_schema.Condition
 
 
 class Analytics(BaseModel):
@@ -299,6 +375,53 @@ class Analytics(BaseModel):
     policy: AnalyticsPolicy
 
 
+class Decision(BaseModel):
+    """
+    The settings of a Decision Engine (specification Section 11), resolved by the agent host from the descriptor's decision function, action space, objectives and failure policy.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    contract: defs_schema.KindPathRef
+    """
+    The contract of the intent flow.
+    """
+    consumes: list[defs_schema.Name]
+    """
+    The insight types the logic requires; empty for a Decision Engine that consumes observations alone.
+    """
+    max_input_staleness: Annotated[
+        defs_schema.Duration, Field(alias='maxInputStaleness')
+    ]
+    """
+    The greatest age of an input's event time before the input is stale: the freshness of the input flow.
+    """
+    objectives: Annotated[list[defs_schema.Name], Field(min_length=1)]
+    """
+    The agent's objectives by name, in the order of their ranks.
+    """
+    action_space: Annotated[
+        list[ActionSetting], Field(alias='actionSpace', min_length=1)
+    ]
+    constraints: list[ConstraintSetting]
+    """
+    The conditions the agent holds itself to, each evaluated over the state of every target.
+    """
+    max_intent_validity: Annotated[
+        defs_schema.Duration, Field(alias='maxIntentValidity')
+    ]
+    """
+    The longest validity an intent may request.
+    """
+    urgency_levels: Annotated[int, Field(alias='urgencyLevels', ge=1)]
+    """
+    The number of urgency levels the agent orders its own intents with; urgency runs from 0 to one less.
+    """
+    policy: DecisionPolicy
+
+
 class RuntimeConfig(BaseModel):
     """
     The configuration of one capability runtime, written by the agent host at realization and replaced with every generation; mounted read-only at /etc/u6g/runtime.yaml.
@@ -325,6 +448,7 @@ class RuntimeConfig(BaseModel):
     outputs: list[OutputBinding]
     gates: Gates | None = None
     analytics: Analytics | None = None
+    decision: Decision | None = None
     stability: list[StabilityControl] | None = None
     reason_codes: Annotated[
         list[defs_schema.ReasonCode] | None, Field(alias='reasonCodes')

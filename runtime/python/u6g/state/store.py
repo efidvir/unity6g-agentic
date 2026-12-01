@@ -128,6 +128,13 @@ class StateStore:
         taken, count = await self._run("budget_take", [self.key("redecide", objective)], args)
         return Allowance(bool(taken), int(count))
 
+    async def budget_count(self, objective: str, *, now_ms: int, window_ms: int) -> int:
+        """The re-decisions of an objective within the window, read without taking one: the pre-gate's look
+        at the budget (specification Section 11.2). The members the window left are not counted, whether
+        or not a take has removed them yet."""
+        key = self.key("redecide", objective)
+        return int(await self._read("zcount", key, f"({now_ms - window_ms}", "+inf"))
+
     # Cooldown and reversal hold
 
     async def cooldown_check(

@@ -1,0 +1,21 @@
+kind: ReasonCode
+id: platform/reason/pre-degraded-evidence
+version: 1.0.0
+owner: framework
+description: An input carries a degraded flag, or its coverage lies below the declared minimum; the declared degradedEvidence
+  response applies
+deprecated: false
+code: PRE-DEGRADED-EVIDENCE
+category: decision
+meaning: An input carries a degraded flag, or its coverage lies below the declared minimum; the declared degradedEvidence
+  response applies
+raisedBy: The pre-gate of the Decision Engine runtime
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 11.2
+- source: specification
+  ref: Implementation Specification 4.0, Annex C.2
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 6.4'

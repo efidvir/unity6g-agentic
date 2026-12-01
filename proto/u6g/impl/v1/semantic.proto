@@ -215,6 +215,9 @@ message IntentEnvelope {
   Rationale rationale = 11;
   // Computed by the platform.
   RedecisionBudget redecision = 12;
+  // The reference of the approval an intent carries when it is formed again after a recommendation
+  // of the advisory state. Computed by the platform.
+  optional string approval = 16;
   // Computed by the platform.
   VerdictRef verdict = 13;
   // Computed by the platform.

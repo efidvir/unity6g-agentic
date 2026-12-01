@@ -741,6 +741,7 @@ class IntentEnvelope(_message.Message):
     INPUT_QUALITY_FIELD_NUMBER: _builtins.int
     RATIONALE_FIELD_NUMBER: _builtins.int
     REDECISION_FIELD_NUMBER: _builtins.int
+    APPROVAL_FIELD_NUMBER: _builtins.int
     VERDICT_FIELD_NUMBER: _builtins.int
     CORRELATION_FIELD_NUMBER: _builtins.int
     TRACEPARENT_FIELD_NUMBER: _builtins.int
@@ -762,6 +763,10 @@ class IntentEnvelope(_message.Message):
     """Orders the agent's own intents within its priority band."""
     confidence: _builtins.float
     """A fraction between 0 and 1."""
+    approval: _builtins.str
+    """The reference of the approval an intent carries when it is formed again after a recommendation
+    of the advisory state. Computed by the platform.
+    """
     correlation: _builtins.str
     """Computed by the platform."""
     traceparent: _builtins.str
@@ -805,14 +810,17 @@ class IntentEnvelope(_message.Message):
         input_quality: Global___InputQuality | None = ...,
         rationale: Global___Rationale | None = ...,
         redecision: Global___RedecisionBudget | None = ...,
+        approval: _builtins.str | None = ...,
         verdict: Global___VerdictRef | None = ...,
         correlation: _builtins.str | None = ...,
         traceparent: _builtins.str | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_confidence", b"_confidence", "_contract", b"_contract", "_correlation", b"_correlation", "_generation", b"_generation", "_id", b"_id", "_objective", b"_objective", "_producer", b"_producer", "_traceparent", b"_traceparent", "_urgency", b"_urgency", "confidence", b"confidence", "contract", b"contract", "correlation", b"correlation", "formed", b"formed", "generation", b"generation", "id", b"id", "input_quality", b"input_quality", "objective", b"objective", "producer", b"producer", "rationale", b"rationale", "redecision", b"redecision", "traceparent", b"traceparent", "urgency", b"urgency", "valid_until", b"valid_until", "verdict", b"verdict"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_approval", b"_approval", "_confidence", b"_confidence", "_contract", b"_contract", "_correlation", b"_correlation", "_generation", b"_generation", "_id", b"_id", "_objective", b"_objective", "_producer", b"_producer", "_traceparent", b"_traceparent", "_urgency", b"_urgency", "approval", b"approval", "confidence", b"confidence", "contract", b"contract", "correlation", b"correlation", "formed", b"formed", "generation", b"generation", "id", b"id", "input_quality", b"input_quality", "objective", b"objective", "producer", b"producer", "rationale", b"rationale", "redecision", b"redecision", "traceparent", b"traceparent", "urgency", b"urgency", "valid_until", b"valid_until", "verdict", b"verdict"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_confidence", b"_confidence", "_contract", b"_contract", "_correlation", b"_correlation", "_generation", b"_generation", "_id", b"_id", "_objective", b"_objective", "_producer", b"_producer", "_traceparent", b"_traceparent", "_urgency", b"_urgency", "confidence", b"confidence", "contract", b"contract", "correlation", b"correlation", "formed", b"formed", "generation", b"generation", "id", b"id", "input_quality", b"input_quality", "objective", b"objective", "producer", b"producer", "rationale", b"rationale", "redecision", b"redecision", "traceparent", b"traceparent", "urgency", b"urgency", "valid_until", b"valid_until", "verdict", b"verdict"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_approval", b"_approval", "_confidence", b"_confidence", "_contract", b"_contract", "_correlation", b"_correlation", "_generation", b"_generation", "_id", b"_id", "_objective", b"_objective", "_producer", b"_producer", "_traceparent", b"_traceparent", "_urgency", b"_urgency", "approval", b"approval", "confidence", b"confidence", "contract", b"contract", "correlation", b"correlation", "formed", b"formed", "generation", b"generation", "id", b"id", "input_quality", b"input_quality", "objective", b"objective", "producer", b"producer", "rationale", b"rationale", "redecision", b"redecision", "traceparent", b"traceparent", "urgency", b"urgency", "valid_until", b"valid_until", "verdict", b"verdict"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType__approval: _TypeAlias = _typing.Literal["approval"]  # noqa: Y015
+    _WhichOneofArgType__approval: _TypeAlias = _typing.Literal["_approval", b"_approval"]  # noqa: Y015
     _WhichOneofReturnType__confidence: _TypeAlias = _typing.Literal["confidence"]  # noqa: Y015
     _WhichOneofArgType__confidence: _TypeAlias = _typing.Literal["_confidence", b"_confidence"]  # noqa: Y015
     _WhichOneofReturnType__contract: _TypeAlias = _typing.Literal["contract"]  # noqa: Y015
@@ -831,6 +839,8 @@ class IntentEnvelope(_message.Message):
     _WhichOneofArgType__traceparent: _TypeAlias = _typing.Literal["_traceparent", b"_traceparent"]  # noqa: Y015
     _WhichOneofReturnType__urgency: _TypeAlias = _typing.Literal["urgency"]  # noqa: Y015
     _WhichOneofArgType__urgency: _TypeAlias = _typing.Literal["_urgency", b"_urgency"]  # noqa: Y015
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__approval) -> _WhichOneofReturnType__approval | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__confidence) -> _WhichOneofReturnType__confidence | None: ...
     @_typing.overload

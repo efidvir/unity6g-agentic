@@ -194,6 +194,7 @@ def pipeline(
     post: PostGate | None = None,
     envelope: EnvelopeFields | None = None,
     deadline: str = DEADLINE,
+    mediation: Any = None,
 ) -> tuple[CapabilityPipeline, Bindings, Policy]:
     bindings, policy = Bindings(), Policy()
     p = CapabilityPipeline(
@@ -205,6 +206,7 @@ def pipeline(
         bindings=bindings,
         failure_policy=policy,
         authority=Authority(),
+        mediation=mediation,
     )
     return p, bindings, policy
 
@@ -384,11 +386,19 @@ def test_a_failing_logic_applies_the_declared_behavior(error: Exception) -> None
 PLATFORM_POINTERS = platform_fields(Intent)
 
 
+ABSENT_FROM_EXAMPLE: dict[str, Any] = {"/envelope/approval": "apr-7c1e0d"}
+"""Platform fields the example intent does not carry, with a value of their form: the approval reference is
+carried by an intent formed again after a recommendation of the advisory state."""
+
+
 def _document_with(pointer: str) -> dict[str, Any]:
     keys = pointer.strip("/").split("/")
-    value = INTENT
-    for key in keys:
-        value = value[key]
+    value: Any = INTENT
+    if pointer in ABSENT_FROM_EXAMPLE:
+        value = ABSENT_FROM_EXAMPLE[pointer]
+    else:
+        for key in keys:
+            value = value[key]
     extra: dict[str, Any] = {}
     node = extra
     for key in keys[:-1]:
@@ -430,6 +440,80 @@ def test_no_proposal_publishes_nothing() -> None:
     p, bindings, policy = pipeline(FakeLogic(proposals=0))
     cycle = run(p.on_input(Inbound(INPUT, insight())))
     assert cycle.outcome is Outcome.QUIET and bindings.published == [] and policy.applied == []
+
+
+# What a Decision Engine plugs in beside the gates (specification Section 11)
+
+
+class AwaitingPreGate(PreGate):
+    async def evaluate(self, admitted: Admitted, authority: Any) -> GateDecision:  # type: ignore[override]
+        await asyncio.sleep(0)
+        return super().evaluate(admitted, authority)
+
+
+class AwaitingPostGate(PostGate):
+    async def evaluate(  # type: ignore[override]
+        self, response: Message, admitted: Admitted, authority: Any
+    ) -> Sequence[Output]:
+        await asyncio.sleep(0)
+        return super().evaluate(response, admitted, authority)
+
+
+class Stage:
+    """A mediation stage that answers each stamped output with what a function of it returns."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer = answer
+        self.seen: list[Mapping[str, Any]] = []
+
+    async def mediate(
+        self, output: Output, document: Mapping[str, Any], admitted: Admitted, context: StampContext
+    ) -> Sequence[Mapping[str, Any]]:
+        self.seen.append(document)
+        return list(self.answer(copy.deepcopy(dict(document))))
+
+
+def test_gates_that_answer_with_awaitables_are_awaited() -> None:
+    p, bindings, _ = pipeline(pre=AwaitingPreGate(), post=AwaitingPostGate())
+    cycle = run(p.on_input(Inbound(INPUT, insight())))
+    assert cycle.outcome is Outcome.PUBLISHED and len(bindings.published) == 1
+
+
+def test_a_response_formed_in_the_logics_place_passes_post_gate_and_egress_without_the_logic() -> None:
+    logic = FakeLogic()
+    response = logic_pb2.DecideResponse(proposals=[proposal()])
+    p, bindings, policy = pipeline(logic, pre=PreGate(GateDecision.respond(response)))
+    cycle = run(p.on_input(Inbound(INPUT, insight())))
+    assert cycle.outcome is Outcome.PUBLISHED and logic.requests == [] and policy.applied == []
+    [(_, document)] = bindings.published
+    Intent.model_validate(document)
+    assert p.logic_latency.quantile(0.5) is None, "no call of the logic is counted"
+
+
+def _with_verdict(document: dict[str, Any]) -> list[dict[str, Any]]:
+    document["envelope"]["verdict"] = INTENT["envelope"]["verdict"]
+    return [document]
+
+
+@pytest.mark.parametrize(
+    ("answer", "outcome", "published", "refused"),
+    [
+        (lambda d: [], Outcome.QUIET, 0, 0),  # deferred, recommended or dropped
+        (_with_verdict, Outcome.PUBLISHED, 1, 0),
+        (lambda d: [d, d], Outcome.PUBLISHED, 2, 0),  # the intent and another the stage formed
+        (lambda d: [d | {"targets": []}], Outcome.QUIET, 0, 1),  # a document that fails its schema
+    ],
+)
+def test_the_mediation_stage_decides_what_is_published_and_the_pipeline_validates_it(
+    answer: Any, outcome: Outcome, published: int, refused: int
+) -> None:
+    stage = Stage(answer)
+    p, bindings, _ = pipeline(mediation=stage)
+    cycle = run(p.on_input(Inbound(INPUT, insight())))
+    assert cycle.outcome is outcome and len(bindings.published) == published
+    assert p.faults.count(FaultKind.POST_CONTRACT, INPUT) == refused
+    [seen] = stage.seen
+    assert "verdict" not in seen["envelope"], "the stage receives the intent as stamped, before mediation"
 
 
 # The overhead of the runtime
@@ -537,16 +621,20 @@ TABLE_F_6 = {
 }
 # The faults the guide names neither as a reason code nor as a kind of conformance fault.
 RUNTIME_OWN = {"logicError"}
+# The codes of the change requests of item 1.6 (STATE.md, decision log), which the specification's Annex C
+# takes in with its next version.
+CHANGE_REQUESTS = {"POST-CONSTRAINT", "PRE-UNAVAILABLE-INSIGHT", "PRE-LOW-CONFIDENCE"}
 
 
 def test_every_fault_is_named_as_the_guide_names_it() -> None:
     """The codes are the guide's and entries of the catalog, in the category of their family (decision of
     2026-12-01); the conformance kinds are those of Table F-6."""
-    assert [k.value for k in FaultKind if k.value not in TABLE_F_5 | TABLE_F_6 | RUNTIME_OWN] == []
+    named = TABLE_F_5 | TABLE_F_6 | RUNTIME_OWN | CHANGE_REQUESTS
+    assert [k.value for k in FaultKind if k.value not in named] == []
     assert set(CONFORMANCE_FAULTS.values()) <= TABLE_F_6
     assert {k for k in FaultKind if k.value in TABLE_F_6} <= set(CONFORMANCE_FAULTS)
     index = build_index(load(ROOT / "catalog"))
-    codes = {k.value for k in FaultKind if k.value in TABLE_F_5}
+    codes = {k.value for k in FaultKind if k.value in TABLE_F_5 | CHANGE_REQUESTS}
     assert codes - set(index["reasonCodes"]) == set()
     for code in codes:
         assert index["entries"][index["reasonCodes"][code]]["entry"]["category"] == category_of(code)

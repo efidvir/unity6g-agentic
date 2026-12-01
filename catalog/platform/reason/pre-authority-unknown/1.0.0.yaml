@@ -1,0 +1,23 @@
+kind: ReasonCode
+id: platform/reason/pre-authority-unknown
+version: 1.0.0
+owner: framework
+description: 'The enforced copy of the authority is unknown: no snapshot yet, a snapshot of another instance or
+  generation, or the stream lost beyond the lease; decisions stop'
+deprecated: false
+code: PRE-AUTHORITY-UNKNOWN
+category: decision
+meaning: 'The enforced copy of the authority is unknown: no snapshot yet, a snapshot of another instance or generation,
+  or the stream lost beyond the lease; decisions stop'
+raisedBy: The pre-gate of the Decision Engine runtime
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 11.2
+- source: specification
+  ref: Implementation Specification 4.0, Annex C.2
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 3.4.7'
+- source: framework
+  ref: '[FW] Section 3.5.22'

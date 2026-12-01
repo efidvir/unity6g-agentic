@@ -102,6 +102,15 @@ impl<'de> ::serde::Deserialize<'de> for ActionBindingOperationsItem {
 pub struct ActionRollback {
     pub method: Name,
 }
+///An action type of the action space: the object class of its targets and the bounds of its parameters.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ActionSetting {
+    pub action: KindPathRef,
+    #[serde(rename = "objectClass")]
+    pub object_class: Name,
+    pub parameters: ::std::vec::Vec<ParameterSetting>,
+}
 ///An action type of the action space with every attribute [FW] makes mandatory.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -787,6 +796,67 @@ impl ::std::convert::TryFrom<::std::string::String> for AnalyticsTrigger {
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+///`ApprovalId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ApprovalId(::std::string::String);
+impl ::std::ops::Deref for ApprovalId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ApprovalId> for ::std::string::String {
+    fn from(value: ApprovalId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ApprovalId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^apr-[0-9a-z]+(?:-[0-9a-z]+)*$", "u").unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^apr-[0-9a-z]+(?:-[0-9a-z]+)*$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ApprovalId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ApprovalId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 ///`Attempt`
@@ -1994,6 +2064,13 @@ impl ::std::convert::TryFrom<::std::string::String> for ConflictPolicyKind {
         value.parse()
     }
 }
+///`ConstraintSetting`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ConstraintSetting {
+    pub condition: Condition,
+    pub id: Name,
+}
 ///A control parameter: its class of managed object, its value, the controller bindings that set it and how it is read back.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -2680,6 +2757,165 @@ pub struct DeFunction {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub tools: ::std::vec::Vec<CatalogRef>,
     pub trigger: CamelName,
+}
+///The settings of a Decision Engine (specification Section 11), resolved by the agent host from the descriptor's decision function, action space, objectives and failure policy.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Decision {
+    #[serde(rename = "actionSpace")]
+    pub action_space: ::std::vec::Vec<ActionSetting>,
+    ///The conditions the agent holds itself to, each evaluated over the state of every target.
+    pub constraints: ::std::vec::Vec<ConstraintSetting>,
+    ///The insight types the logic requires; empty for a Decision Engine that consumes observations alone.
+    pub consumes: ::std::vec::Vec<Name>,
+    ///The contract of the intent flow.
+    pub contract: KindPathRef,
+    ///The greatest age of an input's event time before the input is stale: the freshness of the input flow.
+    #[serde(rename = "maxInputStaleness")]
+    pub max_input_staleness: Duration,
+    ///The longest validity an intent may request.
+    #[serde(rename = "maxIntentValidity")]
+    pub max_intent_validity: Duration,
+    ///The agent's objectives by name, in the order of their ranks.
+    pub objectives: ::std::vec::Vec<Name>,
+    pub policy: DecisionPolicy,
+    ///The number of urgency levels the agent orders its own intents with; urgency runs from 0 to one less.
+    #[serde(rename = "urgencyLevels")]
+    pub urgency_levels: ::std::num::NonZeroU64,
+}
+///The declared responses of a Decision Engine that its gates do not carry: to an unavailable insight and to an unresolved conflict, and the safe intent the responses may select.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct DecisionPolicy {
+    #[serde(
+        rename = "safeIntent",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub safe_intent: ::std::option::Option<SafeIntentSetting>,
+    #[serde(rename = "unavailableInsight")]
+    pub unavailable_insight: DecisionPolicyUnavailableInsight,
+    #[serde(rename = "unresolvedConflict")]
+    pub unresolved_conflict: DecisionPolicyUnresolvedConflict,
+}
+///`DecisionPolicyUnavailableInsight`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum DecisionPolicyUnavailableInsight {
+    #[serde(rename = "noAction")]
+    NoAction,
+    #[serde(rename = "safeIntent")]
+    SafeIntent,
+    #[serde(rename = "advisory")]
+    Advisory,
+}
+impl ::std::fmt::Display for DecisionPolicyUnavailableInsight {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::NoAction => f.write_str("noAction"),
+            Self::SafeIntent => f.write_str("safeIntent"),
+            Self::Advisory => f.write_str("advisory"),
+        }
+    }
+}
+impl ::std::str::FromStr for DecisionPolicyUnavailableInsight {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "noAction" => Ok(Self::NoAction),
+            "safeIntent" => Ok(Self::SafeIntent),
+            "advisory" => Ok(Self::Advisory),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DecisionPolicyUnavailableInsight {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for DecisionPolicyUnavailableInsight {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`DecisionPolicyUnresolvedConflict`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum DecisionPolicyUnresolvedConflict {
+    #[serde(rename = "defer")]
+    Defer,
+    #[serde(rename = "safeIntent")]
+    SafeIntent,
+    #[serde(rename = "abandon")]
+    Abandon,
+}
+impl ::std::fmt::Display for DecisionPolicyUnresolvedConflict {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Defer => f.write_str("defer"),
+            Self::SafeIntent => f.write_str("safeIntent"),
+            Self::Abandon => f.write_str("abandon"),
+        }
+    }
+}
+impl ::std::str::FromStr for DecisionPolicyUnresolvedConflict {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "defer" => Ok(Self::Defer),
+            "safeIntent" => Ok(Self::SafeIntent),
+            "abandon" => Ok(Self::Abandon),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for DecisionPolicyUnresolvedConflict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for DecisionPolicyUnresolvedConflict {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///The delivery latency of the window in milliseconds: ingest time minus event time.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -4450,6 +4686,9 @@ pub struct IntentCandidate {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct IntentEnvelope {
+    ///The reference of the approval an intent carries when it is formed again after a recommendation of the advisory state.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval: ::std::option::Option<ApprovalId>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub confidence: ::std::option::Option<Ratio>,
     pub contract: CatalogRef,
@@ -6611,6 +6850,76 @@ pub struct ParameterReadBack {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub metric: ::std::option::Option<KindPathRef>,
 }
+///A parameter of an action type: its key in the intent's payload, the control parameter it sets, and its bounds: the permitted values, or a range with a step.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ParameterSetting {
+    #[serde(rename = "enum", default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub enum_: ::std::vec::Vec<ParameterSettingEnumItem>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<f64>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub min: ::std::option::Option<f64>,
+    pub name: CamelName,
+    pub parameter: KindPathRef,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub step: ::std::option::Option<f64>,
+}
+///`ParameterSettingEnumItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ParameterSettingEnumItem(::std::string::String);
+impl ::std::ops::Deref for ParameterSettingEnumItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ParameterSettingEnumItem> for ::std::string::String {
+    fn from(value: ParameterSettingEnumItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ParameterSettingEnumItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ParameterSettingEnumItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ParameterSettingEnumItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ParameterSettingEnumItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`Policies`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -6708,13 +7017,13 @@ pub struct PriorityBandRequest {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Provenance {
-    ///The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW] or of the guide.
+    ///The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW], of the guide or of the specification.
     #[serde(rename = "ref")]
     pub ref_: ProvenanceRef,
-    ///The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework or the implementation guide.
+    ///The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework, the implementation guide or the Implementation Specification that replaces it.
     pub source: ProvenanceSource,
 }
-///The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW] or of the guide.
+///The place within the source: a repository at a commit with a path and a symbol, a module@revision with a node, an RFC or Recommendation with a section, a section of [FW], of the guide or of the specification.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
 pub struct ProvenanceRef(::std::string::String);
@@ -6769,7 +7078,7 @@ impl<'de> ::serde::Deserialize<'de> for ProvenanceRef {
             })
     }
 }
-///The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework or the implementation guide.
+///The kind of source: the TeraFlowSDN code at a commit, a YANG module at a revision, a standard, the API of a device as a driver reads it, the framework, the implementation guide or the Implementation Specification that replaces it.
 #[derive(
     ::serde::Deserialize,
     ::serde::Serialize,
@@ -6799,6 +7108,8 @@ pub enum ProvenanceSource {
     Framework,
     #[serde(rename = "guide")]
     Guide,
+    #[serde(rename = "specification")]
+    Specification,
 }
 impl ::std::fmt::Display for ProvenanceSource {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
@@ -6811,6 +7122,7 @@ impl ::std::fmt::Display for ProvenanceSource {
             Self::DeviceApi => f.write_str("device-api"),
             Self::Framework => f.write_str("framework"),
             Self::Guide => f.write_str("guide"),
+            Self::Specification => f.write_str("specification"),
         }
     }
 }
@@ -6828,6 +7140,7 @@ impl ::std::str::FromStr for ProvenanceSource {
             "device-api" => Ok(Self::DeviceApi),
             "framework" => Ok(Self::Framework),
             "guide" => Ok(Self::Guide),
+            "specification" => Ok(Self::Specification),
             _ => Err("invalid value".into()),
         }
     }
@@ -7556,6 +7869,8 @@ pub struct RuntimeConfig {
     pub capability: Capability,
     ///The deadline of each call to the logic (guide Section 10.4).
     pub deadline: Duration,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub decision: ::std::option::Option<Decision>,
     pub descriptor: DescriptorPin,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub fabric: ::std::option::Option<FabricEndpoint>,
@@ -7590,6 +7905,16 @@ pub struct SafeIntent {
     ///A relative step of the parameter, for example -1 for one level down.
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub step: ::std::option::Option<f64>,
+}
+///The safe intent the descriptor declares within its action space: one parameter of an action type stepped from its current value, with the reason code it carries.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SafeIntentSetting {
+    pub action: KindPathRef,
+    pub parameter: CamelName,
+    #[serde(rename = "reasonCode")]
+    pub reason_code: ReasonCode,
+    pub step: i64,
 }
 ///`SbomRef`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

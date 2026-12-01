@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-11-30, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-01, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -18,11 +18,16 @@
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
   for the guide's next release (its Section 29.2). AGENTS.md names it. Its Section 29.3 holds five proposals
   for the owner's approval (Questions below)
-- Next: 1.6 (the Decision Engine runtime, whose dependencies 1.2, 1.3 and 1.14 are done); work item 1.1 on
-  the lab node once the cluster exists; the model, feature and source gateways of the runtime; the fault
-  proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay
-  in docs/lab
+- Work item 1.6, the Decision Engine runtime, is done on branch item-1.6-decision (pull request #11, stacked on
+  #10): u6g.de with the pre-gate, the post-gate, the budget of re-decisions, the mediation client and advisory
+  routing, the pipeline's awaited gates, runtime-formed responses and mediation stage, and the change requests
+  in the decision log below (the decision settings of the runtime configuration, the intent's approval
+  reference, three new codes), for the owner's approval
+- Next: 1.4 (the Monitoring System runtime) and 1.7 (the Actuator runtime), which closes the tuple's loop
+  with 1.8; work item 1.1 on the lab node once the cluster exists; the model, feature and source gateways of
+  the runtime; the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
+  component. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the
+  near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -38,7 +43,7 @@
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
-| 1.6 | open | | 2026-11-25 |
+| 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | open | | 2026-11-25 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
 
@@ -133,6 +138,21 @@
 - 2026-12-01, branch item-1.2-state, the reason codes in five categories and the runtime's codes entered
   (commit 20755cb): pipeline, workflow ci, job check -> success on the push (run 46603514815) and on pull
   request #10 (run 46603523512)
+- 2026-12-01, branch item-1.6-decision: make gen -> the decision settings, SafeIntentSetting (renamed from
+  SafeIntent, a name the descriptor schema holds), ApprovalId and the intent's approval field generated for
+  Python, Rust and the semantic proto; tests/test_de_runtime.py -> 87 passed against redis-server 7.0.15
+  started by the tests and the reference mediator served on a local port (the post-gate over 80 generated
+  combinations of failing checks, the two thresholds over 72 combinations of evidence, confidence and
+  responses, the budget over 60 sequences of intents and outcomes, mediation over 120 scripts of fabric
+  answers and the three responses to an unresolved conflict; bounds, scope and the largest step as the
+  authority narrows them, the stability controls against recorded executions, the safe intent, the authority
+  states, approvals; over gRPC an allowed intent whose token passes the last-mile check, a deferral until the
+  occupant ends, a free candidate as the modification, an unregistered instance, an unreachable fabric);
+  tests/test_runtime_core.py -> 6 new tests of the awaited gates, the runtime-formed response and the
+  mediation stage; make check -> exit 0, pytest 783 passed
+- Pipeline, workflow ci, job check -> success on the push of item-1.6-decision (run 46626247585) and on pull
+  request #11 (run 46626257670); after the largest step per parameter (commit 8e71e2e), success on the push
+  (run 46626706444) and on pull request #11 (run 46626718085)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -400,13 +420,47 @@
   drift, staleness, validity; one model hook per Analytics Engine until an insight names the hook that produced
   it; a condition names a metric by the last part of its catalog identity, as the descriptor's constraints do
   (source: implementation)
+- 2026-12-01 The runtime configuration carries the decision settings of a Decision Engine, which Annex B.1
+  leaves to the descriptor: the intent flow's contract, the insight types the logic requires and the input
+  flow's freshness, the objectives in rank order, the action space (per action type its object class and its
+  parameters, each with its key in the payload, the control parameter it sets and its bounds), the constraints,
+  the longest validity, the urgency levels, and the responses to an unavailable insight and to an unresolved
+  conflict with the safe intent (an action type, the parameter it steps, the step, the reason code); the
+  agent host resolves them from the descriptor (source: implementation, for the owner's approval as a change
+  request to Annex B)
+- 2026-12-01 The intent envelope gains the platform field approval, the reference apr-… an approved
+  recommendation is formed again with (Section 11.7); the digest of the token covers it (source:
+  implementation, for the owner's approval as a change request to Annex A)
+- 2026-12-01 Three codes for checks the specification names without one: PRE-UNAVAILABLE-INSIGHT and
+  PRE-LOW-CONFIDENCE (Section 11.2) and POST-CONSTRAINT (Section 11.3). They enter the catalog with the reserved
+  PRE- and POST- codes the Decision Engine raises, in the category decision; the catalog's provenance gains the
+  source kind specification (source: implementation, for the owner's approval as a change request to Annex C)
+- 2026-12-01 The Decision Engine runtime decides where Section 11 leaves the rule open: the validity window and
+  the urgency fail with POST-BOUNDS; the first declared response other than advisory decides, and advisory
+  marks the cycle; the safe intent is one intent per target in scope, the declared parameter stepped from its
+  current value along its scale, at the lowest urgency and the longest validity, naming the evidence of its
+  target, the first open objective and every declared constraint, and none where the value is unknown or the
+  step leaves the bounds; the largest step applies to each parameter on its scale, a direction is that of the
+  first parameter, and an unknown current value fails a declared largest step or reversal hold; a candidate that
+  fails a check is dropped and counted, the intent keeping the others; a safe intent the runtime formed counts
+  no fault of the agent; an intent counts as a re-decision while its objective's last final outcome failed,
+  the flags held in memory and the count in the store; a modification keeps the submitted envelope, or counts
+  as a denial; the defer response submits again after the mediation deadline, doubling up to 30 s, within the
+  validity; no answer in time and an unreachable fabric are reported as FAB-RESOLVER-TIMEOUT; an unreachable
+  state store suppresses with POST-STABILITY or refuses with PRE-BUDGET; a safe intent formed for an approved
+  intent in the advisory state goes to approval itself, and an approval carries over to no other content
+  (source: implementation, for the owner's approval as a change request)
+- 2026-12-01 The capability pipeline awaits a gate that answers with an awaitable, takes a response the pre-gate
+  formed itself through the post-gate, egress and mediation, and runs a mediation stage between stamping and
+  publication, validating what the stage returns; the fault log counts conformance faults by kind, a fault
+  naming its kind where the reason code alone does not imply it (source: implementation)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work
   item D.3; their source is the guide: Sections 4.3, 5.4, 6.6, 7.11 and 8.8, and Annex B
 - schemas/runtime/runtime-config.schema.json stands for guide Annex F.11 until [IMPL] or a design note
-  settles it
+  settles it; its analytics and decision settings are change requests to the specification's Annex B
 - proto/u6g/common/v1/common.proto and proto/u6g/logic/v1/logic.proto (guide Annex F.1) and
   proto/u6g/fabric/v1/fabric.proto (Annex F.4), until [IMPL] or a design note settles them
 - proto/u6g/authority/v1/authority.proto (guide Annex F.3), until [IMPL] or a design note settles it
