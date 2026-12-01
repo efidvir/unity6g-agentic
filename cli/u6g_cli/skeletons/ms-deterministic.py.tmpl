@@ -1,0 +1,47 @@
+"""Collect of ${package}: the records of the declared sources shaped into records of catalog metrics.
+
+The runtime calls Collect at each window boundary, and at once while the Actuator waits for a reading, with
+the raw batches its sources pushed since the last call. Shape each record into the catalog metric it
+carries, with its object, its own event time and the position of its batch (<index>:<position>), from which
+the runtime reads the acquisition time. The runtime windows, aggregates, computes the quality and
+publishes; the logic does none of it. A record of an object outside the scope view, of a metric the flow does
+not carry, or with a value of another type than the metric's is refused by the runtime and counts against
+the agent."""
+
+import json
+from datetime import datetime
+
+from u6g.logic.v1 import logic_pb2
+from u6g.sdk import record
+
+FIELDS: dict[str, dict[str, str]] = {
+    # "<declared source>": {"<field of its samples>": "catalog://<kind-path>/<metric>@<version>"},
+}
+"""For each declared source, the fields of its samples and the catalog metric each carries."""
+
+
+class ${cls}:
+    async def collect(self, request: logic_pb2.CollectRequest) -> logic_pb2.CollectResponse:
+        in_scope = {o for listed in request.scope.objects.values() for o in listed.ids}
+        answer = logic_pb2.CollectResponse()
+        for index, batch in enumerate(request.pushed):
+            fields = FIELDS.get(batch.source, {})
+            for position, sample in enumerate(json.loads(batch.data).get("samples", [])):
+                target = sample.get("object")
+                if target not in in_scope:
+                    continue
+                event = datetime.fromisoformat(sample["time"])
+                for name, metric in fields.items():
+                    if name in sample:
+                        answer.records.append(
+                            record(
+                                batch.source,
+                                target,
+                                metric,
+                                sample[name],
+                                event=event,
+                                batch=index,
+                                position=position,
+                            )
+                        )
+        return answer

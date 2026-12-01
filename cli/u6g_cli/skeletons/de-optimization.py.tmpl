@@ -1,0 +1,71 @@
+"""Decide of ${package}: the action that optimizes an objective, among those the action space allows.
+
+The candidates are enumerated within the bounds of the action space view, scored by the objective function,
+and the best is proposed with the next best as its candidates, which the mediator may choose instead when
+the best conflicts with another agent's intent. Keep the enumeration within the bounds and the largest step
+of each parameter, and keep to the action type's stability, which the runtime enforces and counts against the
+agent when it must suppress. Take the time from the inputs: the harness runs on the replay's clock."""
+
+from collections.abc import Iterator
+from typing import Any
+
+from google.protobuf import json_format
+from u6g.common.v1 import common_pb2
+from u6g.logic.v1 import logic_pb2
+from u6g.sdk import proposal
+
+REASON_CODE = "<a reason code the descriptor declares>"
+OBJECTIVE = "<an objective of the agent>"
+NAMES: dict[str, str] = {}
+"""The name each control parameter takes in the intent's parameters, by its catalog reference."""
+CANDIDATES = 2
+
+
+def _values(bound: common_pb2.ParameterBound) -> Iterator[Any]:
+    if bound.allowed:
+        yield from (json_format.MessageToDict(v) for v in bound.allowed)
+    elif bound.HasField("min") and bound.HasField("max"):
+        low, high = bound.min.number_value, bound.max.number_value
+        step = bound.step.number_value if bound.HasField("step") and bound.step.number_value else 1.0
+        value = low
+        while value <= high:
+            yield value
+            value += step
+
+
+def _score(target: str, values: dict[str, Any], request: logic_pb2.DecideRequest) -> float:
+    """The objective function: higher is better. The agent's model of its objective goes here."""
+    return 0.0
+
+
+class ${cls}:
+    async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+        answer = logic_pb2.DecideResponse()
+        evidence = [i.envelope.id for i in request.insights]
+        for action in request.action_space.actions:
+            for target in action.targets:
+                scored = []
+                for bound in action.parameters:
+                    name = NAMES.get(bound.parameter)
+                    if name is None:
+                        continue
+                    for value in _values(bound):
+                        scored.append((_score(target, {name: value}, request), {name: value}))
+                scored.sort(key=lambda item: item[0], reverse=True)
+                if not scored or scored[0][0] <= 0.0:
+                    continue
+                best, *rest = [
+                    proposal(
+                        action.action_type,
+                        [target],
+                        values,
+                        reason_code=REASON_CODE,
+                        insights=evidence[:1],
+                        objectives=[OBJECTIVE],
+                        validity_s=30.0,
+                    )
+                    for _, values in scored[: 1 + CANDIDATES]
+                ]
+                best.candidates.extend(rest)
+                answer.proposals.append(best)
+        return answer

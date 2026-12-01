@@ -1,0 +1,99 @@
+"""The twin of the reference replay: the SDN controller's device service and the radio links behind it.
+
+It learns each link's configuration from the first sample the recording holds of it, applies the
+configuration rules the Actuator submits, and closes the loop: each recorded sample of the telemetry stream
+is reported with the link's current modulation, and with the state and capacity the received level allows
+with it; each poll of the radio counters reports the seconds the link spent down since the previous poll. The
+recording holds the received levels of the rain fade as they happened; what the agent changes, the twin
+shows in the samples that follow."""
+
+import json
+import re
+from collections.abc import Sequence
+from datetime import datetime
+from typing import Any
+
+from u6g.act import Command, ControllerVersion, ObjectState, ProbeResult, QueryResult, SubmitResult
+
+from link_assurance.radio import CAPACITY_MBPS, PROFILES, up
+
+BINDING = "transport/binding/tfs-nbi@2.0.0"
+VERSION = "7.0.1"
+TX_POWER_DBM = 18
+"""The transmit power the radios are configured with; the recording does not report it."""
+RESOURCE = re.compile(r"^/interface\[(?P<link>[^\]]+)\]/(?P<resource>modulation|tx-power)$")
+
+
+class LinkTwin:
+    binding = BINDING
+
+    def __init__(self) -> None:
+        self.devices: dict[str, dict[str, Any]] = {}
+        self.submissions: list[tuple[str, list[Command]]] = []
+        self.errored: dict[str, int] = {}
+        self._applied: set[str] = set()
+        self._seen: datetime | None = None
+
+    # The controller
+
+    async def version(self) -> ControllerVersion:
+        return ControllerVersion(VERSION)
+
+    async def probe(self) -> ProbeResult:
+        return ProbeResult(True, "readOnly")
+
+    async def query(self, targets: Sequence[str]) -> QueryResult:
+        states = {t: ObjectState(t, dict(self.devices[t]), self._seen) for t in targets if t in self.devices}
+        return QueryResult(states, reflects_device=False)
+
+    async def submit(self, commands: Sequence[Command], idempotency_key: str) -> SubmitResult:
+        self.submissions.append((idempotency_key, list(commands)))
+        changes: list[tuple[str, str, Any]] = []
+        for command in commands:
+            for rule in command.body.get("config_rules", []):
+                match = RESOURCE.match(str(rule.get("custom", {}).get("resource_key", "")))
+                value = rule.get("custom", {}).get("resource_value", {})
+                if match is None or match["link"] != command.target or match["link"] not in self.devices:
+                    return SubmitResult("rejected", detail=f"no such resource on {command.target}")
+                if match["resource"] == "modulation":
+                    if value.get("profile") not in PROFILES:
+                        return SubmitResult("rejected", detail=f"no profile {value.get('profile')}")
+                    changes.append((match["link"], "modulation-profile", value["profile"]))
+                else:
+                    changes.append((match["link"], "tx-power", value.get("dbm")))
+        if idempotency_key not in self._applied:
+            self._applied.add(idempotency_key)
+            for link, attribute, value in changes:
+                self.devices[link][attribute] = value
+        return SubmitResult("acknowledged", controller_ref=f"tfs-{len(self.submissions)}")
+
+    # The closed loop
+
+    def observe(self, source: str, data: bytes, at: datetime) -> bytes:
+        record = json.loads(data)
+        self._seen = at
+        for sample in record.get("samples", []):
+            link = str(sample.get("link"))
+            if source == "sdn-telemetry" and "rsl" in sample:
+                device = self.devices.setdefault(
+                    link,
+                    {
+                        "modulation-profile": sample["modulation"],
+                        "tx-power": TX_POWER_DBM,
+                        "link-state": "up",
+                    },
+                )
+                profile = device["modulation-profile"]
+                carrying = up(float(sample["rsl"]), profile)
+                device["link-state"] = "up" if carrying else "down"
+                sample["modulation"] = profile
+                sample["state"] = device["link-state"]
+                sample["capacity"] = CAPACITY_MBPS[profile] if carrying else 0.0
+                if not carrying:
+                    self.errored[link] = self.errored.get(link, 0) + 1
+            elif source == "radio-counters" and "erroredSeconds" in sample:
+                sample["erroredSeconds"] = self.errored.pop(link, 0)
+        return json.dumps(record, separators=(",", ":")).encode()
+
+
+__all__ = ["LinkTwin"]

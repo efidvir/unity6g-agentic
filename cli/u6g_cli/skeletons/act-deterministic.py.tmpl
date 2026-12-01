@@ -1,0 +1,29 @@
+"""Translate of ${package}: an intent on one target into the controller's commands.
+
+The Actuator runs one transaction per target and calls Translate with the intent as mediated, the target's
+state read for the rollback snapshot, the controller binding and its version, and the operations the action
+type permits. Answer with commands on that target alone, each with a permitted operation and its order of
+submission; a command outside them, or none, closes the transaction rejected and counts against the agent.
+A rollback arrives as an intent with the snapshot's values and is translated the same way."""
+
+import json
+
+from u6g.logic.v1 import logic_pb2
+from u6g.sdk import command
+
+
+def _body(parameters: dict[str, object]) -> dict[str, object]:
+    """The payload of the operation for the binding's adapter."""
+    return dict(parameters)
+
+
+class ${cls}:
+    async def translate(self, request: logic_pb2.TranslateRequest) -> logic_pb2.TranslateResponse:
+        intent = json.loads(request.intent_envelope or b"{}")
+        answer = logic_pb2.TranslateResponse()
+        if not request.target_state or not request.permitted_operations:
+            return answer
+        target = request.target_state[0].object
+        operation = request.permitted_operations[0]
+        answer.commands.append(command(operation, target, _body(intent.get("parameters", {}))))
+        return answer

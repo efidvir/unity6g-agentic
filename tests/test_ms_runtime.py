@@ -293,14 +293,59 @@ def test_a_window_is_published_at_its_boundary_with_its_value_and_quality() -> N
     run(main)
 
 
-def test_an_observation_whose_latest_record_is_older_than_the_threshold_is_stale() -> None:
+def test_an_observation_whose_latest_record_is_older_than_its_period_and_the_threshold_is_stale() -> None:
+    """The telemetry stream owes a record every second and the threshold is 5 s: stale beyond 6 s."""
+
     async def main() -> None:
         r = Rig()
-        r.record("link-0041", RSL, -41.0, event=T0 + timedelta(seconds=4))  # 6 s before the boundary
-        r.record("link-0042", RSL, -41.0, event=T0 + timedelta(seconds=6))  # 4 s before it
+        r.record("link-0041", RSL, -41.0, event=T0 + timedelta(seconds=3.5))  # 6.5 s before the boundary
+        r.record("link-0042", RSL, -41.0, event=T0 + timedelta(seconds=4.5))  # 5.5 s before it
         docs = await r.close(T0 + timedelta(seconds=10))
         assert find(docs, "link-0041", RSL)[0]["envelope"]["quality"]["flags"] == ["stale"]
         assert find(docs, "link-0042", RSL)[0]["envelope"]["quality"]["flags"] == []
+
+    run(main)
+
+
+def test_a_polled_record_is_stale_only_beyond_its_poll_period_and_the_threshold() -> None:
+    """The radio counters are polled every 15 s: the latest poll of a minute's window is on time up to 20 s
+    before its end."""
+
+    async def main() -> None:
+        r = Rig()
+        r.record("link-0041", ERRORED, 2.0, event=T0 + timedelta(seconds=45), source="radio-counters")
+        r.record("link-0042", ERRORED, 1.0, event=T0 + timedelta(seconds=38), source="radio-counters")
+        docs = await r.close(T0 + timedelta(seconds=60))
+        assert find(docs, "link-0041", ERRORED)[0]["envelope"]["quality"]["flags"] == []
+        assert find(docs, "link-0042", ERRORED)[0]["envelope"]["quality"]["flags"] == ["stale"]
+
+    run(main)
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    pattern=st.sampled_from(["periodicStream", "poll", "onChange", "event"]),
+    interval=st.sampled_from([1.0, 5.0, 15.0]),
+    age=st.floats(min_value=0.01, max_value=9.99, allow_nan=False),
+)
+def test_fw_4_3_2_an_observation_is_stale_once_its_source_is_late_beyond_the_threshold(
+    pattern: str, interval: float, age: float
+) -> None:
+    """[FW] 4.3.2: the marker stale says the source is late: the latest record of a window is older at its end
+    than the period its pattern owes a record in, if any, and the staleness threshold together."""
+
+    def with_pattern(data: dict[str, Any]) -> None:
+        source = data["monitoring"]["sources"][0]
+        source["pattern"] = pattern
+        source["interval"] = f"PT{interval:g}S"
+        data["monitoring"]["policy"]["staleness"] = "PT2S"
+
+    async def main() -> None:
+        r = Rig(with_pattern)
+        r.record("link-0041", RSL, -41.0, event=T0 + timedelta(seconds=10 - age), lag=0.0)
+        (doc,) = find(await r.close(T0 + timedelta(seconds=10)), "link-0041", RSL)
+        period = interval if pattern in ("periodicStream", "poll") else 0.0
+        assert ("stale" in doc["envelope"]["quality"]["flags"]) == (age > period + 2.0)
 
     run(main)
 
