@@ -66,6 +66,9 @@
     "gates": {
       "$ref": "#/$defs/Gates"
     },
+    "monitoring": {
+      "$ref": "#/$defs/Monitoring"
+    },
     "analytics": {
       "$ref": "#/$defs/Analytics"
     },
@@ -344,6 +347,211 @@
         },
         "sampling": {
           "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        }
+      }
+    },
+    "Monitoring": {
+      "description": "The settings of a Monitoring System (specification Section 9), resolved by the agent host from the descriptor's monitoring function, observation scope and failure policy and from the catalog's source kinds and metrics.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract",
+        "sources",
+        "metrics",
+        "scope",
+        "policy"
+      ],
+      "properties": {
+        "contract": {
+          "description": "The observation contract of the flow.",
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "sources": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SourceSetting"
+          }
+        },
+        "metrics": {
+          "description": "The metrics the flow carries, derivations included, each with what the runtime needs to window it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/MetricSetting"
+          }
+        },
+        "scope": {
+          "$ref": "#/$defs/ObservationScopeView"
+        },
+        "policy": {
+          "$ref": "#/$defs/MonitoringPolicy"
+        }
+      }
+    },
+    "SourceSetting": {
+      "description": "A declared source: its name in records and logic, its catalog kind, the adapter of the kind and the acquisition pattern ([FW] 4.3.1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "kind",
+        "adapter",
+        "pattern"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "kind": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "adapter": {
+          "description": "The source adapter of the kind, as its catalog entry names it: module:attribute.",
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "pattern": {
+          "type": "string",
+          "enum": [
+            "periodicStream",
+            "poll",
+            "onChange",
+            "event",
+            "file",
+            "activeProbe"
+          ]
+        },
+        "interval": {
+          "description": "The period of each object's records, for the patterns whose windows have an expected count: periodicStream, poll and activeProbe.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "MetricSetting": {
+      "description": "A metric of the flow, from its catalog entry and the descriptor's windows.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "objectClass",
+        "type",
+        "unit",
+        "aggregation",
+        "source",
+        "window"
+      ],
+      "properties": {
+        "metric": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "objectClass": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "gauge",
+            "counter",
+            "state",
+            "event"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aggregation": {
+          "description": "The aggregation over a window the catalog permits for the metric.",
+          "type": "string",
+          "enum": [
+            "mean",
+            "last",
+            "sum",
+            "min",
+            "max",
+            "count"
+          ]
+        },
+        "source": {
+          "description": "The declared source whose records the metric comes from.",
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "window": {
+          "description": "The length of the metric's tumbling windows, aligned to UTC.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "ObservationScopeView": {
+      "description": "The granted observation scope as the DMO issues it, a versioned view bound to identities.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "view",
+        "tags",
+        "objects"
+      ],
+      "properties": {
+        "view": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tags": {
+          "description": "The selectors of the view the observations carry: region, site, technology.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "objects": {
+          "description": "The managed objects in scope by object class.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "$ref": "../common/defs.schema.json#/$defs/ObjectId"
+            }
+          }
+        }
+      }
+    },
+    "MonitoringPolicy": {
+      "description": "The Monitoring System's failure policy (specification Section 4.3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sourceLoss",
+        "staleness",
+        "partialScope",
+        "healthCadence"
+      ],
+      "properties": {
+        "sourceLoss": {
+          "description": "The response while a source reports no liveness.",
+          "type": "string",
+          "enum": [
+            "reducedSampling",
+            "gapIndicator",
+            "degradeToCached",
+            "haltPublication"
+          ]
+        },
+        "staleness": {
+          "description": "The staleness threshold: an observation whose latest record is older than this at its window's close carries the flag stale.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "partialScope": {
+          "type": "string",
+          "enum": [
+            "publishWithCoverage"
+          ]
+        },
+        "healthCadence": {
+          "description": "The interval of the sources' liveness checks.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
         }
       }
     },

@@ -1,0 +1,21 @@
+kind: ReasonCode
+id: platform/reason/ms-out-of-scope
+version: 1.0.0
+owner: framework
+description: A record about an object outside the granted scope view is dropped
+deprecated: false
+code: MS-OUT-OF-SCOPE
+category: runtime
+meaning: A record about an object outside the granted scope view is dropped
+raisedBy: The Monitoring System runtime
+provenance:
+- source: guide
+  ref: Implementation guide v1.3, Annex F.10
+- source: specification
+  ref: Implementation Specification 4.0, Section 9.7
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 4.9'
+- source: guide
+  ref: 'Decision of 2026-12-01: the category runtime'

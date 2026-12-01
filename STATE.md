@@ -23,13 +23,20 @@
   routing, the pipeline's awaited gates, runtime-formed responses and mediation stage, and the change requests
   in the decision log below (the decision settings of the runtime configuration, the intent's approval
   reference, three new codes), for the owner's approval
-- Work item 1.7, the Actuator runtime, is done on branch item-1.7-actuator (pull request #12, stacked on #11):
-  u6g.act with the last-mile check of Section 12.5 at the pre-gate, the queue of each target and the
-  transaction engine of Sections 12.1 to 12.4 persisted in the state store, the retry table of Section 12.3,
-  verification by observation, rollback and hold, resumption after a restart, and the southbound adapter
-  interface of Annex A.6; the change requests are in the decision log below, for the owner's approval
-- Next: 1.4 (the Monitoring System runtime), then 1.8, the first tuple, which closes the loop; work item 1.1 on
-  the lab node once the cluster exists; the model, feature and source gateways of
+- Work item 1.7, the Actuator runtime, is built on branch item-1.7-actuator (pull request #12, stacked on
+  #11): u6g.act with the last-mile check of Section 12.5 at the pre-gate, the queue of each target and the
+  transaction engine of Sections 12.1 to 12.4 persisted in the state store, the retry table of Section 12.3 with
+  the failure policy of Section 4.3, reads through VerifyRead on the agent's Monitoring System, rollback and
+  hold, resumption after a restart, and the southbound adapter interface of Annex A.6. Its paths against the
+  lab's TeraFlowSDN through the fault proxy, with the TeraFlowSDN adapter, wait for work item 0.7; the change
+  requests are in the decision log below, for the owner's approval
+- Work item 1.4, the Monitoring System runtime, is built on branch item-1.4-monitoring (pull request #13,
+  stacked on #12): u6g.ms with the source adapter interface of Annex A.6, Collect and its post-gate, windows
+  aligned to UTC published once, coverage, loss, staleness, delivery latency and the flags, the failure policy
+  of Section 4.3, and VerifyRead with FlowService. VerifyRead against the lab's TeraFlowSDN, with the source
+  adapter of its monitoring component, waits for work item 0.7
+- Next: 1.8, the development kit and the reference link-assurance logic on recorded data, which closes the
+  first agent's loop in the harness; work item 1.1 on the lab node once the cluster exists; the model, feature and source gateways of
   the runtime; the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
   component. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the
   near-RT RIC later) stay in docs/lab
@@ -46,10 +53,10 @@
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
-| 1.4 | open | | 2026-11-25 |
+| 1.4 | in progress | the Monitoring System runtime, u6g.ms (pull request #13): the source adapter interface of Annex A.6, opened within the scope view; Collect at each boundary and on demand within its deadline, a failing call leaving its batches waiting; the post-gate of sources, metrics, values and scope (MS-OUT-OF-SCOPE, outOfScopeRecord); tumbling windows aligned to UTC, closed at their boundary and published once; coverage against the view the window opened with, loss against the expected count of the pattern, latency and jitter from event to acquisition, and the flags stale, late, supersededScope, gap and clockOffset; liveness at the health cadence and the four responses to a lost source; VerifyRead in process and over FlowService, each reading published once as evidence. 29 tests, 3 of them property tests naming [FW] 4.3.2 and 4.3.3 and the alignment of windows, and the Actuator verifying through it over gRPC; pipeline runs 46665589578 (push) and 46665599949 (pull request #13), both success. VerifyRead against the lab's TeraFlowSDN and the source adapter of its monitoring component follow with 0.7 | 2026-12-01 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
-| 1.7 | done | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46654786773 (push) and 46654794406 (pull request #12), both success | 2026-12-01 |
+| 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
 
 ## Checks of the last session
@@ -180,7 +187,20 @@
   gRPC client against a FlowService on a socket)
 - Pipeline, workflow ci, job check -> success on the push of item-1.7-actuator (run 46654392046) and on pull
   request #12 (run 46654401150); after the bounded calls of preparation (commit 7dff62a), success on the push
-  (run 46654786773) and on pull request #12 (run 46654794406)
+  (run 46654786773) and on pull request #12 (run 46654794406); after the reads through VerifyRead (commit
+  2ea15ba), success on the push (run 46662790049) and on pull request #12 (run 46662804662)
+- 2026-12-01, branch item-1.4-monitoring (stacked on item-1.7-actuator), development container:
+  tests/test_ms_runtime.py -> 28 passed (the settings refused where the runtime could not enforce them; windows
+  aligned to UTC over generated moments and lengths; a window's value, times, scope, coverage, loss, latency
+  and jitter; staleness; a record without its event time; [FW] 4.3.3 loss over generated counts and the four
+  patterns; [FW] 4.3.2 over 60 generated arrivals across boundaries, each window published once and the late
+  records counted; the flag late on the next observation; the post-gate of sources, metrics, values and scope;
+  a declared derivation; a superseded scope view; a failing or overrunning Collect; the four responses to a lost
+  source; acquisition from adapters on the clock; VerifyRead in process and over gRPC with its refusals);
+  tests/test_act_runtime.py -> 81 passed, the Actuator verifying through a Monitoring System over gRPC; make
+  check -> pytest 1055 passed, every other step success
+- Pipeline, workflow ci, job check -> success on the push of item-1.4-monitoring (run 46665589578) and on pull
+  request #13 (run 46665599949)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -273,6 +293,10 @@
   closes -> open
 - 2026-12-01 Whether a snapshot of the specification goes into this repository, which is public, so that coding
   agents can read it beside the code, or stays in the shared doc alone -> open
+- 2026-12-01 The change requests of work items 1.6, 1.7 and 1.4 in the decision log below: the decision,
+  actuation and monitoring settings of the runtime configuration, the intent's approval reference, the record of
+  a transaction in the state store, FlowService's VerifyRead, the new reason codes, and the rules each runtime
+  settles where the specification leaves them open, for the owner's approval -> open
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -526,13 +550,34 @@
   (readBackAndDecide or holdAndEscalate), unverified (retryWithReadBack, holdAndEscalate or rollback),
   terminal (hold or rollback) and the retry's precondition (readBack or direct); each read-back is reported
   with what it found (source: specification; a difference from it fixed in the code)
+- 2026-12-01 The runtime configuration gains the monitoring settings of a Monitoring System (Annex B): the
+  observation contract, the declared sources with their kind, adapter, acquisition pattern and period, the
+  metrics with their object class, type, unit, aggregation, source and window, the observation scope view, and
+  the failure policy of Section 4.3 (source: implementation, for the owner's approval as a change request to
+  Annex B and Section 9)
+- 2026-12-01 The Monitoring System runtime decides where Section 9 leaves the rule open: Collect runs at each
+  boundary and at once while a VerifyRead waits, and a failing call leaves its batches waiting; the logic names
+  the batch of a record in source_ref as <index>:<position>; a window's observation takes the window's end as
+  its event and the publication as its ingest, and its coverage against the scope view it opened with; loss is
+  the shortfall against the window over the period, at least zero; an observation is stale where its latest
+  record is older than the threshold at the boundary; the next observation after a late record carries the
+  flag late; a record without an event time holds its acquisition time and the flag clockOffset; the responses
+  to a lost source apply to the objects without records (gapIndicator, degradeToCached with stale, and a gap
+  where no value is known) or to the whole metric (haltPublication), and reducedSampling publishes what
+  arrives; a reading of VerifyRead is an observation of its record over an instant window with the aggregation
+  last, published once; a read for another instance is refused with ING-ORIGIN (source: implementation, for
+  the owner's approval as a change request)
+- 2026-12-01 The codes MS-OUT-OF-SCOPE, MS-SOURCE-SILENT and MS-LATE of the guide's Annex F.10 enter the
+  catalog in the category runtime (source: implementation, under the decision of 2026-12-01 on the
+  categories)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work
   item D.3; their source is the guide: Sections 4.3, 5.4, 6.6, 7.11 and 8.8, and Annex B
 - schemas/runtime/runtime-config.schema.json stands for guide Annex F.11 until [IMPL] or a design note
-  settles it; its analytics, decision and actuation settings are change requests to the specification's Annex B
+  settles it; its monitoring, analytics, decision and actuation settings are change requests to the
+  specification's Annex B
 - proto/u6g/common/v1/common.proto and proto/u6g/logic/v1/logic.proto (guide Annex F.1) and
   proto/u6g/fabric/v1/fabric.proto (Annex F.4), until [IMPL] or a design note settles them
 - proto/u6g/authority/v1/authority.proto (guide Annex F.3), until [IMPL] or a design note settles it
