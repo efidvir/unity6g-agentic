@@ -86,7 +86,7 @@ identity is the identity of its feedback.
 | Step | What the engine does |
 | --- | --- |
 | Claimed | refuses an intent whose validity ended in the queue (`ACT-EXPIRED`) |
-| Prepared | checks the controller's interface version against the accepted range (`ACT-BINDING-VERSION`); reads the target through the adapter as the rollback snapshot; evaluates the preconditions over the snapshot's attributes, the latest observations and the intent's parameters (`ACT-PRECONDITION`); reserves the rate allowance, and for an unverifiable action type the catalog's ceiling (`ACT-RATE`); calls `Translate` within the capability's deadline and refuses a command that maps to no operation the action type may use or to another target, and an answer without a command (`ACT-UNMAPPED`, `unmappedCommand`); a failure or overrun of `Translate` closes the same way and counts `logicError` or `deadlineOverrun` |
+| Prepared | checks the controller's interface version against the accepted range (`ACT-BINDING-VERSION`); reads the target through the adapter as the rollback snapshot, a controller silent beyond `unresolvedAfter` closing with `ACT-TIMEOUT`; evaluates the preconditions over the snapshot's attributes, the latest observations and the intent's parameters (`ACT-PRECONDITION`); reserves the rate allowance, and for an unverifiable action type the catalog's ceiling (`ACT-RATE`); calls `Translate` within the capability's deadline and refuses a command that maps to no operation the action type may use or to another target, and an answer without a command (`ACT-UNMAPPED`, `unmappedCommand`); a failure or overrun of `Translate` closes the same way and counts `logicError` or `deadlineOverrun` |
 | Submitting | records the attempt and its time, then submits through the adapter with the idempotency key `<transaction>-<attempt>`, within `unresolvedAfter`; reports each execution as it occurs |
 | Verifying | by the declared method within its window from the submission: observation through the Monitoring System of the predicate, counting the observations whose event lies at or after the submission, or a controller query where the binding's state reflects the device; an action type declared unverifiable closes as `acknowledgedUnverified` with `ACT-UNVERIFIED` by construction ([FW] 3.5.8) |
 | Held | the state cannot be established, or the declared behavior holds: the target's queue stays blocked, the condition escalates to the declared target, and a provisional feedback reports `unresolved` with `ACT-HELD` (`final: false`) |
@@ -145,4 +145,6 @@ orphaned holder, a feedback without its correlation, and a lost state store. The
 The TeraFlowSDN adapter and the fault proxy of the lab, the sweeper of missing feedback, an operator's
 resolution of a held target, the Actuator of a global agent (Section 12.7), the runtime events to the agent
 host's `ReportEvent`, and one admission script for the record of a repeat and the queue: a store lost
-between the two leaves an intent unqueued, which the sweeper of missing feedback reports.
+between the two leaves an intent unqueued, which the sweeper of missing feedback reports. The engine runs as
+one process for each instance, as the descriptor's single replica of the Actuator: a second replica would
+resume the transaction the first one runs, and replicas wait for a lease on each target.

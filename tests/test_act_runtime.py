@@ -1357,3 +1357,19 @@ def test_a_holder_without_its_record_is_released(server: Server) -> None:
             assert [f["reasonCode"] for f in r.feedback()] == ["ACT-OK"]
 
     run(main)
+
+
+def test_a_controller_silent_during_preparation_closes_with_act_timeout(server: Server) -> None:
+    class Silent(Controller):
+        async def version(self) -> ControllerVersion:
+            await asyncio.sleep(3600)
+            return ControllerVersion("7.0")
+
+    async def main() -> None:
+        async with rig(server, controller=Silent()) as r:
+            await r.send(await intent())
+            await r.settle()
+            assert [(f["outcome"], f["reasonCode"]) for f in r.feedback()] == [("rejected", "ACT-TIMEOUT")]
+            assert r.controller.submissions == []
+
+    run(main)

@@ -49,7 +49,7 @@
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
-| 1.7 | done | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by observation or by a controller whose state reflects the device); the retry table of Section 12.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6. 75 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs: see Checks | 2026-12-01 |
+| 1.7 | done | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by observation or by a controller whose state reflects the device); the retry table of Section 12.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6. 76 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs: see Checks | 2026-12-01 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
 
 ## Checks of the last session
@@ -160,7 +160,7 @@
   (run 46626706444) and on pull request #11 (run 46626718085)
 
 - 2026-12-01, branch item-1.7-actuator (stacked on item-1.6-decision), development container:
-  tests/test_act_runtime.py -> 75 passed (the settings refused where the runtime could not enforce them; an
+  tests/test_act_runtime.py -> 75 passed at the first commit (the settings refused where the runtime could not enforce them; an
   intent executed, verified and closed with its feedback, one transaction per target of an intent; the token
   over 40 generated faults of claims, signature and intent, each refused before any controller; a repeat
   dropped and a token's second use refused across a restart; bounds and scope of the enforced copy, the
@@ -172,7 +172,8 @@
   Chapter 7 with the Actuator stopped inside each of 9 steps and a new one resuming on the same state store, a
   claimed transaction, a held target across a restart, a holder without its record);
   tests/test_state_store.py -> 1 new test of the record of a transaction; make check -> pytest 934 passed,
-  every other step success
+  every other step success. Then the adapter's calls of preparation and controller verification are bounded by
+  the actuation timeout, a silent controller closing with ACT-TIMEOUT: tests/test_act_runtime.py -> 76 passed
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the

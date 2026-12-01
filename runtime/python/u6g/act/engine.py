@@ -362,11 +362,16 @@ class TransactionEngine:
                 raise _Close(Outcome.REJECTED, "ACT-EXPIRED", f"the validity ended at {until}")
             await self._put(txn, step=Step.PREPARED.value, target=txn.target, claimed=str(_ms(self._wall())))
         try:
-            version = await self._adapter.version()
+            async with asyncio.timeout(self.settings.unresolved_after_s):
+                version = await self._adapter.version()
             if not self.settings.versions.accepts(version.version):
                 detail = f"version {version.version}, the descriptor accepts {self.settings.versions}"
                 raise _Close(Outcome.REJECTED, "ACT-BINDING-VERSION", detail)
-            answer = await self._adapter.query([txn.target])
+            async with asyncio.timeout(self.settings.unresolved_after_s):
+                answer = await self._adapter.query([txn.target])
+        except TimeoutError as err:
+            detail = "the controller did not answer within the actuation timeout"
+            raise _Close(Outcome.REJECTED, "ACT-TIMEOUT", detail) from err
         except BindingFault as fault:
             raise _Close(Outcome.REJECTED, _reason(fault.reason, "ACT-REJECTED"), fault.detail) from fault
         state = answer.states.get(txn.target)
@@ -683,8 +688,9 @@ class TransactionEngine:
         result = None
         while True:
             try:
-                answer = await self._adapter.query([txn.target])
-            except BindingFault:
+                async with asyncio.timeout(max(0.0, deadline - loop.time()) + self._poll_s):
+                    answer = await self._adapter.query([txn.target])
+            except (BindingFault, TimeoutError):
                 answer = None
             if answer is not None and answer.reflects_device and txn.target in answer.states:
                 state = answer.states[txn.target].attributes
