@@ -72,6 +72,9 @@
     "decision": {
       "$ref": "#/$defs/Decision"
     },
+    "actuation": {
+      "$ref": "#/$defs/Actuation"
+    },
     "stability": {
       "type": "array",
       "items": {
@@ -713,6 +716,258 @@
         },
         "reasonCode": {
           "$ref": "../common/defs.schema.json#/$defs/ReasonCode"
+        }
+      }
+    },
+    "Actuation": {
+      "description": "The settings of an Actuator's transaction engine (specification Section 12), resolved by the agent host from the descriptor's actuation function, action space and failure policy and from the catalog's controller binding and action types.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "binding",
+        "adapter",
+        "versions",
+        "audience",
+        "issuers",
+        "readBack",
+        "unresolvedAfter",
+        "maxConcurrentTargets",
+        "actions",
+        "retry",
+        "unresolved",
+        "unverified",
+        "terminal",
+        "escalation"
+      ],
+      "properties": {
+        "binding": {
+          "description": "The controller binding.",
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "adapter": {
+          "description": "The southbound adapter of the binding, as its catalog entry names it: module:attribute.",
+          "type": "string",
+          "pattern": "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "versions": {
+          "description": "The controller interface versions the descriptor accepts, as comparisons separated by spaces, for example >=7.0 <8.0.",
+          "type": "string",
+          "pattern": "^(?:(?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)(?: (?:>=|<=|>|<|==)[0-9]+(?:\\.[0-9]+)*)*$"
+        },
+        "audience": {
+          "description": "The Actuator's workload identity, the audience every token names.",
+          "type": "string",
+          "pattern": "^spiffe://[a-z0-9.-]+/[A-Za-z0-9._/-]+$"
+        },
+        "issuers": {
+          "description": "The fabric endpoints the Actuator accepts verdicts from, each with the file of its JWKS key set (RFC 7517), which the runtime reads at start.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/IssuerKeys"
+          }
+        },
+        "readBack": {
+          "description": "The FlowService of the agent's Monitoring System, which serves VerifyRead for verification by observation, read-back and the preconditions (Section 9.6).",
+          "$ref": "#/$defs/ReadBackEndpoint"
+        },
+        "unresolvedAfter": {
+          "description": "The actuation timeout: a submission without an answer by then is unresolved.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "maxConcurrentTargets": {
+          "description": "The targets in transaction at once ([FW] 7.6).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "actions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ActuationAction"
+          }
+        },
+        "retry": {
+          "$ref": "#/$defs/RetrySetting"
+        },
+        "unresolved": {
+          "description": "The behavior after a submission without an answer: read back and decide, or hold and escalate (Section 12.3).",
+          "type": "string",
+          "enum": [
+            "readBackAndDecide",
+            "holdAndEscalate"
+          ]
+        },
+        "unverified": {
+          "description": "The behavior after an acknowledgement verification does not confirm: retry, for an idempotent action type only, with read-back first where the retry policy declares it; hold and escalate; or roll back from the snapshot where the action type declares a rollback.",
+          "type": "string",
+          "enum": [
+            "retryWithReadBack",
+            "holdAndEscalate",
+            "rollback"
+          ]
+        },
+        "terminal": {
+          "description": "The behavior after a terminal failure: hold, or roll back from the snapshot where the action type declares a rollback, naming the escalation target.",
+          "type": "string",
+          "enum": [
+            "hold",
+            "rollback"
+          ]
+        },
+        "escalation": {
+          "description": "The escalation target of a held transaction, as the descriptor names it.",
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        }
+      }
+    },
+    "ActuationAction": {
+      "description": "An action type as the Actuator executes it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "objectClass",
+        "parameters",
+        "operations",
+        "preconditions",
+        "verification",
+        "idempotent",
+        "rollback"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "objectClass": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParameterSetting"
+          }
+        },
+        "operations": {
+          "description": "The operations of the binding the action type may use, from its catalog entry.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-zA-Z0-9]*(?:\\.[a-z][a-zA-Z0-9]*)+$"
+          }
+        },
+        "preconditions": {
+          "description": "The conditions the target's state and its latest observations meet before a submission.",
+          "type": "array",
+          "items": {
+            "$ref": "../common/defs.schema.json#/$defs/Condition"
+          }
+        },
+        "verification": {
+          "$ref": "#/$defs/VerificationSetting"
+        },
+        "idempotent": {
+          "type": "boolean"
+        },
+        "rollback": {
+          "description": "Whether the action type declares a rollback from the snapshot.",
+          "type": "boolean"
+        },
+        "ceiling": {
+          "description": "The catalog's ceiling of an action type declared unverifiable, beside the agent's own rate limit.",
+          "$ref": "#/$defs/Rate"
+        }
+      }
+    },
+    "VerificationSetting": {
+      "description": "How an execution is verified: by observation through the Monitoring System, by a query of the controller where the binding's state reflects the device, or none for an action type declared unverifiable ([FW] 3.5.8).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method"
+      ],
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "msObservation",
+            "controllerQuery",
+            "none"
+          ]
+        },
+        "window": {
+          "description": "How long verification waits after the acknowledgement.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "predicate": {
+          "description": "What the observed state meets once the command applied: metrics or attributes of the target compared with the intent's parameters (param).",
+          "$ref": "../common/defs.schema.json#/$defs/Condition"
+        }
+      }
+    },
+    "RetrySetting": {
+      "description": "The declared retry policy (Section 12.3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxAttempts",
+        "window",
+        "backoff",
+        "precondition"
+      ],
+      "properties": {
+        "maxAttempts": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "window": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "backoff": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "precondition": {
+          "description": "Whether a retry after an unverified acknowledgement reads back first (readBack) or submits again at once (direct).",
+          "type": "string",
+          "enum": [
+            "readBack",
+            "direct"
+          ]
+        }
+      }
+    },
+    "IssuerKeys": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "issuer",
+        "keySet"
+      ],
+      "properties": {
+        "issuer": {
+          "description": "The issuer the tokens name, for example fabric://tx-1.",
+          "type": "string",
+          "pattern": "^fabric://[a-z0-9-]+$"
+        },
+        "keySet": {
+          "description": "The path of the issuer's key set file.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ReadBackEndpoint": {
+      "description": "The address of a Monitoring System's FlowService, as the agent host resolves it at realization.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address"
+      ],
+      "properties": {
+        "address": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }

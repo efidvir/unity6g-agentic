@@ -42,7 +42,7 @@ from u6g.common.v1 import common_pb2
 from u6g.contracts import ExecutionFeedback, Insight, Intent, Observation, to_message
 from u6g.de.checks import Checks, Failure, KnownState, StateSource, iso, ms
 from u6g.de.proposal import Content, Proposal
-from u6g.de.settings import Action, Parameter, Settings, check_settings
+from u6g.de.settings import Action, Settings, check_settings
 from u6g.de.transport import (
     RESOLVER_TIMEOUT,
     Approvals,
@@ -56,6 +56,7 @@ from u6g.fabric.v1 import fabric_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2
 from u6g.names import CATALOG_SCHEME, bare_ref, catalog_identity
+from u6g.runtime.actions import Parameter
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
 from u6g.runtime.pipeline import (
     Admitted,

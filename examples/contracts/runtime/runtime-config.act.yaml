@@ -1,0 +1,70 @@
+# The runtime configuration of an Actuator, beside Annex B's Decision Engine, with the abridged digests
+# completed. Written by the agent host at /etc/u6g/runtime.yaml, one per capability and generation; the
+# stability controls and the actuation settings are resolved from the descriptor
+# (examples/contracts/descriptor/link-assurance.yaml: the actuation function, the action space and the
+# failure policy) and from the catalog's controller binding transport/binding/tfs-nbi@2.0.0 and its action
+# types.
+instance: tx-1/example.link-assurance/i-0042
+capability: act
+generation: 4
+latencyClass: nonRealTime
+deadline: PT2S                                   # Section 8.4, for each call of Translate
+authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
+state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
+descriptor:
+  digest: "sha256:5c0db00cb44b9afa5ec18f93e4129724cc6537ffb241c651524b4bf3ad757609"
+  parameters: { risk_threshold: 0.25, minCapacityMbps: 400 }
+logic: { image: "sha256:ae6ccca6f0f6c1ce85bc48f3e1f76de9d22cf04fb6a8db344567c004dec69fc9" }
+inputs:
+  - { binding: b-0042-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0" }
+outputs:
+  - { binding: b-0042-act-de, flow: outcome, delivery: atLeastOnce }
+stability:
+  - action: transport/action/set-modulation-profile@1.1.0
+    ratePerTarget: { max: 4, period: PT1H }
+  - action: transport/action/set-tx-power@1.0.0
+    ratePerTarget: { max: 6, period: PT1H }
+actuation:
+  binding: transport/binding/tfs-nbi@2.0.0
+  adapter: "u6g_adapters_southbound.tfs:TfsAdapter"
+  versions: ">=7.0 <8.0"
+  audience: "spiffe://unity6g.example/d/tx-1/agent/example.link-assurance-i-0042/act"
+  issuers:
+    - { issuer: "fabric://tx-1", keySet: /etc/u6g/fabric/tx-1.jwks.json }
+  readBack: { address: "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System
+  unresolvedAfter: PT30S
+  maxConcurrentTargets: 8
+  actions:
+    - action: transport/action/set-modulation-profile@1.1.0
+      objectClass: mw-link
+      parameters:
+        - { name: profile, parameter: transport/param/modulation-profile@1.0.0,
+            enum: [qpsk, qam-16, qam-64, qam-256, qam-1024] }
+      operations: [device.config.set]
+      preconditions:
+        - { all: [ { metric: link-state, eq: up } ] }
+      verification:
+        method: msObservation
+        window: PT20S
+        predicate: { all: [ { metric: modulation, eq: { param: profile } } ] }
+      idempotent: true
+      rollback: true
+    - action: transport/action/set-tx-power@1.0.0
+      objectClass: mw-link
+      parameters:
+        - { name: powerDbm, parameter: transport/param/tx-power@1.0.0, min: 5, max: 24, step: 1 }
+      operations: [device.config.set]
+      preconditions:
+        - { all: [ { metric: link-state, eq: up } ] }
+      verification:
+        method: msObservation
+        window: PT20S
+        predicate: { all: [ { metric: tx-power, eq: { param: powerDbm } } ] }
+      idempotent: true
+      rollback: true
+  retry: { maxAttempts: 2, window: PT2M, backoff: PT10S, precondition: readBack }
+  unresolved: readBackAndDecide
+  unverified: retryWithReadBack
+  terminal: rollback
+  escalation: dmo-operations
+telemetry: { endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1 }

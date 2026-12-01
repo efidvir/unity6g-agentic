@@ -620,21 +620,35 @@ TABLE_F_6 = {
     "logicRestarted",
 }
 # The faults the guide names neither as a reason code nor as a kind of conformance fault.
+# Guide Annex F.10, the codes of the transaction engine that the guide reserves.
+ACTUATION = {
+    "ACT-OK",
+    "ACT-UNVERIFIED",
+    "ACT-REJECTED",
+    "ACT-TIMEOUT",
+    "ACT-HELD",
+    "ACT-ROLLED-BACK",
+    "ACT-LAST-MILE",
+    "ACT-BINDING-VERSION",
+}
 RUNTIME_OWN = {"logicError"}
-# The codes of the change requests of item 1.6 (STATE.md, decision log), which the specification's Annex C
-# takes in with its next version.
-CHANGE_REQUESTS = {"POST-CONSTRAINT", "PRE-UNAVAILABLE-INSIGHT", "PRE-LOW-CONFIDENCE"}
+# The codes of the change requests of items 1.6 and 1.7 (STATE.md, decision log), which the specification's
+# Annex C takes in with its next version.
+CHANGE_REQUESTS = {"POST-CONSTRAINT", "PRE-UNAVAILABLE-INSIGHT", "PRE-LOW-CONFIDENCE", "ACT-UNMAPPED"}
 
 
 def test_every_fault_is_named_as_the_guide_names_it() -> None:
     """The codes are the guide's and entries of the catalog, in the category of their family (decision of
     2026-12-01); the conformance kinds are those of Table F-6."""
-    named = TABLE_F_5 | TABLE_F_6 | RUNTIME_OWN | CHANGE_REQUESTS
+    named = TABLE_F_5 | ACTUATION | TABLE_F_6 | RUNTIME_OWN | CHANGE_REQUESTS
     assert [k.value for k in FaultKind if k.value not in named] == []
     assert set(CONFORMANCE_FAULTS.values()) <= TABLE_F_6
     assert {k for k in FaultKind if k.value in TABLE_F_6} <= set(CONFORMANCE_FAULTS)
     index = build_index(load(ROOT / "catalog"))
-    codes = {k.value for k in FaultKind if k.value in TABLE_F_5 | CHANGE_REQUESTS}
+    codes = {k.value for k in FaultKind if k.value in TABLE_F_5 | ACTUATION | CHANGE_REQUESTS}
+    assert ACTUATION | {"ACT-EXPIRED", "ACT-PRECONDITION", "ACT-RATE", "ACT-UNMAPPED"} <= set(
+        index["reasonCodes"]
+    )
     assert codes - set(index["reasonCodes"]) == set()
     for code in codes:
         assert index["entries"][index["reasonCodes"][code]]["entry"]["category"] == category_of(code)

@@ -1,0 +1,20 @@
+kind: ReasonCode
+id: platform/reason/act-rate
+version: 1.0.0
+owner: framework
+description: The rate allowance of the action type on the target is spent; nothing was submitted
+deprecated: false
+code: ACT-RATE
+category: actuation
+meaning: The rate allowance of the action type on the target is spent; nothing was submitted
+raisedBy: The transaction engine of the Actuator runtime
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Sections 11.4 and 12.1
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 6.3.4'
+- source: specification
+  ref: 'Decision of 2026-12-01: change request of item 1.7, the code of an outcome the specification names without
+    one'

@@ -1,0 +1,36 @@
+// proto/u6g/binding/v1/binding.proto
+// Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
+// the Actuator's read-back (Section 9.6). The streams of the flows (Observations, Insights, Feedback) and the
+// calls Intent and Probe follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a
+// design note settles it.
+syntax = "proto3";
+
+package u6g.binding.v1;
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+import "u6g/impl/v1/semantic.proto";
+
+// Served by each runtime for the flows it produces, over mutual TLS within the cluster.
+service FlowService {
+  // The Monitoring System reads metrics of one managed object through its sources, for the Actuator's
+  // verification by observation, its read-back and its preconditions. Each reading is published as an
+  // observation, the evidence the Data Continuum keeps.
+  rpc VerifyRead (VerifyReadRequest) returns (VerifyReadResponse);
+}
+
+message VerifyReadRequest {
+  string instance = 1;                         // the instance of the Actuator asking: its own agent's
+  uint64 generation = 2;
+  string target = 3;                           // the managed object
+  repeated string metrics = 4;                 // named as conditions name them: modulation, link-state
+  google.protobuf.Timestamp since = 5;         // only readings whose event lies at or after it; absent: the latest held
+  google.protobuf.Duration within = 6;         // how long the Monitoring System waits for a reading of each metric
+  string transaction = 7;                      // the transaction the readings are evidence of, txn-…
+  string traceparent = 8;
+}
+
+message VerifyReadResponse {
+  repeated u6g.impl.v1.Observation readings = 1;   // at most one per metric: the latest reading that qualifies
+  repeated string missing = 2;                      // the metrics without a reading within the wait
+}

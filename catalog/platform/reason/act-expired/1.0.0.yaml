@@ -1,0 +1,20 @@
+kind: ReasonCode
+id: platform/reason/act-expired
+version: 1.0.0
+owner: framework
+description: The intent's validity ended while it waited in its target's queue; nothing was submitted
+deprecated: false
+code: ACT-EXPIRED
+category: actuation
+meaning: The intent's validity ended while it waited in its target's queue; nothing was submitted
+raisedBy: The transaction engine of the Actuator runtime
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 12.1
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 7.4'
+- source: specification
+  ref: 'Decision of 2026-12-01: change request of item 1.7, the code of an outcome the specification names without
+    one'
