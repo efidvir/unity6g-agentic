@@ -44,6 +44,7 @@ from u6g.act import (
     ObjectState,
     ProbeResult,
     QueryResult,
+    ReadBack,
     ReadBackUnavailable,
     Reading,
     Seen,
@@ -61,6 +62,7 @@ from u6g.fabric import KeySet, LocalSigner, TokenClaims, intent_digest, issue
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.impl.v1 import semantic_pb2
 from u6g.logic.v1 import logic_pb2
+from u6g.ms import MonitoringRuntime, SourceRecord
 from u6g.runtime import CapabilityPipeline, FaultKind, FaultLog, Inbound, Outcome
 from u6g.runtime.logic import DeadlineExceeded, LogicError
 from u6g.state import StateStore
@@ -381,6 +383,7 @@ class Rig:
         authority: Authority,
         *,
         translate: Translate | None = None,
+        read_back: ReadBack | None = None,
     ) -> None:
         self.config = cfg
         self.store = store
@@ -400,7 +403,7 @@ class Rig:
             logic=self.translate,
             authority=authority,
             bindings=self.bindings,
-            read_back=self.monitor,
+            read_back=read_back or self.monitor,
             keys=KEYS,
             store_retry_s=0.05,
             poll_s=0.05,
@@ -465,10 +468,13 @@ async def rig(
     key_space: str | None = None,
     translate: Translate | None = None,
     resume: bool = False,
+    read_back: ReadBack | None = None,
 ) -> AsyncIterator[Rig]:
     store = await StateStore.open(server.url, key_space or prefix())
     authority = Authority(snapshot if snapshot is not None else copy_of())
-    made = Rig(config(change), store, controller or Controller(), authority, translate=translate)
+    made = Rig(
+        config(change), store, controller or Controller(), authority, translate=translate, read_back=read_back
+    )
     try:
         if resume:
             await made.runtime.start()
@@ -1535,5 +1541,104 @@ def test_the_read_back_client_calls_verify_read_on_the_monitoring_system() -> No
                     )
         finally:
             await server.stop(None)
+
+    run(main)
+
+
+# The Actuator and its Monitoring System
+
+
+MS_BASE: dict[str, Any] = yaml.safe_load((EXAMPLES / "runtime" / "runtime-config.ms.yaml").read_text())
+
+
+class Shaper:
+    """A Collect logic shaping JSON records one for one, each naming its batch."""
+
+    async def invoke(self, capability: str, request: Message, deadline: float) -> Message:
+        assert capability == "ms" and isinstance(request, logic_pb2.CollectRequest)
+        records = []
+        for index, batch in enumerate(request.pushed):
+            for item in json.loads(batch.data):
+                record = logic_pb2.Record(
+                    source=batch.source, object=item["object"], metric=item["metric"], source_ref=str(index)
+                )
+                record.value.string_value = item["value"]
+                record.event_time.FromDatetime(datetime.fromisoformat(item["event"]))
+                records.append(record)
+        return logic_pb2.CollectResponse(records=records)
+
+    async def describe(self, deadline: float) -> logic_pb2.DescribeResponse:
+        return logic_pb2.DescribeResponse()
+
+
+def test_the_actuator_verifies_through_verify_read_on_its_monitoring_system(server: Server) -> None:
+    """The whole read path: a source samples the simulated devices every 40 ms, the Monitoring System shapes
+    its records through Collect and serves VerifyRead over gRPC, and the Actuator's preconditions,
+    verification and evidence come from it; the evidence is what the Monitoring System published."""
+
+    async def main() -> None:
+        data = copy.deepcopy(MS_BASE)
+        data["monitoring"]["scope"]["objects"] = {"mw-link": list(LINKS)}
+        published: list[Mapping[str, Any]] = []
+
+        class Out:
+            async def publish(self, binding: str, document: Mapping[str, Any]) -> None:
+                published.append(document)
+
+        ms = MonitoringRuntime(
+            RuntimeConfig.model_validate(data),
+            logic=Shaper(),
+            bindings=Out(),
+            faults=FaultLog(),
+            report=lambda e: None,
+        )
+        ms.begin(now())
+        controller = Controller()
+
+        async def sample() -> None:
+            while True:
+                items = [
+                    {
+                        "object": link,
+                        "metric": "catalog://" + metric,
+                        "value": str(state[attribute]),
+                        "event": now().isoformat(),
+                    }
+                    for link, state in controller.devices.items()
+                    for metric, attribute in (
+                        ("transport/metric/modulation@1.0.0", "modulation-profile"),
+                        ("transport/metric/link-state@1.0.0", "link-state"),
+                    )
+                ]
+                ms.ingest(SourceRecord("sdn-telemetry", json.dumps(items).encode()))
+                await asyncio.sleep(0.04)
+
+        grpc_server = grpc.aio.server()
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(ms.servicer(), grpc_server)
+        port = grpc_server.add_insecure_port("127.0.0.1:0")
+        await grpc_server.start()
+        sampler = asyncio.get_running_loop().create_task(sample())
+        try:
+            async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
+                reads = GrpcReadBack(channel, instance=A, generation=4)
+                async with rig(server, controller=controller, read_back=reads) as r:
+                    await r.send(await intent("link-0041"))
+                    await r.send(await intent("link-0042", parameters={"profile": "qam-16"}))
+                    await r.settle()
+                    outcomes = {f["targets"][0]: f for f in r.feedback()}
+                    assert {t: f["reasonCode"] for t, f in outcomes.items()} == {
+                        "link-0041": "ACT-OK",
+                        "link-0042": "ACT-OK",
+                    }
+                    ids = {d["envelope"]["id"] for d in published}
+                    for feedback in outcomes.values():
+                        evidence = set(feedback["verification"]["evidence"])
+                        assert evidence and evidence <= ids, (
+                            "the evidence is what the Monitoring System published"
+                        )
+        finally:
+            sampler.cancel()
+            await asyncio.gather(sampler, return_exceptions=True)
+            await grpc_server.stop(None)
 
     run(main)

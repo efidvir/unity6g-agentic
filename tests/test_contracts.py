@@ -36,6 +36,7 @@ CASES: list[tuple[str, str, type[BaseModel]]] = [
     ("envelope/execution.schema.json", "envelope/execution.json", ExecutionFeedback),
     ("runtime/runtime-config.schema.json", "runtime/runtime-config.de.yaml", RuntimeConfig),
     ("runtime/runtime-config.schema.json", "runtime/runtime-config.act.yaml", RuntimeConfig),
+    ("runtime/runtime-config.schema.json", "runtime/runtime-config.ms.yaml", RuntimeConfig),
 ]
 SEMANTIC = [case for case in CASES if case[0].startswith("envelope/")]
 

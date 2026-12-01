@@ -50,6 +50,12 @@ class FaultKind(StrEnum):
     an undeclared reason code ([FW] 6.5)."""
     POST_STABILITY = "POST-STABILITY"
     """A cooldown, reversal hold, largest step or rate limit refuses the proposal, against the state store."""
+    MS_OUT_OF_SCOPE = "MS-OUT-OF-SCOPE"
+    """A record about an object outside the granted scope view: dropped (specification Section 9.7)."""
+    MS_SOURCE_SILENT = "MS-SOURCE-SILENT"
+    """A source stopped reporting liveness; counted once for each loss."""
+    MS_LATE = "MS-LATE"
+    """A record arrived after its window closed: counted with its window's identity ([FW] 4.3.2)."""
     ACT_LAST_MILE = "ACT-LAST-MILE"
     """An intent failed the Actuator's last-mile check: its token counts refusedToken, its action type, bounds
     or scope refusedCommand ([FW] 7.7, specification Section 12.5)."""
@@ -69,6 +75,7 @@ CONFORMANCE_FAULTS: dict[FaultKind, str] = {
     FaultKind.POST_RATIONALE: "suppressedIntent",
     FaultKind.POST_STABILITY: "suppressedIntent",
     FaultKind.ACT_UNMAPPED: "unmappedCommand",
+    FaultKind.MS_OUT_OF_SCOPE: "outOfScopeRecord",
 }
 """The faults that count against the agent itself, with their kind of conformance fault (specification Annex
 C.3)."""

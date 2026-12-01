@@ -5796,6 +5796,212 @@ impl ::std::convert::TryFrom<::std::string::String> for MetricEntryType {
         value.parse()
     }
 }
+///A metric of the flow, from its catalog entry and the descriptor's windows.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MetricSetting {
+    ///The aggregation over a window the catalog permits for the metric.
+    pub aggregation: MetricSettingAggregation,
+    pub metric: KindPathRef,
+    #[serde(rename = "objectClass")]
+    pub object_class: Name,
+    ///The declared source whose records the metric comes from.
+    pub source: Name,
+    #[serde(rename = "type")]
+    pub type_: MetricSettingType,
+    pub unit: MetricSettingUnit,
+    ///The length of the metric's tumbling windows, aligned to UTC.
+    pub window: Duration,
+}
+///The aggregation over a window the catalog permits for the metric.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum MetricSettingAggregation {
+    #[serde(rename = "mean")]
+    Mean,
+    #[serde(rename = "last")]
+    Last,
+    #[serde(rename = "sum")]
+    Sum,
+    #[serde(rename = "min")]
+    Min,
+    #[serde(rename = "max")]
+    Max,
+    #[serde(rename = "count")]
+    Count,
+}
+impl ::std::fmt::Display for MetricSettingAggregation {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Mean => f.write_str("mean"),
+            Self::Last => f.write_str("last"),
+            Self::Sum => f.write_str("sum"),
+            Self::Min => f.write_str("min"),
+            Self::Max => f.write_str("max"),
+            Self::Count => f.write_str("count"),
+        }
+    }
+}
+impl ::std::str::FromStr for MetricSettingAggregation {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "mean" => Ok(Self::Mean),
+            "last" => Ok(Self::Last),
+            "sum" => Ok(Self::Sum),
+            "min" => Ok(Self::Min),
+            "max" => Ok(Self::Max),
+            "count" => Ok(Self::Count),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for MetricSettingAggregation {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MetricSettingAggregation {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`MetricSettingType`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum MetricSettingType {
+    #[serde(rename = "gauge")]
+    Gauge,
+    #[serde(rename = "counter")]
+    Counter,
+    #[serde(rename = "state")]
+    State,
+    #[serde(rename = "event")]
+    Event,
+}
+impl ::std::fmt::Display for MetricSettingType {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Gauge => f.write_str("gauge"),
+            Self::Counter => f.write_str("counter"),
+            Self::State => f.write_str("state"),
+            Self::Event => f.write_str("event"),
+        }
+    }
+}
+impl ::std::str::FromStr for MetricSettingType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "gauge" => Ok(Self::Gauge),
+            "counter" => Ok(Self::Counter),
+            "state" => Ok(Self::State),
+            "event" => Ok(Self::Event),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for MetricSettingType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MetricSettingType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`MetricSettingUnit`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct MetricSettingUnit(::std::string::String);
+impl ::std::ops::Deref for MetricSettingUnit {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<MetricSettingUnit> for ::std::string::String {
+    fn from(value: MetricSettingUnit) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for MetricSettingUnit {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for MetricSettingUnit {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MetricSettingUnit {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for MetricSettingUnit {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`Migration`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -6219,6 +6425,147 @@ pub struct ModelUpdate {
     pub replace_while_running: ::std::option::Option<bool>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub rollback: ::std::option::Option<CamelName>,
+}
+///The settings of a Monitoring System (specification Section 9), resolved by the agent host from the descriptor's monitoring function, observation scope and failure policy and from the catalog's source kinds and metrics.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Monitoring {
+    ///The observation contract of the flow.
+    pub contract: KindPathRef,
+    ///The metrics the flow carries, derivations included, each with what the runtime needs to window it.
+    pub metrics: ::std::vec::Vec<MetricSetting>,
+    pub policy: MonitoringPolicy,
+    pub scope: ObservationScopeView,
+    pub sources: ::std::vec::Vec<SourceSetting>,
+}
+///The Monitoring System's failure policy (specification Section 4.3).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct MonitoringPolicy {
+    ///The interval of the sources' liveness checks.
+    #[serde(rename = "healthCadence")]
+    pub health_cadence: Duration,
+    #[serde(rename = "partialScope")]
+    pub partial_scope: MonitoringPolicyPartialScope,
+    ///The response while a source reports no liveness.
+    #[serde(rename = "sourceLoss")]
+    pub source_loss: MonitoringPolicySourceLoss,
+    ///The staleness threshold: an observation whose latest record is older than this at its window's close carries the flag stale.
+    pub staleness: Duration,
+}
+///`MonitoringPolicyPartialScope`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum MonitoringPolicyPartialScope {
+    #[serde(rename = "publishWithCoverage")]
+    PublishWithCoverage,
+}
+impl ::std::fmt::Display for MonitoringPolicyPartialScope {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PublishWithCoverage => f.write_str("publishWithCoverage"),
+        }
+    }
+}
+impl ::std::str::FromStr for MonitoringPolicyPartialScope {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "publishWithCoverage" => Ok(Self::PublishWithCoverage),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for MonitoringPolicyPartialScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MonitoringPolicyPartialScope {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The response while a source reports no liveness.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum MonitoringPolicySourceLoss {
+    #[serde(rename = "reducedSampling")]
+    ReducedSampling,
+    #[serde(rename = "gapIndicator")]
+    GapIndicator,
+    #[serde(rename = "degradeToCached")]
+    DegradeToCached,
+    #[serde(rename = "haltPublication")]
+    HaltPublication,
+}
+impl ::std::fmt::Display for MonitoringPolicySourceLoss {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::ReducedSampling => f.write_str("reducedSampling"),
+            Self::GapIndicator => f.write_str("gapIndicator"),
+            Self::DegradeToCached => f.write_str("degradeToCached"),
+            Self::HaltPublication => f.write_str("haltPublication"),
+        }
+    }
+}
+impl ::std::str::FromStr for MonitoringPolicySourceLoss {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "reducedSampling" => Ok(Self::ReducedSampling),
+            "gapIndicator" => Ok(Self::GapIndicator),
+            "degradeToCached" => Ok(Self::DegradeToCached),
+            "haltPublication" => Ok(Self::HaltPublication),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for MonitoringPolicySourceLoss {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for MonitoringPolicySourceLoss {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///`MsFailurePolicy`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
@@ -6935,6 +7282,77 @@ pub struct ObservationScope {
     pub metrics: ::std::vec::Vec<CatalogRef>,
     #[serde(rename = "objectClasses")]
     pub object_classes: ::std::vec::Vec<Name>,
+}
+///The granted observation scope as the DMO issues it, a versioned view bound to identities.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ObservationScopeView {
+    ///The managed objects in scope by object class.
+    pub objects: ::std::collections::HashMap<
+        ::std::string::String,
+        ::std::vec::Vec<ObjectId>,
+    >,
+    ///The selectors of the view the observations carry: region, site, technology.
+    pub tags: ::std::collections::HashMap<
+        ::std::string::String,
+        ObservationScopeViewTagsValue,
+    >,
+    pub view: u64,
+}
+///`ObservationScopeViewTagsValue`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ObservationScopeViewTagsValue(::std::string::String);
+impl ::std::ops::Deref for ObservationScopeViewTagsValue {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ObservationScopeViewTagsValue> for ::std::string::String {
+    fn from(value: ObservationScopeViewTagsValue) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ObservationScopeViewTagsValue {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ObservationScopeViewTagsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ObservationScopeViewTagsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ObservationScopeViewTagsValue {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`ObservationTimes`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -8617,6 +9035,8 @@ pub struct RuntimeConfig {
     #[serde(rename = "latencyClass")]
     pub latency_class: LatencyClass,
     pub logic: LogicPin,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitoring: ::std::option::Option<Monitoring>,
     pub outputs: ::std::vec::Vec<OutputBinding>,
     #[serde(
         rename = "reasonCodes",
@@ -9313,6 +9733,156 @@ impl<'de> ::serde::Deserialize<'de> for SourceKindEntryProtocol {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+///A declared source: its name in records and logic, its catalog kind, the adapter of the kind and the acquisition pattern ([FW] 4.3.1).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct SourceSetting {
+    ///The source adapter of the kind, as its catalog entry names it: module:attribute.
+    pub adapter: SourceSettingAdapter,
+    ///The period of each object's records, for the patterns whose windows have an expected count: periodicStream, poll and activeProbe.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub interval: ::std::option::Option<Duration>,
+    pub kind: KindPathRef,
+    pub name: Name,
+    pub pattern: SourceSettingPattern,
+}
+///The source adapter of the kind, as its catalog entry names it: module:attribute.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct SourceSettingAdapter(::std::string::String);
+impl ::std::ops::Deref for SourceSettingAdapter {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<SourceSettingAdapter> for ::std::string::String {
+    fn from(value: SourceSettingAdapter) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for SourceSettingAdapter {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for SourceSettingAdapter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SourceSettingAdapter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for SourceSettingAdapter {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`SourceSettingPattern`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum SourceSettingPattern {
+    #[serde(rename = "periodicStream")]
+    PeriodicStream,
+    #[serde(rename = "poll")]
+    Poll,
+    #[serde(rename = "onChange")]
+    OnChange,
+    #[serde(rename = "event")]
+    Event,
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "activeProbe")]
+    ActiveProbe,
+}
+impl ::std::fmt::Display for SourceSettingPattern {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::PeriodicStream => f.write_str("periodicStream"),
+            Self::Poll => f.write_str("poll"),
+            Self::OnChange => f.write_str("onChange"),
+            Self::Event => f.write_str("event"),
+            Self::File => f.write_str("file"),
+            Self::ActiveProbe => f.write_str("activeProbe"),
+        }
+    }
+}
+impl ::std::str::FromStr for SourceSettingPattern {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "periodicStream" => Ok(Self::PeriodicStream),
+            "poll" => Ok(Self::Poll),
+            "onChange" => Ok(Self::OnChange),
+            "event" => Ok(Self::Event),
+            "file" => Ok(Self::File),
+            "activeProbe" => Ok(Self::ActiveProbe),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for SourceSettingPattern {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for SourceSettingPattern {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 ///`SourceSpec`

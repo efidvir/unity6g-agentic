@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+from typing_extensions import TypeAliasType
 
 from ..common import defs_schema
 
@@ -153,6 +154,118 @@ class Telemetry(BaseModel):
     )
     endpoint: Annotated[str, Field(min_length=1)]
     sampling: defs_schema.Ratio | None = None
+
+
+class SourceSetting(BaseModel):
+    """
+    A declared source: its name in records and logic, its catalog kind, the adapter of the kind and the acquisition pattern ([FW] 4.3.1).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    name: defs_schema.Name
+    kind: defs_schema.KindPathRef
+    adapter: Annotated[
+        str,
+        Field(
+            pattern='^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$'
+        ),
+    ]
+    """
+    The source adapter of the kind, as its catalog entry names it: module:attribute.
+    """
+    pattern: Literal[
+        'periodicStream', 'poll', 'onChange', 'event', 'file', 'activeProbe'
+    ]
+    interval: defs_schema.Duration | None = None
+    """
+    The period of each object's records, for the patterns whose windows have an expected count: periodicStream, poll and activeProbe.
+    """
+
+
+class MetricSetting(BaseModel):
+    """
+    A metric of the flow, from its catalog entry and the descriptor's windows.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    metric: defs_schema.KindPathRef
+    object_class: Annotated[defs_schema.Name, Field(alias='objectClass')]
+    type: Literal['gauge', 'counter', 'state', 'event']
+    unit: Annotated[str, Field(min_length=1)]
+    aggregation: Literal['mean', 'last', 'sum', 'min', 'max', 'count']
+    """
+    The aggregation over a window the catalog permits for the metric.
+    """
+    source: defs_schema.Name
+    """
+    The declared source whose records the metric comes from.
+    """
+    window: defs_schema.Duration
+    """
+    The length of the metric's tumbling windows, aligned to UTC.
+    """
+
+
+TagsAdditionalProperty = TypeAliasType(
+    "TagsAdditionalProperty", Annotated[str, Field(min_length=1)]
+)
+
+
+class ObservationScopeView(BaseModel):
+    """
+    The granted observation scope as the DMO issues it, a versioned view bound to identities.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    view: Annotated[int, Field(ge=0)]
+    tags: dict[str, TagsAdditionalProperty]
+    """
+    The selectors of the view the observations carry: region, site, technology.
+    """
+    objects: dict[str, list[defs_schema.ObjectId]]
+    """
+    The managed objects in scope by object class.
+    """
+
+
+class MonitoringPolicy(BaseModel):
+    """
+    The Monitoring System's failure policy (specification Section 4.3).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    source_loss: Annotated[
+        Literal[
+            'reducedSampling', 'gapIndicator', 'degradeToCached', 'haltPublication'
+        ],
+        Field(alias='sourceLoss'),
+    ]
+    """
+    The response while a source reports no liveness.
+    """
+    staleness: defs_schema.Duration
+    """
+    The staleness threshold: an observation whose latest record is older than this at its window's close carries the flag stale.
+    """
+    partial_scope: Annotated[
+        Literal['publishWithCoverage'], Field(alias='partialScope')
+    ]
+    health_cadence: Annotated[defs_schema.Duration, Field(alias='healthCadence')]
+    """
+    The interval of the sources' liveness checks.
+    """
 
 
 class InsightTypeSetting(BaseModel):
@@ -336,6 +449,28 @@ class StabilityControl(BaseModel):
     ] = None
     max_step: Annotated[float | None, Field(alias='maxStep', ge=0.0)] = None
     rate_per_target: Annotated[Rate | None, Field(alias='ratePerTarget')] = None
+
+
+class Monitoring(BaseModel):
+    """
+    The settings of a Monitoring System (specification Section 9), resolved by the agent host from the descriptor's monitoring function, observation scope and failure policy and from the catalog's source kinds and metrics.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    contract: defs_schema.KindPathRef
+    """
+    The observation contract of the flow.
+    """
+    sources: Annotated[list[SourceSetting], Field(min_length=1)]
+    metrics: Annotated[list[MetricSetting], Field(min_length=1)]
+    """
+    The metrics the flow carries, derivations included, each with what the runtime needs to window it.
+    """
+    scope: ObservationScopeView
+    policy: MonitoringPolicy
 
 
 class ActionSetting(BaseModel):
@@ -620,6 +755,7 @@ class RuntimeConfig(BaseModel):
     inputs: list[InputBinding]
     outputs: list[OutputBinding]
     gates: Gates | None = None
+    monitoring: Monitoring | None = None
     analytics: Analytics | None = None
     decision: Decision | None = None
     actuation: Actuation | None = None
