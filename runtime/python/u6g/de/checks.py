@@ -291,13 +291,7 @@ class Checks:
         if unkeyed:
             return Failure(FaultKind.POST_STABILITY, f"targets the state store cannot key: {unkeyed}")
         now_ms = ms(now)
-        largest = control.max_step
-        for parameter in action.parameters:
-            for bound in self.narrowed(view, action, parameter):
-                if is_number(bound.get("step")):
-                    largest = (
-                        min(largest, float(bound["step"])) if largest is not None else float(bound["step"])
-                    )
+        limits = {p.name: self.largest_step(control, view, action, p) for p in action.parameters}
         for target in content.targets:
             attributes = known[target].attributes if target in known else {}
             moves = []
@@ -305,21 +299,25 @@ class Checks:
                 current = parameter.position(attributes.get(parameter.attribute))
                 wanted = parameter.position(content.parameters.get(parameter.name))
                 moves.append((parameter, current, wanted))
-            needs_current = largest is not None or control.reversal_hold is not None
-            unknown = [p.name for p, current, _ in moves if current is None]
-            if needs_current and unknown:
+            unknown = [
+                p.name
+                for p, current, _ in moves
+                if current is None and (limits[p.name] is not None or control.reversal_hold is not None)
+            ]
+            if unknown:
                 return Failure(
                     FaultKind.POST_STABILITY, f"the current value of {unknown} on {target} is unknown"
                 )
-            if largest is not None:
-                for parameter, current, wanted in moves:
-                    if current is not None and wanted is not None and abs(wanted - current) > largest:
-                        step = abs(wanted - current)
-                        return Failure(
-                            FaultKind.POST_STABILITY,
-                            f"{parameter.name} on {target} moves {step:g}, beyond the largest step, "
-                            f"{largest:g}",
-                        )
+            for parameter, current, wanted in moves:
+                limit = limits[parameter.name]
+                if limit is None or current is None or wanted is None:
+                    continue
+                if abs(wanted - current) > limit:
+                    step = abs(wanted - current)
+                    return Failure(
+                        FaultKind.POST_STABILITY,
+                        f"{parameter.name} on {target} moves {step:g}, beyond the largest step, {limit:g}",
+                    )
             if control.rate_per_target is not None:
                 rate = control.rate_per_target
                 window_ms = int(duration_seconds(str(rate.period)) * 1000)
@@ -360,6 +358,18 @@ class Checks:
                     )
         return None
 
+    def largest_step(
+        self, control: Any, view: AuthorityView, action: Action, parameter: Parameter
+    ) -> float | None:
+        """The largest change of one parameter per execution, on its scale: the action type's maxStep,
+        narrowed by the step of the authority's bounds on that parameter; None where neither declares one."""
+        largest: float | None = control.max_step if control is not None else None
+        for bound in self.narrowed(view, action, parameter):
+            if is_number(bound.get("step")):
+                step = float(bound["step"])
+                largest = step if largest is None else min(largest, step)
+        return largest
+
     # The view the logic receives
 
     def action_space(self, view: AuthorityView) -> common_pb2.ActionSpaceView:
@@ -379,7 +389,6 @@ class Checks:
                     bound["allowed"] = list(parameter.allowed)
                 else:
                     bound["min"], bound["max"] = parameter.minimum, parameter.maximum
-                largest = action.stability.max_step if action.stability is not None else None
                 for narrowed in self.narrowed(view, action, parameter):
                     if "allowed" in narrowed and "allowed" in bound:
                         kept = {str(v) for v in narrowed["allowed"]}
@@ -388,9 +397,7 @@ class Checks:
                         bound["min"] = max(bound["min"], narrowed["min"])
                     if is_number(narrowed.get("max")) and "max" in bound:
                         bound["max"] = min(bound["max"], narrowed["max"])
-                    if is_number(narrowed.get("step")):
-                        step = float(narrowed["step"])
-                        largest = min(largest, step) if largest is not None else step
+                largest = self.largest_step(action.stability, view, action, parameter)
                 if largest is not None:
                     bound["step"] = largest
                 json_format.ParseDict(bound, bounds.parameters.add())

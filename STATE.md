@@ -43,7 +43,7 @@
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
 | 1.4 | open | | 2026-11-25 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
-| 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 85 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs pending | 2026-12-01 |
+| 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs pending | 2026-12-01 |
 | 1.7 | open | | 2026-11-25 |
 | 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
 
@@ -140,16 +140,16 @@
   request #10 (run 46603523512)
 - 2026-12-01, branch item-1.6-decision: make gen -> the decision settings, SafeIntentSetting (renamed from
   SafeIntent, a name the descriptor schema holds), ApprovalId and the intent's approval field generated for
-  Python, Rust and the semantic proto; tests/test_de_runtime.py -> 85 passed against redis-server 7.0.15
+  Python, Rust and the semantic proto; tests/test_de_runtime.py -> 87 passed against redis-server 7.0.15
   started by the tests and the reference mediator served on a local port (the post-gate over 80 generated
   combinations of failing checks, the two thresholds over 72 combinations of evidence, confidence and
   responses, the budget over 60 sequences of intents and outcomes, mediation over 120 scripts of fabric
-  answers and the three responses to an unresolved conflict; bounds and scope as the authority narrows them,
-  the stability controls against recorded executions, the safe intent, the authority states, approvals; over
-  gRPC an allowed intent whose token passes the last-mile check, a deferral until the occupant ends, a free
-  candidate as the modification, an unregistered instance, an unreachable fabric); tests/test_runtime_core.py
-  -> 6 new tests of the awaited gates, the runtime-formed response and the mediation stage; make check -> exit
-  0, pytest 781 passed
+  answers and the three responses to an unresolved conflict; bounds, scope and the largest step as the
+  authority narrows them, the stability controls against recorded executions, the safe intent, the authority
+  states, approvals; over gRPC an allowed intent whose token passes the last-mile check, a deferral until the
+  occupant ends, a free candidate as the modification, an unregistered instance, an unreachable fabric);
+  tests/test_runtime_core.py -> 6 new tests of the awaited gates, the runtime-formed response and the
+  mediation stage; make check -> exit 0, pytest 783 passed
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the

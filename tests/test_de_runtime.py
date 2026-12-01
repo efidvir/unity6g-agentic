@@ -761,6 +761,27 @@ def test_the_stability_controls_hold_against_the_executions_recorded(
     assert engine.suppressed() == ([] if published else ["POST-STABILITY"])
 
 
+@pytest.mark.parametrize(("power", "published"), [(19, True), (20, False)])
+def test_the_authority_narrows_the_largest_step_of_one_parameter(
+    server: Server, power: int, published: bool
+) -> None:
+    """A bound's step is the largest change per execution: one dB here, below the action type's three."""
+    evidence = insight()
+    snapshot = copy_of(narrowed=[(POWER, {"parameter": "catalog://" + TX_POWER, "step": 1})])
+    answer = proposal(action=POWER, parameters={"powerDbm": power}, insights=[evidence["envelope"]["id"]])
+
+    async def work(store: StateStore) -> Engine:
+        engine = Engine(store, logic=Logic(lambda r: [answer]), authority=Authority(snapshot))
+        await engine.feed(evidence)
+        return engine
+
+    engine = run(server, work)
+    assert (len(engine.intents()) == 1) is published
+    space = {a.action_type: a for a in engine.logic.requests[0].action_space.actions}
+    assert space["catalog://" + POWER].parameters[0].step.number_value == 1
+    assert space["catalog://" + PROFILE].parameters[0].step.number_value == 1
+
+
 def test_an_unknown_current_value_fails_the_largest_step(server: Server) -> None:
     evidence = insight()
     states = States({"link-0041": {"tx-power": 18, "capacity": 900.0}})
