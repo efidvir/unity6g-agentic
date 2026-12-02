@@ -9,13 +9,16 @@
 - Two sessions: this one writes the code and keeps this file and the specification; a Claude Code session on the
   owner's laptop does the work on cersrv-029. They exchange messages through the folder u6g-handover in the
   laptop's Downloads (its README.md sets the form; HANDOVER.md is the laptop session's brief)
-- The lab (laptop session, messages 0001-0013 of 2026-11-26 to 2026-12-02): IT raised the inotify limits and
+- The lab (laptop session, messages 0001-0014 of 2026-11-26 to 2026-12-02): IT raised the inotify limits and
   stopped MicroK8s on 2026-12-02 at 09:57; the k3d cluster u6g runs again since 14:23, created again with the node's
   files on /local-models, and our TeraFlowSDN (the fork's radio KPI types and Ceragon driver in the running code)
-  and aerOS pass their checks since 14:48 (to-cloud/0013, verified by this session from its logs and probe14).
-  Open: / has about 4 GB free (Efi's message to IT is drafted), three of the kubelet's kernel settings fall back at
-  the next reboot, and SCTP for the RAN is not loaded. This session answered the laptop's questions in
-  to-laptop/0002 (2026-11-30)
+  and aerOS pass their checks since 14:48 (to-cloud/0013, verified by this session from its logs and probe14). The
+  stream layer runs since 16:55: a single-node Kafka 4.0.0 in u6g-aeros with the topic u6g.transport.observations,
+  three partitions, 7 days within 1 GiB per partition, reachable from u6g-lab and u6g-aeros (to-cloud/0014). The
+  gNB and srsUE reached RRC connected without the core. Open: / has 4.0 GiB free and loses 50 to 75 MiB an hour
+  (Efi's message to IT is drafted), three of the kubelet's kernel settings fall back at the next reboot, and SCTP
+  for the RAN waits for IT's ticket. This session answered the laptop's questions in to-laptop/0002 (2026-11-30)
+  and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
@@ -248,6 +251,8 @@
   stand-in, 14 of 14); the image's installation rehearsed in a clean Python 3.12 environment from
   requirements.lock and the three packages, pip check clean; make check -> pre-commit all hooks passed, mypy
   strict no issues in 125 source files, pytest 1148 passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.7-controller (run 46922706988); the opening
+  of pull request #15 started no run, so the next push carries its run
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -673,6 +678,17 @@
 - 2026-12-02 TeraFlowSDN's ConfigureDevice re-applies every rule it is given: compute_rules_to_add_delete
   compares the first character of the stored value with the new value. The adapter counts on the binding's
   action types being idempotent; the fix is a recommendation for the fork (source: finding)
+- 2026-12-02 Change request: the key of a record on a flow's stream (the specification's Annex A, the flow
+  message on the Data Continuum: "key the managed object and metric") is the canonical JSON (RFC 8785) of the
+  array of the object and the metric's catalog identity without its version, ["link-0041","transport/metric/rsl"]:
+  an object's identity may hold any character, so a separator could appear in it, and without the version the
+  records of one object and metric keep one partition and their order across a new version of the metric. The
+  code uses it until the specification's publication, when the owner decides (source: finding, the laptop
+  session's question in to-cloud/0014)
+- 2026-12-02 The lab's Monitoring System publishes about 0.52 records a second for each link (five metrics each
+  10 s, one each 60 s), about 1.6 a second from 18 keys for the example's three links, and nothing outside the
+  cluster reads the stream: the topic's limit of 1 GiB per partition keeps its 7 days (source: finding, answered
+  in to-laptop/0004)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
