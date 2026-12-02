@@ -9,7 +9,7 @@ latencyClass: nonRealTime
 deadline: PT0.4S
 authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
 state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
-descriptor: { digest: "sha256:5c0db00cb44b9afa5ec18f93e4129724cc6537ffb241c651524b4bf3ad757609", parameters: {} }
+descriptor: { digest: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a", parameters: {} }
 logic: { image: "sha256:9a1ff92645765a9768795753c61a23d67c3ab0986774b3c00cd0d769ead4391e", statePolicy: retained }
 inputs:
   - { binding: b-0042-ms-ae, flow: observation, schema: "transport/contract/link-observation@2.1.0" }

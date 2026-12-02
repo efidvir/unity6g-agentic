@@ -2,7 +2,8 @@
 
 u6g run --replay <file> [--agent <dir or agent file>] [--state <url>] [--show <kinds>] [--json <file>]
 u6g test --conformance [--agent ...] [--replay <file>] [--state <url>] [--json <file>]
-u6g agent new --capability <cap> --technique <technique> [--package <name>] [--out <dir>]"""
+u6g agent new --capability <cap> --technique <technique> [--package <name>] [--out <dir>]
+u6g descriptor lint|resolve|sign|verify|keygen ... (u6g_cli.descriptor.commands)"""
 
 import argparse
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 import u6g
 
 from u6g_cli import templates
+from u6g_cli.descriptor import commands as descriptor_commands
 from u6g_cli.harness.agent import AgentError, load_agent
 from u6g_cli.harness.conformance import conformance
 from u6g_cli.harness.replay import ReplayError, load_replay
@@ -107,6 +109,8 @@ def parser() -> argparse.ArgumentParser:
     new.add_argument("--package", default="agent_logic", help="the package the logic is written in")
     new.add_argument("--out", default=".", help="the directory the package is written in")
     new.set_defaults(handler=cmd_agent_new)
+
+    descriptor_commands.register(commands)
     return made
 
 
@@ -119,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         code: int = handler(args)
-    except (AgentError, ReplayError, NoStore, templates.TemplateError) as err:
+    except (AgentError, ReplayError, NoStore, templates.TemplateError, *descriptor_commands.ERRORS) as err:
         print(f"u6g: {err}", file=sys.stderr)
         return 2
     return code
