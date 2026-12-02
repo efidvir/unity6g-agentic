@@ -310,6 +310,9 @@
   generated orders and forms; the catalog from a signed snapshot, a tampered one and one with findings; the
   commands); make check -> pre-commit all hooks passed, mypy strict no issues in 144 source files, pytest 1278
   passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the pushes of item-1.4-tfs-source (run 46931651252, its head
+  b983958), item-1.8-lab-shaper (run 46932335373) and item-0.5-descriptor (run 46933769381, at 049b0f5); the
+  runs of pull requests #17 to #19 had not started by 17:45 UTC, the pushes' runs covering the same commits
 - 2026-12-02, the same branch, diff and publication: tests/test_descriptor_toolchain.py -> 83 passed (the
   increment of ten kinds of change and [FW] 3.5.19 over 60 generated sets of changes; publication against a
   stand-in of an OCI registry: the descriptor and its four referrers, a version published once, only a descriptor
