@@ -104,8 +104,8 @@ generation as `GEN-STALE`.
 
 ## What is left for later items
 
-The source adapter of TeraFlowSDN's monitoring component and the catalog's source kind for it, with
-`VerifyRead` against the lab's TeraFlowSDN (item 0.7); the source gateway of the logic (`ReadSource`) and the
+`VerifyRead` against the lab's TeraFlowSDN through the source adapter of its monitoring component
+(`docs/design/monitoring-source.md`); the source gateway of the logic (`ReadSource`) and the
 next poll `Collect` may ask for; the publication on the domain's stream layer keyed by object and metric
 through the binding manager (item 1.9); the health emission to the agent host; a global Monitoring System's
 delegations.

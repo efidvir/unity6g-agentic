@@ -1,0 +1,40 @@
+# The lab check of the Monitoring System's source of TeraFlowSDN's monitoring component (source_check.py), run
+# once from u6g-lab in the image of the fault proxy. IMAGE_TAG is replaced before applying; the log of the Job's
+# pod holds one line per check and a summary. The addresses are those of the lab's TeraFlowSDN in u6g-tfs and of
+# its QuestDB in u6g-qdb; the monitoring component's METRICSDB_* settings name QuestDB's and the table.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: u6g-monitoring-check
+  namespace: u6g-lab
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: check
+          image: u6g/faultproxy:IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/opt/u6g/source-check.py"]
+          args:
+            - --nbi
+            - http://nbiservice.u6g-tfs.svc.cluster.local:8080
+            - --monitoring
+            - monitoringservice.u6g-tfs.svc.cluster.local:7070
+            - --questdb
+            - http://questdb-public.u6g-qdb.svc.cluster.local:9000
+            - --table
+            - tfs_monitoring_kpis
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }

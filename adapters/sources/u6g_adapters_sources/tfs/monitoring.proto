@@ -1,0 +1,67 @@
+// The part of TeraFlowSDN's monitoring.proto that the source adapter of its monitoring component uses, from the
+// fork efidvir/teraflowsdn at f4748dd (proto/monitoring.proto, with the identifiers of proto/context.proto it
+// needs). The package, the service, the methods and every field's number and wire type are TeraFlowSDN's, so the
+// messages are TeraFlowSDN's on the wire; the identifiers of context.proto live in this one file, and the sample
+// type is its enum's number. Copyright 2022-2026 ETSI SDG TeraFlowSDN (TFS), Apache License 2.0.
+syntax = "proto3";
+package monitoring;
+
+service MonitoringService {
+  rpc SetKpi               (KpiDescriptor    ) returns (KpiId            ) {}
+  rpc DeleteKpi            (KpiId            ) returns (Empty            ) {}
+  rpc GetKpiDescriptorList (Empty            ) returns (KpiDescriptorList) {}
+  rpc MonitorKpi           (MonitorKpiRequest) returns (Empty            ) {}
+}
+
+message Empty {}
+
+message Uuid {
+  string uuid = 1;
+}
+
+message ContextId {
+  Uuid context_uuid = 1;
+}
+
+message TopologyId {
+  ContextId context_id    = 1;
+  Uuid      topology_uuid = 2;
+}
+
+message DeviceId {
+  Uuid device_uuid = 1;
+}
+
+message EndPointId {
+  TopologyId topology_id   = 1;
+  DeviceId   device_id     = 2;
+  Uuid       endpoint_uuid = 3;
+}
+
+message LinkId {
+  Uuid link_uuid = 1;
+}
+
+message KpiId {
+  Uuid kpi_id = 1;
+}
+
+message KpiDescriptor {
+  KpiId          kpi_id          = 1;
+  string         kpi_description = 2;
+  repeated KpiId kpi_id_list     = 3;
+  int32          kpi_sample_type = 4;   // kpi_sample_types.KpiSampleType, by its number
+  DeviceId       device_id       = 5;
+  EndPointId     endpoint_id     = 6;
+  LinkId         link_id         = 10;
+}
+
+message KpiDescriptorList {
+  repeated KpiDescriptor kpi_descriptor_list = 1;
+}
+
+message MonitorKpiRequest {
+  KpiId kpi_id              = 1;
+  float monitoring_window_s = 2;
+  float sampling_rate_s     = 3;
+}

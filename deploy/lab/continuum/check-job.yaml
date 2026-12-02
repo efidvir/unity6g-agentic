@@ -1,6 +1,6 @@
-# The lab check of the Monitoring System's publisher on the Data Continuum (check.py), run once from u6g-lab in
-# the image of the fault proxy. IMAGE_TAG is replaced before applying; the log of the Job's pod holds one line per
-# check and a summary.
+# The lab check of the Monitoring System's publisher on the Data Continuum (stream_check.py), run once from
+# u6g-lab in the image of the fault proxy. IMAGE_TAG is replaced before applying; the log of the Job's pod holds
+# one line per check and a summary.
 apiVersion: batch/v1
 kind: Job
 metadata:
