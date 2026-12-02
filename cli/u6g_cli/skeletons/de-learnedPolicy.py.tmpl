@@ -1,0 +1,50 @@
+"""Decide of ${package}: a learned policy, from the state it observes to an action of the action space.
+
+The policy was trained offline (the twin and the replay data are its training ground); the logic encodes
+the state from the request, asks the policy for an action index and maps the index onto the action space as
+the authority narrows it this cycle. An index outside the view's actions is no action. Keep to the action
+type's stability; a suppressed proposal counts against the agent. Take the time from the inputs: the harness
+runs on the replay's clock."""
+
+from google.protobuf import json_format
+from u6g.logic.v1 import logic_pb2
+from u6g.sdk import proposal
+
+REASON_CODE = "<a reason code the descriptor declares>"
+OBJECTIVE = "<an objective of the agent>"
+POLICY: list[list[float]] = []
+"""The policy's weights: one row per action of the view, one column per feature of the state."""
+
+
+def _state(request: logic_pb2.DecideRequest) -> list[float]:
+    features = []
+    for found in request.insights:
+        payload = json_format.MessageToDict(found.payload)
+        features.extend(float(v) for v in payload.values() if isinstance(v, int | float))
+    return features
+
+
+class ${cls}:
+    async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+        answer = logic_pb2.DecideResponse()
+        state = _state(request)
+        actions = list(request.action_space.actions)
+        if not POLICY or not state or not actions:
+            return answer
+        scores = [sum(w * x for w, x in zip(row, state, strict=False)) for row in POLICY[: len(actions)]]
+        index = max(range(len(scores)), key=scores.__getitem__)
+        action = actions[index]
+        if not action.targets:
+            return answer
+        answer.proposals.append(
+            proposal(
+                action.action_type,
+                [action.targets[0]],
+                {},  # the parameters the policy chose, within the bounds of the view
+                reason_code=REASON_CODE,
+                insights=[i.envelope.id for i in request.insights][:1],
+                objectives=[OBJECTIVE],
+                validity_s=30.0,
+            )
+        )
+        return answer

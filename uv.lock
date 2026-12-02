@@ -1920,10 +1920,16 @@ version = "0.1.0"
 source = { editable = "cli" }
 dependencies = [
     { name = "u6g" },
+    { name = "u6g-catalog" },
+    { name = "u6g-mediator" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+requires-dist = [
+    { name = "u6g", editable = "runtime/python" },
+    { name = "u6g-catalog", editable = "services/catalog" },
+    { name = "u6g-mediator", editable = "services/mediator" },
+]
 
 [[package]]
 name = "u6g-conformance"

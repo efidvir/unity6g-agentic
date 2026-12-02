@@ -410,12 +410,16 @@ class MonitoringRuntime:
             self._report(MonitoringEvent("halted", "MS-SOURCE-SILENT", iso(window.start), metric=metric.name))
             return []
         superseded = window.view.version != self._scope.view().version
+        # A source with an expected count owes a record every period: its latest record is stale once it
+        # is older than the period and the threshold together; that of another pattern, than the threshold.
+        period = source.interval_s if source.pattern in COUNTED and source.interval_s is not None else 0.0
+        limit = period + self.settings.policy.staleness_s
         documents = []
         for name in observed:
             records = sorted(window.records[name], key=lambda r: r.event)
             value = aggregate([r.value for r in records], metric.aggregation)
             flags = set()
-            if (window.end - records[-1].event).total_seconds() > self.settings.policy.staleness_s:
+            if (window.end - records[-1].event).total_seconds() > limit:
                 flags.add("stale")
             if any(r.stamped for r in records):
                 flags.add("clockOffset")

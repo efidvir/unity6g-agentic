@@ -9,9 +9,12 @@
 - Two sessions: this one writes the code and keeps this file and the specification; a Claude Code session on the
   owner's laptop does the work on cersrv-029. They exchange messages through the folder u6g-handover in the
   laptop's Downloads (its README.md sets the form; HANDOVER.md is the laptop session's brief)
-- The lab (laptop session, messages 0001-0008 of 2026-11-26 to 2026-11-30): the plan is approved; the
-  TeraFlowSDN images of the fork (ddd4aaf) and the OCUDU 26.10 gNB are built and staged on the server; the k3d
-  cluster waits for the admin's step (inotify limits, SCTP). This session answered its questions in
+- The lab (laptop session, messages 0001-0013 of 2026-11-26 to 2026-12-02): IT raised the inotify limits and
+  stopped MicroK8s on 2026-12-02 at 09:57; the k3d cluster u6g runs again since 14:23, created again with the node's
+  files on /local-models, and our TeraFlowSDN (the fork's radio KPI types and Ceragon driver in the running code)
+  and aerOS pass their checks since 14:48 (to-cloud/0013, verified by this session from its logs and probe14).
+  Open: / has about 4 GB free (Efi's message to IT is drafted), three of the kubelet's kernel settings fall back at
+  the next reboot, and SCTP for the RAN is not loaded. This session answered the laptop's questions in
   to-laptop/0002 (2026-11-30)
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
@@ -35,11 +38,20 @@
   aligned to UTC published once, coverage, loss, staleness, delivery latency and the flags, the failure policy
   of Section 4.3, and VerifyRead with FlowService. VerifyRead against the lab's TeraFlowSDN, with the source
   adapter of its monitoring component, waits for work item 0.7
-- Next: 1.8, the development kit and the reference link-assurance logic on recorded data, which closes the
-  first agent's loop in the harness; work item 1.1 on the lab node once the cluster exists; the model, feature and source gateways of
-  the runtime; the fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring
-  component. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the
-  near-RT RIC later) stay in docs/lab
+- Work item 1.8, the development kit and the reference link-assurance logic, is built on branch item-1.8-kit
+  (pull request #14, stacked on #13): u6g.sdk for the logic (the four calls, serving on the shared socket, in
+  process with the deadline held, the builders), and in u6g: the runtime harness on recorded inputs with
+  virtual time, the replay, the twin hook, the agent file, local conformance with its hostile cases, and the
+  templates. The reference agent in examples/agents/link-assurance runs in the harness on ten minutes of a
+  recorded rain fade, steps link-0041 down ahead of it through the whole loop, and passes local conformance
+  (38 checks). The run found a wrong audience in the Actuator's example (corrected), a staleness rule of the
+  Monitoring System too strict for polled sources (refined), and the Analytics Engine's input-set staleness
+  question below
+- Next: work item 0.5, the descriptor toolchain (u6g descriptor lint), under the kit's descriptor checks; work
+  item 1.1 on the lab node once the cluster exists; the model, feature and source gateways of the runtime; the
+  fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component. The lab's
+  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
+  docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -47,7 +59,7 @@
 | 0.1 | done | make setup and make check pass locally (Checks below) and in the pipeline: runs 45612680111 (push) and 45612688927 (pull request #1), both success | 2026-11-25 |
 | 0.2 | in progress | the tuple's contracts are done and checked, provisional until [IMPL] 3.2 (pull request #2): make check passes locally (Checks below) and in the pipeline: runs 45619948464 (push) and 45619959912 (pull request #2), both success; the rest of Table 26-1 comes with the items that use it | 2026-11-25 |
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
-| 0.7 | blocked | reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
+| 0.7 | open | unblocked on 2026-12-02: the lab's TeraFlowSDN runs and answers in the cluster (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
@@ -57,7 +69,7 @@
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
-| 1.8 | open | the first tuple: transport link assurance | 2026-11-25 |
+| 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success | 2026-12-01 |
 
 ## Checks of the last session
 - 2026-11-25, branch item-0.1-skeleton, on a development container (Python 3.13, uv 0.11, Rust 1.97, buf 1.75)
@@ -201,6 +213,22 @@
   check -> pytest 1055 passed, every other step success
 - Pipeline, workflow ci, job check -> success on the push of item-1.4-monitoring (run 46665589578) and on pull
   request #13 (run 46665599949)
+- 2026-12-01, branch item-1.8-kit (stacked on item-1.4-monitoring), development container:
+  tests/test_kit.py -> 36 passed (the logic in process within and beyond its deadline, waiting or computing,
+  and its errors; the logic served on a socket, its call answered, another refused, Describe passing the
+  activation gate; the builders; virtual time jumping to the next timer and standing still while a real call
+  is outstanding; the replay's lines and refusals; features and liveness on the run's clock; the agent file
+  and its refusals; the reference agent on its recorded fade: the step down ahead of the fade, its mediation,
+  execution and verification, the link up through the fade, the out-of-scope link left out, the refusals
+  reported with their reason; local conformance passing for the reference agent, failing for a logic whose
+  proposals the stability controls suppress, for a replay that reaches no intent, and before any run for an
+  Actuator whose audience is another's; the seven templates answering their call; the commands of u6g);
+  tests/test_ms_runtime.py -> 30 passed (the stale marker against the source's period and the threshold, with
+  [FW] 4.3.2 over 60 generated patterns, periods and ages); u6g run --replay replay/fade.jsonl in the agent's
+  directory -> 665 s of the replay's clock in 0.84 s; u6g test --conformance -> 38 of 38 checks pass, in 3 s;
+  make check -> pytest 1093 passed, every other step success
+- Pipeline, workflow ci, job check -> success on the push of item-1.8-kit (run 46675893275) and on pull
+  request #14 (run 46675963602)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -290,13 +318,23 @@
   confirmation at the deadline, replacing [IMPL] 3.2's mediation.awaiting_confirmation; (4) a silent resolver
   ends the call with DEADLINE_EXCEEDED and FAB-RESOLVER-TIMEOUT, which the runtime handles as an unresolved
   conflict; (5) the provisional contracts below become the contracts of the specification, and the list
-  closes -> open
+  closes -> deferred by the owner on 2026-12-02 to the specification's publication
 - 2026-12-01 Whether a snapshot of the specification goes into this repository, which is public, so that coding
-  agents can read it beside the code, or stays in the shared doc alone -> open
+  agents can read it beside the code, or stays in the shared doc alone -> answered on 2026-12-02: it stays in
+  the shared doc until the specification is published, when the work is done
+- 2026-12-01 The Analytics Engine of the example refuses most of its inputs as stale (found by the reference
+  run, item 1.8): the freshness of the flow obs-links, PT2S, bounds the greatest age of an event time over the
+  whole input set (Sections 10.1 and 10.2), and the input set holds the windows of 10 s and the errored seconds'
+  windows of 60 s, so that after the first minute the agent forecasts at the minute's boundaries alone (898 of
+  932 inputs refused on the reference replay). Choices: (a) the staleness of an observation counts from the end
+  of its next window, so that a window is fresh until its successor is due; (b) the descriptor declares the
+  freshness per metric or per window; (c) the example's freshness becomes PT62S; (d) as it stands -> deferred by
+  the owner on 2026-12-02 to the specification's publication; the code keeps (d) until then
 - 2026-12-01 The change requests of work items 1.6, 1.7 and 1.4 in the decision log below: the decision,
   actuation and monitoring settings of the runtime configuration, the intent's approval reference, the record of
   a transaction in the state store, FlowService's VerifyRead, the new reason codes, and the rules each runtime
-  settles where the specification leaves them open, for the owner's approval -> open
+  settles where the specification leaves them open, for the owner's approval -> deferred by the owner on
+  2026-12-02 to the specification's publication
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -571,6 +609,40 @@
   catalog in the category runtime (source: implementation, under the decision of 2026-12-01 on the
   categories)
 
+- 2026-12-01 The development kit's harness runs every capability of the agent under the real runtime on an event
+  loop of virtual time: the loop's time moves to the next timer when nothing is ready and no real call is
+  outstanding, the state store's calls are its real input and output and hold the loop's time while they are
+  outstanding, and every runtime takes its wall clock from the run (source: implementation)
+- 2026-12-01 The development kit reads an agent from its agent file, u6g-agent.yaml: the descriptor, the
+  catalog, the runtime configuration and the logic's entry point of each capability, the twin and the default
+  replay; the runtime configurations stay named there until the agent host resolves them for the kit (source:
+  implementation, for the owner's approval as a change request to Section 24.9)
+- 2026-12-01 The replay of u6g run is JSON lines in time order of three kinds: a record of a declared source, the
+  feature service's values of an entity, and a document of a flow delivered on the bindings that consume it; a
+  replayed source whose records stop for three of its periods reports no liveness (source: implementation, for
+  the owner's approval as a change request to Section 24.9)
+- 2026-12-01 Local conformance runs four groups of checks: descriptor (schema, settings, tuple, model pins, the
+  Actuator's audience), contract (documents against their contracts, no fault of the logic's making, every
+  capability called), hostile (13 hostile acts at chosen calls of the logic and two on the stream layer, each
+  caught with its fault and nothing of it emitted or submitted; an act the replay does not reach fails as not
+  exercised) and overhead (the logic's latency and the runtime's overhead at p99 within capabilityLatencyP99)
+  (source: implementation, for the owner's approval as a change request to Section 24.9)
+- 2026-12-01 The marker stale of the Monitoring System counts the source's period with the staleness threshold:
+  for the patterns with an expected count, an observation is stale where its latest record is older at the
+  window's end than the period and the threshold together; for the others, than the threshold. This replaces
+  the rule of the same day for the marker, under which a poll every 15 s against a threshold of 5 s marked most
+  windows stale (source: implementation, found by the reference run; for the owner's approval with the rules
+  of 1.4)
+- 2026-12-01 The Actuator's audience in examples/contracts/runtime/runtime-config.act.yaml becomes the workload
+  identity of the instance's Actuator as the specification forms it,
+  spiffe://unity6g.example/d/tx-1/agent/link-assurance-i-0042/act; the example carried the descriptor's whole
+  identity, and the mediator's tokens were refused at the last mile (source: specification; a difference from
+  it fixed in the example)
+- 2026-12-02 The questions on the specification wait for its publication, when the work is done: the change
+  requests of the decision log, the proposals of its Section 29.3 and the Analytics Engine's staleness are
+  settled then, and until then the code and its provisional contracts stand as written; the specification stays
+  in the shared doc, out of this repository (source: owner)
+
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work
@@ -584,5 +656,8 @@
 - proto/u6g/binding/v1/binding.proto, the FlowService of the specification's Annex A with VerifyRead, until
   [IMPL] or a design note settles it
 - proto/u6g/impl/v1/semantic.proto is generated from the provisional envelope schemas and follows them
+- The development kit's agent file (u6g-agent.yaml) and replay format (cli/u6g_cli/harness/agent.py and
+  replay.py), until the specification's Section 24.9 settles them; the reference replay's records of the
+  sources sdn-telemetry and radio-counters follow the provisional source kinds
 - schemas/catalog/*.schema.json, the ten kinds of catalog entry, stand in for [IMPL] Annex B until work item
   D.3; their source is [FW] Section 3.6 and guide Section 11.4

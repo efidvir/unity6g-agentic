@@ -1,0 +1,14 @@
+# The agent file of the reference link-assurance agent in the development kit (cli/u6g_cli/harness/agent.py).
+# The descriptor and the runtime configurations are the specification's examples; the logic, the twin and the
+# recorded data are this directory's.
+#   u6g run --replay replay/fade.jsonl      the agent under the real runtime on the recorded rain fade
+#   u6g test --conformance                  local conformance of the agent
+descriptor: ../../contracts/descriptor/link-assurance.yaml
+catalog: ../../../catalog
+capabilities:
+  ms:  { config: ../../contracts/runtime/runtime-config.ms.yaml,  logic: "link_assurance.ms:Shaper" }
+  ae:  { config: ../../contracts/runtime/runtime-config.ae.yaml,  logic: "link_assurance.ae:Forecaster" }
+  de:  { config: ../../contracts/runtime/runtime-config.de.yaml,  logic: "link_assurance.de:Planner" }
+  act: { config: ../../contracts/runtime/runtime-config.act.yaml, logic: "link_assurance.act:Translator" }
+twin: "link_assurance.twin:LinkTwin"
+replay: replay/fade.jsonl

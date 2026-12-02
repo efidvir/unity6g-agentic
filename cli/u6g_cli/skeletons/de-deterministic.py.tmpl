@@ -1,0 +1,43 @@
+"""Decide of ${package}: proposals by rules over the insights.
+
+The runtime calls Decide with the fresh insights, the objectives, the controlled objects' state, the action
+space as the authority narrows it, the live grants, the descriptor's parameters and the outcomes of earlier
+intents. Each proposal names an action type and targets within the action space, parameters within its
+bounds, a validity within the longest declared, an urgency below the declared levels, and its rationale: the
+insights it rests on, the objectives, the constraints and a declared reason code. Keep to the action type's
+stability: the runtime suppresses a proposal within its cooldown or reversal hold, and a suppressed proposal
+counts against the agent. Take the time from the inputs: the harness runs on the replay's clock."""
+
+from google.protobuf import json_format
+from u6g.logic.v1 import logic_pb2
+from u6g.sdk import proposal
+
+REASON_CODE = "<a reason code the descriptor declares>"
+OBJECTIVE = "<an objective of the agent>"
+
+
+class ${cls}:
+    async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+        parameters = json_format.MessageToDict(request.parameters)
+        answer = logic_pb2.DecideResponse()
+        actions = {a.action_type: a for a in request.action_space.actions}
+        for found in request.insights:
+            payload = json_format.MessageToDict(found.payload)
+            rule_holds = bool(payload) and bool(parameters) and False  # the rule of the agent
+            if not rule_holds or not actions:
+                continue
+            action = next(iter(actions.values()))
+            answer.proposals.append(
+                proposal(
+                    action.action_type,
+                    [found.subject],
+                    {},  # the parameters of the action type, within the bounds of the view
+                    reason_code=REASON_CODE,
+                    insights=[found.envelope.id],
+                    objectives=[OBJECTIVE],
+                    validity_s=30.0,
+                    urgency=0,
+                    confidence=found.confidence,
+                )
+            )
+        return answer

@@ -67,7 +67,7 @@ Each closed window yields, for each object of the scope that has records, one ob
 | coverage | the objects of the class in that view, those observed, and the identities missing |
 | loss | the shortfall against the expected count, window over period, for the patterns that have one; absent for the others ([FW] 4.3.3) |
 | latencyMs, jitterMs | from event to acquisition over the window's records: p50, p99 and maximum, and p99 minus p50 |
-| flags | `stale` where the latest record is older than the threshold at the boundary; `late`; `supersededScope` where the view changed during the window; `clockOffset` |
+| flags | `stale` where the latest record is older at the boundary than the source's period and the threshold together (the patterns with an expected count) or than the threshold (the others); `late`; `supersededScope` where the view changed during the window; `clockOffset` |
 
 ## Failure behavior
 
@@ -99,6 +99,8 @@ generation as `GEN-STALE`.
 
 - The runtime configuration gains the monitoring settings (Annex B).
 - `VerifyRead` takes the form described for the Actuator (item 1.7, the decision log).
+- The marker `stale` counts the source's period with the threshold (item 1.8, the decision log): a poll every
+  15 s is on time 15 s after its record.
 
 ## What is left for later items
 

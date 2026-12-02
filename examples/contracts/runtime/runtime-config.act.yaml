@@ -28,7 +28,7 @@ actuation:
   binding: transport/binding/tfs-nbi@2.0.0
   adapter: "u6g_adapters_southbound.tfs:TfsAdapter"
   versions: ">=7.0 <8.0"
-  audience: "spiffe://unity6g.example/d/tx-1/agent/example.link-assurance-i-0042/act"
+  audience: "spiffe://unity6g.example/d/tx-1/agent/link-assurance-i-0042/act"
   issuers:
     - { issuer: "fabric://tx-1", keySet: /etc/u6g/fabric/tx-1.jwks.json }
   readBack: { address: "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System

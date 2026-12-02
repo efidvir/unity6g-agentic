@@ -1,0 +1,54 @@
+"""Analyze of ${package}: insights from an embedded model, with the declared fallback.
+
+The runtime calls Analyze with the input set and sets use_fallback when the model is unavailable or drifts:
+then the logic answers with its declared fallback alone, and the runtime stamps fallback on the insights.
+Report the time spent in the model in model_time. The model's validity conditions are evaluated by the
+runtime before the call; an insight on a subject outside them is stamped outside or withheld, as the
+descriptor declares."""
+
+import math
+import time
+from collections import defaultdict
+
+from u6g.impl.v1 import semantic_pb2
+from u6g.logic.v1 import logic_pb2
+from u6g.sdk import insight
+
+INSIGHT_TYPE = "<a type the descriptor declares>"
+WEIGHTS: dict[str, float] = {}
+"""The embedded model: a weight for each metric's value, and the bias."""
+BIAS = 0.0
+
+
+def _metric(observation: semantic_pb2.Observation) -> str:
+    return observation.metric.rsplit("/", 1)[-1].split("@", 1)[0]
+
+
+def _model(values: dict[str, float]) -> float:
+    score = BIAS + sum(WEIGHTS[name] * value for name, value in values.items() if name in WEIGHTS)
+    return 1.0 / (1.0 + math.exp(-score))
+
+
+def _fallback(values: dict[str, float]) -> float:
+    return 0.5
+
+
+class ${cls}:
+    async def analyze(self, request: logic_pb2.AnalyzeRequest) -> logic_pb2.AnalyzeResponse:
+        started = time.perf_counter()
+        by_subject: dict[str, dict[str, semantic_pb2.Observation]] = defaultdict(dict)
+        for observation in request.observations:
+            by_subject[observation.object][_metric(observation)] = observation
+        answer = logic_pb2.AnalyzeResponse()
+        for subject, metrics in sorted(by_subject.items()):
+            values = {n: o.value.number_value for n, o in metrics.items() if o.value.HasField("number_value")}
+            if request.use_fallback:
+                score, confidence = _fallback(values), 0.6
+            else:
+                score, confidence = _model(values), 0.8
+            payload: dict[str, object] = {"score": round(score, 4)}  # the fields the insight schema requires
+            used = [o.envelope.id for o in metrics.values()]
+            answer.insights.append(insight(INSIGHT_TYPE, subject, payload, confidence=confidence, used=used))
+        if not request.use_fallback:
+            answer.model_time.FromNanoseconds(int((time.perf_counter() - started) * 1e9))
+        return answer
