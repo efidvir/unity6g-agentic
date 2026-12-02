@@ -41,7 +41,20 @@ DIRECTORIES = [
     "docs/design",
 ]
 
-RUNTIME = ["runtime", "sdk", "ms", "ae", "de", "act", "cond", "state", "authority", "generated", "tools"]
+RUNTIME = [
+    "runtime",
+    "sdk",
+    "ms",
+    "ae",
+    "de",
+    "act",
+    "cond",
+    "state",
+    "authority",
+    "generated",
+    "tools",
+    "stream",
+]
 SERVICES = [
     "admission",
     "registry",
