@@ -21,7 +21,8 @@ BINDING = "transport/binding/tfs-nbi@2.0.0"
 VERSION = "7.0.1"
 TX_POWER_DBM = 18
 """The transmit power the radios are configured with; the recording does not report it."""
-RESOURCE = re.compile(r"^/interface\[(?P<link>[^\]]+)\]/(?P<resource>modulation|tx-power)$")
+RESOURCE = re.compile(r"^/interface\[name=<if>\]/(?P<domain>acm|radio)$")
+"""The rules of the catalog's control parameters, on the interface of each end of the link."""
 
 
 class LinkTwin:
@@ -50,17 +51,22 @@ class LinkTwin:
         self.submissions.append((idempotency_key, list(commands)))
         changes: list[tuple[str, str, Any]] = []
         for command in commands:
+            if command.target not in self.devices:
+                return SubmitResult("rejected", detail=f"no link {command.target}")
             for rule in command.body.get("config_rules", []):
-                match = RESOURCE.match(str(rule.get("custom", {}).get("resource_key", "")))
-                value = rule.get("custom", {}).get("resource_value", {})
-                if match is None or match["link"] != command.target or match["link"] not in self.devices:
+                custom = rule.get("custom", {})
+                match = RESOURCE.match(str(custom.get("resource_key", "")))
+                value = custom.get("resource_value", {})
+                if rule.get("action") != "CONFIGACTION_SET" or match is None or not isinstance(value, dict):
                     return SubmitResult("rejected", detail=f"no such resource on {command.target}")
-                if match["resource"] == "modulation":
-                    if value.get("profile") not in PROFILES:
-                        return SubmitResult("rejected", detail=f"no profile {value.get('profile')}")
-                    changes.append((match["link"], "modulation-profile", value["profile"]))
+                if match["domain"] == "acm":
+                    profile = value.get("min_modulation")
+                    fixed = value.get("adaptive_enabled") is False and value.get("max_modulation") == profile
+                    if not fixed or profile not in PROFILES:
+                        return SubmitResult("rejected", detail=f"no fixed profile {profile}")
+                    changes.append((command.target, "modulation-profile", profile))
                 else:
-                    changes.append((match["link"], "tx-power", value.get("dbm")))
+                    changes.append((command.target, "tx-power", value.get("tx_power_dbm")))
         if idempotency_key not in self._applied:
             self._applied.add(idempotency_key)
             for link, attribute, value in changes:

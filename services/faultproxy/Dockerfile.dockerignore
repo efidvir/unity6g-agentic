@@ -1,0 +1,10 @@
+# The build context of services/faultproxy/Dockerfile: only what it copies (BuildKit reads this file for that
+# Dockerfile alone).
+*
+!services/faultproxy
+!runtime/python
+!adapters/southbound
+!catalog/transport/binding/tfs-nbi/2.0.0.yaml
+!deploy/lab/controller/check.py
+**/__pycache__
+**/*.pyc

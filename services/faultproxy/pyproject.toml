@@ -1,0 +1,22 @@
+[project]
+name = "u6g-faultproxy"
+version = "0.1.0"
+description = "The fault proxy in front of a controller's northbound interface: rejection, timeout, silence, a change of interface version and acknowledgement without effect, on demand"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.28",
+    "pyyaml>=6.0",
+    "starlette>=0.40",
+    "u6g",
+    "uvicorn>=0.32",
+]
+
+[tool.uv.sources]
+u6g = { workspace = true }
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["u6g_faultproxy"]

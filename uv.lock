@@ -21,6 +21,7 @@ members = [
     "u6g-conformance",
     "u6g-dt",
     "u6g-eval",
+    "u6g-faultproxy",
     "u6g-idmo-ext",
     "u6g-mediator",
     "u6g-mockctl",
@@ -1863,11 +1864,15 @@ name = "u6g-adapters-southbound"
 version = "0.1.0"
 source = { editable = "adapters/southbound" }
 dependencies = [
+    { name = "httpx" },
     { name = "u6g" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "u6g", editable = "runtime/python" },
+]
 
 [[package]]
 name = "u6g-admission"
@@ -1963,6 +1968,27 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+
+[[package]]
+name = "u6g-faultproxy"
+version = "0.1.0"
+source = { editable = "services/faultproxy" }
+dependencies = [
+    { name = "httpx" },
+    { name = "pyyaml" },
+    { name = "starlette" },
+    { name = "u6g" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "starlette", specifier = ">=0.40" },
+    { name = "u6g", editable = "runtime/python" },
+    { name = "uvicorn", specifier = ">=0.32" },
+]
 
 [[package]]
 name = "u6g-idmo-ext"

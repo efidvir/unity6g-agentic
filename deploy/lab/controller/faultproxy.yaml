@@ -1,0 +1,73 @@
+# The fault proxy in front of the lab's TeraFlowSDN (item 0.7), in the namespace u6g-lab beside the ConfigMap
+# tfs-build-info. One replica: the faults armed and the log live in its process. The image tag is the short commit
+# the image was built from (services/faultproxy/Dockerfile); IMAGE_TAG is replaced before applying.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: u6g-faultproxy
+  namespace: u6g-lab
+data:
+  settings.yaml: |
+    upstream: http://nbiservice.u6g-tfs.svc.cluster.local:8080
+    listen: 0.0.0.0:8080
+    admin: 0.0.0.0:8081
+    release: 7.0.0
+    bindingEntry: /etc/u6g/catalog/transport/binding/tfs-nbi/2.0.0.yaml
+    buildInfo: /etc/u6g/tfs-build-info
+    buildComponent: nbi
+    upstreamTimeoutSeconds: 60
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: u6g-faultproxy
+  namespace: u6g-lab
+  labels: { app: u6g-faultproxy }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: u6g-faultproxy }
+  template:
+    metadata:
+      labels: { app: u6g-faultproxy }
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: faultproxy
+          image: u6g/faultproxy:IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          args: ["/etc/u6g/settings/settings.yaml"]
+          ports:
+            - { name: proxy, containerPort: 8080 }
+            - { name: admin, containerPort: 8081 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: admin }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: settings, mountPath: /etc/u6g/settings, readOnly: true }
+            - { name: build-info, mountPath: /etc/u6g/tfs-build-info, readOnly: true }
+      volumes:
+        - name: settings
+          configMap: { name: u6g-faultproxy }
+        - name: build-info
+          configMap: { name: tfs-build-info }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: u6g-faultproxy
+  namespace: u6g-lab
+spec:
+  selector: { app: u6g-faultproxy }
+  ports:
+    - { name: proxy, port: 8080, targetPort: proxy }
+    - { name: admin, port: 8081, targetPort: admin }

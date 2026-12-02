@@ -151,9 +151,10 @@ orphaned holder, a feedback without its correlation, and a lost state store. The
 
 ## What is left for later items
 
-The TeraFlowSDN adapter and the fault proxy of the lab, the sweeper of missing feedback, an operator's
-resolution of a held target, the Actuator of a global agent (Section 12.7), the runtime events to the agent
-host's `ReportEvent`, and one admission script for the record of a repeat and the queue: a store lost
-between the two leaves an intent unqueued, which the sweeper of missing feedback reports. The engine runs as
-one process for each instance, as the descriptor's single replica of the Actuator: a second replica would
-resume the transaction the first one runs, and replicas wait for a lease on each target.
+The sweeper of missing feedback, an operator's resolution of a held target, the Actuator of a global agent
+(Section 12.7), the runtime events to the agent host's `ReportEvent`, and one admission script for the record
+of a repeat and the queue: a store lost between the two leaves an intent unqueued, which the sweeper of
+missing feedback reports. The engine runs as one process for each instance, as the descriptor's single replica
+of the Actuator: a second replica would resume the transaction the first one runs, and replicas wait for a
+lease on each target. The TeraFlowSDN adapter and the fault proxy of the lab are item 0.7's
+(`docs/design/controller-path.md`).

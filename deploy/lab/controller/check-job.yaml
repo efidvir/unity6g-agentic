@@ -1,0 +1,30 @@
+# The lab check of the controller path (check.py), run once in the image of the fault proxy. IMAGE_TAG is
+# replaced before applying; the log of the Job's pod holds one line per check and a summary.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: u6g-controller-check
+  namespace: u6g-lab
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: check
+          image: u6g/faultproxy:IMAGE_TAG
+          imagePullPolicy: IfNotPresent
+          command: ["python", "/opt/u6g/check.py"]
+          args: ["--proxy", "http://u6g-faultproxy:8080", "--admin", "http://u6g-faultproxy:8081"]
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
