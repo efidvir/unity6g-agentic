@@ -45,9 +45,11 @@ from u6g.logic.v1 import logic_pb2
 from u6g.ms import MonitoringEvent, MonitoringRuntime
 from u6g.ms.source import Credentials, SourceDecl, SourceRecord, load_source
 from u6g.runtime import FaultKind, FaultLog
+from u6g.sdk import InProcessLogic
 from u6g_adapters_sources.tfs import KIND, SAMPLE_TYPES, MonitoringComponent, Session, Target
 from u6g_adapters_sources.tfs import gen as tfs_gen
 from u6g_adapters_sources.tfs.component import COLUMNS, iso
+from u6g_cli.harness.agent import load_agent
 
 ROOT = Path(__file__).resolve().parents[1]
 T0 = datetime(2026, 12, 2, 10, 0, 0, tzinfo=UTC)
@@ -820,3 +822,113 @@ def test_the_lab_check_passes_against_the_stand_ins(capsys: pytest.CaptureFixtur
     assert code == 0, "\n".join(printed)
     assert json.loads(printed[-1]) == {"checks": 9, "failed": []}
     assert nbi.devices == {} and nbi.links == {} and monitoring.descriptors == {}
+
+
+# The reference agent's Collect on the monitoring component's samples
+
+AGENT = ROOT / "examples" / "agents" / "link-assurance"
+CAPACITY = "KPISAMPLETYPE_LINK_TOTAL_CAPACITY_GBPS"
+RADIO_KPIS = (RX, MSE, ORDER, CAPACITY)
+NEAR = {tfs_uuid(device) for ends in RADIOS.values() for device, _ in ends[:1]}
+
+
+def radio_value(found: Resource) -> float:
+    """The figures of a radio link's ends: the far end 3 dB lower and two profiles lower than the near end."""
+    device, _, number = found
+    near = device in NEAR
+    return {
+        SAMPLE_TYPES[RX]: -45.5 if near else -48.5,
+        SAMPLE_TYPES[MSE]: -38.0,
+        SAMPLE_TYPES[ORDER]: 256.0 if near else 64.0,
+        SAMPLE_TYPES[CAPACITY]: 0.68,
+    }[number]
+
+
+def test_the_reference_agent_shapes_the_near_end_of_the_monitoring_components_samples() -> None:
+    async def main() -> None:
+        shaper = load_agent(AGENT).load("link_assurance.ms:Shaper")
+        links = ("link-0041", "link-0042")
+        async with lab(links=links, declared=RADIO_KPIS, sample_types=RADIO_KPIS) as found:
+            session = await found.adapter.open(decl(), scope(*links), Credentials())
+            found.clock.now += 1
+            found.wall.now += timedelta(seconds=1)
+            found.monitoring.sample(found.wall.now, radio_value)
+            samples = await found.adapter.poll(session)
+            assert len(samples) == 16
+            order = next(s for s in samples if s["sampleType"] == ORDER and s["end"] == 0)
+            samples += [{**order, "value": None}, {**order, "value": 300.0}, {**order, "value": 255.5}]
+            request = logic_pb2.CollectRequest()
+            request.scope.objects["mw-link"].ids.append("link-0041")
+            data = json.dumps({"samples": samples}).encode()
+            request.pushed.add(source="sdn-telemetry", content_type="application/json", data=data)
+            request.pushed.add(source="radio-counters", content_type="application/json", data=data)
+            answer = await shaper.collect(request)
+        shaped = {(r.object, r.metric, json_value(r)) for r in answer.records}
+        assert shaped == {
+            ("link-0041", "catalog://transport/metric/rsl@1.2.0", -45.5),
+            ("link-0041", "catalog://transport/metric/mse@1.0.0", -38.0),
+            ("link-0041", "catalog://transport/metric/modulation@1.0.0", "qam-256"),
+            ("link-0041", "catalog://transport/metric/capacity@1.1.0", 680.0),
+        }, "the near end of the link in the view, scaled, of sdn-telemetry alone"
+        assert all(r.source == "sdn-telemetry" and r.source_ref.startswith("0:") for r in answer.records)
+        assert {r.event_time.ToDatetime(tzinfo=UTC) for r in answer.records} == {T0 + timedelta(seconds=1)}
+
+    run(main())
+
+
+def json_value(found: logic_pb2.Record) -> Any:
+    kind = found.value.WhichOneof("kind")
+    return getattr(found.value, kind) if kind else None
+
+
+def test_the_reference_agents_monitoring_system_observes_the_lab_through_the_adapter() -> None:
+    """The reference agent's Monitoring System, its runtime and its logic, on the monitoring component's
+    samples of three links: each window holds the near end's figures."""
+
+    def short(data: dict[str, Any]) -> None:
+        kept = [m for m in data["monitoring"]["metrics"] if m["source"] == "sdn-telemetry"]
+        data["monitoring"]["metrics"] = kept
+        for metric in kept:
+            metric["window"] = "PT0.2S"
+        data["monitoring"]["policy"]["healthCadence"] = "PT0.05S"
+        data["monitoring"]["sources"][0]["interval"] = "PT0.1S"
+
+    async def main() -> None:
+        links = ("link-0041", "link-0042", "link-0057")
+        shaper = load_agent(AGENT).load("link_assurance.ms:Shaper")
+        options: dict[str, Any] = {
+            "poll_s": 0.02,
+            "overlap_s": 0.5,
+            "window_s": 60.0,
+            "sample_types": RADIO_KPIS,
+        }
+        async with lab(links=links, declared=RADIO_KPIS, real_time=True, **options) as found:
+            bindings, faults = Bindings(), FaultLog()
+            runtime = MonitoringRuntime(
+                config(short),
+                logic=InProcessLogic(shaper),
+                bindings=bindings,
+                faults=faults,
+                report=lambda _: None,
+                sources={"sdn-telemetry": found.adapter, "radio-counters": FakeSource()},
+            )
+            sampling = asyncio.ensure_future(found.monitoring.sampler(0.05, radio_value))
+            await runtime.start()
+            try:
+                await asyncio.sleep(0.8)
+            finally:
+                await runtime.stop()
+                sampling.cancel()
+        observed: dict[tuple[str, str], set[Any]] = {}
+        for _, document in bindings.published:
+            if "value" in document:
+                name = document["metric"].rsplit("/", 1)[-1].split("@")[0]
+                observed.setdefault((document["object"], name), set()).add(document["value"])
+        for link in links:
+            assert observed[(link, "rsl")] == {-45.5} and observed[(link, "mse")] == {-38.0}
+            assert observed[(link, "modulation")] == {"qam-256"} and observed[(link, "capacity")] == {680.0}
+            assert (link, "link-state") not in observed, "the monitoring component has no KPI of it"
+        late = {FaultKind.MS_LATE}  # a sample stamped before a boundary of 0.2 s and read after it
+        assert {f.kind for f in faults.events()} <= late
+
+    run(main())

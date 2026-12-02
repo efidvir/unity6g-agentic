@@ -7,7 +7,7 @@ recorded data.
 | File | What |
 | --- | --- |
 | `u6g-agent.yaml` | the agent file: the descriptor, the runtime configurations, the logic of each capability, the twin, the replay |
-| `link_assurance/ms.py` | Collect: the telemetry stream's samples and the radio counters shaped into the catalog's metrics |
+| `link_assurance/ms.py` | Collect: the samples of TeraFlowSDN's monitoring component (the lab) or of the replay, and the radio counters, shaped into the catalog's metrics |
 | `link_assurance/ae.py` | Analyze: the probability of each link's outage within 15 minutes, by the embedded model or its fallback |
 | `link_assurance/de.py` | Decide: one step of modulation ahead of a forecast fade, and back once the risk and the hold have passed |
 | `link_assurance/act.py` | Translate: the configuration rules the catalog names, on the interface of each end of the link |
