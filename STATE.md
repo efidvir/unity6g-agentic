@@ -18,7 +18,9 @@
   gNB and srsUE reached RRC connected without the core. Open: / has 4.0 GiB free and loses 50 to 75 MiB an hour
   (Efi's message to IT is drafted), three of the kubelet's kernel settings fall back at the next reboot, and SCTP
   for the RAN waits for IT's ticket. This session answered the laptop's questions in to-laptop/0002 (2026-11-30)
-  and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7
+  and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7; to-laptop/0005 and 0006
+  add the checks of the Data Continuum and of the monitoring component's source, all in the image built at
+  c0826b2
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
