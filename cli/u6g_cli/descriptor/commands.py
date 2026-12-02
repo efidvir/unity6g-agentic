@@ -5,6 +5,8 @@ u6g descriptor resolve <descriptor> --catalog <dir>
 u6g descriptor sign <descriptor> (--key <jwk file> | --transit <address> --transit-key <name> --kid <kid>)
 u6g descriptor verify <descriptor> --trust <file>
 u6g descriptor keygen --kid <kid> --out <jwk file>
+u6g descriptor diff <old descriptor> <new descriptor>
+u6g publish <descriptor> --registry <url> --repository <name> --trust <file> [--sbom <artifact>=<file>] ...
 
 The catalog is the catalog as code (--catalog) or an AI/ML domain's signed snapshot, offline (--snapshot with
 --snapshot-signature and --snapshot-key). lint exits 1 when it finds a violation; sign writes the content hash
@@ -21,6 +23,7 @@ from typing import Any
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from u6g_cli.descriptor.catalog import CatalogError, CatalogView
+from u6g_cli.descriptor.diff import diff
 from u6g_cli.descriptor.document import DocumentError, load
 from u6g_cli.descriptor.integrity import (
     IntegrityError,
@@ -34,9 +37,11 @@ from u6g_cli.descriptor.integrity import (
     verify,
 )
 from u6g_cli.descriptor.lint import lint
+from u6g_cli.descriptor.oci import Registry, RegistryError
+from u6g_cli.descriptor.publish import PublishError, publish
 from u6g_cli.descriptor.rules import references
 
-ERRORS = (CatalogError, DocumentError, IntegrityError)
+ERRORS = (CatalogError, DocumentError, IntegrityError, PublishError, RegistryError)
 
 
 def _catalog(args: argparse.Namespace) -> CatalogView:
@@ -144,6 +149,50 @@ def cmd_keygen(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_diff(args: argparse.Namespace) -> int:
+    old, new = load(Path(args.old)).value, load(Path(args.new)).value
+    change = diff(old, new)
+    before, after = str(old["identity"]["version"]), str(new["identity"]["version"])
+    required = "no new version" if change.increment == "none" else f"a {change.increment} increment"
+    print(f"the change requires {required}:")
+    for reason in change.reasons:
+        print(f"  {reason}")
+    satisfied = change.satisfied_by(before, after)
+    print(f"{before} to {after} {'satisfies' if satisfied else 'does not satisfy'} it")
+    return 0 if satisfied else 1
+
+
+def cmd_publish(args: argparse.Namespace) -> int:
+    path = Path(args.descriptor)
+    document = load(path)
+    sboms = {}
+    for item in args.sbom or []:
+        name, _, file = item.partition("=")
+        if not name or not file:
+            raise PublishError(f"a bill of materials is given as <artifact>=<file>: {item!r}")
+        sboms[name] = Path(file).read_bytes()
+    provenance = Path(args.provenance).read_bytes() if args.provenance else None
+    password = os.environ.get("U6G_REGISTRY_PASSWORD") if args.username else None
+    registry = Registry(args.registry, args.repository, username=args.username, password=password)
+    try:
+        done = publish(
+            document,
+            path.read_bytes(),
+            registry,
+            TrustStore.load(Path(args.trust)),
+            sboms=sboms,
+            provenance=provenance,
+        )
+    finally:
+        registry.close()
+    print(f"published {done.reference} as {done.subject['digest']}")
+    for referrer in done.attached:
+        print(f"attached {referrer['artifactType']} {referrer['digest']}")
+    for referrer in done.kept:
+        print(f"already attached {referrer['artifactType']} {referrer['digest']}")
+    return 0
+
+
 def register(commands: Any) -> None:
     descriptor = commands.add_parser(
         "descriptor", help="the descriptor toolchain: lint, resolve, sign, verify"
@@ -188,6 +237,23 @@ def register(commands: Any) -> None:
     keygen.add_argument("--kid", required=True)
     keygen.add_argument("--out", required=True, help="the private key's file, written with mode 0600")
     keygen.set_defaults(handler=cmd_keygen)
+
+    diff_ = sub.add_parser("diff", help="the increment of the version a change requires ([FW] 3.5.19)")
+    diff_.add_argument("old")
+    diff_.add_argument("new")
+    diff_.set_defaults(handler=cmd_diff)
+
+    publish_ = commands.add_parser(
+        "publish", help="the signed descriptor and its referrers to an OCI registry"
+    )
+    publish_.add_argument("descriptor")
+    publish_.add_argument("--registry", required=True, help="the registry, https://host[:port]")
+    publish_.add_argument("--repository", required=True, help="the repository, for example descriptors/<id>")
+    publish_.add_argument("--trust", required=True, help="the trust store the signature is verified against")
+    publish_.add_argument("--sbom", action="append", help="<artifact>=<file>, an SPDX bill of materials")
+    publish_.add_argument("--provenance", help="the SLSA provenance, an in-toto statement")
+    publish_.add_argument("--username", help="the registry's user; the password in U6G_REGISTRY_PASSWORD")
+    publish_.set_defaults(handler=cmd_publish)
 
 
 __all__ = ["ERRORS", "register", "write_integrity"]

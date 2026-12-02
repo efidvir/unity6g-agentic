@@ -1,9 +1,9 @@
 # The descriptor toolchain (item 0.5)
 
 The specification's item 0.5 is done when the reference descriptor lints clean, a mutated corpus triggers every
-rule group with SARIF output, sign and verify round trip, and publication works with referrers. This part holds
-`u6g descriptor lint`, `resolve`, `sign`, `verify` and `keygen`; publication with referrers, `diff` and
-`init` follow.
+rule group with SARIF output, sign and verify round trip, and publication works with referrers. The toolchain
+holds `u6g descriptor lint`, `resolve`, `sign`, `verify`, `keygen` and `diff`, and `u6g publish`; `init` and
+the registration of a published version in the catalog follow.
 
 | Piece | Where |
 | --- | --- |
@@ -12,6 +12,9 @@ rule group with SARIF output, sign and verify round trip, and publication works 
 | the rules of [FW] 3.5.18 | `cli/u6g_cli/descriptor/rules.py` |
 | lint, its text and its SARIF | `cli/u6g_cli/descriptor/lint.py` |
 | the content hash, the signature, the signers, the trust store | `cli/u6g_cli/descriptor/integrity.py` |
+| the increment a change requires | `cli/u6g_cli/descriptor/diff.py` |
+| the client of the OCI distribution API | `cli/u6g_cli/descriptor/oci.py` |
+| publication with referrers | `cli/u6g_cli/descriptor/publish.py` |
 | the commands | `cli/u6g_cli/descriptor/commands.py` |
 | the example trust store | `examples/contracts/keys/publishers.json` |
 | the tests | `tests/test_descriptor_toolchain.py` |
@@ -25,6 +28,9 @@ u6g descriptor sign <descriptor> --key <jwk file>
 u6g descriptor sign <descriptor> --transit <address> --transit-key <name> --kid <kid>    (BAO_TOKEN)
 u6g descriptor verify <descriptor> --trust <file>
 u6g descriptor keygen --kid <kid> --out <jwk file>
+u6g descriptor diff <old descriptor> <new descriptor>
+u6g publish <descriptor> --registry <url> --repository <name> --trust <file> [--sbom <artifact>=<file>]...
+            [--provenance <file>] [--username <user>]    (U6G_REGISTRY_PASSWORD)
 ```
 
 The catalog is the catalog as code, or an AI/ML domain's signed snapshot offline (`--snapshot`,
@@ -120,6 +126,41 @@ The reference descriptor is signed with a key made for it by `u6g descriptor key
 example trust store registers for `unity6g.example` under `example-publisher`. The private part is kept nowhere:
 a change to the descriptor is signed with a new key, whose public part replaces the old one in the store.
 
+## The increment a change requires
+
+`diff` compares two descriptors ([FW] 3.5.19). The same content needs no new version. Otherwise the major part
+increases where an exposed contract changes incompatibly, the minor part where one is extended compatibly, and
+the patch part where every exposed contract is unchanged. An exposed contract is a flow of
+`interfaces.exposed`, with its kind, pattern, interface profile and trust domains, and the catalog entries it
+carries: an insight flow's insight types, an observation flow's contract, an intent flow's action types.
+
+| Change | Increment |
+| --- | --- |
+| a contract withdrawn; its kind, pattern or profile changed; a trust domain withdrawn; an entry carried no more or moved to another major version | major |
+| a contract exposed anew; a trust domain added; an entry carried anew or moved to a later minor version | minor |
+| every exposed contract unchanged | patch |
+
+`diff` prints the increment and its reasons, and exits 1 when the new version number does not increase the old
+one by that part.
+
+## Publication
+
+`u6g publish` pushes a descriptor that verifies against the trust store to an OCI registry, speaking the
+distribution API v1.1 itself, with the token authentication registries such as Harbor ask for. Its artifacts are
+those ORAS writes, an image manifest with its artifactType, the empty configuration and its layers, so that ORAS
+and the registry read them alike.
+
+| Artifact | artifactType | Layer | Annotations |
+| --- | --- | --- | --- |
+| the descriptor, tagged with its version | `application/vnd.unity6g.agent.descriptor.v1` | the source as written, `application/vnd.unity6g.agent.descriptor.v1+yaml` | its identity, version and content hash |
+| its signature, a referrer | `application/vnd.unity6g.agent.descriptor.signature.v1` | the detached JWS, `application/jose` | the content hash and the key |
+| each bill of materials, a referrer | `application/spdx+json` | the SPDX document | the artifact it describes |
+| the provenance, a referrer | `application/vnd.in-toto+json` | the in-toto statement | the content hash |
+
+A published version is immutable: the tag of a version whose content hash differs is refused, and content
+written another way is the same version. A referrer already attached is left as it is. A registry without the
+referrers API is refused.
+
 ## What lint found in the reference descriptor
 
 | Rule | Finding | Correction |
@@ -142,10 +183,14 @@ a change to the descriptor is signed with a new key, whose public part replaces 
   object's keys and four ways of writing it, the content hash is the one signed and the signature verifies.
 - The catalog from a signed snapshot, and a tampered snapshot refused; a catalog with findings refused; the
   commands.
+- `diff`: the increment of each kind of change, a version that satisfies it or not, and
+  `test_fw_3_5_19_the_increment_is_the_largest_its_changes_require` over generated sets of changes.
+- Publication against a stand-in of an OCI registry (`tests/oci_standin.py`): the descriptor and its four
+  referrers, each naming it as its subject; a version published once; only a descriptor that verifies; the
+  registry's token authentication; a registry without the referrers API; `u6g publish` over TCP.
 
 ## What is left for item 0.5
 
-`u6g publish`: the descriptor as an OCI artifact, its signature, bills of materials and provenance as referrers,
-and the version registered in the catalog; `u6g descriptor diff`, the increment a change requires; `u6g descriptor
-init`. The catalog's radio metrics naming the monitoring component's source kind, and the reference descriptor
-moving to it (the decision of 2026-12-02).
+The registration of a published version in the catalog, with the registry of descriptors; `u6g descriptor init`;
+publication to the lab's registry. The catalog's radio metrics naming the monitoring component's source kind, and
+the reference descriptor moving to it (the decision of 2026-11-30).

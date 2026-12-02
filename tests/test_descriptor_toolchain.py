@@ -8,6 +8,7 @@
 - [FW] 3.5.16: a descriptor yields one digest however it was written (a property test).
 - The catalog from a directory or a signed snapshot; the commands of u6g descriptor."""
 
+import asyncio
 import base64
 import copy
 import json
@@ -23,6 +24,7 @@ import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from oci_standin import OciRegistry, SyncAsgi
 from u6g_catalog.build import build_index, load
 from u6g_catalog.snapshot import archive, keygen
 from u6g_catalog.snapshot import sign as sign_snapshot
@@ -40,8 +42,19 @@ from u6g_cli.descriptor import (
     sign,
     verify,
 )
+from u6g_cli.descriptor.diff import diff
 from u6g_cli.descriptor.integrity import b64url, canonical_form, private_jwk, public_jwk, sign_detached
 from u6g_cli.descriptor.lint import SCHEMA, every_rule
+from u6g_cli.descriptor.oci import Registry, RegistryError
+from u6g_cli.descriptor.publish import (
+    CONTENT_HASH,
+    DESCRIPTOR,
+    PROVENANCE,
+    SBOM,
+    SIGNATURE,
+    PublishError,
+    publish,
+)
 from u6g_cli.descriptor.rules import GROUPS, RULES
 from u6g_cli.main import main
 
@@ -568,3 +581,264 @@ def test_the_design_note_lists_every_rule() -> None:
     text = (ROOT / "docs" / "design" / "descriptor-toolchain.md").read_text()
     missing = [r.id for r in every_rule() if f"| {r.id} | {r.group} | {r.text} | {r.clause} |" not in text]
     assert missing == [], "docs/design/descriptor-toolchain.md lists each rule as lint.every_rule() has it"
+
+
+# Publication with referrers
+
+
+def registry_on(standin: OciRegistry, **credentials: Any) -> Registry:
+    """A client of the stand-in, in process."""
+    return Registry(
+        "http://registry",
+        "descriptors/example.link-assurance",
+        transport=SyncAsgi(standin.app),
+        **credentials,
+    )
+
+
+def test_publication_pushes_the_descriptor_and_attaches_its_referrers() -> None:
+    standin = OciRegistry()
+    registry = registry_on(standin)
+    source = REFERENCE.read_bytes()
+    sboms = {
+        "link-assurance-ms": b'{"spdxVersion": "SPDX-2.3", "name": "ms"}',
+        "link-assurance-ae": b'{"name": "ae"}',
+    }
+    done = publish(
+        parse(source.decode()), source, registry, TrustStore.load(TRUST), sboms=sboms, provenance=b"{}"
+    )
+    assert done.reference == "registry/descriptors/example.link-assurance:1.4.0" and not done.kept
+    found = registry.manifest("1.4.0")
+    assert found is not None and found[0] == done.subject["digest"]
+    manifest = found[2]
+    assert (
+        manifest["artifactType"] == DESCRIPTOR
+        and manifest["config"]["mediaType"] == "application/vnd.oci.empty.v1+json"
+    )
+    assert standin.blobs[manifest["layers"][0]["digest"]] == source
+    assert manifest["annotations"][CONTENT_HASH] == reference()["integrity"]["contentHash"]
+    referrers = registry.referrers(done.subject["digest"])
+    assert sorted(r["artifactType"] for r in referrers) == sorted([SIGNATURE, SBOM, SBOM, PROVENANCE])
+    (signature,) = registry.referrers(done.subject["digest"], SIGNATURE)
+    body = json.loads(standin.manifests[signature["digest"]])
+    assert body["subject"]["digest"] == done.subject["digest"]
+    assert standin.blobs[body["layers"][0]["digest"]].decode() == reference()["integrity"]["signature"]
+    assert signature["annotations"]["io.unity6g.key"] == "example-publisher"
+
+
+def test_a_published_version_is_immutable_and_its_referrers_attached_once() -> None:
+    standin = OciRegistry()
+    registry = registry_on(standin)
+    source = REFERENCE.read_bytes()
+    first = publish(parse(source.decode()), source, registry, TrustStore.load(TRUST))
+    rewritten = json.dumps(reference(), indent=3).encode()
+    again = publish(parse(rewritten.decode()), rewritten, registry, TrustStore.load(TRUST))
+    assert again.subject == first.subject and not again.attached and len(again.kept) == 1
+    changed = reference()
+    changed["operations"]["loopBudget"] = "PT6S"
+    resigned = sign(changed, SIGNER)
+    text = json.dumps(resigned).encode()
+    with pytest.raises(PublishError, match="is published with the content hash"):
+        publish(Document(resigned, {}), text, registry, TEST_TRUST)
+
+
+def test_only_a_descriptor_that_verifies_is_published() -> None:
+    standin = OciRegistry()
+    changed = reference()
+    changed["operations"]["loopBudget"] = "PT6S"
+    with pytest.raises(IntegrityError, match="the content hash is"):
+        publish(Document(changed, {}), b"", registry_on(standin), TrustStore.load(TRUST))
+    assert standin.manifests == {} and standin.blobs == {}
+
+
+def test_the_registry_s_token_authentication() -> None:
+    standin = OciRegistry(credentials=("publisher", "s3cret"))
+    source = REFERENCE.read_bytes()
+    registry = registry_on(standin, username="publisher", password="s3cret")  # noqa: S106 - the stand-in's
+    assert publish(parse(source.decode()), source, registry, TrustStore.load(TRUST)).attached
+    with pytest.raises(RegistryError, match="token service answered 401"):
+        publish(parse(source.decode()), source, registry_on(standin), TrustStore.load(TRUST))
+
+
+def test_a_registry_without_the_referrers_api_is_refused() -> None:
+    standin = OciRegistry()
+    standin.referrers_api = False
+    source = REFERENCE.read_bytes()
+    with pytest.raises(RegistryError, match="no referrers API"):
+        publish(parse(source.decode()), source, registry_on(standin), TrustStore.load(TRUST))
+    with pytest.raises(RegistryError, match="no repository name"):
+        Registry("http://registry", "Descriptors/Upper")
+
+
+def test_u6g_publish_against_a_registry_over_tcp(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import threading
+
+    import uvicorn
+    from u6g_faultproxy.__main__ import bind
+
+    standin = OciRegistry()
+    listener = bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(standin.app, lifespan="off", log_level="warning"))
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve(sockets=[listener])))
+    thread.start()
+    try:
+        for _ in range(500):
+            if server.started:
+                break
+            threading.Event().wait(0.01)
+        sbom = tmp_path / "ms.spdx.json"
+        sbom.write_text('{"spdxVersion": "SPDX-2.3"}')
+        args = ["publish", str(REFERENCE), "--registry", f"http://127.0.0.1:{listener.getsockname()[1]}"]
+        args += ["--repository", "descriptors/example.link-assurance", "--trust", str(TRUST)]
+        assert main([*args, "--sbom", f"link-assurance-ms={sbom}"]) == 0
+        assert main(args) == 0
+        assert main([*args, "--sbom", "no-file-named"]) == 2
+    finally:
+        server.should_exit = True
+        thread.join(timeout=30)
+    printed = capsys.readouterr()
+    lines = printed.out.splitlines()
+    assert lines[0].startswith("published 127.0.0.1:") and lines[0].endswith(
+        ":1.4.0 as " + lines[0].split(" as ")[1]
+    )
+    assert sum(line.startswith("attached ") for line in lines) == 2
+    assert sum(line.startswith("already attached ") for line in lines) == 1
+    assert "<artifact>=<file>" in printed.err
+
+
+# The increment a change requires
+
+
+def with_exposed(change_: Callable[[dict[str, Any]], Any]) -> dict[str, Any]:
+    value = reference()
+    change_(value)
+    return value
+
+
+@pytest.mark.parametrize(
+    ("what", "mutate", "increment"),
+    [
+        ("the same content", lambda d: None, "none"),
+        ("a longer loop budget", lambda d: d["operations"].update(loopBudget="PT6S"), "patch"),
+        ("the contract withdrawn", lambda d: d["interfaces"].update(exposed=[]), "major"),
+        (
+            "another profile",
+            lambda d: d["interfaces"]["exposed"][0].update(profile="link-forecast-v2"),
+            "major",
+        ),
+        (
+            "another pattern",
+            lambda d: d["interfaces"]["exposed"][0].update(pattern="requestResponse"),
+            "major",
+        ),
+        (
+            "a trust domain added",
+            lambda d: d["interfaces"]["exposed"][0]["trustDomains"].append("unity6g.other"),
+            "minor",
+        ),
+        (
+            "a trust domain withdrawn",
+            lambda d: d["interfaces"]["exposed"][0].update(trustDomains=[]),
+            "major",
+        ),
+        (
+            "the insight type's next minor version",
+            lambda d: d["functions"]["ae"]["insightTypes"][0].update(
+                schema="catalog://transport/insight/link-fade-forecast@1.4.0"
+            ),
+            "minor",
+        ),
+        (
+            "the insight type's next major version",
+            lambda d: d["functions"]["ae"]["insightTypes"][0].update(
+                schema="catalog://transport/insight/link-fade-forecast@2.0.0"
+            ),
+            "major",
+        ),
+        (
+            "an insight type carried anew",
+            lambda d: d["functions"]["ae"]["insightTypes"].append(
+                {"type": "trend", "schema": "catalog://transport/insight/link-trend@1.0.0"}
+            ),
+            "minor",
+        ),
+    ],
+)
+def test_the_increment_each_kind_of_change_requires(
+    what: str, mutate: Callable[[dict[str, Any]], Any], increment: str
+) -> None:
+    change_ = diff(reference(), with_exposed(mutate))
+    assert change_.increment == increment, change_.reasons
+    assert change_.reasons
+
+
+def test_a_version_satisfies_the_increment_or_not() -> None:
+    assert diff(reference(), reference()).satisfied_by("1.4.0", "1.4.0")
+    patch = diff(reference(), with_exposed(lambda d: d["operations"].update(loopBudget="PT6S")))
+    assert patch.satisfied_by("1.4.0", "1.4.1") and not patch.satisfied_by("1.4.0", "1.4.0")
+    major = diff(reference(), with_exposed(lambda d: d["interfaces"].update(exposed=[])))
+    assert major.satisfied_by("1.4.0", "2.0.0") and not major.satisfied_by("1.4.0", "1.5.0")
+
+
+def test_u6g_descriptor_diff(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    changed = reference()
+    changed["interfaces"]["exposed"][0]["trustDomains"].append("unity6g.other")
+    new = tmp_path / "new.yaml"
+    new.write_text(yaml.safe_dump(changed, sort_keys=False))
+    assert main(["descriptor", "diff", str(REFERENCE), str(new)]) == 1
+    changed["identity"]["version"] = "1.5.0"
+    new.write_text(yaml.safe_dump(changed, sort_keys=False))
+    assert main(["descriptor", "diff", str(REFERENCE), str(new)]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[-3:] == [
+        "the change requires a minor increment:",
+        "  ins-forecast is exposed to the trust domain unity6g.other",
+        "1.4.0 to 1.5.0 satisfies it",
+    ]
+
+
+EXPOSED_CHANGES: list[tuple[Callable[[dict[str, Any]], Any], str]] = [
+    (lambda d: d["interfaces"].update(exposed=[]), "major"),
+    (lambda d: d["interfaces"]["exposed"][0].update(profile="link-forecast-v2"), "major"),
+    (lambda d: d["interfaces"]["exposed"][0]["trustDomains"].append("unity6g.other"), "minor"),
+]
+SCHEMA_CHANGES: list[tuple[Callable[[dict[str, Any]], Any], str]] = [
+    (
+        lambda d: d["functions"]["ae"]["insightTypes"][0].update(
+            schema="catalog://transport/insight/link-fade-forecast@1.4.0"
+        ),
+        "minor",
+    ),
+    (
+        lambda d: d["functions"]["ae"]["insightTypes"][0].update(
+            schema="catalog://transport/insight/link-fade-forecast@2.0.0"
+        ),
+        "major",
+    ),
+]
+
+
+@settings(max_examples=60, deadline=None)
+@given(
+    budget=st.booleans(),
+    exposed_change=st.none() | st.sampled_from(EXPOSED_CHANGES),
+    schema_change=st.none() | st.sampled_from(SCHEMA_CHANGES),
+)
+def test_fw_3_5_19_the_increment_is_the_largest_its_changes_require(
+    budget: bool,
+    exposed_change: tuple[Callable[[dict[str, Any]], Any], str] | None,
+    schema_change: tuple[Callable[[dict[str, Any]], Any], str] | None,
+) -> None:
+    """Over generated sets of changes to the content and to the exposed contracts, the increment required is
+    the largest each change requires, none for the same content, and patch for content alone."""
+    value = reference()
+    levels = ["none"]
+    if budget:
+        value["operations"]["loopBudget"] = "PT6S"
+        levels.append("patch")
+    for chosen in (exposed_change, schema_change):
+        if chosen is not None:
+            chosen[0](value)
+            levels.append(chosen[1])
+    order = ["none", "patch", "minor", "major"]
+    assert diff(reference(), value).increment == max(levels, key=order.index)

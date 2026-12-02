@@ -78,12 +78,14 @@
   #18): u6g descriptor lint checks the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation
   at once, as text and as SARIF 2.1.0 with the line of each; resolve against the catalog as code or a signed
   snapshot; sign and verify, the content hash over RFC 8785's canonical form and the publisher's detached JWS
-  with Ed25519, by a JWK file or OpenBao's transit engine; keygen. The reference descriptor lints clean after
-  three corrections lint found (its operating mode, the source of its modulation, its signature), and a mutated
-  corpus triggers every rule. Publication with referrers, diff and init follow
+  with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires; and
+  u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as
+  referrers. The reference descriptor lints clean after three corrections lint found (its operating mode, the
+  source of its modulation, its signature), and a mutated corpus triggers every rule. The registration of a
+  published version in the catalog and init follow
 - Next: the lab checks of 0.7, of the Data Continuum and of the monitoring component's source by the laptop
-  session; the reference agent's run on the lab, with VerifyRead; item 0.5's publication with referrers and
-  diff, and the radio metrics naming the monitoring component's source kind; work item 1.1 on the lab node; the
+  session; the reference agent's run on the lab, with VerifyRead; the radio metrics naming the monitoring
+  component's source kind, and the reference descriptor moving to it; work item 1.1 on the lab node; the
   model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster under efid while
   MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
@@ -95,7 +97,7 @@
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
 | 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
-| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; 64 tests, a property test naming [FW] 3.5.16. Publication with referrers, diff and init follow | 2026-12-02 |
+| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The registration in the catalog and init follow | 2026-12-02 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
@@ -308,6 +310,12 @@
   generated orders and forms; the catalog from a signed snapshot, a tampered one and one with findings; the
   commands); make check -> pre-commit all hooks passed, mypy strict no issues in 144 source files, pytest 1278
   passed, cargo test passed, make gen with no drift
+- 2026-12-02, the same branch, diff and publication: tests/test_descriptor_toolchain.py -> 83 passed (the
+  increment of ten kinds of change and [FW] 3.5.19 over 60 generated sets of changes; publication against a
+  stand-in of an OCI registry: the descriptor and its four referrers, a version published once, only a descriptor
+  that verifies, token authentication, a registry without the referrers API, u6g publish over TCP); make check ->
+  pre-commit all hooks passed, mypy strict no issues in 148 source files, pytest 1297 passed, cargo test passed,
+  make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -785,6 +793,10 @@
   polls transport/source/sdn-device-state, the catalog's source of transport/metric/modulation; the content hash
   and the signature are the toolchain's, and the runtime configurations pin the content hash as the descriptor's
   digest (source: implementation, for the owner's approval)
+- 2026-12-02 u6g publish speaks the OCI distribution API v1.1 itself and writes the artifacts ORAS writes (an
+  image manifest with its artifactType, the empty configuration, one layer each, the subject of a referrer), with
+  the artifact types of docs/design/descriptor-toolchain.md; the specification names ORAS, which reads them alike
+  (source: implementation, no new dependency)
 - 2026-12-02 The example descriptor is signed with a key made for it, whose public part alone the repository
   holds (examples/contracts/keys/publishers.json); a change to the descriptor is signed with a new key (source:
   implementation)
