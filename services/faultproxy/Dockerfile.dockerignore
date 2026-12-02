@@ -6,5 +6,6 @@
 !adapters/southbound
 !catalog/transport/binding/tfs-nbi/2.0.0.yaml
 !deploy/lab/controller/check.py
+!deploy/lab/continuum/stream_check.py
 **/__pycache__
 **/*.pyc

@@ -1,5 +1,6 @@
-# The image of the fault proxy u6g-faultproxy, which also carries the TeraFlowSDN adapter and the lab check of the
-# controller path (deploy/lab/controller). Built from the repository's root:
+# The image of the fault proxy u6g-faultproxy. It also carries the TeraFlowSDN adapter and the lab checks
+# of the controller path (deploy/lab/controller) and of the publisher on the Data Continuum
+# (deploy/lab/continuum). Built from the repository's root:
 #
 #   docker build -f services/faultproxy/Dockerfile --build-arg REVISION=$(git rev-parse HEAD) \
 #       -t u6g/faultproxy:$(git rev-parse --short=7 HEAD) .
@@ -26,6 +27,7 @@ RUN pip install --no-deps /src/runtime/python /src/adapters/southbound /src/serv
 
 COPY catalog/transport/binding/tfs-nbi/2.0.0.yaml /etc/u6g/catalog/transport/binding/tfs-nbi/2.0.0.yaml
 COPY deploy/lab/controller/check.py /opt/u6g/check.py
+COPY deploy/lab/continuum/stream_check.py /opt/u6g/continuum-check.py
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin u6g
 USER 10001

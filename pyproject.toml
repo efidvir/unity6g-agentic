@@ -64,6 +64,11 @@ follow_untyped_imports = true
 module = ["grpc_tools", "grpc_tools.*"]
 ignore_missing_imports = true
 
+# aiokafka publishes no type information.
+[[tool.mypy.overrides]]
+module = ["aiokafka", "aiokafka.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 addopts = "-q --strict-markers"
 markers = ["property: guarantees of [FW]", "integration: needs make dev-up"]
