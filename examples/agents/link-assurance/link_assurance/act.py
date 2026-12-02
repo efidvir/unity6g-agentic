@@ -1,18 +1,34 @@
-"""Translate: an intent on a link into the configuration rule of the SDN controller's device service.
+"""Translate: an intent on a link into the configuration rules of the SDN controller's device service.
 
-Each parameter of the intent becomes one rule on the link's interface, set in one device.config.set
-command: the modulation profile on /interface[<link>]/modulation, the transmit power on
-/interface[<link>]/tx-power. The Actuator runs one transaction per target and names its target in the target
-state; a rollback arrives as an intent with the snapshot's values and is translated the same way."""
+Each parameter of the intent becomes the rule its catalog entry names (transport/param/<name>: teraflowsdn),
+set on the interface of each end of the link in one device.config.set command; the adapter of the binding
+replaces <if> with each end's interface. The modulation profile is /interface[name=<if>]/acm, the profile as
+minimum and maximum with adaptive modulation off; the transmit power is /interface[name=<if>]/radio. The
+Actuator runs one transaction per target and names its target in the target state; a rollback arrives as an
+intent with the snapshot's values and is translated the same way."""
 
 import json
+from typing import Any
 
 from u6g.logic.v1 import logic_pb2
 from u6g.sdk import command
 
 OPERATION = "device.config.set"
-RESOURCES = {"profile": ("modulation", "profile"), "powerDbm": ("tx-power", "dbm")}
-"""For each parameter of the action types, the resource of the interface and the key of its value."""
+SET = "CONFIGACTION_SET"
+
+
+def rule(name: str, value: Any) -> dict[str, Any]:
+    """The configuration rule of one parameter of the action types."""
+    if name == "profile":
+        key, fields = "acm", {"min_modulation": value, "max_modulation": value, "adaptive_enabled": False}
+    elif name == "powerDbm":
+        key, fields = "radio", {"tx_power_dbm": value}
+    else:
+        raise KeyError(f"no rule for the parameter {name}")
+    return {
+        "action": SET,
+        "custom": {"resource_key": f"/interface[name=<if>]/{key}", "resource_value": fields},
+    }
 
 
 class Translator:
@@ -22,20 +38,9 @@ class Translator:
         if OPERATION not in request.permitted_operations:
             return answer
         target = request.target_state[0].object if request.target_state else intent["targets"][0]
-        rules = []
-        for name, value in sorted(intent["parameters"].items()):
-            resource, key = RESOURCES[name]
-            rules.append(
-                {
-                    "action": "CONFIGACTION_SET",
-                    "custom": {
-                        "resource_key": f"/interface[{target}]/{resource}",
-                        "resource_value": {key: value},
-                    },
-                }
-            )
+        rules = [rule(name, value) for name, value in sorted(intent["parameters"].items())]
         answer.commands.append(command(OPERATION, target, {"config_rules": rules}))
         return answer
 
 
-__all__ = ["Translator"]
+__all__ = ["Translator", "rule"]

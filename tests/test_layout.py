@@ -53,6 +53,7 @@ SERVICES = [
     "dt",
     "mockctl",
     "mockorch",
+    "faultproxy",
 ]
 ADAPTERS = ["sources", "southbound", "ran", "idmo"]
 

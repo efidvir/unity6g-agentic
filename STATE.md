@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-01, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-02, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -47,11 +47,18 @@
   (38 checks). The run found a wrong audience in the Actuator's example (corrected), a staleness rule of the
   Monitoring System too strict for polled sources (refined), and the Analytics Engine's input-set staleness
   question below
-- Next: work item 0.5, the descriptor toolchain (u6g descriptor lint), under the kit's descriptor checks; work
-  item 1.1 on the lab node once the cluster exists; the model, feature and source gateways of the runtime; the
-  fault proxy and the TeraFlowSDN adapter; the catalog's source kind for the monitoring component. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
-  docs/lab
+- Work item 0.7, the controller path, is coded on branch item-0.7-controller (pull request #15, stacked on
+  #14): the TeraFlowSDN adapter u6g_adapters_southbound.tfs:TfsAdapter, which reads a link's two ends and their
+  rules and configures both through ConfigureDevice, and the fault proxy u6g-faultproxy with its five behaviours
+  on demand, its version path and its image; tested against a stand-in of the northbound interface of v7.0.0,
+  each behaviour leading the Actuator's transaction engine down its path. The check on the lab
+  (deploy/lab/controller) goes to the laptop session in to-laptop/0004; it adds two emulated radios and a link
+  for its length, with the owner's go-ahead
+- Next: the lab check of 0.7 by the laptop session; the source adapter of TeraFlowSDN's monitoring component (the
+  radio KPIs) and VerifyRead on the lab; work item 0.5, the descriptor toolchain (u6g descriptor lint), under
+  the kit's descriptor checks; work item 1.1 on the lab node; the model, feature and source gateways of the
+  runtime. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT
+  RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -59,7 +66,7 @@
 | 0.1 | done | make setup and make check pass locally (Checks below) and in the pipeline: runs 45612680111 (push) and 45612688927 (pull request #1), both success | 2026-11-25 |
 | 0.2 | in progress | the tuple's contracts are done and checked, provisional until [IMPL] 3.2 (pull request #2): make check passes locally (Checks below) and in the pipeline: runs 45619948464 (push) and 45619959912 (pull request #2), both success; the rest of Table 26-1 comes with the items that use it | 2026-11-25 |
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
-| 0.7 | open | unblocked on 2026-12-02: the lab's TeraFlowSDN runs and answers in the cluster (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, on cersrv-029, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn. The laptop session's plan is approved (2026-11-29): one k3d cluster under efid, its store on /local-models/EYEDOL/u6g-k3d; the eight TeraFlowSDN images and the gNB are staged; the fork's context fix is f4748dd. Blocked on the admin's step: inotify limits and SCTP | 2026-11-30 |
+| 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004). Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
@@ -229,6 +236,18 @@
   make check -> pytest 1093 passed, every other step success
 - Pipeline, workflow ci, job check -> success on the push of item-1.8-kit (run 46675893275) and on pull
   request #14 (run 46675963602)
+- 2026-12-02, branch item-0.7-controller (stacked on item-1.8-kit), development container (httpx 0.28.1,
+  starlette 1.10.0, uvicorn 0.54.0): tests/test_controller_path.py -> 54 passed (the adapter's reads and
+  configuration of both ends against the stand-in; nine commands refused with nothing sent; a failure of the
+  device service left unknown; the version path; credentials; the adapter against the catalog's binding and
+  parameters; the reference agent's Translate configuring the link; each of the five behaviours through the
+  proxy, the restore of the first end, a restore that cannot be made; eleven faults refused with their
+  diagnostic; the administration port; an unreadable build record; an unreachable controller; the settings and
+  the build record; the property test of [FW] Chapter 7 over generated behaviours at both ends; each behaviour
+  through the transaction engine; the two ports of one process over TCP; the lab check passing against the
+  stand-in, 14 of 14); the image's installation rehearsed in a clean Python 3.12 environment from
+  requirements.lock and the three packages, pip check clean; make check -> pre-commit all hooks passed, mypy
+  strict no issues in 125 source files, pytest 1148 passed, cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -642,6 +661,18 @@
   requests of the decision log, the proposals of its Section 29.3 and the Analytics Engine's staleness are
   settled then, and until then the code and its provisional contracts stand as written; the specification stays
   in the shared doc, out of this repository (source: owner)
+- 2026-12-02 A command of device.config.set carries the device service's rules in the controller's form, with
+  <if> for the interface; the TeraFlowSDN adapter resolves the link to its two ends and sets the rules on each
+  end's device with its interface, the values as JSON text, and restores the ends it set when a later end
+  refuses; a query answers each catalog parameter on which both ends agree. The reference agent's Translate and
+  its twin follow (source: finding; Annex A.6 leaves the command's body to the binding)
+- 2026-12-02 The fault proxy's version path reports the release the build carries, 7.0.0, from its settings,
+  refusing to start where the release lies outside the catalog binding's versions, with the NBI image's revision
+  from tfs-build-info, whose keys hold revisions and no release (source: finding) [refines: the proxy's version
+  of 2026-11-30]
+- 2026-12-02 TeraFlowSDN's ConfigureDevice re-applies every rule it is given: compute_rules_to_add_delete
+  compares the first character of the stored value with the new value. The adapter counts on the binding's
+  action types being idempotent; the fix is a recommendation for the fork (source: finding)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
