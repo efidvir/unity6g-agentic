@@ -315,20 +315,23 @@
   confirmation at the deadline, replacing [IMPL] 3.2's mediation.awaiting_confirmation; (4) a silent resolver
   ends the call with DEADLINE_EXCEEDED and FAB-RESOLVER-TIMEOUT, which the runtime handles as an unresolved
   conflict; (5) the provisional contracts below become the contracts of the specification, and the list
-  closes -> open
+  closes -> deferred by the owner on 2026-12-02 to the specification's publication
 - 2026-12-01 Whether a snapshot of the specification goes into this repository, which is public, so that coding
-  agents can read it beside the code, or stays in the shared doc alone -> open
+  agents can read it beside the code, or stays in the shared doc alone -> answered on 2026-12-02: it stays in
+  the shared doc until the specification is published, when the work is done
 - 2026-12-01 The Analytics Engine of the example refuses most of its inputs as stale (found by the reference
   run, item 1.8): the freshness of the flow obs-links, PT2S, bounds the greatest age of an event time over the
   whole input set (Sections 10.1 and 10.2), and the input set holds the windows of 10 s and the errored seconds'
   windows of 60 s, so that after the first minute the agent forecasts at the minute's boundaries alone (898 of
   932 inputs refused on the reference replay). Choices: (a) the staleness of an observation counts from the end
   of its next window, so that a window is fresh until its successor is due; (b) the descriptor declares the
-  freshness per metric or per window; (c) the example's freshness becomes PT62S; (d) as it stands -> open
+  freshness per metric or per window; (c) the example's freshness becomes PT62S; (d) as it stands -> deferred by
+  the owner on 2026-12-02 to the specification's publication; the code keeps (d) until then
 - 2026-12-01 The change requests of work items 1.6, 1.7 and 1.4 in the decision log below: the decision,
   actuation and monitoring settings of the runtime configuration, the intent's approval reference, the record of
   a transaction in the state store, FlowService's VerifyRead, the new reason codes, and the rules each runtime
-  settles where the specification leaves them open, for the owner's approval -> open
+  settles where the specification leaves them open, for the owner's approval -> deferred by the owner on
+  2026-12-02 to the specification's publication
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -632,6 +635,10 @@
   spiffe://unity6g.example/d/tx-1/agent/link-assurance-i-0042/act; the example carried the descriptor's whole
   identity, and the mediator's tokens were refused at the last mile (source: specification; a difference from
   it fixed in the example)
+- 2026-12-02 The questions on the specification wait for its publication, when the work is done: the change
+  requests of the decision log, the proposals of its Section 29.3 and the Analytics Engine's staleness are
+  settled then, and until then the code and its provisional contracts stand as written; the specification stays
+  in the shared doc, out of this repository (source: owner)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
