@@ -18,7 +18,9 @@
   gNB and srsUE reached RRC connected without the core. Open: / has 4.0 GiB free and loses 50 to 75 MiB an hour
   (Efi's message to IT is drafted), three of the kubelet's kernel settings fall back at the next reboot, and SCTP
   for the RAN waits for IT's ticket. This session answered the laptop's questions in to-laptop/0002 (2026-11-30)
-  and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7
+  and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7; to-laptop/0005 and 0006
+  add the checks of the Data Continuum and of the monitoring component's source, all in the image built at
+  93e0ca8
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
@@ -62,10 +64,17 @@
   metric's identity, the envelope's JSON, the five headers of Annex A) and publishes it on the domain's topic
   through Kafka (aiokafka), at most or at least once as the binding asks, beside the agent's own bindings. Its lab
   check (deploy/lab/continuum) reads three records back from the lab's stream layer
-- Next: the lab check of 0.7 by the laptop session; the source adapter of TeraFlowSDN's monitoring component (the
-  radio KPIs) and VerifyRead on the lab; work item 0.5, the descriptor toolchain (u6g descriptor lint), under
-  the kit's descriptor checks; work item 1.1 on the lab node; the model, feature and source gateways of the
-  runtime. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT
+- The Monitoring System's source of TeraFlowSDN's monitoring component is on branch item-1.4-tfs-source (pull
+  request #17, stacked on #16): u6g_adapters_sources.tfs:MonitoringComponent opens a KPI for each end of the
+  scope's links and each radio KPI the end declares (SetKpi, MonitorKpi), reads their samples from QuestDB by
+  end and sample type, each once, sets a KPI anew before its window ends and after three periods of silence, and
+  reports its liveness; the catalog holds its source kind, transport/source/sdn-monitoring@1.0.0. Its lab check
+  (deploy/lab/monitoring) adds two emulated radios and a link for its length, with the owner's go-ahead
+- Next: the lab checks of 0.7, of the Data Continuum and of the monitoring component's source by the laptop
+  session; the reference agent's logic for the monitoring component's samples and its run on the lab, with
+  VerifyRead; work item 0.5, the descriptor toolchain (u6g descriptor lint), under the kit's descriptor checks,
+  with the radio metrics naming the new source kind; work item 1.1 on the lab node; the model, feature and source
+  gateways of the runtime. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT
   RIC later) stay in docs/lab
 
 ## Items
@@ -80,7 +89,7 @@
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
-| 1.4 | in progress | the Monitoring System runtime, u6g.ms (pull request #13): the source adapter interface of Annex A.6, opened within the scope view; Collect at each boundary and on demand within its deadline, a failing call leaving its batches waiting; the post-gate of sources, metrics, values and scope (MS-OUT-OF-SCOPE, outOfScopeRecord); tumbling windows aligned to UTC, closed at their boundary and published once; coverage against the view the window opened with, loss against the expected count of the pattern, latency and jitter from event to acquisition, and the flags stale, late, supersededScope, gap and clockOffset; liveness at the health cadence and the four responses to a lost source; VerifyRead in process and over FlowService, each reading published once as evidence. 29 tests, 3 of them property tests naming [FW] 4.3.2 and 4.3.3 and the alignment of windows, and the Actuator verifying through it over gRPC; pipeline runs 46665589578 (push) and 46665599949 (pull request #13), both success. VerifyRead against the lab's TeraFlowSDN and the source adapter of its monitoring component follow with 0.7 The publisher on the Data Continuum (pull request #16): u6g.stream, each observation a record of the domain's topic, keyed by object and metric ([FW] 5.6, a property test), through Kafka; 17 tests, its lab check against a stream layer in memory | 2026-12-02 |
+| 1.4 | in progress | the Monitoring System runtime, u6g.ms (pull request #13): the source adapter interface of Annex A.6, opened within the scope view; Collect at each boundary and on demand within its deadline, a failing call leaving its batches waiting; the post-gate of sources, metrics, values and scope (MS-OUT-OF-SCOPE, outOfScopeRecord); tumbling windows aligned to UTC, closed at their boundary and published once; coverage against the view the window opened with, loss against the expected count of the pattern, latency and jitter from event to acquisition, and the flags stale, late, supersededScope, gap and clockOffset; liveness at the health cadence and the four responses to a lost source; VerifyRead in process and over FlowService, each reading published once as evidence. 29 tests, 3 of them property tests naming [FW] 4.3.2 and 4.3.3 and the alignment of windows, and the Actuator verifying through it over gRPC; pipeline runs 46665589578 (push) and 46665599949 (pull request #13), both success. The publisher on the Data Continuum (pull request #16): u6g.stream, each observation a record of the domain's topic, keyed by object and metric ([FW] 5.6, a property test), through Kafka; 17 tests, its lab check against a stream layer in memory; pipeline runs 46925073433 (push) and 46926565852 (pull request #16), both success. The source of TeraFlowSDN's monitoring component (pull request #17): u6g_adapters_sources.tfs:MonitoringComponent and the source kind transport/source/sdn-monitoring@1.0.0, the radio KPIs of each end of the scope's links through SetKpi and MonitorKpi and their samples from QuestDB, each once; 41 tests, a property test naming [FW] 4.3.3, the runtime acquiring from it, its lab check against stand-ins. VerifyRead against the lab's TeraFlowSDN follows with the reference agent's logic for these samples | 2026-12-02 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
@@ -265,6 +274,21 @@
   the lab check against a stream layer in memory, 7 of 7); the image's installation rehearsed again with
   aiokafka, pip check clean; make check -> pre-commit all hooks passed, mypy strict no issues in 130 source files,
   pytest 1166 passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.4-continuum (run 46925073433) and on pull
+  request #16 (run 46926565852)
+- 2026-12-02, branch item-1.4-tfs-source (stacked on item-1.4-continuum), the fork's monitoring.proto, grpcio
+  and the code mypy-protobuf generates: tests/test_tfs_source.py -> 41 passed (open: a KPI for each end and each
+  sample type read, declared by name or number, every type where none is named, two links on the same ends, the
+  KPIs of the label it replaces deleted and the others kept; twelve failures to open, each MS-SOURCE-SILENT with
+  what failed; the credentials; records: each sample once with its end, type and time, a sample late within the
+  overlap and beyond it, one before the session opened, a record a poll, the liveness following QuestDB and the
+  samples, six answers of QuestDB of another shape, the query's identities; a KPI set anew before its window
+  ends, a silent end with a doubling wait, the device service's restart, a failure to set a KPI anew; [FW] 4.3.3
+  over 60 generated sets of samples written late and polls; the catalog's source kind; the generated code against
+  the .proto; the Monitoring System's runtime acquiring from the adapter on three links; the lab check against
+  the stand-ins over TCP, 9 of 9); the image's installation rehearsed again with the sources package, pip check
+  clean; make check -> pre-commit all hooks passed, mypy strict no issues in 136 source files, pytest 1207
+  passed, cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -710,6 +734,21 @@
   10 s, one each 60 s), about 1.6 a second from 18 keys for the example's three links, and nothing outside the
   cluster reads the stream: the topic's limit of 1 GiB per partition keeps its 7 days (source: finding, answered
   in to-laptop/0004)
+- 2026-12-02 The source kind of TeraFlowSDN's monitoring component enters the catalog as
+  transport/source/sdn-monitoring@1.0.0 (periodicStream, the adapter u6g_adapters_sources.tfs:MonitoringComponent),
+  beside sdn-telemetry@1.0.0, the KPI framework's. The radio metrics name it in their next versions, with the
+  contract transport/contract/link-observation and the examples, when the descriptor toolchain (item 0.5) checks
+  a declared source against its metrics; until then the example's source sdn-telemetry keeps its kind (source:
+  the decision of 2026-11-30)
+- 2026-12-02 TeraFlowSDN's device service samples each device, endpoint and sample type for the KPI monitored
+  last, until that KPI's window ends; the monitoring component monitors a KPI once, MonitorKpi of a KPI monitored
+  before doing nothing even after its window ended or the device service restarted, and has no call that ends a
+  KPI's sampling, DeleteKpi removing its descriptor alone (its later samples are written without device,
+  endpoint and type). So the source adapter reads QuestDB by end and sample type, whichever KPI received the
+  samples, sets a new KPI at each open and deletes only its label's KPIs it replaced, and sets a KPI anew at nine
+  tenths of its window and after three periods of silence. Recommendation to the fork: MonitorKpi of a KPI whose
+  subscription is gone subscribes it again, and a call ends a KPI's sampling (source: finding, the fork at
+  f4748dd)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -727,5 +766,8 @@
 - The development kit's agent file (u6g-agent.yaml) and replay format (cli/u6g_cli/harness/agent.py and
   replay.py), until the specification's Section 24.9 settles them; the reference replay's records of the
   sources sdn-telemetry and radio-counters follow the provisional source kinds
+- The records of the source kind transport/source/sdn-monitoring@1.0.0, {"samples": [...]} with each sample's
+  link, KPI, sample type, device, endpoint, interface, end, time and value (docs/design/monitoring-source.md),
+  until the specification settles a source kind's record
 - schemas/catalog/*.schema.json, the ten kinds of catalog entry, stand in for [IMPL] Annex B until work item
   D.3; their source is [FW] Section 3.6 and guide Section 11.4

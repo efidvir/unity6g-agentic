@@ -7,7 +7,8 @@ It answers the resources the TeraFlowSDN adapter uses as the northbound interfac
   grpc_message_to_json renders them; an identifier is a UUID or a name, resolved as the context resolves it
   (uuid5 in TeraFlowSDN's namespace); an unknown object answers 500, as the gRPC error does through the NBI
 - POST /tfs-api/devices and /tfs-api/links, DELETE /tfs-api/link/<link> and /tfs-api/device/<device>: the
-  objects of the lab check, an emulated device with the endpoints of its _connect/settings rule
+  objects of the lab checks, an emulated device with the endpoints of its _connect/settings rule and their KPI
+  sample types
 - PUT /tfs-api/device/<device>: 400 where the body's device_uuid differs from the path's, 500 where the body
   is no Device (Device(**json) fails: an unknown field, a resource_value that is no string) or the device is
   unknown; otherwise ConfigureDevice: the driver applies each rule set, then each rule's fields are merged
@@ -25,6 +26,9 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
+from u6g_adapters_sources.tfs import SAMPLE_TYPES
+
+SAMPLE_TYPE_NAMES = {number: name for name, number in SAMPLE_TYPES.items()}
 
 NAMESPACE_TFS = uuid.UUID("200e3a1f-2223-534f-a100-758e29c37f40")
 CONTEXT = "admin"
@@ -83,7 +87,15 @@ class Standin:
 
     # The context
 
-    def add_device(self, name: str, endpoints: Sequence[str], rules: Mapping[str, Mapping[str, Any]]) -> str:
+    def add_device(
+        self,
+        name: str,
+        endpoints: Sequence[str],
+        rules: Mapping[str, Mapping[str, Any]],
+        sample_types: Sequence[str | int] = (),
+    ) -> str:
+        """An emulated radio with its endpoints, each declaring the KPI sample types given, and its rules. The
+        context renders a sample type by its name, here by its number where the stand-in knows no name."""
         device = tfs_uuid(name)
         device_id = {"device_uuid": {"uuid": device}}
         self.devices[device] = {
@@ -113,7 +125,9 @@ class Standin:
                     },
                     "name": endpoint,
                     "endpoint_type": "radio",
-                    "kpi_sample_types": [],
+                    "kpi_sample_types": [
+                        SAMPLE_TYPE_NAMES.get(t, t) if isinstance(t, int) else t for t in sample_types
+                    ],
                     "endpoint_location": {},
                     "capabilities": {},
                 }
@@ -164,7 +178,8 @@ class Standin:
         return JSONResponse({"context_ids": [{"context_uuid": {"uuid": tfs_uuid(CONTEXT)}}]})
 
     async def add_devices(self, request: Request) -> Response:
-        """AddDevice of each device, the emulated driver's endpoints from its _connect/settings rule."""
+        """AddDevice of each device, the emulated driver's endpoints and their KPI sample types from its
+        _connect/settings rule."""
         body = await request.json()
         added = []
         for device in body.get("devices", body) if isinstance(body, dict) else body:
@@ -172,13 +187,16 @@ class Standin:
             if tfs_uuid(name) in self.devices:
                 return _error(500)
             endpoints: list[str] = []
+            types: list[int] = []
             for rule in device.get("device_config", {}).get("config_rules", []):
                 custom = rule.get("custom", {})
                 if custom.get("resource_key") == "_connect/settings":
                     value = custom["resource_value"]
                     settings = json.loads(value) if isinstance(value, str) else value
                     endpoints = [str(e["uuid"]) for e in settings.get("endpoints", [])]
-            added.append({"device_uuid": {"uuid": self.add_device(name, endpoints, {})}})
+                    declared = (e.get("sample_types", []) for e in settings.get("endpoints", []))
+                    types = sorted({int(n) for each in declared for n in each})
+            added.append({"device_uuid": {"uuid": self.add_device(name, endpoints, {}, types)}})
         return JSONResponse(added)
 
     async def add_links(self, request: Request) -> Response:

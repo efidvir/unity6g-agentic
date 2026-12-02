@@ -59,6 +59,6 @@ partition and in order.
 
 ## What is left for later items
 
-The binding manager's routes and the consumers' side of the stream (item 1.9); the source of TeraFlowSDN's
-monitoring component, whose radio KPIs the lab's Monitoring System observes (item 1.4); mutual TLS and the access
-control lists of the specification's Section 15.8 on the stream layer.
+The binding manager's routes and the consumers' side of the stream (item 1.9); mutual TLS and the access control
+lists of the specification's Section 15.8 on the stream layer. The source of TeraFlowSDN's monitoring component,
+whose radio KPIs the lab's Monitoring System observes, is in `docs/design/monitoring-source.md`.

@@ -1891,11 +1891,19 @@ name = "u6g-adapters-sources"
 version = "0.1.0"
 source = { editable = "adapters/sources" }
 dependencies = [
+    { name = "grpcio" },
+    { name = "httpx" },
+    { name = "protobuf" },
     { name = "u6g" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+requires-dist = [
+    { name = "grpcio", specifier = ">=1.85.4" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "protobuf", specifier = ">=7.35.1,<8" },
+    { name = "u6g", editable = "runtime/python" },
+]
 
 [[package]]
 name = "u6g-adapters-southbound"

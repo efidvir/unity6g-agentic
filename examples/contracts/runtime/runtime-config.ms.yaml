@@ -2,7 +2,9 @@
 # the agent host at /etc/u6g/runtime.yaml, one per capability and generation; the monitoring settings are
 # resolved from the descriptor (examples/contracts/descriptor/link-assurance.yaml: the monitoring function and
 # its windows, the observation scope, the failure policy) and from the catalog's source kinds and metrics.
-# The source kind of TeraFlowSDN's monitoring component is provisional until the catalog holds it (STATE.md).
+# The source sdn-telemetry names the adapter of TeraFlowSDN's monitoring component, whose source kind the catalog
+# holds as transport/source/sdn-monitoring@1.0.0; the kind changes here with the radio metrics' next versions,
+# which name it (STATE.md).
 instance: tx-1/example.link-assurance/i-0042
 capability: ms
 generation: 4

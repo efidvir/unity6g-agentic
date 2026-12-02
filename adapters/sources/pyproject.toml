@@ -4,6 +4,9 @@ version = "0.1.0"
 description = "Source adapters of the Monitoring System, one module per source kind"
 requires-python = ">=3.12"
 dependencies = [
+    "grpcio>=1.85.4",
+    "httpx>=0.28",
+    "protobuf>=7.35.1,<8",
     "u6g",
 ]
 

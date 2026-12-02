@@ -728,7 +728,8 @@ def test_the_images_requirements_are_those_of_the_lock() -> None:
     if uv is None:
         pytest.skip("uv is not installed")
     command = [uv, "export", "--frozen", "--no-dev", "--no-emit-workspace"]
-    command += ["--package", "u6g-faultproxy", "--package", "u6g-adapters-southbound"]
+    for package in ("u6g-faultproxy", "u6g-adapters-southbound", "u6g-adapters-sources"):
+        command += ["--package", package]
     found = subprocess.run(command, capture_output=True, text=True, check=True, cwd=ROOT)  # noqa: S603 - uv, from the PATH
 
     def pins(text: str) -> list[str]:

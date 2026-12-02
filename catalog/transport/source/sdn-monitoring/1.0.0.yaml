@@ -1,0 +1,25 @@
+kind: SourceKind
+id: transport/source/sdn-monitoring
+version: 1.0.0
+owner: transport-domain
+description: KPIs of the transport SDN controller's monitoring component
+deprecated: false
+protocol: 'TeraFlowSDN''s monitoring component (gRPC MonitoringService): a KPI per endpoint and KPI sample type
+  (SetKpi), sampled by the device service at the interval the Monitoring System asks for within a monitoring window
+  (MonitorKpi); its samples read from the metrics database, QuestDB''s table tfs_monitoring_kpis over its REST
+  interface (GET /exec), by device, endpoint and sample type'
+readOnly: true
+patterns:
+- periodicStream
+adapter: u6g_adapters_sources.tfs:MonitoringComponent
+provenance:
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@f4748dd: proto/monitoring.proto MonitoringService SetKpi, DeleteKpi, GetKpiDescriptorList
+    and MonitorKpi; src/monitoring/service/MonitoringServiceServicerImpl.py'
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@f4748dd: src/monitoring/service/MetricsDBTools.py create_table and write_KPI'
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@f4748dd: src/device/service/monitoring/MonitoringLoops.py add_kpi and _export;
+    src/device/service/Tools.py subscribe_kpi and populate_endpoint_monitoring_resources'
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@f4748dd: src/device/service/drivers/ceragon/CeragonDriver.py SubscribeState'

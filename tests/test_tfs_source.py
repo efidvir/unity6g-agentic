@@ -1,0 +1,822 @@
+"""The source adapter of TeraFlowSDN's monitoring component (u6g_adapters_sources.tfs), against stand-ins of
+the northbound interface, the monitoring component with the device service behind it, and QuestDB.
+
+- open: a new KPI for each end of the scope's links and each sample type the end declares and the adapter
+  reads, monitored at the source's interval for the adapter's window; the KPIs of the adapter's label it
+  replaces are deleted, others stay.
+- records: the samples of the session's ends and types, whichever KPI received them, each read once with its
+  time, a sample written late within the overlap read too ([FW] 4.3.3: the Monitoring System counts loss
+  against what arrives, so a sample counted twice hides a loss and a sample missed makes one).
+- A KPI is set anew before its window ends, and after three periods without a sample of its end, the wait
+  doubling while the end stays silent; the device service's restart is recovered from.
+- Each failure to open raises MS-SOURCE-SILENT with what failed; a failing poll loses the liveness until a
+  poll succeeds.
+- The catalog's source kind names the adapter; the generated code follows the .proto; the Monitoring System's
+  runtime acquires from the adapter; the lab check passes against the stand-ins over TCP."""
+
+import asyncio
+import base64
+import importlib.util
+import json
+import shutil
+import sys
+import threading
+import time
+from collections.abc import AsyncGenerator, AsyncIterator, Coroutine, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, cast
+
+import httpx
+import pytest
+import yaml
+from google.protobuf import timestamp_pb2
+from google.protobuf.message import Message
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from test_ms_runtime import Bindings, FakeSource, config
+from tfs_monitoring_standin import Monitoring, Questdb, Resource, Row, serve
+from tfs_standin import Standin, tfs_uuid
+from u6g.act.adapter import BindingFault
+from u6g.common.v1 import common_pb2
+from u6g.logic.v1 import logic_pb2
+from u6g.ms import MonitoringEvent, MonitoringRuntime
+from u6g.ms.source import Credentials, SourceDecl, SourceRecord, load_source
+from u6g.runtime import FaultKind, FaultLog
+from u6g_adapters_sources.tfs import KIND, SAMPLE_TYPES, MonitoringComponent, Session, Target
+from u6g_adapters_sources.tfs import gen as tfs_gen
+from u6g_adapters_sources.tfs.component import COLUMNS, iso
+
+ROOT = Path(__file__).resolve().parents[1]
+T0 = datetime(2026, 12, 2, 10, 0, 0, tzinfo=UTC)
+LABEL = "la-i0042"
+RX = "KPISAMPLETYPE_RADIO_RX_LEVEL_DBM"
+MSE = "KPISAMPLETYPE_RADIO_MSE_DB"
+ORDER = "KPISAMPLETYPE_RADIO_TX_MODULATION_ORDER"
+PACKETS = "KPISAMPLETYPE_PACKETS_RECEIVED"
+DECLARED = (RX, MSE, ORDER, PACKETS)
+READ = (RX, MSE)
+RADIOS: dict[str, tuple[tuple[str, str], tuple[str, str]]] = {
+    "link-0041": (("radio-41a", "rf-41a"), ("radio-41b", "rf-41b")),
+    "link-0042": (("radio-42a", "rf-42a"), ("radio-42b", "rf-42b")),
+    "link-0057": (("radio-57a", "rf-57a"), ("radio-57b", "rf-57b")),
+}
+
+
+def run(work: Coroutine[Any, Any, None]) -> None:
+    asyncio.run(work)
+
+
+class Clock:
+    """The adapter's clock and the device service's, in seconds."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+class Wall:
+    def __init__(self) -> None:
+        self.now = T0
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def resource(device: str, endpoint: str, sample_type: str) -> Resource:
+    device_uuid = tfs_uuid(device)
+    return (device_uuid, tfs_uuid(endpoint, prefix=device_uuid), SAMPLE_TYPES[sample_type])
+
+
+def key_of(device: str, endpoint: str, sample_type: str) -> tuple[str, str, str]:
+    device_uuid, endpoint_uuid, _ = resource(device, endpoint, sample_type)
+    return (device_uuid, endpoint_uuid, sample_type)
+
+
+def scope(*links: str) -> common_pb2.ScopeView:
+    view = common_pb2.ScopeView(version=37)
+    view.objects["mw-link"].ids.extend(links)
+    return view
+
+
+def decl(interval: float | None = 1.0, pattern: str = "periodicStream") -> SourceDecl:
+    return SourceDecl("sdn-telemetry", KIND, pattern, interval)
+
+
+@dataclass
+class Lab:
+    nbi: Standin
+    questdb: Questdb
+    monitoring: Monitoring
+    adapter: MonitoringComponent
+    clock: Clock
+    wall: Wall
+
+    async def open(self, *links: str, interval: float = 1.0) -> Session:
+        return await self.adapter.open(decl(interval), scope(*(links or ("link-0041",))), Credentials())
+
+    def tick(self, seconds: float = 1.0, *, sample: bool = True) -> list[Row]:
+        """Time passes on both clocks; the device service samples each subscription at the new time."""
+        self.clock.now += seconds
+        self.wall.now += timedelta(seconds=seconds)
+        return self.monitoring.sample(self.wall.now, value_of) if sample else []
+
+
+def value_of(found: Resource) -> float:
+    """A value of its own for each end and type: the end's device decides the tens, the type the units."""
+    device, _, number = found
+    return -40.0 - 10 * (int(device[:2], 16) % 3) - number % 10
+
+
+@asynccontextmanager
+async def lab(
+    *,
+    links: Sequence[str] = ("link-0041",),
+    declared: Sequence[str | int] = DECLARED,
+    offered: set[Resource] | None = None,
+    nbi_transport: httpx.AsyncBaseTransport | None = None,
+    real_time: bool = False,
+    **options: Any,
+) -> AsyncIterator[Lab]:
+    """The stand-ins and the adapter on them, on virtual clocks, or on the time of day where real_time."""
+    nbi = Standin()
+    for name in links:
+        for device, endpoint in RADIOS[name]:
+            nbi.add_device(device, [endpoint], {}, sample_types=declared)
+        nbi.add_link(name, RADIOS[name])
+    questdb = Questdb()
+    clock, wall = Clock(), Wall()
+    monitoring = Monitoring(questdb, offered, clock=time.monotonic if real_time else clock)
+    server, address = await serve(monitoring)
+    settings_: dict[str, Any] = {"sample_types": READ, "window_s": 600.0, "overlap_s": 5.0, **options}
+    adapter = MonitoringComponent(
+        "http://nbi",
+        address,
+        "http://questdb",
+        label=settings_.pop("label", LABEL),
+        nbi_transport=nbi_transport or httpx.ASGITransport(nbi.app),
+        questdb_transport=httpx.ASGITransport(questdb.app),
+        wall=None if real_time else wall,
+        clock=None if real_time else clock,
+        **settings_,
+    )
+    try:
+        yield Lab(nbi, questdb, monitoring, adapter, clock, wall)
+    finally:
+        await adapter.aclose()
+        await server.stop(None)
+
+
+def held(session: Session) -> dict[tuple[str, str, str], str]:
+    return {key: kpi.kpi for key, kpi in session.kpis.items()}
+
+
+# Open
+
+
+def test_open_sets_a_kpi_for_each_end_and_each_sample_type_it_reads() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            session = await found.open()
+            ends = RADIOS["link-0041"]
+            assert set(session.kpis) == {key_of(d, e, t) for d, e in ends for t in READ}
+            descriptors = found.monitoring.descriptors
+            assert sorted(d.kpi_description for d in descriptors.values()) == sorted(
+                f"{LABEL} link-0041 {e} {t}" for _, e in ends for t in READ
+            )
+            for key, kpi in held(session).items():
+                descriptor = descriptors[kpi]
+                assert descriptor.device_id.device_uuid.uuid == key[0]
+                assert descriptor.endpoint_id.device_id.device_uuid.uuid == key[0]
+                assert descriptor.endpoint_id.endpoint_uuid.uuid == key[1]
+                assert descriptor.kpi_sample_type == SAMPLE_TYPES[key[2]]
+                assert descriptor.endpoint_id.topology_id.topology_uuid.uuid == tfs_uuid("admin")
+                assert found.monitoring.subscriptions[(key[0], key[1], SAMPLE_TYPES[key[2]])][0] == kpi
+            requests = {(r.monitoring_window_s, r.sampling_rate_s) for r in found.monitoring.requests}
+            assert requests == {(600.0, 1.0)}
+            assert [t.interface for t in session.targets[key_of(*ends[1], RX)]] == ["rf-41b"]
+            assert session.floor == T0 and session.since == T0
+
+    run(main())
+
+
+def test_the_sample_types_an_end_declares_by_number_are_read_alike() -> None:
+    async def main() -> None:
+        async with lab(declared=(801, 804, 806)) as found:
+            session = await found.open()
+            assert {key[2] for key in session.kpis} == set(READ)
+
+    run(main())
+
+
+def test_every_sample_type_the_adapter_knows_is_read_where_none_is_named() -> None:
+    async def main() -> None:
+        async with lab(sample_types=None) as found:
+            session = await found.open()
+            assert {key[2] for key in session.kpis} == set(DECLARED)
+
+    run(main())
+
+
+def test_two_links_on_the_same_ends_share_their_kpis_and_each_has_the_samples() -> None:
+    """Two links of the scope view on the same ends: one KPI a key, each sample read for each link."""
+
+    async def main() -> None:
+        async with lab(sample_types=(RX,)) as found:
+            found.nbi.add_link("link-0041-protect", RADIOS["link-0041"])
+            session = await found.adapter.open(decl(), scope("link-0041", "link-0041-protect"), Credentials())
+            assert len(session.kpis) == 2 and len(found.monitoring.descriptors) == 2
+            found.tick()
+            samples = await found.adapter.poll(session)
+            assert sorted(s["object"] for s in samples) == [
+                "link-0041",
+                "link-0041",
+                *["link-0041-protect"] * 2,
+            ]
+
+    run(main())
+
+
+def test_open_deletes_the_kpis_of_its_label_it_replaces_and_leaves_the_others() -> None:
+    async def main() -> None:
+        async with lab(links=("link-0041", "link-0042")) as found:
+            device, endpoint, _ = key_of(*RADIOS["link-0041"][0], RX)
+            other = found.adapter._descriptor(Target("link-0041", device, endpoint, "rf-41a", RX, 0))
+            other.kpi_description = f"another-agent link-0041 rf-41a {RX}"
+            another = (await found.monitoring.SetKpi(other, None)).kpi_id.uuid
+            elsewhere = await found.open("link-0042")
+            first = await found.open("link-0041")
+            second = await found.open("link-0041")
+            assert all(int(second.kpis[k].kpi) > int(kpi) for k, kpi in held(first).items())
+            kept = set(held(second).values()) | set(held(elsewhere).values()) | {another}
+            assert set(found.monitoring.descriptors) == kept
+            rows = found.tick()
+            assert {r.kpi for r in rows} == set(held(second).values()) | set(held(elsewhere).values())
+            assert all(r.sample_type != "UNKNOWN" for r in rows)
+            assert len(await found.adapter.poll(first)) == 4, "the first session reads the second's samples"
+
+    run(main())
+
+
+@pytest.mark.parametrize(
+    ("arrange", "expected"),
+    [
+        ({"scope": ("link-9999",)}, "GET /tfs-api/link/link-9999 answered 500"),
+        ({"declared": (PACKETS,)}, "holds no end declaring a sample type the adapter reads"),
+        ({"failing": "SetKpi"}, "UNAVAILABLE"),
+        ({"failing": "MonitorKpi"}, "UNAVAILABLE"),
+        ({"offered": set()}, "MonitorDeviceKpi: the device does not sample"),
+        ({"window_s": 3.0}, "the window of 3.0 s holds no more than 3.0 s of silence"),
+        ({"interval": None}, "declares no interval to sample at"),
+        ({"pattern": "poll"}, "acquires by poll"),
+        ({"creds": {"user": "reader"}}, "the credentials hold a username and a password, or a token"),
+        ({"device": "x' OR '1'='1"}, "no UUID at device_id.device_uuid.uuid"),
+        ({"unreachable": True}, "ConnectError"),
+        ({"overlap_s": 5000.0}, "over half its limit of 10000"),
+    ],
+)
+def test_each_failure_to_open_raises_ms_source_silent_with_what_failed(
+    arrange: Mapping[str, Any], expected: str
+) -> None:
+    async def refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("the northbound interface is not reachable", request=request)
+
+    async def main() -> None:
+        options: dict[str, Any] = {k: arrange[k] for k in ("window_s", "overlap_s") if k in arrange}
+        if "unreachable" in arrange:
+            options["nbi_transport"] = httpx.MockTransport(refuse)
+        async with lab(
+            declared=arrange.get("declared", DECLARED), offered=arrange.get("offered"), **options
+        ) as found:
+            if "failing" in arrange:
+                found.monitoring.failing.add(arrange["failing"])
+            if "device" in arrange:
+                found.nbi.links[tfs_uuid("link-0041")]["link_endpoint_ids"][0]["device_id"]["device_uuid"][
+                    "uuid"
+                ] = arrange["device"]
+            with pytest.raises(BindingFault) as raised:
+                await found.adapter.open(
+                    decl(arrange.get("interval", 1.0), arrange.get("pattern", "periodicStream")),
+                    scope(*arrange.get("scope", ("link-0041",))),
+                    Credentials(arrange.get("creds", {})),
+                )
+            assert raised.value.reason == "MS-SOURCE-SILENT"
+            assert expected in raised.value.detail
+
+    run(main())
+
+
+@pytest.mark.parametrize(
+    ("values", "header"),
+    [
+        (
+            {"username": "reader", "password": "s3cret"},
+            "Basic " + base64.b64encode(b"reader:s3cret").decode(),
+        ),
+        ({"token": "t0ken"}, "Bearer t0ken"),
+        ({}, None),
+    ],
+)
+def test_the_generations_credentials_reach_the_northbound_interface(
+    values: Mapping[str, str], header: str | None
+) -> None:
+    class Recording(httpx.AsyncBaseTransport):
+        """The northbound interface's requests, on their way to the stand-in."""
+
+        def __init__(self) -> None:
+            self.inner: httpx.AsyncBaseTransport | None = None
+            self.seen: list[str | None] = []
+
+        async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+            assert self.inner is not None
+            self.seen.append(request.headers.get("authorization"))
+            return await self.inner.handle_async_request(request)
+
+    async def main() -> None:
+        recording = Recording()
+        async with lab(nbi_transport=recording) as found:
+            recording.inner = httpx.ASGITransport(found.nbi.app)
+            await found.adapter.open(decl(), scope("link-0041"), Credentials(values))
+            assert recording.seen and set(recording.seen) == {header}
+
+    run(main())
+
+
+# Records
+
+
+def test_each_sample_is_read_once_with_its_end_its_type_and_its_time() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            session = await found.open()
+            found.tick()
+            found.tick()
+            first = await found.adapter.poll(session)
+            assert len(first) == 8 and [s["at"] for s in first] == sorted(s["at"] for s in first)
+            assert {s["at"] for s in first} == {"2026-12-02T10:00:01.000Z", "2026-12-02T10:00:02.000Z"}
+            device, endpoint = RADIOS["link-0041"][1]
+            one = next(s for s in first if s["interface"] == endpoint and s["sampleType"] == MSE)
+            kpi = held(session)[key_of(device, endpoint, MSE)]
+            assert one == {
+                "object": "link-0041",
+                "kpi": kpi,
+                "sampleType": MSE,
+                "device": tfs_uuid(device),
+                "endpoint": tfs_uuid(endpoint, prefix=tfs_uuid(device)),
+                "interface": endpoint,
+                "end": 1,
+                "at": "2026-12-02T10:00:01.000Z",
+                "value": value_of(resource(device, endpoint, MSE)),
+            }
+            assert await found.adapter.poll(session) == []
+            found.tick()
+            assert {s["at"] for s in await found.adapter.poll(session)} == {"2026-12-02T10:00:03.000Z"}
+            assert all("UNKNOWN" not in q for q in found.questdb.queries)
+
+    run(main())
+
+
+def test_a_sample_written_late_is_read_within_the_overlap_and_left_beyond_it() -> None:
+    async def main() -> None:
+        async with lab(sample_types=(RX,)) as found:
+            session = await found.open()
+            device, endpoint = RADIOS["link-0041"][0]
+            key = key_of(device, endpoint, RX)
+            kpi = held(session)[key]
+            found.tick(10)
+            assert len(await found.adapter.poll(session)) == 2
+            late = Row(kpi, "RADIO_RX_LEVEL_DBM", key[0], key[1], T0 + timedelta(seconds=7), -41.0)
+            later = Row(kpi, "RADIO_RX_LEVEL_DBM", key[0], key[1], T0 + timedelta(seconds=4), -42.0)
+            found.questdb.rows += [late, later]
+            read = await found.adapter.poll(session)
+            assert [(s["at"], s["value"]) for s in read] == [("2026-12-02T10:00:07.000Z", -41.0)]
+            assert await found.adapter.poll(session) == []
+
+    run(main())
+
+
+def test_a_sample_written_before_the_session_opened_is_left() -> None:
+    async def main() -> None:
+        async with lab(sample_types=(RX,)) as found:
+            key = key_of(*RADIOS["link-0041"][0], RX)
+            found.questdb.rows.append(Row("1", "RADIO_RX_LEVEL_DBM", key[0], key[1], T0, -40.0))
+            found.questdb.rows.append(
+                Row("1", "RADIO_RX_LEVEL_DBM", key[0], key[1], T0 - timedelta(seconds=2), -40.0)
+            )
+            session = await found.open()
+            assert await found.adapter.poll(session) == []
+
+    run(main())
+
+
+def test_records_carry_one_json_document_a_poll_and_liveness_follows_questdb() -> None:
+    async def main() -> None:
+        async with lab(sample_types=(RX,), poll_s=0.01) as found:
+            session = await found.open(interval=0.01)
+            stream = cast(AsyncGenerator[SourceRecord, None], found.adapter.records(session))
+            found.questdb.failing = True
+            pending = asyncio.ensure_future(anext(stream))
+            await asyncio.sleep(0.05)
+            lost = await found.adapter.liveness(session)
+            assert not lost.alive and lost.detail.startswith("QuestDB answered 503")
+            found.questdb.failing = False
+            found.tick(0.001)
+            record = await asyncio.wait_for(pending, 2)
+            document = json.loads(record.data)
+            assert record.source == "sdn-telemetry" and record.content_type == "application/json"
+            assert record.event is None and [s["sampleType"] for s in document["samples"]] == [RX, RX]
+            alive = await found.adapter.liveness(session)
+            assert alive.alive and alive.last == T0 + timedelta(seconds=0.001)
+            await stream.aclose()
+
+    run(main())
+
+
+def test_liveness_is_lost_after_three_periods_without_a_sample() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            session = await found.open()
+            assert (await found.adapter.liveness(session)).alive, "a session younger than three periods"
+            found.tick(3.5, sample=False)
+            silent = await found.adapter.liveness(session)
+            assert not silent.alive and silent.detail == "no sample within 3.0 s" and silent.last is None
+            found.tick()
+            await found.adapter.poll(session)
+            assert (await found.adapter.liveness(session)).alive
+            await found.adapter.close(session)
+
+    run(main())
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [
+        (httpx.Response(400, json={"error": "unexpected token"}), "QuestDB answered 400"),
+        (httpx.Response(200, text="<html>"), "QuestDB answered no JSON"),
+        (httpx.Response(200, json=[1, 2]), "QuestDB answered the columns None"),
+        (
+            httpx.Response(200, json={"columns": [{"name": "kpi_id"}], "dataset": []}),
+            "the columns ['kpi_id']",
+        ),
+        (
+            httpx.Response(200, json={"columns": [{"name": c} for c in COLUMNS], "dataset": [["1", "x"]]}),
+            "rows of another shape",
+        ),
+    ],
+)
+def test_an_answer_of_questdb_of_another_shape_fails_the_poll(answer: httpx.Response, expected: str) -> None:
+    async def main() -> None:
+        async with lab() as found:
+            session = await found.open()
+            found.adapter._questdb._transport = httpx.MockTransport(lambda _: answer)
+            with pytest.raises(BindingFault) as raised:
+                await found.adapter.poll(session)
+            assert raised.value.reason == "MS-SOURCE-SILENT" and expected in raised.value.detail
+
+    run(main())
+
+
+def test_a_time_questdb_answers_that_does_not_parse_fails_the_poll() -> None:
+    async def main() -> None:
+        async with lab(sample_types=(RX,)) as found:
+            session = await found.open()
+            key = next(iter(session.kpis))
+            row = ["1", key[0], key[1], "RADIO_RX_LEVEL_DBM", "yesterday", -40.0]
+            body = {"columns": [{"name": c} for c in COLUMNS], "dataset": [row]}
+            found.adapter._questdb._transport = httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+            with pytest.raises(BindingFault, match="QuestDB answered the time 'yesterday'"):
+                await found.adapter.poll(session)
+
+    run(main())
+
+
+def test_the_query_names_only_the_identities_it_checked() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            device = tfs_uuid("radio-41a")
+            sql = found.adapter.query(
+                [(device, "x') OR ('1'='1", RX), ("'; DROP TABLE t; --", device, "KPISAMPLETYPE_X")], T0
+            )
+            assert "DROP" not in sql and "OR ('1'" not in sql and "KPISAMPLETYPE_X" not in sql
+            assert f"device_id IN ('{device}')" in sql and "kpi_sample_type IN ('RADIO_RX_LEVEL_DBM')" in sql
+            assert "timestamp > '2026-12-02T10:00:00.000000Z' ORDER BY timestamp LIMIT 10000" in sql
+
+    run(main())
+
+
+# Setting a KPI anew
+
+
+def test_a_kpi_is_set_anew_before_its_window_ends() -> None:
+    async def main() -> None:
+        async with lab(window_s=100.0) as found:
+            session = await found.open(interval=30.0)
+            before = held(session)
+            found.tick(89)
+            assert len(await found.adapter.poll(session)) == 4
+            assert await found.adapter.renew(session) == 0
+            found.tick(1)
+            await found.adapter.poll(session)
+            assert await found.adapter.renew(session) == 4 and session.renewed == 4
+            after = held(session)
+            assert all(int(after[k]) > int(before[k]) for k in before)
+            assert set(found.monitoring.descriptors) == set(after.values())
+            rows = found.tick(1)
+            assert {r.kpi for r in rows} == set(after.values())
+            assert {s["kpi"] for s in await found.adapter.poll(session)} == set(after.values())
+
+    run(main())
+
+
+def test_a_silent_end_is_set_anew_with_a_wait_that_doubles_until_it_speaks() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            session = await found.open()
+            device, endpoint = RADIOS["link-0041"][0]
+            quiet = resource(device, endpoint, RX)
+            found.monitoring.silent.add(quiet)
+            key = key_of(device, endpoint, RX)
+            renewed_at = []
+            for second in range(1, 50):
+                found.tick()
+                await found.adapter.poll(session)
+                before = session.kpis[key].kpi
+                await found.adapter.renew(session)
+                if session.kpis[key].kpi != before:
+                    renewed_at.append(second)
+                if second == 40:
+                    found.monitoring.silent.discard(quiet)
+            assert renewed_at == [4, 10, 22], "three periods, then waits of 6 and 12 s, then its samples"
+            assert session.kpis[key].wait == 3.0 and session.renewed == 3
+            others = [k for k in session.kpis if k != key]
+            assert all(int(session.kpis[k].kpi) <= 4 for k in others), "the other ends kept their KPIs"
+
+    run(main())
+
+
+def test_a_restart_of_the_device_service_is_recovered_from() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            session = await found.open()
+            found.tick()
+            assert len(await found.adapter.poll(session)) == 4
+            found.monitoring.restart_device_service()
+            for _ in range(4):
+                assert found.tick() == []
+                await found.adapter.poll(session)
+                await found.adapter.renew(session)
+            assert session.renewed == 4 and len(found.monitoring.subscriptions) == 4
+            rows = found.tick()
+            assert {r.kpi for r in rows} == set(held(session).values())
+            assert len(await found.adapter.poll(session)) == 4
+            assert all(r.sample_type != "UNKNOWN" for r in found.questdb.rows)
+
+    run(main())
+
+
+def test_a_failure_to_set_a_kpi_anew_doubles_the_wait_and_leaves_its_detail() -> None:
+    async def main() -> None:
+        async with lab(sample_types=(RX,)) as found:
+            session = await found.open()
+            found.monitoring.failing.add("SetKpi")
+            tried = []
+            for second in range(1, 12):
+                found.tick(sample=False)
+                calls = len(found.monitoring.calls)
+                await found.adapter.renew(session)
+                if len(found.monitoring.calls) > calls:
+                    tried.append(second)
+            assert tried == [4, 10], "both keys at once, then after a wait of 6 s"
+            assert session.detail.startswith("setting the KPI of link-0041 rf-41")
+            assert "UNAVAILABLE" in session.detail and session.renewed == 0
+
+    run(main())
+
+
+# [FW] 4.3.3
+
+
+@settings(max_examples=60, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    samples=st.lists(
+        st.tuples(st.integers(0, 3), st.integers(1, 120_000), st.integers(0, 5_000)),
+        min_size=1,
+        max_size=40,
+        unique_by=lambda s: (s[0], s[1]),
+    ),
+    polls=st.lists(st.integers(0, 130_000), min_size=1, max_size=30),
+)
+def test_fw_4_3_3_each_sample_reaches_the_monitoring_system_once(
+    samples: list[tuple[int, int, int]], polls: list[int]
+) -> None:
+    """Over generated samples of four ends and types, written up to the overlap after their time, and polls at
+    generated times: every sample is read, once."""
+
+    async def main() -> None:
+        questdb = Questdb()
+        clock = Clock()
+        adapter = MonitoringComponent(
+            "http://nbi",
+            "127.0.0.1:9",
+            "http://questdb",
+            label=LABEL,
+            overlap_s=5.0,
+            questdb_transport=httpx.ASGITransport(questdb.app),
+            clock=clock,
+        )
+        ends = RADIOS["link-0041"]
+        keys = [key_of(d, e, t) for d, e in ends for t in READ]
+        targets = {k: [Target("link-0041", k[0], k[1], "rf", k[2], 0)] for k in keys}
+        session = Session(decl(), 1.0, targets, {}, clock(), T0, T0)
+
+        def row(k: int, at: int) -> Row:
+            device, endpoint, sample_type = keys[k]
+            name = sample_type.removeprefix("KPISAMPLETYPE_")
+            return Row("1", name, device, endpoint, T0 + timedelta(milliseconds=at), float(k))
+
+        written = sorted(
+            ((T0 + timedelta(milliseconds=at + delay), row(k, at)) for k, at, delay in samples),
+            key=lambda pair: pair[0],
+        )
+        delivered: list[tuple[str, str, str, str]] = []
+        for moment in sorted({*polls, 140_000}):
+            now = T0 + timedelta(milliseconds=moment)
+            clock.now = 1000.0 + moment / 1000
+            questdb.rows += [row for visible, row in written if visible <= now and row not in questdb.rows]
+            for sample in await adapter.poll(session):
+                delivered.append((sample["device"], sample["endpoint"], sample["sampleType"], sample["at"]))
+        await adapter.aclose()
+        expected = sorted((*keys[k], iso(T0 + timedelta(milliseconds=at))) for k, at, _ in samples)
+        assert sorted(delivered) == expected
+
+    run(main())
+
+
+# The catalog, the generated code, the runtime
+
+
+def test_the_catalogs_source_kind_names_the_adapter() -> None:
+    entry = yaml.safe_load((ROOT / "catalog/transport/source/sdn-monitoring/1.0.0.yaml").read_text())
+    assert f"{entry['id']}@{entry['version']}" == KIND == MonitoringComponent.kind
+    assert load_source(entry["adapter"]) is MonitoringComponent
+    assert entry["patterns"] == ["periodicStream"] and entry["readOnly"] is True
+
+
+def test_the_generated_code_follows_the_proto(tmp_path: Path) -> None:
+    if shutil.which("protoc-gen-mypy", path=str(Path(sys.executable).parent)) is None:
+        pytest.skip("mypy-protobuf is not installed")
+    for path in tfs_gen.generate(tmp_path):
+        checked_in = (tfs_gen.HERE / path.name).read_text()
+        assert path.read_text() == checked_in, (
+            f"{path.name} differs: run python -m u6g_adapters_sources.tfs.gen"
+        )
+
+
+def test_the_monitoring_systems_runtime_acquires_from_the_adapter() -> None:
+    """The runtime of item 1.4 opens the adapter on its scope, and the samples of both ends of each link
+    become the windows' observations."""
+
+    metrics = {RX: "transport/metric/rsl@1.2.0", MSE: "transport/metric/mse@1.0.0"}
+
+    class Shaper:
+        async def invoke(self, capability: str, request: Message, deadline: float) -> Message:
+            assert isinstance(request, logic_pb2.CollectRequest)
+            records = []
+            for index, batch in enumerate(request.pushed):
+                for position, sample in enumerate(json.loads(batch.data)["samples"]):
+                    record = logic_pb2.Record(
+                        source=batch.source,
+                        object=sample["object"],
+                        metric="catalog://" + metrics[sample["sampleType"]],
+                        source_ref=f"{index}:{position}",
+                    )
+                    record.value.number_value = float(sample["value"])
+                    stamp = timestamp_pb2.Timestamp()
+                    stamp.FromDatetime(datetime.fromisoformat(sample["at"]))
+                    record.event_time.CopyFrom(stamp)
+                    records.append(record)
+            return logic_pb2.CollectResponse(records=records)
+
+        async def describe(self, deadline: float) -> logic_pb2.DescribeResponse:
+            return logic_pb2.DescribeResponse()
+
+    def short(data: dict[str, Any]) -> None:
+        kept = [m for m in data["monitoring"]["metrics"] if m["metric"] in metrics.values()]
+        data["monitoring"]["metrics"] = kept
+        for metric in kept:
+            metric["window"] = "PT0.2S"
+        data["monitoring"]["policy"]["healthCadence"] = "PT0.05S"
+        data["monitoring"]["sources"][0]["interval"] = "PT0.1S"
+
+    async def main() -> None:
+        links = ("link-0041", "link-0042", "link-0057")
+        async with lab(links=links, poll_s=0.02, overlap_s=0.5, window_s=60.0, real_time=True) as found:
+            bindings, faults = Bindings(), FaultLog()
+            events: list[MonitoringEvent] = []
+            runtime = MonitoringRuntime(
+                config(short),
+                logic=Shaper(),
+                bindings=bindings,
+                faults=faults,
+                report=events.append,
+                sources={"sdn-telemetry": found.adapter, "radio-counters": FakeSource()},
+            )
+            sampling = asyncio.ensure_future(found.monitoring.sampler(0.05, value_of))
+            await runtime.start()
+            try:
+                await asyncio.sleep(0.8)
+            finally:
+                await runtime.stop()
+                sampling.cancel()
+            published = [d for _, d in bindings.published]
+            for link in links:
+                rsl = [d for d in published if d["object"] == link and d["metric"].endswith("/rsl@1.2.0")]
+                values = {d["value"] for d in rsl if "value" in d}
+                ends = [value_of(resource(device, endpoint, RX)) for device, endpoint in RADIOS[link]]
+                assert values, f"the windows of {link}'s received level hold its samples"
+                assert values <= {sum(ends) / 2, *ends}, "each end's samples, or both ends' mean"
+            assert faults.count(FaultKind.MS_SOURCE_SILENT) == 0 and runtime.lost == frozenset()
+
+    run(main())
+
+
+# The lab check
+
+
+def test_the_lab_check_passes_against_the_stand_ins(capsys: pytest.CaptureFixture[str]) -> None:
+    """The lab check of deploy/lab/monitoring, run as in the lab: over TCP, against the northbound interface,
+    the monitoring component with its device service sampling on its own, and QuestDB, each in its own
+    server."""
+    import uvicorn
+    from u6g_faultproxy.__main__ import bind
+
+    spec = importlib.util.spec_from_file_location(
+        "source_check", ROOT / "deploy" / "lab" / "monitoring" / "source_check.py"
+    )
+    assert spec is not None and spec.loader is not None
+    lab_check = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lab_check)
+
+    nbi, questdb = Standin(), Questdb()
+    monitoring = Monitoring(questdb, None)
+    listeners = [bind(("127.0.0.1", 0)), bind(("127.0.0.1", 0))]
+    nbi_port, questdb_port = (int(s.getsockname()[1]) for s in listeners)
+    servers = [
+        uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
+        for app in (nbi.app, questdb.app)
+    ]
+    addresses: list[str] = []
+    stop = threading.Event()
+
+    async def monitoring_process() -> None:
+        server, address = await serve(monitoring)
+        addresses.append(address)
+        sampling = asyncio.ensure_future(monitoring.sampler(0.05))
+        await asyncio.to_thread(stop.wait)
+        sampling.cancel()
+        await server.stop(None)
+
+    threads = [
+        threading.Thread(target=lambda s=s, sock=sock: asyncio.run(s.serve(sockets=[sock])))
+        for s, sock in zip(servers, listeners, strict=True)
+    ]
+    threads.append(threading.Thread(target=lambda: asyncio.run(monitoring_process())))
+    for thread in threads:
+        thread.start()
+    try:
+        for _ in range(500):
+            if all(s.started for s in servers) and addresses:
+                break
+            threading.Event().wait(0.01)
+        code = lab_check.main(
+            [
+                "--nbi",
+                f"http://127.0.0.1:{nbi_port}",
+                "--monitoring",
+                addresses[0],
+                "--questdb",
+                f"http://127.0.0.1:{questdb_port}",
+                "--interval",
+                "0.1",
+                "--poll",
+                "0.1",
+                "--wait",
+                "5",
+                "--timeout",
+                "2",
+            ]
+        )
+    finally:
+        stop.set()
+        for s in servers:
+            s.should_exit = True
+        for thread in threads:
+            thread.join(timeout=30)
+    printed = capsys.readouterr().out.splitlines()
+    assert code == 0, "\n".join(printed)
+    assert json.loads(printed[-1]) == {"checks": 9, "failed": []}
+    assert nbi.devices == {} and nbi.links == {} and monitoring.descriptors == {}
