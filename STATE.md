@@ -767,7 +767,7 @@
   replay.py), until the specification's Section 24.9 settles them; the reference replay's records of the
   sources sdn-telemetry and radio-counters follow the provisional source kinds
 - The records of the source kind transport/source/sdn-monitoring@1.0.0, {"samples": [...]} with each sample's
-  link, KPI, sample type, device, endpoint, interface, time and value (docs/design/monitoring-source.md), until
-  the specification settles a source kind's record
+  link, KPI, sample type, device, endpoint, interface, end, time and value (docs/design/monitoring-source.md),
+  until the specification settles a source kind's record
 - schemas/catalog/*.schema.json, the ten kinds of catalog entry, stand in for [IMPL] Annex B until work item
   D.3; their source is [FW] Section 3.6 and guide Section 11.4

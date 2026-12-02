@@ -245,7 +245,7 @@ def test_open_deletes_the_kpis_of_its_label_it_replaces_and_leaves_the_others() 
     async def main() -> None:
         async with lab(links=("link-0041", "link-0042")) as found:
             device, endpoint, _ = key_of(*RADIOS["link-0041"][0], RX)
-            other = found.adapter._descriptor(Target("link-0041", device, endpoint, "rf-41a", RX))
+            other = found.adapter._descriptor(Target("link-0041", device, endpoint, "rf-41a", RX, 0))
             other.kpi_description = f"another-agent link-0041 rf-41a {RX}"
             another = (await found.monitoring.SetKpi(other, None)).kpi_id.uuid
             elsewhere = await found.open("link-0042")
@@ -368,6 +368,7 @@ def test_each_sample_is_read_once_with_its_end_its_type_and_its_time() -> None:
                 "device": tfs_uuid(device),
                 "endpoint": tfs_uuid(endpoint, prefix=tfs_uuid(device)),
                 "interface": endpoint,
+                "end": 1,
                 "at": "2026-12-02T10:00:01.000Z",
                 "value": value_of(resource(device, endpoint, MSE)),
             }
@@ -629,7 +630,7 @@ def test_fw_4_3_3_each_sample_reaches_the_monitoring_system_once(
         )
         ends = RADIOS["link-0041"]
         keys = [key_of(d, e, t) for d, e in ends for t in READ]
-        targets = {k: [Target("link-0041", k[0], k[1], "rf", k[2])] for k in keys}
+        targets = {k: [Target("link-0041", k[0], k[1], "rf", k[2], 0)] for k in keys}
         session = Session(decl(), 1.0, targets, {}, clock(), T0, T0)
 
         def row(k: int, at: int) -> Row:

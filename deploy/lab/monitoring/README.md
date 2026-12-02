@@ -39,7 +39,7 @@ KPIs of its label `u6g-check-ms`. The samples stay in QuestDB's table: a few hun
 | metrics database | the adapter's query of a device that does not exist answers 200 with the columns `kpi_id`, `device_id`, `endpoint_id`, `kpi_sample_type`, `timestamp` and `kpi_value` |
 | setup | the radios and the link are added |
 | open | the adapter sets a KPI for each end and each of the two sample types, four in all |
-| samples | each end and type has three samples within 30 s, each with its link, its value and its time |
+| samples | each end and type has three samples within 30 s, each with its link, its end's place, its value and its time |
 | each sample once | no sample is read twice, and each end and type's samples come in time order |
 | liveness | the adapter reports its source alive, with the time of the latest sample |
 | a second session | a second open sets four new KPIs, the first four are deleted, and the samples of each end and type arrive under the new ones |

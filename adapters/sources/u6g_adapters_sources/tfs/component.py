@@ -18,9 +18,9 @@ open      For each link of the scope view, its two ends and the KPI sample types
 records   At each poll, the samples QuestDB holds for the session's ends and sample types since the last one
           read, less an overlap for samples written late, a sample read twice dropped, whichever KPI received
           them. One record a poll, JSON {"samples": [{"object", "kpi", "sampleType", "device", "endpoint",
-          "interface", "at", "value"}]}, each sample with its time. A KPI is set anew once nine tenths of its
-          window have passed, and after three periods without a sample of its end and type, the wait doubling
-          while they stay silent.
+          "interface", "end", "at", "value"}]}, each sample with its time and its end's place in the link. A
+          KPI is set anew once nine tenths of its window have passed, and after three periods without a sample
+          of its end and type, the wait doubling while they stay silent.
 liveness  Alive while QuestDB answers and a sample arrived within three periods, or the session is younger;
           with the time of the latest sample.
 close     The KPIs sample until their window ends, the earliest stop the monitoring component allows.
@@ -111,13 +111,15 @@ def _credentials(values: Mapping[str, str]) -> tuple[httpx.Auth | None, dict[str
 
 @dataclass(frozen=True)
 class Target:
-    """One end of a link of the scope view and one sample type its endpoint declares."""
+    """One end of a link of the scope view and one sample type its endpoint declares. The end is its place
+    among the link's ends, 0 for the first the controller names."""
 
     link: str
     device: str
     endpoint: str
     interface: str
     sample_type: str
+    end: int
     topology: Mapping[str, Any] = field(default_factory=dict)
 
     @property
@@ -269,7 +271,7 @@ class MonitoringComponent:
         devices: dict[str, dict[str, Any]] = {}
         for link in scope.objects[LINKS].ids if LINKS in scope.objects else []:
             record = await self._get(f"/tfs-api/link/{quote(link, safe='')}", creds)
-            for end in record.get("link_endpoint_ids") or []:
+            for place, end in enumerate(record.get("link_endpoint_ids") or []):
                 device, endpoint = _uuid(end, "device_id", "device_uuid"), _uuid(end, "endpoint_uuid")
                 if device not in devices:
                     devices[device] = await self._get(f"/tfs-api/device/{device}", creds)
@@ -280,7 +282,7 @@ class MonitoringComponent:
                     topology = item.get("endpoint_id", {}).get("topology_id", {})
                     for sample_type in sorted(t for t in declared if t in self.sample_types):
                         name = str(item.get("name") or endpoint)
-                        found.append(Target(link, device, endpoint, name, sample_type, topology))
+                        found.append(Target(link, device, endpoint, name, sample_type, place, topology))
         return found
 
     # The monitoring component
@@ -407,6 +409,7 @@ class MonitoringComponent:
                         "device": target.device,
                         "endpoint": target.endpoint,
                         "interface": target.interface,
+                        "end": target.end,
                         "at": iso(at),
                         "value": value,
                     }

@@ -42,9 +42,11 @@ What the adapter is built on, read in the fork at f4748dd:
 | `close` | leaves the KPIs, which sample until their window ends |
 
 A sample of the record holds `object` (the link), `kpi`, `sampleType`, `device`, `endpoint`, `interface` (the
-endpoint's name), `at` (RFC 3339 in UTC, to the millisecond) and `value` (QuestDB's double, `null` where the
-driver read none). A link has two ends, so each sample type of a link comes twice in each period, once from each
-end; the Monitoring System's logic decides how the ends make its metrics.
+endpoint's name), `end` (the end's place among the link's ends, 0 for the first the controller names), `at`
+(RFC 3339 in UTC, to the millisecond) and `value` (QuestDB's double, `null` where the driver read none). A link
+has two ends, so each sample type of a link comes twice in each period, once from each end; the Monitoring
+System's logic decides how the ends make its metrics, the first end being the near end of a metric defined at
+it.
 
 **Read by end and sample type.** The adapter reads QuestDB by device, endpoint and sample type, whichever KPI
 received the samples: the device service samples each of them for one KPI at a time, the KPI monitored last, so a

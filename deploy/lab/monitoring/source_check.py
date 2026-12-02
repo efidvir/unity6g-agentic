@@ -179,8 +179,12 @@ class Check:
             return len(seen) == len(session.targets) and min(seen.values()) >= ENOUGH
 
         self.read = await self.until(session, enough)
+        ends = {endpoint: place for place, (_, endpoint) in enumerate(RADIOS)}
         shaped = all(
-            s["object"] == LINK and isinstance(s["value"], int | float) and s["at"].endswith("Z")
+            s["object"] == LINK
+            and isinstance(s["value"], int | float)
+            and s["at"].endswith("Z")
+            and s["end"] == ends[s["interface"]]
             for s in self.read
         )
         example = self.read[0] if self.read else None
