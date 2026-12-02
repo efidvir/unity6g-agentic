@@ -1970,6 +1970,10 @@ name = "u6g-cli"
 version = "0.1.0"
 source = { editable = "cli" }
 dependencies = [
+    { name = "cryptography" },
+    { name = "httpx" },
+    { name = "pyyaml" },
+    { name = "rfc8785" },
     { name = "u6g" },
     { name = "u6g-catalog" },
     { name = "u6g-mediator" },
@@ -1977,6 +1981,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "cryptography", specifier = ">=44" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "rfc8785", specifier = ">=0.1" },
     { name = "u6g", editable = "runtime/python" },
     { name = "u6g-catalog", editable = "services/catalog" },
     { name = "u6g-mediator", editable = "services/mediator" },

@@ -1,6 +1,8 @@
 # The complete descriptor of the link-assurance agent, guide Annex B, in its authoring form.
-# The values the guide abridges are completed here; the digests and the signature are placeholders
-# until the descriptor toolchain computes them (work item 0.5).
+# The values the guide abridges are completed here; the digests of the artifacts and of the functional
+# specification are placeholders. The content hash and the signature are the descriptor toolchain's
+# (u6g descriptor sign), with the key examples/contracts/keys/publishers.json registers for the trust
+# domain unity6g.example; u6g descriptor lint passes it against the catalog and that trust store.
 descriptorVersion: "3.0"
 kind: LocalAgentDescriptor
 identity:
@@ -77,6 +79,8 @@ functions:
     sources:
       - { kind: catalog://transport/source/sdn-telemetry@1.0.0,
           pattern: periodicStream, interval: PT1S }
+      - { kind: catalog://transport/source/sdn-device-state@1.0.0,
+          pattern: poll, interval: PT5S }
       - { kind: catalog://transport/source/radio-counters@1.3.0,
           pattern: poll, interval: PT15S }
     windows: { default: PT10S, errored-seconds: PT60S }
@@ -121,7 +125,7 @@ interfaces:
     - { flow: ins-forecast, pattern: publication, profile: link-forecast-v1,
         trustDomains: [unity6g.example] }
 operations:
-  mode: eventDriven
+  mode: continuous
   latencyClass: nonRealTime
   loopBudget: PT5S
   capabilityLatencyP99: { ms: PT0.2S, ae: PT0.4S, de: PT0.2S, act: PT2S }
@@ -179,6 +183,7 @@ modelHooks:
 serviceTree:
   services:
     - { kind: subscription, capability: ms, contract: catalog://transport/source/sdn-telemetry@1.0.0 }
+    - { kind: subscription, capability: ms, contract: catalog://transport/source/sdn-device-state@1.0.0 }
     - { kind: subscription, capability: ms, contract: catalog://transport/source/radio-counters@1.3.0 }
     - { kind: controllerBinding, capability: act, contract: catalog://transport/binding/tfs-nbi@2.0.0 }
     - { kind: platformService, capability: de, contract: catalog://platform/fabric-registration@1.0.0 }
@@ -191,8 +196,8 @@ ownership:
   dataAccess: domain-operations
   contact: noc@example.org
 integrity:
-  contentHash: "sha256:981ae2466d976f5860037a1673e6a82856c99a8fd2b8b392adf12a24b470e9e9"
-  signature: "eyJhbGciOiJFZERTQSIsImtpZCI6ImV4YW1wbGUtcHVibGlzaGVyIn0..m2t0B_DHJf-ayJtJX9p0GU327_BQCXIBV7koXSiD_KRwxkqJIBZyU-0iaikiSbgoP0CBMhnrhQJRMYQDCkgi8y"
+  contentHash: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a"
+  signature: "eyJhbGciOiJFZERTQSIsImtpZCI6ImV4YW1wbGUtcHVibGlzaGVyIn0..EF8-6dtlqo40_DAk8dHwH2qQF__x6eB2Sn96i61NUZuUeoIg3oF8zyMY7XhmiGW_XmNMVb-5gK1IYRay1t3BAg"
   sbom:
     - { artifact: link-assurance-ms, ref: "sha256:559dc715f0f4afda5520213bd4ac1c742b67e164a6107623ab6f4a2da57c6903" }
     - { artifact: link-assurance-ae, ref: "sha256:67521ecb7fe5a2df78ec0e29c6213e0a92ff80997a7fa8878f7e0f2191f2ad14" }

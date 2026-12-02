@@ -13,7 +13,7 @@ deadline: PT0.2S                                 # for each call of Collect
 authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
 state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
 descriptor:
-  digest: "sha256:5c0db00cb44b9afa5ec18f93e4129724cc6537ffb241c651524b4bf3ad757609"
+  digest: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a"
   parameters: {}
 logic: { image: "sha256:559dc715f0f4afda5520213bd4ac1c742b67e164a6107623ab6f4a2da57c6903" }
 inputs: []

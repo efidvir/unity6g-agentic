@@ -12,7 +12,7 @@ deadline: PT2S                                   # Section 8.4, for each call of
 authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
 state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
 descriptor:
-  digest: "sha256:5c0db00cb44b9afa5ec18f93e4129724cc6537ffb241c651524b4bf3ad757609"
+  digest: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a"
   parameters: { risk_threshold: 0.25, minCapacityMbps: 400 }
 logic: { image: "sha256:ae6ccca6f0f6c1ce85bc48f3e1f76de9d22cf04fb6a8db344567c004dec69fc9" }
 inputs:
