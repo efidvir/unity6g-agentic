@@ -112,8 +112,15 @@ versions of the catalog's binding entry when it starts and refuses to start outs
 
 **Forwarding.** A forwarded request keeps its method, path, query, headers and body, the hop-by-hop headers
 left out; a controller that cannot be reached is answered 502, one that does not answer within
-`upstreamTimeoutSeconds` 504. Responses are relayed whole: the event streams of the interface's RESTCONF
-subscriptions are outside what the adapters use.
+`upstreamTimeoutSeconds` 504. The proxy's client of the controller waits that long at each stage of a request,
+connecting, sending and reading, so a slow controller is awaited for the setting's time. Responses are relayed
+whole: the event streams of the interface's RESTCONF subscriptions are outside what the adapters use.
+
+**In the lab.** The image's name, `u6g.local/faultproxy`, is one that no registry serves, and the manifests take
+it from the node's store alone. A NetworkPolicy admits the proxy's port to the pods of `u6g-lab` and the
+administration port, which arms faults without authentication, to the controller check's pod and to pods labelled
+`u6g.io/faultproxy-admin: "true"`. The readiness probe allows 5 s, as the lab's TeraFlowSDN probes do on its
+loaded host.
 
 ## The tests
 
@@ -121,7 +128,9 @@ The stand-in answers the resources the adapter uses as the handlers of v7.0.0 an
 as the context resolves them (a UUID, or a name as uuid5 in TeraFlowSDN's namespace), 500 for an unknown object
 and for a body `Device(**json)` refuses, 400 where the body's device differs from the path's, and
 `ConfigureDevice` merging each rule's fields into the context's rule of its key; the radios behind its driver
-keep what was applied, apart from the context, for the readings of the Monitoring System.
+keep what was applied, apart from the context, for the readings of the Monitoring System. It stores devices and
+links in the context and topology `admin` alone, answering 500 without them; `AddDevice` of a device that exists
+is an update, answered 200; a device a link holds refuses its removal.
 
 - The adapter reads both ends of a link and configures both on their interfaces, the reference agent's Translate
   included; a command it cannot carry is refused with nothing sent; a refusal at the second end restores the
@@ -135,7 +144,21 @@ keep what was applied, apart from the context, for the readings of the Monitorin
 - `test_fw_ch7_a_rejected_submission_leaves_every_end_as_it_was` ([FW] Chapter 7, the outcome of a transaction
   is what the controller did): over generated behaviours at each end, `rejected` leaves every end's rule as it
   was, in the context and on the radio, and `acknowledged` has set every end.
-- The lab check passes against the stand-in, run as in the lab: over TCP, each process with its own server.
+- The proxy awaits a controller slower than httpx's default of 5 s for its `upstreamTimeoutSeconds`, through
+  `__main__.serve()` as its process runs.
+- The lab check, run as in the lab over TCP through the proxy's process: it passes and leaves nothing; it needs
+  the context and topology `admin`; it leaves objects it finds before its setup; a removal the controller refuses
+  fails the teardown and the other removals are made; SIGTERM ends the checks and the teardown runs.
+- The image's build backend is locked with its hashes, in versions the four packages' build requirements accept.
+
+**The lab check's teardown.** The check sends its setup, its removals and its last look straight to the northbound
+interface, each within 60 s, and the adapter's requests through the proxy. It removes its three objects by their
+identities, uuid5 of their names, the link first, each removal on its own: TeraFlowSDN's `DeleteDevice` waits in
+the queue of the identifier it is given and frees the queue of the device's UUID, and only `AddDevice` joins the
+two, in memory, so after a restart of the device service a removal by name leaves the name's queue held and the
+next removal by that name waits for good. The teardown is a check of its own: it passes when the interface's lists
+hold none of the three. The check handles SIGTERM, which process 1 of a container ignores without a handler, so the
+Job's deadline and `kubectl delete` end its checks and leave the teardown to run within the pod's grace period.
 
 ## What the work found
 

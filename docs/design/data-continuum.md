@@ -55,7 +55,11 @@ NetworkPolicy admits the pods of `u6g-lab` and `u6g-aeros`.
 
 No Kafka broker runs in the development container, so the records on a real broker are the lab check's to show:
 three observations of `u6g-check-object` published and read back from the end offsets taken before, on one
-partition and in order.
+partition and in order. The check's consumer subscribes to the topic: aiokafka's bootstrap asks the broker for no
+topic (since 0.13.0), so a consumer started without one knows no partition, and the start of a subscribed one waits
+for its topic's. The stand-in of the tests behaves alike, and the check waits for the stream layer's port first,
+since the node's policy controller can refuse a new pod's first connections and the client tries each address
+once.
 
 ## What is left for later items
 

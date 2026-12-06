@@ -37,7 +37,7 @@ from google.protobuf.message import Message
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_ms_runtime import Bindings, FakeSource, config
-from tfs_monitoring_standin import Monitoring, Questdb, Resource, Row, serve
+from tfs_monitoring_standin import Driver, Monitoring, Questdb, Resource, Row, serve
 from tfs_standin import Standin, tfs_uuid
 from u6g.act.adapter import BindingFault
 from u6g.common.v1 import common_pb2
@@ -87,6 +87,26 @@ class Wall:
 
     def __call__(self) -> datetime:
         return self.now
+
+
+class Draws:
+    """The adapter's draws for its sessions' windows: 0 for the first session, a tenth more for each next."""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def __call__(self) -> float:
+        found = (self.count % 10) / 10
+        self.count += 1
+        return found
+
+
+def float32(value: float) -> float:
+    """A number as it travels in a float field of the monitoring component's messages."""
+    import struct
+
+    found: float = struct.unpack("f", struct.pack("f", value))[0]
+    return found
 
 
 def resource(device: str, endpoint: str, sample_type: str) -> Resource:
@@ -142,6 +162,7 @@ async def lab(
     offered: set[Resource] | None = None,
     nbi_transport: httpx.AsyncBaseTransport | None = None,
     real_time: bool = False,
+    driver: Driver = "ceragon",
     **options: Any,
 ) -> AsyncIterator[Lab]:
     """The stand-ins and the adapter on them, on virtual clocks, or on the time of day where real_time."""
@@ -152,9 +173,15 @@ async def lab(
         nbi.add_link(name, RADIOS[name])
     questdb = Questdb()
     clock, wall = Clock(), Wall()
-    monitoring = Monitoring(questdb, offered, clock=time.monotonic if real_time else clock)
+    monitoring = Monitoring(questdb, offered, clock=time.monotonic if real_time else clock, driver=driver)
     server, address = await serve(monitoring)
-    settings_: dict[str, Any] = {"sample_types": READ, "window_s": 600.0, "overlap_s": 5.0, **options}
+    settings_: dict[str, Any] = {
+        "sample_types": READ,
+        "window_s": 600.0,
+        "overlap_s": 5.0,
+        "draw": Draws(),
+        **options,
+    }
     adapter = MonitoringComponent(
         "http://nbi",
         address,
@@ -199,7 +226,8 @@ def test_open_sets_a_kpi_for_each_end_and_each_sample_type_it_reads() -> None:
                 assert descriptor.endpoint_id.topology_id.topology_uuid.uuid == tfs_uuid("admin")
                 assert found.monitoring.subscriptions[(key[0], key[1], SAMPLE_TYPES[key[2]])][0] == kpi
             requests = {(r.monitoring_window_s, r.sampling_rate_s) for r in found.monitoring.requests}
-            assert requests == {(600.0, 1.0)}
+            assert session.window_s == 600.0 and requests == {(600.0, 1.0)}, "the first draw is 0"
+            assert len({d.link_id.link_uuid.uuid for d in descriptors.values()}) == 4, "a link identity each"
             assert [t.interface for t in session.targets[key_of(*ends[1], RX)]] == ["rf-41b"]
             assert session.floor == T0 and session.since == T0
 
@@ -344,6 +372,100 @@ def test_the_generations_credentials_reach_the_northbound_interface(
             recording.inner = httpx.ASGITransport(found.nbi.app)
             await found.adapter.open(decl(), scope("link-0041"), Credentials(values))
             assert recording.seen and set(recording.seen) == {header}
+
+    run(main())
+
+
+def test_each_session_draws_a_window_of_its_own() -> None:
+    async def main() -> None:
+        async with lab() as found:
+            first, second = await found.open(), await found.open()
+            assert (first.window_s, second.window_s) == (600.0, 600.0 * 1.001)
+            windows = [r.monitoring_window_s for r in found.monitoring.requests]
+            assert windows == [600.0] * 4 + [float32(600.6)] * 4
+
+    run(main())
+
+
+def test_a_kpi_the_component_refuses_to_monitor_is_deleted() -> None:
+    async def main() -> None:
+        async with lab(offered=set()) as found:
+            with pytest.raises(BindingFault, match="MonitorDeviceKpi: the device does not sample"):
+                await found.open()
+            assert found.monitoring.descriptors == {} and found.monitoring.calls[-1] == "DeleteKpi"
+
+    run(main())
+
+
+def test_a_kpi_whose_monitoring_times_out_is_left_until_a_later_kpi_retires_it() -> None:
+    """The device service may yet take a KPI whose MonitorKpi timed out, and the samples of a deleted KPI are
+    written without device and type: the KPI stays, and the next KPI set of its key retires it."""
+
+    async def main() -> None:
+        async with lab(sample_types=(RX,), timeout_s=0.2) as found:
+            found.monitoring.delays["MonitorKpi"] = 0.5
+            with pytest.raises(BindingFault, match="DEADLINE_EXCEEDED"):
+                await found.open()
+            await asyncio.sleep(0.5)
+            (late,) = found.monitoring.descriptors
+            assert late in found.monitoring.monitored, "the device service took it after the timeout"
+            found.monitoring.delays.clear()
+            session = await found.open()
+            assert set(found.monitoring.descriptors) == set(held(session).values())
+            assert late not in found.monitoring.descriptors
+
+    run(main())
+
+
+def test_on_the_emulated_driver_each_session_is_a_sampling_job_of_its_own() -> None:
+    """The emulated driver names a job by its key, window and interval: a second session, its window drawn
+    anew, adds a job on each key, and both jobs' samples go to the KPIs monitored last."""
+
+    async def main() -> None:
+        async with lab(driver="emulated") as found:
+            first = await found.open()
+            second = await found.open()
+            assert len(found.monitoring.jobs) == 8
+            assert set(found.monitoring.descriptors) == set(held(second).values()), "the first retired"
+            rows = found.tick()
+            assert len(rows) == 8 and {r.kpi for r in rows} == set(held(second).values())
+            samples = await found.adapter.poll(second)
+            assert (
+                len(samples) == 8 and len({(s["endpoint"], s["sampleType"], s["at"]) for s in samples}) == 8
+            )
+            assert len(await found.adapter.poll(first)) == 8, "the first session reads the samples too"
+
+    run(main())
+
+
+def test_on_the_emulated_driver_a_window_drawn_alike_is_refused_and_its_kpi_deleted() -> None:
+    async def main() -> None:
+        async with lab(driver="emulated", draw=lambda: 0.25) as found:
+            first = await found.open()
+            with pytest.raises(BindingFault, match="conflicts with an existing job"):
+                await found.open()
+            assert set(found.monitoring.descriptors) == set(held(first).values())
+            assert len(found.monitoring.jobs) == 4
+
+    run(main())
+
+
+def test_on_the_emulated_driver_a_renewal_is_refused_and_the_samples_go_on() -> None:
+    """A session sets its KPIs anew for its own window, which the emulated driver holds already: each renewal
+    is refused and its KPI deleted, and the driver samples on, without end, for the KPIs held."""
+
+    async def main() -> None:
+        async with lab(driver="emulated", window_s=100.0) as found:
+            session = await found.open(interval=30.0)
+            before = held(session)
+            found.tick(90)
+            await found.adapter.poll(session)
+            assert await found.adapter.renew(session) == 0
+            assert "conflicts with an existing job" in session.detail
+            assert held(session) == before and set(found.monitoring.descriptors) == set(before.values())
+            assert all(kpi.wait == 180.0 for kpi in session.kpis.values()), "the wait doubles from 90 s"
+            rows = found.tick(200)
+            assert {r.kpi for r in rows} == set(before.values()), "sampled past the window"
 
     run(main())
 
@@ -560,22 +682,36 @@ def test_a_silent_end_is_set_anew_with_a_wait_that_doubles_until_it_speaks() -> 
     run(main())
 
 
-def test_a_restart_of_the_device_service_is_recovered_from() -> None:
+def test_after_a_restart_of_the_device_service_the_source_waits_for_its_devices() -> None:
+    """The device service forgets its devices' resource keys at its restart: each attempt to set a KPI anew is
+    refused, its new KPI deleted, until the devices are added again."""
+
     async def main() -> None:
         async with lab() as found:
             session = await found.open()
+            first = set(held(session).values())
             found.tick()
             assert len(await found.adapter.poll(session)) == 4
             found.monitoring.restart_device_service()
-            for _ in range(4):
+            for _ in range(12):
                 assert found.tick() == []
+                await found.adapter.poll(session)
+                await found.adapter.renew(session)
+            assert session.renewed == 0 and "MonitorDeviceKpi: the device does not sample" in session.detail
+            assert set(found.monitoring.descriptors) == first, "each refused KPI deleted"
+            assert not (await found.adapter.liveness(session)).alive
+            for ends in RADIOS["link-0041"]:
+                found.monitoring.add_device(tfs_uuid(ends[0]))
+            for _ in range(12):
+                found.tick()
                 await found.adapter.poll(session)
                 await found.adapter.renew(session)
             assert session.renewed == 4 and len(found.monitoring.subscriptions) == 4
             rows = found.tick()
             assert {r.kpi for r in rows} == set(held(session).values())
+            assert set(found.monitoring.descriptors) == set(held(session).values()), "the first retired"
             assert len(await found.adapter.poll(session)) == 4
-            assert all(r.sample_type != "UNKNOWN" for r in found.questdb.rows)
+            assert (await found.adapter.liveness(session)).alive
 
     run(main())
 
@@ -633,7 +769,7 @@ def test_fw_4_3_3_each_sample_reaches_the_monitoring_system_once(
         ends = RADIOS["link-0041"]
         keys = [key_of(d, e, t) for d, e in ends for t in READ]
         targets = {k: [Target("link-0041", k[0], k[1], "rf", k[2], 0)] for k in keys}
-        session = Session(decl(), 1.0, targets, {}, clock(), T0, T0)
+        session = Session(decl(), 1.0, 600.0, targets, {}, clock(), T0, T0)
 
         def row(k: int, at: int) -> Row:
             device, endpoint, sample_type = keys[k]
@@ -749,10 +885,15 @@ def test_the_monitoring_systems_runtime_acquires_from_the_adapter() -> None:
 # The lab check
 
 
-def test_the_lab_check_passes_against_the_stand_ins(capsys: pytest.CaptureFixture[str]) -> None:
-    """The lab check of deploy/lab/monitoring, run as in the lab: over TCP, against the northbound interface,
-    the monitoring component with its device service sampling on its own, and QuestDB, each in its own
-    server."""
+def source_check(
+    nbi: Standin, monitoring: Monitoring, questdb: Questdb, *extra: str
+) -> tuple[int, list[str]]:
+    """The lab check of deploy/lab/monitoring, run as in the lab, in this process's main thread: over TCP,
+    against the northbound interface, the monitoring component with its device service sampling on its own,
+    and QuestDB, each in its own server. A radio the interface removes ends its sampling."""
+    import contextlib
+    import io
+
     import uvicorn
     from u6g_faultproxy.__main__ import bind
 
@@ -763,8 +904,12 @@ def test_the_lab_check_passes_against_the_stand_ins(capsys: pytest.CaptureFixtur
     lab_check = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lab_check)
 
-    nbi, questdb = Standin(), Questdb()
-    monitoring = Monitoring(questdb, None)
+    def removed(method: str, path: str) -> None:
+        device = path.removeprefix("/tfs-api/device/")
+        if method == "DELETE" and device != path and device not in nbi.undeletable:
+            monitoring.remove_device(device)
+
+    nbi.listeners.append(removed)
     listeners = [bind(("127.0.0.1", 0)), bind(("127.0.0.1", 0))]
     nbi_port, questdb_port = (int(s.getsockname()[1]) for s in listeners)
     servers = [
@@ -789,38 +934,122 @@ def test_the_lab_check_passes_against_the_stand_ins(capsys: pytest.CaptureFixtur
     threads.append(threading.Thread(target=lambda: asyncio.run(monitoring_process())))
     for thread in threads:
         thread.start()
+    out = io.StringIO()
     try:
         for _ in range(500):
             if all(s.started for s in servers) and addresses:
                 break
             threading.Event().wait(0.01)
-        code = lab_check.main(
-            [
-                "--nbi",
-                f"http://127.0.0.1:{nbi_port}",
-                "--monitoring",
-                addresses[0],
-                "--questdb",
-                f"http://127.0.0.1:{questdb_port}",
-                "--interval",
-                "0.1",
-                "--poll",
-                "0.1",
-                "--wait",
-                "5",
-                "--timeout",
-                "2",
-            ]
-        )
+        arguments = [
+            *("--nbi", f"http://127.0.0.1:{nbi_port}", "--monitoring", addresses[0]),
+            *("--questdb", f"http://127.0.0.1:{questdb_port}"),
+            *("--interval", "0.1", "--poll", "0.1", "--wait", "5", "--timeout", "2"),
+            *extra,
+        ]
+        with contextlib.redirect_stdout(out):
+            code = lab_check.main(arguments)
     finally:
         stop.set()
         for s in servers:
             s.should_exit = True
         for thread in threads:
             thread.join(timeout=30)
-    printed = capsys.readouterr().out.splitlines()
+    return code, out.getvalue().splitlines()
+
+
+def checked(printed: list[str]) -> list[str]:
+    return [line for line in printed if line.startswith(("PASS ", "FAIL "))]
+
+
+def emulated_lab() -> tuple[Standin, Monitoring, Questdb]:
+    questdb = Questdb()
+    return Standin(), Monitoring(questdb, None, driver="emulated"), questdb
+
+
+def test_the_lab_check_passes_against_the_stand_ins() -> None:
+    nbi, monitoring, questdb = emulated_lab()
+    code, printed = source_check(nbi, monitoring, questdb)
     assert code == 0, "\n".join(printed)
-    assert json.loads(printed[-1]) == {"checks": 9, "failed": []}
+    assert json.loads(printed[-1]) == {"checks": 10, "failed": []}
+    assert all(line.startswith("PASS ") for line in checked(printed))
+    assert checked(printed)[-1].startswith("PASS teardown: removals {'u6g-check-ms-link': 200")
+    assert checked(printed)[-1].endswith("KPIs deleted ['5', '6', '7', '8'], left []")
+    assert nbi.devices == {} and nbi.links == {} and monitoring.descriptors == {}
+    assert monitoring.jobs == {}, "the removed radios sample no more"
+
+
+def test_the_lab_check_of_the_source_needs_the_context_and_topology_admin() -> None:
+    nbi, monitoring, questdb = emulated_lab()
+    nbi.admin = False
+    code, printed = source_check(nbi, monitoring, questdb)
+    assert code == 1
+    assert checked(printed)[-1].startswith("FAIL setup: the topology admin of the context admin answered 500")
+    assert json.loads(printed[-1]) == {"checks": 4, "failed": ["setup"]}
+    assert monitoring.calls == ["GetKpiDescriptorList"], "no KPI set, none deleted"
+
+
+def test_the_lab_check_of_the_source_leaves_objects_it_finds_before_its_setup() -> None:
+    nbi, monitoring, questdb = emulated_lab()
+    nbi.add_link("u6g-check-ms-link", (("u6g-check-ms-radio-a", "rf1"), ("u6g-check-ms-radio-b", "rf2")))
+    code, printed = source_check(nbi, monitoring, questdb)
+    assert code == 1
+    assert (
+        checked(printed)[-1] == "FAIL setup: found before the setup, left as they are: ['u6g-check-ms-link']"
+    )
+    assert list(nbi.links) == [tfs_uuid("u6g-check-ms-link")]
+
+
+def test_a_radio_that_stays_keeps_the_kpis_and_fails_the_teardown() -> None:
+    """The KPIs go once both radios are gone: a radio left samples on, under the KPIs of its keys."""
+    nbi, monitoring, questdb = emulated_lab()
+    nbi.undeletable.add(tfs_uuid("u6g-check-ms-radio-b"))
+    code, printed = source_check(nbi, monitoring, questdb)
+    assert code == 1 and json.loads(printed[-1])["failed"] == ["teardown"]
+    last = checked(printed)[-1]
+    assert last.startswith("FAIL teardown: removals {'u6g-check-ms-link': 200, 'u6g-check-ms-radio-a': 200, ")
+    assert last.endswith("KPIs deleted [], left ['u6g-check-ms-radio-b', 'KPI 5', 'KPI 6', 'KPI 7', 'KPI 8']")
+    assert sorted(monitoring.descriptors, key=int) == ["5", "6", "7", "8"]
+
+
+def test_a_post_of_the_source_checks_setup_without_an_answer_is_reported() -> None:
+    nbi, monitoring, questdb = emulated_lab()
+
+    def slow(method: str, path: str) -> None:
+        if method == "POST" and path == "/tfs-api/devices":
+            time.sleep(0.6)
+
+    nbi.listeners.append(slow)
+    code, printed = source_check(nbi, monitoring, questdb, "--nbi-timeout", "0.3")
+    assert code == 1
+    assert any(line.startswith("FAIL setup: POST /tfs-api/devices: ReadTimeout") for line in printed)
+    assert any(
+        line.startswith("a POST of the setup went without an answer: TeraFlowSDN can") for line in printed
+    )
+
+
+def test_sigterm_ends_the_source_checks_and_the_teardown_runs() -> None:
+    """SIGTERM, as at the Job's deadline, while the adapter opens its session: the teardown removes the
+    objects and the KPIs."""
+    import os
+    import signal
+
+    nbi, monitoring, questdb = emulated_lab()
+    sent: list[str] = []
+
+    def terminate(method: str, path: str) -> None:
+        if method == "GET" and path == "/tfs-api/link/u6g-check-ms-link" and not sent:
+            sent.append(path)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+    nbi.listeners.append(terminate)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        code, printed = source_check(nbi, monitoring, questdb)
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert code == 1 and sent
+    assert "FAIL the run: stopped by a signal before its end; the teardown runs" in printed
+    assert checked(printed)[-1].startswith("PASS teardown:")
     assert nbi.devices == {} and nbi.links == {} and monitoring.descriptors == {}
 
 

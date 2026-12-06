@@ -2,6 +2,11 @@
 # once from u6g-lab in the image of the fault proxy. IMAGE_TAG is replaced before applying; the log of the Job's
 # pod holds one line per check and a summary. The addresses are those of the lab's TeraFlowSDN in u6g-tfs and of
 # its QuestDB in u6g-qdb; the monitoring component's METRICSDB_* settings name QuestDB's and the table.
+#
+# The setup, the removals and the last look on the northbound interface take up to 60 s each, the other requests
+# up to --timeout; the waits add up to about 620 s where every request takes its whole time, within the deadline.
+# At the deadline Kubernetes sends SIGTERM: the check ends its checks and removes its objects and KPIs within the
+# grace period, about 100 s at the longest, before SIGKILL.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -9,16 +14,17 @@ metadata:
   namespace: u6g-lab
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 300
+  activeDeadlineSeconds: 900
   ttlSecondsAfterFinished: 86400
   template:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 150
       containers:
         - name: check
-          image: u6g/faultproxy:IMAGE_TAG
-          imagePullPolicy: IfNotPresent
+          image: u6g.local/faultproxy:IMAGE_TAG
+          imagePullPolicy: Never
           command: ["python", "/opt/u6g/source-check.py"]
           args:
             - --nbi

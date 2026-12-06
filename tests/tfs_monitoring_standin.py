@@ -1,26 +1,31 @@
 """Stand-ins of TeraFlowSDN's monitoring component, with the device service behind it, and of QuestDB, for the
 tests of the source adapter u6g_adapters_sources.tfs (efidvir/teraflowsdn at f4748dd).
 
-- Monitoring (src/monitoring/service/MonitoringServiceServicerImpl.py): SetKpi stores a descriptor without
-  identity under the next integer and answers the identity of one that has it; DeleteKpi removes the
-  descriptor alone; GetKpiDescriptorList lists every descriptor; MonitorKpi of a KPI it has not monitored asks
-  the device service to sample the KPI's device, endpoint and sample type, and of any other KPI does nothing.
-  Served by grpc.aio on a local port.
-- The device service (src/device/service/monitoring/MonitoringLoops.py, the Ceragon driver's SubscribeState):
-  one subscription for each device, endpoint and sample type it offers, for the KPI monitored last, at its
-  interval until its window ends; one it does not offer fails MonitorKpi (INTERNAL). Each sample goes to
-  QuestDB as IncludeKpi writes it, under the KPI's descriptor, and without device, endpoint and sample type
-  where the descriptor is gone.
+- Monitoring (src/monitoring/service/MonitoringServiceServicerImpl.py, ManagementDBTools.py): SetKpi of a
+  descriptor without identity answers the KPI it holds for the same device, sample type, endpoint and link,
+  the description aside, and otherwise stores it under the next integer, each given once; of a descriptor
+  with an identity it answers that identity. DeleteKpi removes the descriptor alone; GetKpiDescriptorList
+  lists every descriptor; MonitorKpi of a KPI it has not monitored asks the device service to sample the KPI's
+  device, endpoint and sample type, and of any other KPI does nothing. Served by grpc.aio on a local port.
+- The device service (src/device/service/monitoring/MonitoringLoops.py): the samples of each device, endpoint
+  and sample type go to the KPI monitored last. It knows the resource keys of the devices added to it, in
+  memory: a key it does not know fails MonitorKpi (INTERNAL), and a restart forgets every key until the
+  device is added again. Its driver is the Ceragon driver's SubscribeState, one subscription for each key,
+  replaced by the latest, at its interval until its window ends; or the emulated driver's, a sampling job for
+  each key, window and interval, without end, the same job twice refused (INTERNAL, APScheduler's
+  ConflictingIdError). Each sample goes to QuestDB as IncludeKpi writes it, under the KPI's descriptor, and
+  without device, endpoint and sample type where the descriptor is gone.
 - QuestDB: GET /exec of the REST port for the one query the adapter forms, over the table tfs_monitoring_kpis
   (src/monitoring/service/MetricsDBTools.py); another query is refused as QuestDB refuses a malformed one."""
 
 import asyncio
 import re
 import time
+from collections import Counter
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
 
 import grpc
 from starlette.applications import Starlette
@@ -103,6 +108,19 @@ class Questdb:
         )
 
 
+Driver = Literal["ceragon", "emulated"]
+
+
+def identity(descriptor: pb.KpiDescriptor) -> tuple[str, int, str, str]:
+    """What insert_KPI compares, of the fields the adapter's descriptor carries."""
+    return (
+        descriptor.device_id.device_uuid.uuid,
+        descriptor.kpi_sample_type,
+        descriptor.endpoint_id.endpoint_uuid.uuid,
+        descriptor.link_id.link_uuid.uuid,
+    )
+
+
 class Monitoring(pb_grpc.MonitoringServiceServicer):
     def __init__(
         self,
@@ -110,20 +128,31 @@ class Monitoring(pb_grpc.MonitoringServiceServicer):
         offered: Collection[Resource] | None,
         *,
         clock: Callable[[], float] = time.monotonic,
+        driver: Driver = "ceragon",
     ) -> None:
         self.questdb = questdb
+        self.driver = driver
         self.offered = None if offered is None else set(offered)
-        """The resources the device service samples, every one where None."""
+        """The resources the devices offer, every one where None."""
+        self.known: set[str] | None = None
+        """The devices whose resource keys the device service holds in memory: every device where None."""
         self.silent: set[Resource] = set()
         """Resources the driver reads no sample of, as of a radio out of reach."""
         self.descriptors: dict[str, pb.KpiDescriptor] = {}
         self.monitored: set[str] = set()
+        self.routes: dict[Resource, str] = {}
+        """For each resource, the KPI monitored last, which receives its samples."""
         self.subscriptions: dict[Resource, tuple[str, float, float]] = {}
-        """For each resource the device service samples: the KPI, the interval, the end of the window."""
+        """The Ceragon driver's: for each resource, the KPI, the interval, the end of the window."""
+        self.jobs: dict[str, Resource] = {}
+        """The emulated driver's sampling jobs, by their identifier, in the order added."""
         self.requests: list[pb.MonitorKpiRequest] = []
         self.calls: list[str] = []
         self.failing: set[str] = set()
         """The calls that fail, UNAVAILABLE."""
+        self.delays: dict[str, float] = {}
+        """The calls that answer late, by how many seconds, their work done: the component's threads go on
+        with a call whose client has given up."""
         self._next = 1
         self._clock = clock
 
@@ -136,12 +165,16 @@ class Monitoring(pb_grpc.MonitoringServiceServicer):
         await self._enter("SetKpi", context)
         if request.kpi_id.kpi_id.uuid:
             return pb.KpiId(kpi_id=pb.Uuid(uuid=request.kpi_id.kpi_id.uuid))
+        for kpi, stored in self.descriptors.items():
+            if identity(stored) == identity(request):
+                return pb.KpiId(kpi_id=pb.Uuid(uuid=kpi))
         kpi = str(self._next)
         self._next += 1
         stored = pb.KpiDescriptor()
         stored.CopyFrom(request)
         stored.kpi_id.kpi_id.uuid = kpi
         self.descriptors[kpi] = stored
+        await asyncio.sleep(self.delays.get("SetKpi", 0.0))
         return pb.KpiId(kpi_id=pb.Uuid(uuid=kpi))
 
     async def DeleteKpi(self, request: pb.KpiId, context: Any) -> pb.Empty:
@@ -169,31 +202,51 @@ class Monitoring(pb_grpc.MonitoringServiceServicer):
             descriptor.endpoint_id.endpoint_uuid.uuid,
             descriptor.kpi_sample_type,
         )
-        if self.offered is not None and resource not in self.offered:
+        offered = self.offered is None or resource in self.offered
+        if not offered or (self.known is not None and resource[0] not in self.known):
             detail = f"MonitorDeviceKpi: the device does not sample {resource}"
             await context.abort(grpc.StatusCode.INTERNAL, detail)
+        window, interval = request.monitoring_window_s, request.sampling_rate_s
+        if self.driver == "emulated":
+            job = f"k={resource}/d={window:f}/i={interval:f}"
+            if job in self.jobs:
+                await context.abort(
+                    grpc.StatusCode.INTERNAL, f"Job identifier ({job}) conflicts with an existing job"
+                )
+            self.jobs[job] = resource
+        else:
+            self.subscriptions[resource] = (kpi, interval, self._clock() + window)
+        self.routes[resource] = kpi
         self.requests.append(request)
-        window = request.monitoring_window_s
-        self.subscriptions[resource] = (kpi, request.sampling_rate_s, self._clock() + window)
         self.monitored.add(kpi)
+        await asyncio.sleep(self.delays.get("MonitorKpi", 0.0))
         return pb.Empty()
 
     # The device service
 
+    def _row(self, resource: Resource, at: datetime, value: Callable[[Resource], float | None]) -> Row:
+        kpi = self.routes[resource]
+        descriptor = self.descriptors.get(kpi)
+        if descriptor is None:
+            return Row(kpi, "UNKNOWN", "", "", at, value(resource))
+        name = NAMES[descriptor.kpi_sample_type].removeprefix("KPISAMPLETYPE_")
+        device = descriptor.device_id.device_uuid.uuid
+        return Row(kpi, name, device, descriptor.endpoint_id.endpoint_uuid.uuid, at, value(resource))
+
     def sample(self, at: datetime, value: Callable[[Resource], float | None] = lambda _: -45.0) -> list[Row]:
-        """One sample of each subscription within its window, written as IncludeKpi writes it."""
+        """One sample of each Ceragon subscription within its window, or of each emulated job, a job's samples
+        a millisecond after those of the job before it on its resource; written as IncludeKpi writes it."""
         written = []
-        for resource, (kpi, _, ends) in sorted(self.subscriptions.items()):
-            if self._clock() >= ends or resource in self.silent:
-                continue
-            descriptor = self.descriptors.get(kpi)
-            if descriptor is None:
-                row = Row(kpi, "UNKNOWN", "", "", at, value(resource))
-            else:
-                name = NAMES[descriptor.kpi_sample_type].removeprefix("KPISAMPLETYPE_")
-                device = descriptor.device_id.device_uuid.uuid
-                row = Row(kpi, name, device, descriptor.endpoint_id.endpoint_uuid.uuid, at, value(resource))
-            written.append(row)
+        if self.driver == "emulated":
+            phase: Counter[Resource] = Counter()
+            for resource in self.jobs.values():
+                if resource not in self.silent:
+                    written.append(self._row(resource, at + timedelta(milliseconds=phase[resource]), value))
+                phase[resource] += 1
+        else:
+            for resource, (_, _, ends) in sorted(self.subscriptions.items()):
+                if self._clock() < ends and resource not in self.silent:
+                    written.append(self._row(resource, at, value))
         self.questdb.rows.extend(written)
         return written
 
@@ -206,9 +259,23 @@ class Monitoring(pb_grpc.MonitoringServiceServicer):
             await asyncio.sleep(period_s)
 
     def restart_device_service(self) -> None:
-        """The device service keeps its subscriptions in memory: a restart ends them, the KPIs stay
-        monitored."""
+        """The device service keeps its subscriptions and its devices' resource keys in memory: a restart ends
+        the one and forgets the other; the KPIs stay monitored."""
         self.subscriptions.clear()
+        self.jobs.clear()
+        self.routes.clear()
+        self.known = set()
+
+    def add_device(self, device: str) -> None:
+        """A device added again: the device service learns its resource keys anew."""
+        if self.known is not None:
+            self.known.add(device)
+
+    def remove_device(self, device: str) -> None:
+        """DeleteDevice ends the device's sampling, its driver's jobs among it."""
+        self.subscriptions = {r: s for r, s in self.subscriptions.items() if r[0] != device}
+        self.jobs = {j: r for j, r in self.jobs.items() if r[0] != device}
+        self.routes = {r: k for r, k in self.routes.items() if r[0] != device}
 
 
 async def serve(monitoring: Monitoring) -> tuple[grpc.aio.Server, str]:
@@ -219,4 +286,15 @@ async def serve(monitoring: Monitoring) -> tuple[grpc.aio.Server, str]:
     return server, f"127.0.0.1:{port}"
 
 
-__all__ = ["NAMES", "QUERY", "Monitoring", "Questdb", "Resource", "Row", "serve", "stamp"]
+__all__ = [
+    "NAMES",
+    "QUERY",
+    "Driver",
+    "Monitoring",
+    "Questdb",
+    "Resource",
+    "Row",
+    "identity",
+    "serve",
+    "stamp",
+]

@@ -1,5 +1,11 @@
 # The lab check of the controller path (check.py), run once in the image of the fault proxy. IMAGE_TAG is
 # replaced before applying; the log of the Job's pod holds one line per check and a summary.
+#
+# The check goes through the proxy for the adapter's requests, each within --timeout, and straight to the
+# northbound interface for its setup, its removals and its last look, each within 60 s. Its waits add up to about
+# 1,900 s where every request takes its whole time, within the deadline. At the deadline Kubernetes sends SIGTERM:
+# the check ends its checks and removes its objects within the grace period, about 310 s at the longest, before
+# SIGKILL.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -7,18 +13,27 @@ metadata:
   namespace: u6g-lab
 spec:
   backoffLimit: 0
-  activeDeadlineSeconds: 900
+  activeDeadlineSeconds: 2400
   ttlSecondsAfterFinished: 86400
   template:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 360
       containers:
         - name: check
-          image: u6g/faultproxy:IMAGE_TAG
-          imagePullPolicy: IfNotPresent
+          image: u6g.local/faultproxy:IMAGE_TAG
+          imagePullPolicy: Never
           command: ["python", "/opt/u6g/check.py"]
-          args: ["--proxy", "http://u6g-faultproxy:8080", "--admin", "http://u6g-faultproxy:8081"]
+          args:
+            - --proxy
+            - http://u6g-faultproxy:8080
+            - --admin
+            - http://u6g-faultproxy:8081
+            - --nbi
+            - http://nbiservice.u6g-tfs.svc.cluster.local:8080
+            - --timeout
+            - "15"
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { cpu: 500m, memory: 256Mi }

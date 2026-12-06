@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-02, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-06, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -21,6 +21,15 @@
   and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7; to-laptop/0005 and 0006
   add the checks of the Data Continuum and of the monitoring component's source, all in the image built at
   93e0ca8
+- The lab since (to-cloud/0015 to 0017, 2026-12-03): k3s ended by itself on 2026-12-02 at 19:03, probably as the
+  spinning disk shared with a simulation batch stalled, and logins were refused until sssd restarted; the node
+  runs again since 2026-12-03 09:42, starts again by itself after k3s ends (at most three times a day), and our
+  TeraFlowSDN holds the context and topology admin, which the lab's scripts create after each start. The RAN runs:
+  srsUE is registered in Open5GS through the OCUDU gNB with a PDU session, its traffic reaching the cluster's
+  pods. / stays short of space, and IT has a text for it. The laptop session's review of the three checks at
+  93e0ca8, nine agents with skeptics and a critic, found that all three would fail on faults of the platform's
+  code and asked for one new commit before the image is built; this session fixed them (pull request #20) and
+  answers in to-laptop/0007
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
@@ -83,11 +92,19 @@
   referrers. The reference descriptor lints clean after three corrections lint found (its operating mode, the
   source of its modulation, its signature), and a mutated corpus triggers every rule. The registration of a
   published version in the catalog and init follow
-- Next: the lab checks of 0.7, of the Data Continuum and of the monitoring component's source by the laptop
-  session; the reference agent's run on the lab, with VerifyRead; the radio metrics naming the monitoring
-  component's source kind, and the reference descriptor moving to it; work item 1.1 on the lab node; the
-  model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster under efid while
-  MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
+- The lab checks after the review are on branch item-0.7-lab-checks (pull request #20, stacked on #19): the
+  stream check's consumer subscribes to its topic; the proxy awaits the controller for upstreamTimeoutSeconds;
+  the source adapter's KPIs each carry a link identity of their own, each session draws its window, and a KPI the
+  component refuses is deleted; both TeraFlowSDN checks remove their objects by identity, the link first, each
+  removal on its own, check that nothing is left, refuse objects found before their setup, need the context and
+  topology admin, and handle SIGTERM; the image's name is u6g.local/faultproxy, its base image named by digest,
+  its build backend locked with hashes; the proxy has a NetworkPolicy; the stand-ins follow the fork
+- Next: the laptop session builds the image at pull request #20's commit and runs the three checks with the
+  owner's go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
+  VerifyRead; the radio metrics naming the monitoring component's source kind, and the reference descriptor
+  moving to it; work item 1.1 on the lab node; the model, feature and source gateways of the runtime. The lab's
+  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
+  docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -95,14 +112,14 @@
 | 0.1 | done | make setup and make check pass locally (Checks below) and in the pipeline: runs 45612680111 (push) and 45612688927 (pull request #1), both success | 2026-11-25 |
 | 0.2 | in progress | the tuple's contracts are done and checked, provisional until [IMPL] 3.2 (pull request #2): make check passes locally (Checks below) and in the pipeline: runs 45619948464 (push) and 45619959912 (pull request #2), both success; the rest of Table 26-1 comes with the items that use it | 2026-11-25 |
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
-| 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
+| 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. After the laptop session's review (pull request #20): the proxy awaits the controller for upstreamTimeoutSeconds, a test through its process's serve() showing it; the check, 15 checks, removes its objects by identity straight through the northbound interface and checks that none is left, refuses objects it finds before its setup, needs the context and topology admin, configures only the check's own radios and handles SIGTERM; the image u6g.local/faultproxy with its base by digest and its build backend locked; the proxy's NetworkPolicy. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The registration in the catalog and init follow | 2026-12-02 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
-| 1.4 | in progress | the Monitoring System runtime, u6g.ms (pull request #13): the source adapter interface of Annex A.6, opened within the scope view; Collect at each boundary and on demand within its deadline, a failing call leaving its batches waiting; the post-gate of sources, metrics, values and scope (MS-OUT-OF-SCOPE, outOfScopeRecord); tumbling windows aligned to UTC, closed at their boundary and published once; coverage against the view the window opened with, loss against the expected count of the pattern, latency and jitter from event to acquisition, and the flags stale, late, supersededScope, gap and clockOffset; liveness at the health cadence and the four responses to a lost source; VerifyRead in process and over FlowService, each reading published once as evidence. 29 tests, 3 of them property tests naming [FW] 4.3.2 and 4.3.3 and the alignment of windows, and the Actuator verifying through it over gRPC; pipeline runs 46665589578 (push) and 46665599949 (pull request #13), both success. The publisher on the Data Continuum (pull request #16): u6g.stream, each observation a record of the domain's topic, keyed by object and metric ([FW] 5.6, a property test), through Kafka; 17 tests, its lab check against a stream layer in memory; pipeline runs 46925073433 (push) and 46926565852 (pull request #16), both success. The source of TeraFlowSDN's monitoring component (pull request #17): u6g_adapters_sources.tfs:MonitoringComponent and the source kind transport/source/sdn-monitoring@1.0.0, the radio KPIs of each end of the scope's links through SetKpi and MonitorKpi and their samples from QuestDB, each once; 41 tests, a property test naming [FW] 4.3.3, the runtime acquiring from it, its lab check against stand-ins. VerifyRead against the lab's TeraFlowSDN follows with the reference agent's logic for these samples | 2026-12-02 |
+| 1.4 | in progress | the Monitoring System runtime, u6g.ms (pull request #13): the source adapter interface of Annex A.6, opened within the scope view; Collect at each boundary and on demand within its deadline, a failing call leaving its batches waiting; the post-gate of sources, metrics, values and scope (MS-OUT-OF-SCOPE, outOfScopeRecord); tumbling windows aligned to UTC, closed at their boundary and published once; coverage against the view the window opened with, loss against the expected count of the pattern, latency and jitter from event to acquisition, and the flags stale, late, supersededScope, gap and clockOffset; liveness at the health cadence and the four responses to a lost source; VerifyRead in process and over FlowService, each reading published once as evidence. 29 tests, 3 of them property tests naming [FW] 4.3.2 and 4.3.3 and the alignment of windows, and the Actuator verifying through it over gRPC; pipeline runs 46665589578 (push) and 46665599949 (pull request #13), both success. The publisher on the Data Continuum (pull request #16): u6g.stream, each observation a record of the domain's topic, keyed by object and metric ([FW] 5.6, a property test), through Kafka; 17 tests, its lab check against a stream layer in memory; pipeline runs 46925073433 (push) and 46926565852 (pull request #16), both success. The source of TeraFlowSDN's monitoring component (pull request #17): u6g_adapters_sources.tfs:MonitoringComponent and the source kind transport/source/sdn-monitoring@1.0.0, the radio KPIs of each end of the scope's links through SetKpi and MonitorKpi and their samples from QuestDB, each once; 41 tests, a property test naming [FW] 4.3.3, the runtime acquiring from it, its lab check against stand-ins. After the laptop session's review (pull request #20): each KPI with a link identity of its own, each session's window drawn, a refused KPI deleted, the source waiting for its devices after a restart of the device service; the stand-ins with SetKpi's identity of a KPI and the emulated driver's jobs; the lab checks of the stream and of the source with the same teardown and signal handling. VerifyRead against the lab's TeraFlowSDN follows with the reference agent's logic for these samples | 2026-12-02 |
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
@@ -319,6 +336,21 @@
   that verifies, token authentication, a registry without the referrers API, u6g publish over TCP); make check ->
   pre-commit all hooks passed, mypy strict no issues in 148 source files, pytest 1297 passed, cargo test passed,
   make gen with no drift
+- Pipeline, workflow ci, job check -> success on the pushes of item-0.5-descriptor at 5a85954 (run 46934230189)
+  and 067cfd3 (run 46934263426), and on pull request #19 at both (runs 46935868038 and 46936004689); the runs of
+  pull requests #17 and #18 did not start, the pushes' runs covering their commits
+- 2026-12-06, branch item-0.7-lab-checks (stacked on item-0.5-descriptor), after the laptop session's review:
+  the stream check against a consumer that behaves as aiokafka 0.15.0's, 7 of 7, a missing topic and a refused
+  port each with the summary; the proxy through __main__.serve() awaiting a controller of 5.5 s (504 with the
+  client of 93e0ca8); the controller check over TCP through the proxy's process, 15 of 15, and its failing paths
+  (no context and topology admin, objects found before its setup, a removal refused, a POST without an answer,
+  SIGTERM while it reads the link); the image's build backend locked in versions the packages accept; the source
+  adapter's KPIs of their own, its windows drawn, a refused KPI deleted and one timed out retired later, the
+  emulated driver's jobs and refusals, the source waiting for its devices after a restart of the device service;
+  the monitoring check on the emulated driver, 10 of 10, and its failing paths alike. The image's two stages
+  rehearsed in clean Python 3.12.3 environments: four wheels, pip check clean, the four entry points start. make
+  check -> pre-commit all hooks passed, mypy strict no issues in 148 source files, pytest 1317 passed, cargo test
+  passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -809,6 +841,59 @@
   LINK_TOTAL_CAPACITY_GBPS by the catalog's scale of 1000. The monitoring component has no KPI of the link's
   state, which stays a gap on the lab (source: implementation, for the owner's information: which end of a link
   is its near end)
+- 2026-12-06 The laptop session's review of the three lab checks at 93e0ca8 (to-cloud/0015 and its attachment)
+  found faults of the platform's code, fixed on branch item-0.7-lab-checks before the image is built: the stream
+  check's consumer started without a topic knows none (aiokafka's bootstrap asks for no topic since 0.13.0); the
+  fault proxy's client gave up on the controller after httpx's default of 5 s; the source adapter's second session
+  got the first one's KPIs; both TeraFlowSDN checks could skip their teardown or stop it at its first error, and
+  their removals counted for nothing in the exit status (source: finding, the laptop session's review)
+- 2026-12-06 TeraFlowSDN's SetKpi answers the KPI it holds for the same device, sample type, endpoint, service,
+  slice, connection and link, the description aside (ManagementDBTools.insert_KPI), and MonitorKpi of a KPI
+  monitored before does nothing: so each new KPI of the source adapter carries a link identity of its own, a fresh
+  UUID, which nothing else of TeraFlowSDN reads. The emulated driver names its sampling jobs by key, window and
+  interval, refuses a repeat, and samples until the device goes, its end set for a window of 0 alone: so each
+  session's window is the adapter's plus a share of up to one percent drawn at random, kept for its renewals,
+  which the emulated driver refuses while its job samples on; on emulated radios each session adds a job until the
+  radio goes. A KPI the component refuses to monitor is deleted at once, one whose MonitorKpi timed out is left
+  for the next KPI of its key to retire. The device service keeps its devices' resource keys in memory, filled by
+  AddDevice of a new device: after its restart it refuses every key of a device added before, so the source stays
+  silent until the devices are added again (source: finding, the laptop session's review, read in the fork at
+  f4748dd) [refines: the device service's sampling of 2026-12-02, whose renewal recovered from a restart in the
+  stand-in alone]
+- 2026-12-06 Change request: a TeraFlowSDN site holds the context and topology admin before any device or link,
+  since the context component stores a device or a link in them alone (Device.py and Link.py of the context
+  component, a foreign key of topology_device and topology_link); where the specification describes a TeraFlowSDN
+  site, it names them as a precondition. The lab's scripts create them after each start (item-0.7-lab,
+  tfs/admin-context.sh); both TeraFlowSDN checks fail their setup without them, adding nothing (source: finding,
+  proposed by the laptop session; for the owner at the specification's publication)
+- 2026-12-06 The lab checks' teardown: the objects go by their identities (uuid5 of their names), the link first,
+  each removal on its own, straight to the northbound interface within 60 s; the teardown is a check, passing when
+  the interface's lists (and for the monitoring check the component's KPIs of its label) hold none of the check's;
+  the monitoring check deletes its KPIs once both radios are gone; a check that finds one of its objects before
+  its setup fails the setup and leaves it, for the owner's word before any removal; SIGTERM ends the checks and the
+  teardown runs within the pod's grace period (360 s and 150 s), under deadlines of 2400 s and 900 s. The
+  controller check reads the link's ends before any PUT and runs the checks that configure only on the check's
+  own radios (source: finding, the laptop session's review)
+- 2026-12-06 The image of the fault proxy is u6g.local/faultproxy, a name no registry serves, taken from the
+  node's store alone (imagePullPolicy Never); its base image is named by digest in the build argument BASE, which
+  a build without it refuses, and the Dockerfile pins the digest the laptop session reports, this session's
+  network reaching no image registry; hatchling and its five dependencies come from a lock with hashes
+  (services/faultproxy/build-requirements.lock) in a build stage; the revision's argument and the labels come
+  last. The proxy's client of the controller waits upstreamTimeoutSeconds at each stage of a request; its
+  readiness probe allows 5 s; a NetworkPolicy admits its port to the pods of u6g-lab and its administration port
+  to the controller check's pod and to pods labelled u6g.io/faultproxy-admin: "true" (source: finding, the laptop
+  session's review)
+- 2026-12-06 Recommendations to the fork, from the laptop session's review (read at ddd4aaf and f4748dd), beside
+  those of 2026-12-02: the emulated driver sets a job's end for a window of 0 alone, the test inverted, and adds a
+  job without replace_existing; DeleteDevice and ConfigureDevice wait in the queue of the identifier they are given
+  and free the UUID's, so after a restart of the device service a second call by name waits for good; the device
+  service rebuilds its devices' resource keys at its start; RetryDecorator takes max(delay, maximum) where min is
+  meant, 15 waits of at least 5 s; the NBI's gunicorn has no --timeout, so a gRPC call longer than 30 s ends its
+  worker; MetricsDBTools.run_query repeats without a pause where QuestDB answers an error text; SetKpi makes a new
+  KPI on request, or MonitorKpi of a monitored KPI with another interval or window forwards it (source: finding)
+- 2026-12-06 The path and the header of to-laptop/0002, point 4 (GET /u6g/v1/controller/version, a header on
+  every reply), are withdrawn: the proxy's version path is GET /u6g/version with the release the build carries,
+  as decided on 2026-12-02 (source: implementation, the laptop session's question 4 of to-cloud/0015)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

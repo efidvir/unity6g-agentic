@@ -14,9 +14,12 @@ import copy
 import importlib.util
 import json
 import shutil
+import socket
 import subprocess
-from collections.abc import AsyncIterator, Coroutine, Mapping, Sequence
-from contextlib import asynccontextmanager
+import threading
+import time
+from collections.abc import AsyncIterator, Coroutine, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -738,6 +741,30 @@ def test_the_images_requirements_are_those_of_the_lock() -> None:
     assert pins(found.stdout) == pins((ROOT / "services" / "faultproxy" / "requirements.lock").read_text())
 
 
+def test_the_images_build_backend_is_locked_with_its_hashes() -> None:
+    """services/faultproxy/build-requirements.lock, which the image's build stage installs, pins a version of
+    each build requirement of the platform's four packages that the requirement accepts, and each pin carries
+    its hashes."""
+    import tomllib
+
+    from packaging.requirements import Requirement
+
+    lock = (ROOT / "services" / "faultproxy" / "build-requirements.lock").read_text()
+    blocks = [b for b in lock.split("\n") if b and not b.startswith(("#", " "))]
+    pins = {b.split("==")[0]: b.split("==")[1].split()[0] for b in blocks}
+    hashed = {
+        name: lock.split(f"{name}=={version}", 1)[1].split("\n# ", 1)[0].count("--hash=sha256:")
+        for name, version in pins.items()
+    }
+    assert pins and all(count >= 1 for count in hashed.values()), hashed
+    for folder in ("runtime/python", "adapters/southbound", "adapters/sources", "services/faultproxy"):
+        project = tomllib.loads((ROOT / folder / "pyproject.toml").read_text())
+        for text in project["build-system"]["requires"]:
+            requirement = Requirement(text)
+            assert requirement.name in pins, f"{folder} builds with {requirement.name}, which the lock lacks"
+            assert pins[requirement.name] in requirement.specifier, f"{folder}: {text}"
+
+
 # The proxy's settings and record
 
 
@@ -1005,6 +1032,93 @@ def test_each_behaviour_leads_the_transaction_engine_down_its_path(
 # The proxy's process
 
 
+def free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+@contextmanager
+def served(app: Any) -> Iterator[str]:
+    """An application on a port of its own, served by uvicorn in a thread; its address."""
+    import uvicorn
+    from u6g_faultproxy.__main__ import bind
+
+    listener = bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, lifespan="off", log_level="warning"))
+    thread = threading.Thread(target=lambda: asyncio.run(server.serve(sockets=[listener])))
+    thread.start()
+    try:
+        for _ in range(500):
+            if server.started:
+                break
+            time.sleep(0.01)
+        yield f"http://127.0.0.1:{listener.getsockname()[1]}"
+    finally:
+        server.should_exit = True
+        thread.join(timeout=30)
+
+
+@contextmanager
+def proxy_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, **change: Any) -> Iterator[Any]:
+    """The proxy as its process runs it, __main__.serve() in a thread of its own, on two free ports of the
+    settings; its settings."""
+    import u6g_faultproxy.__main__ as entry
+
+    text = settings_text(
+        write_build_info(tmp_path / "info"),
+        **{"listen": f"127.0.0.1:{free_port()}", "admin": f"127.0.0.1:{free_port()}", **change},
+    )
+    proxy_settings = load_settings(text, ROOT)
+    servers: list[Any] = []
+    make = entry.server
+
+    def capture(*args: Any, **options: Any) -> Any:
+        found = make(*args, **options)
+        servers.append(found)
+        return found
+
+    monkeypatch.setattr(entry, "server", capture)
+    thread = threading.Thread(target=lambda: asyncio.run(entry.serve(proxy_settings)))
+    thread.start()
+    try:
+        for _ in range(500):
+            if servers and servers[0].started:
+                break
+            time.sleep(0.01)
+        yield proxy_settings
+    finally:
+        for found in servers:
+            found.should_exit = True
+        thread.join(timeout=30)
+
+
+def test_the_proxy_waits_for_a_slow_controller_as_long_as_its_settings_allow(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Through __main__.serve(), as the proxy's process runs: a controller that answers after 5.5 s, beyond
+    httpx's default of 5 s, is awaited under upstreamTimeoutSeconds 10 and answered 200."""
+    from starlette.applications import Starlette
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse, Response
+    from starlette.routing import Route
+
+    async def slow(request: Request) -> Response:
+        await asyncio.sleep(5.5)
+        return JSONResponse({"context_ids": []})
+
+    controller = Starlette(routes=[Route("/tfs-api/context_ids", slow)])
+    with (
+        served(controller) as upstream,
+        proxy_process(tmp_path, monkeypatch, upstream=upstream, upstreamTimeoutSeconds=10) as proxy,
+    ):
+        host, port = proxy.listen
+        started = time.monotonic()
+        answer = httpx.get(f"http://{host}:{port}/tfs-api/context_ids", timeout=20)
+        assert answer.status_code == 200 and answer.json() == {"context_ids": []}
+        assert 5.5 <= time.monotonic() - started < 9
+
+
 def test_one_server_serves_the_proxy_and_its_administration_port_over_tcp(tmp_path: Path) -> None:
     """The two ports of one process, the application dispatching on the port; a held request ends when its
     client leaves."""
@@ -1061,72 +1175,139 @@ def test_one_server_serves_the_proxy_and_its_administration_port_over_tcp(tmp_pa
     run(main())
 
 
-def test_the_lab_check_passes_against_the_stand_in(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The lab check of deploy/lab/controller, run as in the lab: over TCP, against the proxy's process in
-    front of the stand-in, each served by its own server."""
-    import threading
-
-    import uvicorn
-    from u6g_faultproxy.__main__ import bind, server
+def lab_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, nbi: Standin, *extra: str
+) -> tuple[int, list[str]]:
+    """The lab check of deploy/lab/controller, run as in the lab, in this process's main thread: over TCP,
+    through the proxy's process (__main__.serve()) in front of the stand-in, and to the stand-in itself for
+    its setup and teardown; its exit status and its lines."""
+    import contextlib
+    import io
 
     spec = importlib.util.spec_from_file_location(
         "lab_check", ROOT / "deploy" / "lab" / "controller" / "check.py"
     )
     assert spec is not None and spec.loader is not None
-    lab_check = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(lab_check)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    out = io.StringIO()
+    with served(nbi.app) as upstream, proxy_process(tmp_path, monkeypatch, upstream=upstream) as proxy:
+        (host, port), (_, admin_port) = proxy.listen, proxy.admin
+        arguments = [
+            *("--proxy", f"http://{host}:{port}", "--admin", f"http://{host}:{admin_port}"),
+            *("--nbi", upstream, "--timeout", "2", "--binding", str(BINDING_ENTRY)),
+            *extra,
+        ]
+        with contextlib.redirect_stdout(out):
+            code = module.main(arguments)
+    return code, out.getvalue().splitlines()
+
+
+def checked(printed: list[str]) -> list[str]:
+    return [line for line in printed if line.startswith(("PASS ", "FAIL "))]
+
+
+def test_the_lab_check_passes_against_the_stand_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    nbi = Standin()
+    code, printed = lab_check(tmp_path, monkeypatch, nbi)
+    assert code == 0, "\n".join(printed)
+    assert json.loads(printed[-1]) == {"checks": 15, "failed": []}
+    assert all(line.startswith("PASS ") for line in checked(printed))
+    assert checked(printed)[-1] == (
+        "PASS teardown: removals {'u6g-check-link': 200, 'u6g-check-radio-a': 200, "
+        "'u6g-check-radio-b': 200}, left []"
+    )
+    assert nbi.devices == {} and nbi.links == {}
+
+
+def test_the_lab_check_needs_the_context_and_topology_admin(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nbi = Standin(admin=False)
+    heard: list[tuple[str, str]] = []
+    nbi.listeners.append(lambda method, path: heard.append((method, path)))
+    code, printed = lab_check(tmp_path, monkeypatch, nbi)
+    assert code == 1
+    assert checked(printed)[-1].startswith(
+        "FAIL setup: the topology admin of the context admin answered 500: TeraFlowSDN stores a device"
+    )
+    assert not [h for h in heard if h[0] in ("POST", "DELETE")], "nothing added, nothing removed"
+    assert json.loads(printed[-1]) == {"checks": 4, "failed": ["setup"]}
+
+
+def test_the_lab_check_leaves_objects_it_finds_before_its_setup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nbi = Standin()
+    nbi.add_device("u6g-check-radio-b", ["rf2"], {})
+    code, printed = lab_check(tmp_path, monkeypatch, nbi)
+    assert code == 1
+    assert (
+        checked(printed)[-1] == "FAIL setup: found before the setup, left as they are: ['u6g-check-radio-b']"
+    )
+    assert list(nbi.devices) == [tfs_uuid("u6g-check-radio-b")] and nbi.links == {}
+    assert json.loads(printed[-1]) == {"checks": 4, "failed": ["setup"]}
+
+
+def test_a_removal_the_controller_refuses_fails_the_teardown_and_the_others_are_made(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nbi = Standin()
+    nbi.undeletable.add(tfs_uuid("u6g-check-radio-a"))
+    code, printed = lab_check(tmp_path, monkeypatch, nbi)
+    assert code == 1
+    assert checked(printed)[-1] == (
+        "FAIL teardown: removals {'u6g-check-link': 200, 'u6g-check-radio-a': 500, "
+        "'u6g-check-radio-b': 200}, left ['u6g-check-radio-a']"
+    )
+    assert list(nbi.devices) == [tfs_uuid("u6g-check-radio-a")] and nbi.links == {}
+    assert json.loads(printed[-1])["failed"] == ["teardown"]
+
+
+def test_a_post_of_the_setup_without_an_answer_is_reported_with_its_late_effect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """TeraFlowSDN goes on with a request whose client gave up: the setup fails, and the check says how late a
+    radio can still come."""
+    nbi = Standin()
+
+    def slow(method: str, path: str) -> None:
+        if method == "POST" and path == "/tfs-api/devices":
+            time.sleep(0.6)
+
+    nbi.listeners.append(slow)
+    code, printed = lab_check(tmp_path, monkeypatch, nbi, "--nbi-timeout", "0.3")
+    assert code == 1
+    assert any(line.startswith("FAIL setup: POST /tfs-api/devices: ReadTimeout") for line in printed)
+    assert (
+        "a POST of the setup went without an answer: TeraFlowSDN can still add a radio up to 600 s later; "
+        "GET /tfs-api/device_ids and /tfs-api/link_ids show it"
+    ) in printed
+
+
+def test_sigterm_ends_the_checks_and_the_teardown_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SIGTERM, as at the Job's deadline, while the check reads the link: the checks end, and the teardown
+    removes what the setup added."""
+    import os
+    import signal
 
     nbi = Standin()
-    nbi_listener = bind(("127.0.0.1", 0))
-    upstream = f"http://127.0.0.1:{nbi_listener.getsockname()[1]}"
-    nbi_server = uvicorn.Server(uvicorn.Config(nbi.app, lifespan="off", log_level="warning"))
-    proxy_settings = load_settings(
-        settings_text(write_build_info(tmp_path / "info"), upstream=upstream), ROOT
-    )
-    listeners = [bind(proxy_settings.listen), bind(proxy_settings.admin)]
-    port, admin_port = (int(s.getsockname()[1]) for s in listeners)
-    proxy_servers: list[uvicorn.Server] = []
+    sent: list[str] = []
 
-    async def proxy_process() -> None:
-        async with httpx.AsyncClient(base_url=proxy_settings.upstream) as client:
-            served = server(proxy_settings, client, FaultTable(), admin_port)
-            served.config.log_level = "warning"
-            proxy_servers.append(served)
-            await served.serve(sockets=listeners)
+    def terminate(method: str, path: str) -> None:
+        if method == "GET" and path == "/tfs-api/link/u6g-check-link" and not sent:
+            sent.append(path)
+            os.kill(os.getpid(), signal.SIGTERM)
 
-    threads = [
-        threading.Thread(target=lambda: asyncio.run(nbi_server.serve(sockets=[nbi_listener]))),
-        threading.Thread(target=lambda: asyncio.run(proxy_process())),
-    ]
-    for thread in threads:
-        thread.start()
+    nbi.listeners.append(terminate)
+    before = signal.getsignal(signal.SIGTERM)
     try:
-        for _ in range(500):
-            if nbi_server.started and proxy_servers and proxy_servers[0].started:
-                break
-            threading.Event().wait(0.01)
-        code = lab_check.main(
-            [
-                "--proxy",
-                f"http://127.0.0.1:{port}",
-                "--admin",
-                f"http://127.0.0.1:{admin_port}",
-                "--timeout",
-                "2",
-                "--binding",
-                str(BINDING_ENTRY),
-            ]
-        )
+        code, printed = lab_check(tmp_path, monkeypatch, nbi)
     finally:
-        nbi_server.should_exit = True
-        for served in proxy_servers:
-            served.should_exit = True
-        for thread in threads:
-            thread.join(timeout=30)
-    printed = capsys.readouterr().out.splitlines()
-    assert code == 0, "\n".join(printed)
-    assert json.loads(printed[-1]) == {"checks": 14, "failed": []}
-    assert all(line.startswith("PASS ") for line in printed if line.startswith(("PASS", "FAIL")))
+        signal.signal(signal.SIGTERM, before)
+    assert code == 1 and sent
+    assert "FAIL the run: stopped by a signal before its end; the teardown runs" in printed
+    assert checked(printed)[-1].startswith("PASS teardown:")
     assert nbi.devices == {} and nbi.links == {}

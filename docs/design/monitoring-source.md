@@ -18,14 +18,23 @@ component and reads QuestDB. The catalog holds its source kind, `transport/sourc
 
 What the adapter is built on, read in the fork at f4748dd:
 
-- `SetKpi` stores a KPI descriptor (description, sample type, device, endpoint) and answers its identity, the next
-  integer of the management database. `DeleteKpi` removes the descriptor alone. `GetKpiDescriptorList` lists them.
+- `SetKpi` answers the KPI the management database holds for the same device, sample type, endpoint, service,
+  slice, connection and link, the description aside (`ManagementDBTools.insert_KPI`); where it holds none, it
+  stores the descriptor and answers its identity, the next integer, each given once (SQLite's `AUTOINCREMENT`).
+  `DeleteKpi` removes the descriptor alone. `GetKpiDescriptorList` lists them.
 - `MonitorKpi` of a KPI not monitored before asks the device service to sample the descriptor's device, endpoint
   and sample type at the interval given, for the window given, and marks the KPI monitored; for a KPI monitored
-  before it does nothing. The monitoring component has no call that ends a KPI's sampling.
-- The device service holds one subscription for each device, endpoint and sample type: the KPI monitored last
-  receives the samples, at its interval, until its window ends (`MonitoringLoops`, the Ceragon driver's
-  `SubscribeState`). Its subscriptions live in its memory.
+  before it does nothing, and nothing clears the mark. The monitoring component has no call that ends a KPI's
+  sampling.
+- The device service sends the samples of each device, endpoint and sample type to the KPI monitored last
+  (`MonitoringLoops`). The Ceragon driver holds one subscription for each, replaced by the latest, at its interval
+  until its window ends (`CeragonDriver.SubscribeState`). The emulated driver adds a sampling job for each key,
+  window and interval, refuses a job it holds already (APScheduler's `ConflictingIdError`, answered `INTERNAL`),
+  and sets an end to a job whose window is 0 alone: its jobs sample until the device goes, whatever the window
+  (`EmulatedDriver.SubscribeState`). The window travels as a 32-bit float.
+- The device service keeps its subscriptions and the resource keys of its devices in memory. `AddDevice` of a new
+  device fills the keys; after a restart of the device service, `MonitorDeviceKpi` refuses every key of a device
+  added before, until the device is removed and added again.
 - Each sample goes to QuestDB's table `tfs_monitoring_kpis` under the KPI's identity and its descriptor's device,
   endpoint and sample type (the sample type's name without `KPISAMPLETYPE_`), with the time the driver read it. A
   sample of a KPI whose descriptor is gone is written without them.
@@ -36,10 +45,10 @@ What the adapter is built on, read in the fork at f4748dd:
 
 | Call | What it does |
 | --- | --- |
-| `open` | reads each link of the scope view's `mw-link` objects and its two ends on the northbound interface (`GET /tfs-api/link/<link>`, `GET /tfs-api/device/<device>`); for each end and each sample type its endpoint declares and the adapter reads, sets a new KPI and monitors it at the source's interval for the adapter's window; deletes the KPIs of its label it replaces |
+| `open` | reads each link of the scope view's `mw-link` objects and its two ends on the northbound interface (`GET /tfs-api/link/<link>`, `GET /tfs-api/device/<device>`); draws the session's window; for each end and each sample type its endpoint declares and the adapter reads, sets a new KPI and monitors it at the source's interval for the session's window; deletes the KPIs of its label it replaces |
 | `records` | polls QuestDB each poll period for the samples of the session's ends and sample types since the last one read, less an overlap; one record a poll, `{"samples": [...]}`; after each poll that succeeds, sets anew the KPIs that need it |
 | `liveness` | alive while QuestDB answers and a sample arrived within three periods, or the session is younger; with the time of the latest sample |
-| `close` | leaves the KPIs, which sample until their window ends |
+| `close` | leaves the KPIs, which sample until their window ends; on the emulated driver, until the device goes |
 
 A sample of the record holds `object` (the link), `kpi`, `sampleType`, `device`, `endpoint`, `interface` (the
 endpoint's name), `end` (the end's place among the link's ends, 0 for the first the controller names), `at`
@@ -48,11 +57,25 @@ has two ends, so each sample type of a link comes twice in each period, once fro
 System's logic decides how the ends make its metrics, the first end being the near end of a metric defined at
 it.
 
+**A KPI of its own.** Each new KPI of the adapter carries a link identity of its own, a fresh UUID, in its
+descriptor: `SetKpi` compares it, so the KPI is new, and nothing else of TeraFlowSDN reads it. Without it, a second
+session, another agent on the same end, or a KPI set anew would get the KPI monitored already, and `MonitorKpi`
+would leave its interval and window as the first set them.
+
+**A window of its own.** Each session's window is the adapter's plus a share of up to one percent, drawn at random
+when it opens and kept for its KPIs set anew. The emulated driver names its jobs by key, window and interval, so a
+new session on the same ends and interval, of this process or of a later one, is a new job; a window drawn at each
+renewal would add a job without end at each one. On the emulated driver each session thus adds one sampling job
+for each end and type until the device goes, and the samples come once a period from each job; a renewal, its job
+named alike, is refused and its KPI deleted, while the earlier job samples on. The Ceragon driver replaces its
+subscription of the key, so a renewal there keeps one subscription, at the latest KPI's interval and window.
+
 **Read by end and sample type.** The adapter reads QuestDB by device, endpoint and sample type, whichever KPI
-received the samples: the device service samples each of them for one KPI at a time, the KPI monitored last, so a
-second session of the label, another agent, or a KPI set anew changes which KPI receives them, and the samples
-stay the same. The query names only identities the adapter checked: the devices' and endpoints' UUIDs and the sample
-types it knows.
+received the samples: the device service sends the samples of each of them to one KPI at a time, the KPI monitored
+last, so a second session of the label, another agent, or a KPI set anew changes which KPI receives them. On real
+radios and for agents of the same interval the samples stay the same; another interval on the same end changes
+them for every session, the Ceragon driver sampling at the latest subscription's. The query names only identities
+the adapter checked: the devices' and endpoints' UUIDs and the sample types it knows.
 
 **Each sample once.** Samples of different KPIs reach QuestDB on their own connections, so a sample can appear
 after a later one. Each poll reads from the latest time read less the overlap (30 s by default), and drops a
@@ -60,11 +83,15 @@ sample read before by its end, type and time; the samples read are remembered un
 passes them. A sample that appears later than the overlap allows is missed. The first polls of a session read
 from the moment the session opened.
 
-**A KPI set anew.** A KPI is set anew (a new KPI, monitored, and the one it replaces deleted) once nine tenths of
-the window have passed, so its samples go on without a gap, and after three periods without a sample of its end
-and type, which recovers from the device service's restart and from another KPI's window ending. While an end
-stays silent, the wait before the next attempt doubles, up to five minutes, and returns to three periods with its
-next sample. A failure to set it anew leaves the KPI and its detail on the session's liveness.
+**A KPI set anew.** A KPI is set anew (a new KPI, monitored for the session's window, and the one it replaces
+deleted) once nine tenths of the window have passed, so its samples go on without a gap, and after three periods
+without a sample of its end and type, which recovers from another KPI's window ending. While an end stays silent,
+the wait before the next attempt doubles, up to five minutes, and returns to three periods with its next sample. A
+failure to set it anew leaves the KPI and its detail on the session's liveness. A KPI the monitoring component
+refuses to monitor is deleted at once; one whose `MonitorKpi` times out is left, since the device service may yet
+take it and the samples of a deleted KPI lose their device and type, and the next KPI set of its key deletes it.
+After a restart of the device service each attempt is refused until the devices are added again: the source stays
+silent, its liveness lost with the refusal, and resumes at the first attempt after the devices return.
 
 **What is deleted.** A KPI of the adapter's label for an end and type it holds, set before the one it holds: the
 device service samples the KPI monitored last for an end and type, so none of them receives a sample. A later KPI,
@@ -106,15 +133,26 @@ names this adapter, and the reference replay's records keep their provisional fo
   beyond it is missed; one written before the session opened is left; a record a poll; the liveness follows QuestDB
   and the samples; each answer of QuestDB of another shape fails the poll; the query names only the identities it
   checked.
-- A KPI is set anew before its window ends; a silent end is set anew with a wait that doubles until it speaks; the
-  device service's restart is recovered from; a failure to set a KPI anew doubles the wait and leaves its detail.
+- A KPI is set anew before its window ends; a silent end is set anew with a wait that doubles until it speaks;
+  after a restart of the device service the source waits for its devices, each refused KPI deleted; a failure to
+  set a KPI anew doubles the wait and leaves its detail.
+- Each session draws a window of its own; a KPI the component refuses to monitor is deleted, one whose monitoring
+  times out is left until a later KPI retires it; on the emulated driver each session is a sampling job of its
+  own, a window drawn alike is refused and its KPI deleted, and a renewal is refused while the samples go on.
 - `test_fw_4_3_3_each_sample_reaches_the_monitoring_system_once`: over generated samples of four ends and types,
   each written up to the overlap after its time, and polls at generated times, every sample is read, once. The
   Monitoring System counts loss against what arrives ([FW] 4.3.3), so a sample read twice hides a loss and one
   missed makes one.
 - The catalog's source kind names the adapter; the generated code follows `monitoring.proto`; the Monitoring
-  System's runtime of item 1.4 acquires from the adapter on three links and publishes their windows; the lab check
-  passes against the stand-ins over TCP.
+  System's runtime of item 1.4 acquires from the adapter on three links and publishes their windows.
+- The lab check, over TCP against the stand-ins on the emulated driver: it passes and leaves nothing; it needs the
+  context and topology `admin`; it leaves objects it finds before its setup; a radio that stays keeps the KPIs and
+  fails the teardown; SIGTERM ends the checks and the teardown runs.
+
+The stand-ins follow the fork: `SetKpi`'s identity of a KPI, a device service that forgets its devices' keys at
+its restart, the Ceragon driver's subscriptions and the emulated driver's jobs, and a northbound interface that
+stores devices and links in the context and topology `admin` alone, takes `AddDevice` of a device that exists as an
+update, and refuses the removal of a device a link holds.
 
 ## What is left for later items
 

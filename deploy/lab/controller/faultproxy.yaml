@@ -1,6 +1,10 @@
 # The fault proxy in front of the lab's TeraFlowSDN (item 0.7), in the namespace u6g-lab beside the ConfigMap
 # tfs-build-info. One replica: the faults armed and the log live in its process. The image tag is the short commit
-# the image was built from (services/faultproxy/Dockerfile); IMAGE_TAG is replaced before applying.
+# the image was built from (services/faultproxy/Dockerfile); IMAGE_TAG is replaced before applying. The image is
+# imported into the node under a name that no registry serves, and the node takes it from its own store alone.
+#
+# The NetworkPolicy admits the proxy's port to the pods of u6g-lab and the administration port, which arms faults
+# without authentication, to the controller check's pod and to pods labelled u6g.io/faultproxy-admin: "true".
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -34,8 +38,8 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: faultproxy
-          image: u6g/faultproxy:IMAGE_TAG
-          imagePullPolicy: IfNotPresent
+          image: u6g.local/faultproxy:IMAGE_TAG
+          imagePullPolicy: Never
           args: ["/etc/u6g/settings/settings.yaml"]
           ports:
             - { name: proxy, containerPort: 8080 }
@@ -43,6 +47,7 @@ spec:
           readinessProbe:
             httpGet: { path: /healthz, port: admin }
             periodSeconds: 10
+            timeoutSeconds: 5
           resources:
             requests: { cpu: 50m, memory: 128Mi }
             limits: { cpu: 500m, memory: 256Mi }
@@ -71,3 +76,25 @@ spec:
   ports:
     - { name: proxy, port: 8080, targetPort: proxy }
     - { name: admin, port: 8081, targetPort: admin }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: u6g-faultproxy
+  namespace: u6g-lab
+spec:
+  podSelector:
+    matchLabels: { app: u6g-faultproxy }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - from:
+        - podSelector:
+            matchLabels: { batch.kubernetes.io/job-name: u6g-controller-check }
+        - podSelector:
+            matchLabels: { u6g.io/faultproxy-admin: "true" }
+      ports:
+        - { protocol: TCP, port: 8081 }
