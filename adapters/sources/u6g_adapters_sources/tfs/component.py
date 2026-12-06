@@ -3,35 +3,53 @@
 
 The fork's Ceragon driver feeds one path (efidvir/teraflowsdn at f4748dd): the device service samples each
 monitored KPI and the monitoring component writes every sample to QuestDB's table tfs_monitoring_kpis, under
-the KPI's identity and its descriptor's device, endpoint and sample type. The device service holds one
-subscription for each device, endpoint and sample type: the KPI monitored last receives its samples, at its
-interval, until its window ends (src/device/service/monitoring/MonitoringLoops.py, the Ceragon driver's
-SubscribeState). The monitoring component monitors a KPI once, MonitorKpi of a KPI monitored before doing
-nothing, and has no call that ends a KPI's sampling; DeleteKpi removes the descriptor alone, and a sample of a
-KPI without its descriptor is written without its device, endpoint and sample type.
+the KPI's identity and its descriptor's device, endpoint and sample type. The device service sends the samples
+of each device, endpoint and sample type to the KPI monitored last (src/device/service/monitoring/
+MonitoringLoops.py). The Ceragon driver holds one subscription for each, replaced by the latest, at its
+interval until its window ends (CeragonDriver.SubscribeState); the emulated driver adds a sampling job for
+each new window and interval, refuses one it holds already, and samples until the device goes, whatever the
+window (EmulatedDriver.SubscribeState).
+
+The monitoring component answers SetKpi with the KPI it holds for the same device, sample type, endpoint,
+service, slice, connection and link, the description aside (ManagementDBTools.insert_KPI), and monitors a KPI
+once, MonitorKpi of a KPI monitored before doing nothing; it gives each identity once, in rising order
+(SQLite's AUTOINCREMENT). So each new KPI of the adapter carries a link identity of its own, a fresh UUID,
+which nothing else of TeraFlowSDN reads. The component has no call that ends a KPI's sampling; DeleteKpi
+removes the descriptor alone, and a sample of a KPI without its descriptor is written without its device,
+endpoint and sample type. The device service keeps the resource keys of its devices in memory alone: after
+its restart it refuses to monitor any key of a device added before, until the device is removed and added
+again.
 
 open      For each link of the scope view, its two ends and the KPI sample types each end's endpoint declares,
-          read on the northbound interface (GET /tfs-api/link/<link>, /tfs-api/device/<device>). For each end
-          and each sample type the adapter reads, a new KPI (SetKpi) monitored at the source's interval for
-          the adapter's window (MonitorKpi); the KPIs of the adapter's label it replaces, for the same end and
-          type, are deleted.
+          read on the northbound interface (GET /tfs-api/link/<link>, /tfs-api/device/<device>). The session's
+          window is the adapter's, plus a share of up to one percent drawn at random, so a new session on the
+          same ends and interval is a new sampling job to the emulated driver, which names its jobs by key,
+          window and interval. For each end and each sample type the adapter reads, a new KPI (SetKpi)
+          monitored at the source's interval for the session's window (MonitorKpi); the KPIs of the adapter's
+          label it replaces, for the same end and type, are deleted. A KPI the component refuses to monitor is
+          deleted; one whose MonitorKpi times out is left, since the device service may yet take it.
 records   At each poll, the samples QuestDB holds for the session's ends and sample types since the last one
           read, less an overlap for samples written late, a sample read twice dropped, whichever KPI received
           them. One record a poll, JSON {"samples": [{"object", "kpi", "sampleType", "device", "endpoint",
           "interface", "end", "at", "value"}]}, each sample with its time and its end's place in the link. A
-          KPI is set anew once nine tenths of its window have passed, and after three periods without a sample
-          of its end and type, the wait doubling while they stay silent.
+          KPI is set anew, for the session's window, once nine tenths of its window have passed, and after
+          three periods without a sample of its end and type, the wait doubling while they stay silent. The
+          emulated driver refuses such a KPI, its job named alike, and samples on; after a restart of the
+          device service each attempt is refused until the device is added again.
 liveness  Alive while QuestDB answers and a sample arrived within three periods, or the session is younger;
           with the time of the latest sample.
-close     The KPIs sample until their window ends, the earliest stop the monitoring component allows.
+close     The KPIs sample until their window ends, the earliest stop the monitoring component allows; on
+          the emulated driver, until the device goes.
 
 A failure to open raises BindingFault MS-SOURCE-SILENT with what failed; a failing poll leaves the records
 waiting and the liveness lost until a poll succeeds."""
 
 import asyncio
 import json
+import random
 import re
 import time
+import uuid
 from collections.abc import AsyncIterator, Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -54,6 +72,8 @@ LINKS = "mw-link"
 SILENT = "MS-SOURCE-SILENT"
 SILENT_PERIODS = 3
 RENEW_AT = 0.9
+SPREAD = 0.01
+"""The largest share of the adapter's window a session adds to it, drawn at random."""
 LONGEST_WAIT_S = 300.0
 LIMIT = 10000
 PREFIX = "KPISAMPLETYPE_"
@@ -147,6 +167,8 @@ class Kpi:
 class Session:
     decl: SourceDecl
     period_s: float
+    window_s: float
+    """The window of the session's KPIs: the adapter's, plus the session's own share."""
     targets: dict[Key, list[Target]]
     kpis: dict[Key, Kpi]
     opened: float
@@ -205,6 +227,7 @@ class MonitoringComponent:
         questdb_transport: httpx.AsyncBaseTransport | None = None,
         wall: Callable[[], datetime] | None = None,
         clock: Callable[[], float] | None = None,
+        draw: Callable[[], float] | None = None,
     ) -> None:
         unknown = sorted(set(sample_types or ()) - set(SAMPLE_TYPES))
         if unknown:
@@ -226,6 +249,8 @@ class MonitoringComponent:
         self.table = table
         self._wall = wall or (lambda: datetime.now(UTC))
         self._clock = clock or time.monotonic
+        self._draw = draw or random.SystemRandom().random
+        """A number of [0, 1) for each session's share of the window."""
         self._nbi = httpx.AsyncClient(base_url=nbi.rstrip("/"), timeout=timeout_s, transport=nbi_transport)
         self._questdb = httpx.AsyncClient(
             base_url=questdb.rstrip("/"), timeout=timeout_s, transport=questdb_transport
@@ -293,6 +318,7 @@ class MonitoringComponent:
             kpi_sample_type=SAMPLE_TYPES[target.sample_type],
         )
         descriptor.device_id.device_uuid.uuid = target.device
+        descriptor.link_id.link_uuid.uuid = str(uuid.uuid4())  # a new KPI's own: SetKpi compares it
         descriptor.endpoint_id.device_id.device_uuid.uuid = target.device
         descriptor.endpoint_id.endpoint_uuid.uuid = target.endpoint
         context = target.topology.get("context_id", {}).get("context_uuid", {}).get("uuid")
@@ -303,23 +329,38 @@ class MonitoringComponent:
             descriptor.endpoint_id.topology_id.topology_uuid.uuid = str(topology)
         return descriptor
 
-    async def _set(self, target: Target, interval_s: float) -> str:
+    async def _delete(self, kpi: str) -> bool:
+        """Deletes a KPI's descriptor; whether the component answered."""
+        request = pb.KpiId()
+        request.kpi_id.uuid = kpi
+        try:
+            await self._monitoring.DeleteKpi(request, timeout=self.timeout_s)
+        except grpc.aio.AioRpcError:
+            return False
+        return True
+
+    async def _set(self, target: Target, interval_s: float, window_s: float) -> str:
         """A new KPI of the target, monitored at the interval for the window: the device service samples its
-        key for it from then on."""
+        key for it from then on. A KPI the component refuses to monitor is deleted; one whose MonitorKpi times
+        out is left, the device service may yet take it, and the next KPI set of its key retires it."""
         try:
             kpi = (
                 await self._monitoring.SetKpi(self._descriptor(target), timeout=self.timeout_s)
             ).kpi_id.uuid
-            if not KPI_ID.match(kpi):
-                raise BindingFault(SILENT, f"the monitoring component answered the KPI {kpi!r}")
-            request = pb.MonitorKpiRequest(monitoring_window_s=self.window_s, sampling_rate_s=interval_s)
-            request.kpi_id.kpi_id.uuid = kpi
+        except grpc.aio.AioRpcError as err:
+            detail = f"the monitoring component, for {target.description}: {err.code().name}: {err.details()}"
+            raise BindingFault(SILENT, detail) from err
+        if not KPI_ID.match(kpi):
+            raise BindingFault(SILENT, f"the monitoring component answered the KPI {kpi!r}")
+        request = pb.MonitorKpiRequest(monitoring_window_s=window_s, sampling_rate_s=interval_s)
+        request.kpi_id.kpi_id.uuid = kpi
+        try:
             await self._monitoring.MonitorKpi(request, timeout=self.timeout_s)
         except grpc.aio.AioRpcError as err:
-            raise BindingFault(
-                SILENT,
-                f"the monitoring component, for {target.description}: {err.code().name}: {err.details()}",
-            ) from err
+            if err.code() != grpc.StatusCode.DEADLINE_EXCEEDED:
+                await self._delete(kpi)
+            detail = f"the monitoring component, for {target.description}: {err.code().name}: {err.details()}"
+            raise BindingFault(SILENT, detail) from err
         return kpi
 
     async def _retire(self, held: Mapping[Key, Kpi]) -> int:
@@ -341,10 +382,8 @@ class MonitoringComponent:
                     continue
                 if not KPI_ID.match(kpi) or int(kpi) >= int(held[key].kpi):
                     continue
-                request = pb.KpiId()
-                request.kpi_id.uuid = kpi
-                await self._monitoring.DeleteKpi(request, timeout=self.timeout_s)
-                deleted += 1
+                if await self._delete(kpi):
+                    deleted += 1
         except grpc.aio.AioRpcError:
             pass  # the replaced KPIs stay; the next session's open deletes them
         return deleted
@@ -435,7 +474,7 @@ class MonitoringComponent:
         for key, held in list(session.kpis.items()):
             now = self._clock()
             heard = session.heard.get(key, held.monitored)
-            due = now - held.monitored >= RENEW_AT * self.window_s
+            due = now - held.monitored >= RENEW_AT * session.window_s
             silent = now - max(held.monitored, heard) > quiet
             if heard > held.monitored and not silent:
                 held.wait = quiet  # the key spoke since its KPI was monitored
@@ -444,7 +483,7 @@ class MonitoringComponent:
             held.tried = now
             target = session.targets[key][0]
             try:
-                kpi = await self._set(target, session.period_s)
+                kpi = await self._set(target, session.period_s, session.window_s)
             except BindingFault as fault:
                 held.wait = min(2 * held.wait, longest)
                 session.detail = f"setting the KPI of {target.description} anew: {fault.detail}"
@@ -484,12 +523,13 @@ class MonitoringComponent:
             raise BindingFault(
                 SILENT, f"a poll would read {rows:.0f} samples, over half its limit of {LIMIT}"
             )
+        window = self.window_s * (1 + SPREAD * self._draw())
         kpis: dict[Key, Kpi] = {}
         for key, found in targets.items():
-            kpi = await self._set(found[0], period)
+            kpi = await self._set(found[0], period, window)
             kpis[key] = Kpi(kpi, self._clock(), self._clock(), quiet)
         await self._retire(kpis)
-        return Session(source, period, targets, kpis, self._clock(), opened, opened)
+        return Session(source, period, window, targets, kpis, self._clock(), opened, opened)
 
     async def records(self, session: Session) -> AsyncIterator[SourceRecord]:
         while True:

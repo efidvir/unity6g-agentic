@@ -1,6 +1,7 @@
 # The lab check of the Monitoring System's publisher on the Data Continuum (stream_check.py), run once from
 # u6g-lab in the image of the fault proxy. IMAGE_TAG is replaced before applying; the log of the Job's pod holds
-# one line per check and a summary.
+# one line per check and a summary. Its waits: 30 s for the stream layer's port, 40 s for the topic, 30 s for each
+# start and stop of a Kafka client and 30 s for the records, within the deadline.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -16,8 +17,8 @@ spec:
       automountServiceAccountToken: false
       containers:
         - name: check
-          image: u6g/faultproxy:IMAGE_TAG
-          imagePullPolicy: IfNotPresent
+          image: u6g.local/faultproxy:IMAGE_TAG
+          imagePullPolicy: Never
           command: ["python", "/opt/u6g/continuum-check.py"]
           args:
             - --bootstrap

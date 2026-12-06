@@ -3,12 +3,16 @@
 It answers the resources the TeraFlowSDN adapter uses as the northbound interface of v7.0.0 answers them
 (src/nbi/service/tfs_api/Resources.py at efidvir/teraflowsdn f4748dd):
 
-- GET /tfs-api/context_ids, GET /tfs-api/link/<link>, GET /tfs-api/device/<device>: the context's objects as
+- GET /tfs-api/context_ids, /tfs-api/context/<context>/topology/<topology>, /tfs-api/device_ids,
+  /tfs-api/link_ids, /tfs-api/link/<link> and /tfs-api/device/<device>: the context's objects as
   grpc_message_to_json renders them; an identifier is a UUID or a name, resolved as the context resolves it
   (uuid5 in TeraFlowSDN's namespace); an unknown object answers 500, as the gRPC error does through the NBI
 - POST /tfs-api/devices and /tfs-api/links, DELETE /tfs-api/link/<link> and /tfs-api/device/<device>: the
   objects of the lab checks, an emulated device with the endpoints of its _connect/settings rule and their KPI
-  sample types
+  sample types. The context stores a device or a link in the context and topology admin alone, so without
+  them both POSTs answer 500 (the foreign key of topology_device and topology_link). AddDevice of a device
+  that exists sets it again as it is and answers 200; SetLink of a link that exists is an upsert. A device can
+  be made to refuse its removal (500)
 - PUT /tfs-api/device/<device>: 400 where the body's device_uuid differs from the path's, 500 where the body
   is no Device (Device(**json) fails: an unknown field, a resource_value that is no string) or the device is
   unknown; otherwise ConfigureDevice: the driver applies each rule set, then each rule's fields are merged
@@ -19,7 +23,7 @@ Monitoring System. A device can be made to fail in its driver (500), as Operatio
 
 import json
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
 from starlette.applications import Starlette
@@ -62,7 +66,9 @@ def _error(status: int, message: str = "Internal Server Error") -> JSONResponse:
 
 
 class Standin:
-    def __init__(self) -> None:
+    def __init__(self, *, admin: bool = True) -> None:
+        self.admin = admin
+        """Whether the context and topology admin exist."""
         self.devices: dict[str, dict[str, Any]] = {}
         self.links: dict[str, dict[str, Any]] = {}
         self.radios: dict[str, dict[str, dict[str, Any]]] = {}
@@ -71,17 +77,38 @@ class Standin:
         """Every ConfigureDevice that reached the device service: the device, its rules, the idempotency
         key."""
         self.failing: set[str] = set()
+        self.undeletable: set[str] = set()
+        """Devices whose removal answers 500."""
+        self.listeners: list[Callable[[str, str], None]] = []
+        """Called with each request's method and path as it arrives."""
         self.topology = {
             "context_id": {"context_uuid": {"uuid": tfs_uuid(CONTEXT)}},
             "topology_uuid": {"uuid": tfs_uuid(CONTEXT)},
         }
+
+        def heard(
+            handler: Callable[[Request], Awaitable[Response]],
+        ) -> Callable[[Request], Awaitable[Response]]:
+            async def endpoint(request: Request) -> Response:
+                for listener in self.listeners:
+                    listener(request.method, request.url.path)
+                return await handler(request)
+
+            return endpoint
+
         self.app = Starlette(
             routes=[
-                Route("/tfs-api/context_ids", self.context_ids, methods=["GET"]),
-                Route("/tfs-api/devices", self.add_devices, methods=["POST"]),
-                Route("/tfs-api/links", self.add_links, methods=["POST"]),
-                Route("/tfs-api/link/{link:path}", self.link, methods=["GET", "DELETE"]),
-                Route("/tfs-api/device/{device:path}", self.device, methods=["GET", "PUT", "DELETE"]),
+                Route(path, heard(handler), methods=methods)
+                for path, handler, methods in (
+                    ("/tfs-api/context_ids", self.context_ids, ["GET"]),
+                    ("/tfs-api/context/{context}/topology/{topology}", self.topology_of, ["GET"]),
+                    ("/tfs-api/device_ids", self.device_ids, ["GET"]),
+                    ("/tfs-api/link_ids", self.link_ids, ["GET"]),
+                    ("/tfs-api/devices", self.add_devices, ["POST"]),
+                    ("/tfs-api/links", self.add_links, ["POST"]),
+                    ("/tfs-api/link/{link:path}", self.link, ["GET", "DELETE"]),
+                    ("/tfs-api/device/{device:path}", self.device, ["GET", "PUT", "DELETE"]),
+                )
             ]
         )
 
@@ -175,17 +202,33 @@ class Standin:
     # The resources
 
     async def context_ids(self, request: Request) -> Response:
-        return JSONResponse({"context_ids": [{"context_uuid": {"uuid": tfs_uuid(CONTEXT)}}]})
+        listed = [{"context_uuid": {"uuid": tfs_uuid(CONTEXT)}}] if self.admin else []
+        return JSONResponse({"context_ids": listed})
+
+    async def topology_of(self, request: Request) -> Response:
+        names = (request.path_params["context"], request.path_params["topology"])
+        if not self.admin or tuple(tfs_uuid(n) for n in names) != (tfs_uuid(CONTEXT),) * 2:
+            return _error(500)
+        return JSONResponse({"topology_id": self.topology, "name": CONTEXT, "device_ids": [], "link_ids": []})
+
+    async def device_ids(self, request: Request) -> Response:
+        return JSONResponse({"device_ids": [{"device_uuid": {"uuid": d}} for d in self.devices]})
+
+    async def link_ids(self, request: Request) -> Response:
+        return JSONResponse({"link_ids": [{"link_uuid": {"uuid": link}} for link in self.links]})
 
     async def add_devices(self, request: Request) -> Response:
         """AddDevice of each device, the emulated driver's endpoints and their KPI sample types from its
         _connect/settings rule."""
         body = await request.json()
+        if not self.admin:
+            return _error(500)
         added = []
         for device in body.get("devices", body) if isinstance(body, dict) else body:
             name = device["device_id"]["device_uuid"]["uuid"]
             if tfs_uuid(name) in self.devices:
-                return _error(500)
+                added.append({"device_uuid": {"uuid": tfs_uuid(name)}})
+                continue
             endpoints: list[str] = []
             types: list[int] = []
             for rule in device.get("device_config", {}).get("config_rules", []):
@@ -201,6 +244,8 @@ class Standin:
 
     async def add_links(self, request: Request) -> Response:
         body = await request.json()
+        if not self.admin:
+            return _error(500)
         added = []
         for link in body.get("links", body) if isinstance(body, dict) else body:
             ends = [
@@ -220,6 +265,10 @@ class Standin:
     async def device(self, request: Request) -> Response:
         name = request.path_params["device"]
         if request.method == "DELETE":
+            if tfs_uuid(name) in self.undeletable:
+                return _error(500)
+            if any(tfs_uuid(name) in json.dumps(link) for link in self.links.values()):
+                return _error(500)  # the link's endpoint holds the device (RESTRICT)
             return _error(500) if self.devices.pop(tfs_uuid(name), None) is None else JSONResponse({})
         if request.method == "GET":
             found = self.devices.get(tfs_uuid(name))

@@ -40,11 +40,20 @@ def server(
     return uvicorn.Server(config)
 
 
+def upstream_client(settings: Settings) -> httpx.AsyncClient:
+    """The client of the controller. Each of its requests waits for the controller as long as the settings
+    allow, connecting, sending and reading alike: httpx's own default of 5 s would answer a slower controller
+    504 while it goes on with the request."""
+    return httpx.AsyncClient(
+        base_url=settings.upstream, follow_redirects=False, timeout=settings.upstream_timeout_s
+    )
+
+
 async def serve(settings: Settings) -> None:
     listeners = [bind(settings.listen), bind(settings.admin)]
     admin_port = int(listeners[1].getsockname()[1])
     table = FaultTable()
-    async with httpx.AsyncClient(base_url=settings.upstream, follow_redirects=False) as client:
+    async with upstream_client(settings) as client:
         await server(settings, client, table, admin_port).serve(sockets=listeners)
 
 

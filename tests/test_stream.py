@@ -9,7 +9,8 @@
 
 import asyncio
 import json
-from collections.abc import Coroutine, Mapping
+import time
+from collections.abc import Coroutine, Iterator, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -259,13 +260,9 @@ class Broker:
         log.append(Message(len(log), record))
 
 
-def test_the_lab_check_of_the_continuum_passes_against_a_stream_layer_in_memory(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
+def load_lab_check() -> Any:
     import importlib.util
     from pathlib import Path
-
-    from aiokafka import TopicPartition
 
     root = Path(__file__).resolve().parents[1]
     spec = importlib.util.spec_from_file_location(
@@ -274,13 +271,20 @@ def test_the_lab_check_of_the_continuum_passes_against_a_stream_layer_in_memory(
     assert spec is not None and spec.loader is not None
     lab_check = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(lab_check)
-    broker = Broker()
-    for earlier in range(4):
-        broker.append(observation_record(OUT, observation(f"link-{earlier}"), EGRESS))
+    return lab_check
+
+
+def in_memory(lab_check: Any, broker: Broker, bootstrap: str) -> None:
+    """The lab check's Kafka clients on a stream layer in memory. The consumer behaves as aiokafka 0.15.0's:
+    its start waits for the metadata of the topics it subscribes to and assigns their partitions, a topic the
+    broker lacks raising UnknownTopicOrPartitionError; it knows the partitions of those topics alone; and
+    assign() is refused once it subscribes."""
+    from aiokafka import TopicPartition
+    from aiokafka.errors import IllegalStateError, UnknownTopicOrPartitionError
 
     class Producer:
-        def __init__(self, bootstrap: str, **options: Any) -> None:
-            assert bootstrap == "stream:9092" and options["delivery"] == "atLeastOnce"
+        def __init__(self, address: str, **options: Any) -> None:
+            assert address == bootstrap and options["delivery"] == "atLeastOnce"
 
         async def start(self) -> None:
             return None
@@ -293,25 +297,37 @@ def test_the_lab_check_of_the_continuum_passes_against_a_stream_layer_in_memory(
             broker.append(record)
 
     class Consumer:
-        def __init__(self, **options: Any) -> None:
+        def __init__(self, *topics: str, **options: Any) -> None:
+            assert options["bootstrap_servers"] == bootstrap
+            self.topics = topics
+            self.known: set[str] = set()
             self.positions: dict[TopicPartition, int] = {}
 
         async def start(self) -> None:
-            return None
+            for topic in self.topics:
+                if topic != TOPIC:
+                    raise UnknownTopicOrPartitionError()
+                self.known.add(topic)
+                for partition, log in broker.partitions.items():
+                    self.positions[TopicPartition(topic, partition)] = len(log)
 
         async def stop(self) -> None:
             return None
 
-        def partitions_for_topic(self, topic: str) -> set[int]:
-            return set(broker.partitions) if topic == TOPIC else set()
+        def assignment(self) -> set[TopicPartition]:
+            return set(self.positions)
+
+        def partitions_for_topic(self, topic: str) -> set[int] | None:
+            return set(broker.partitions) if topic in self.known else None
 
         def assign(self, partitions: list[TopicPartition]) -> None:
-            self.positions = dict.fromkeys(partitions, 0)
+            raise IllegalStateError("Subscription to topics, partitions and pattern are mutually exclusive")
 
         async def end_offsets(self, partitions: list[TopicPartition]) -> dict[TopicPartition, int]:
             return {p: len(broker.partitions[p.partition]) for p in partitions}
 
         def seek(self, partition: TopicPartition, offset: int) -> None:
+            assert partition in self.positions, "seek of a partition the consumer is assigned"
             self.positions[partition] = offset
 
         async def getmany(self, timeout_ms: int) -> dict[TopicPartition, list[Message]]:
@@ -324,7 +340,62 @@ def test_the_lab_check_of_the_continuum_passes_against_a_stream_layer_in_memory(
             return found
 
     lab_check.__dict__.update(KafkaProducer=Producer, AIOKafkaConsumer=Consumer)
-    code = lab_check.main(["--bootstrap", "stream:9092", "--topic", TOPIC, "--wait", "2"])
+
+
+@pytest.fixture
+def listening() -> Iterator[str]:
+    """A port that takes connections, as the stream layer's: the kernel completes them in its backlog."""
+    import socket
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(8)
+        yield f"127.0.0.1:{listener.getsockname()[1]}"
+
+
+def test_the_lab_check_of_the_continuum_passes_against_a_stream_layer_in_memory(
+    listening: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lab_check = load_lab_check()
+    broker = Broker()
+    for earlier in range(4):
+        broker.append(observation_record(OUT, observation(f"link-{earlier}"), EGRESS))
+    in_memory(lab_check, broker, listening)
+    code = lab_check.main(["--bootstrap", listening, "--topic", TOPIC, "--wait", "2"])
     printed = capsys.readouterr().out.splitlines()
     assert code == 0, "\n".join(printed)
+    assert printed[0] == f"PASS the topic: {TOPIC}: partitions [0, 1, 2]"
     assert json.loads(printed[-1]) == {"checks": 7, "failed": []}
+
+
+def test_the_lab_check_reports_a_missing_topic_and_its_summary(
+    listening: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    lab_check = load_lab_check()
+    in_memory(lab_check, Broker(), listening)
+    code = lab_check.main(["--bootstrap", listening, "--topic", "u6g.absent", "--wait", "1"])
+    printed = capsys.readouterr().out.splitlines()
+    assert code == 1
+    assert printed == [
+        "FAIL the topic: u6g.absent: UnknownTopicOrPartitionError, no such topic",
+        json.dumps({"checks": 1, "failed": ["the topic"]}),
+    ]
+
+
+def test_the_lab_check_waits_for_the_stream_layers_port_and_reports_its_refusal(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import socket
+
+    with socket.socket() as closed:
+        closed.bind(("127.0.0.1", 0))
+        address = f"127.0.0.1:{closed.getsockname()[1]}"
+    lab_check = load_lab_check()
+    in_memory(lab_check, Broker(), address)
+    started = time.monotonic()
+    code = lab_check.main(["--bootstrap", address, "--topic", TOPIC, "--connect", "0.5"])
+    waited = time.monotonic() - started
+    printed = capsys.readouterr().out.splitlines()
+    assert code == 1 and 0.5 <= waited < 3
+    assert printed[0].startswith("FAIL the stream layer: ConnectionRefusedError")
+    assert json.loads(printed[-1]) == {"checks": 1, "failed": ["the stream layer"]}
