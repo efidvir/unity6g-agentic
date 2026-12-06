@@ -364,6 +364,8 @@
   latest version of each metric the source adapter reads names its source kind, and only those; the tests that
   name the metrics' and the contract's versions follow them. make check -> pre-commit all hooks passed, mypy
   strict no issues in 148 source files, pytest 1318 passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.5-catalog-ms at f97fb4e (run 47668820378) and
+  on pull request #21 (run 47668842009)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
