@@ -150,7 +150,7 @@ def test_the_builders_form_the_answers_of_the_four_calls() -> None:
     shaped = record(
         "sdn-telemetry",
         "link-0041",
-        "catalog://transport/metric/rsl@1.2.0",
+        "catalog://transport/metric/rsl@1.3.0",
         -45.2,
         event=moment,
         batch=3,

@@ -6,7 +6,7 @@
           "kty": "OKP",
           "crv": "Ed25519",
           "kid": "example-publisher",
-          "x": "mgHSYuNY2avY1nZs1ulnSVbzMBcU76AvqeOP7A6xzqk"
+          "x": "AXbKykc5vPHOCZ6L07Z-Dr0p2_8caaYg0XGqApLPudo"
         }
       ]
     }

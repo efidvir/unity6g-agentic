@@ -804,6 +804,21 @@ def test_the_catalogs_source_kind_names_the_adapter() -> None:
     assert entry["patterns"] == ["periodicStream"] and entry["readOnly"] is True
 
 
+def test_the_metrics_the_adapter_reads_name_its_source_kind() -> None:
+    """The latest version of each metric whose TeraFlowSDN realization is a KPI sample type the adapter reads
+    names the monitoring component's source kind among its sources, and a metric that names it has such a
+    realization (the decision of 2026-11-30)."""
+    from u6g_catalog.build import build_index, load
+
+    catalog = load(ROOT / "catalog")
+    index = build_index(catalog)
+    latest = [catalog.entries[f"{ident}@{version}"] for ident, version in index["latest"].items()]
+    metrics = [e for e in latest if e["kind"] == "Metric"]
+    read = {e["id"] for e in metrics if (e.get("teraflowsdn") or {}).get("kpiSampleType") in SAMPLE_TYPES}
+    naming = {e["id"] for e in metrics if KIND in e.get("sources", [])}
+    assert len(read) == 18 and naming == read
+
+
 def test_the_generated_code_follows_the_proto(tmp_path: Path) -> None:
     if shutil.which("protoc-gen-mypy", path=str(Path(sys.executable).parent)) is None:
         pytest.skip("mypy-protobuf is not installed")
@@ -818,7 +833,7 @@ def test_the_monitoring_systems_runtime_acquires_from_the_adapter() -> None:
     """The runtime of item 1.4 opens the adapter on its scope, and the samples of both ends of each link
     become the windows' observations."""
 
-    metrics = {RX: "transport/metric/rsl@1.2.0", MSE: "transport/metric/mse@1.0.0"}
+    metrics = {RX: "transport/metric/rsl@1.3.0", MSE: "transport/metric/mse@1.1.0"}
 
     class Shaper:
         async def invoke(self, capability: str, request: Message, deadline: float) -> Message:
@@ -872,7 +887,7 @@ def test_the_monitoring_systems_runtime_acquires_from_the_adapter() -> None:
                 sampling.cancel()
             published = [d for _, d in bindings.published]
             for link in links:
-                rsl = [d for d in published if d["object"] == link and d["metric"].endswith("/rsl@1.2.0")]
+                rsl = [d for d in published if d["object"] == link and d["metric"].endswith("/rsl@1.3.0")]
                 values = {d["value"] for d in rsl if "value" in d}
                 ends = [value_of(resource(device, endpoint, RX)) for device, endpoint in RADIOS[link]]
                 assert values, f"the windows of {link}'s received level hold its samples"
@@ -1094,10 +1109,10 @@ def test_the_reference_agent_shapes_the_near_end_of_the_monitoring_components_sa
             answer = await shaper.collect(request)
         shaped = {(r.object, r.metric, json_value(r)) for r in answer.records}
         assert shaped == {
-            ("link-0041", "catalog://transport/metric/rsl@1.2.0", -45.5),
-            ("link-0041", "catalog://transport/metric/mse@1.0.0", -38.0),
+            ("link-0041", "catalog://transport/metric/rsl@1.3.0", -45.5),
+            ("link-0041", "catalog://transport/metric/mse@1.1.0", -38.0),
             ("link-0041", "catalog://transport/metric/modulation@1.0.0", "qam-256"),
-            ("link-0041", "catalog://transport/metric/capacity@1.1.0", 680.0),
+            ("link-0041", "catalog://transport/metric/capacity@1.2.0", 680.0),
         }, "the near end of the link in the view, scaled, of sdn-telemetry alone"
         assert all(r.source == "sdn-telemetry" and r.source_ref.startswith("0:") for r in answer.records)
         assert {r.event_time.ToDatetime(tzinfo=UTC) for r in answer.records} == {T0 + timedelta(seconds=1)}

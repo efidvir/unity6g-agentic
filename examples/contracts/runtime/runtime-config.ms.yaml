@@ -2,9 +2,9 @@
 # the agent host at /etc/u6g/runtime.yaml, one per capability and generation; the monitoring settings are
 # resolved from the descriptor (examples/contracts/descriptor/link-assurance.yaml: the monitoring function and
 # its windows, the observation scope, the failure policy) and from the catalog's source kinds and metrics.
-# The source sdn-telemetry names the adapter of TeraFlowSDN's monitoring component, whose source kind the catalog
-# holds as transport/source/sdn-monitoring@1.0.0; the kind changes here with the radio metrics' next versions,
-# which name it (STATE.md).
+# The source sdn-telemetry is TeraFlowSDN's monitoring component, of the source kind
+# transport/source/sdn-monitoring@1.0.0, which the radio metrics' versions of the contract link-observation@2.2.0
+# name among their sources.
 instance: tx-1/example.link-assurance/i-0042
 capability: ms
 generation: 4
@@ -13,31 +13,31 @@ deadline: PT0.2S                                 # for each call of Collect
 authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
 state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
 descriptor:
-  digest: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a"
+  digest: "sha256:69d36b30351439f004c6297d4a5e6c74691e1c87af87a09a64c1ddf701a265d8"
   parameters: {}
 logic: { image: "sha256:559dc715f0f4afda5520213bd4ac1c742b67e164a6107623ab6f4a2da57c6903" }
 inputs: []
 outputs:
   - { binding: b-0042-ms-ae, flow: observation, delivery: atMostOnce }
 monitoring:
-  contract: transport/contract/link-observation@2.1.0
+  contract: transport/contract/link-observation@2.2.0
   sources:
-    - { name: sdn-telemetry, kind: transport/source/sdn-telemetry@1.0.0,
+    - { name: sdn-telemetry, kind: transport/source/sdn-monitoring@1.0.0,
         adapter: "u6g_adapters_sources.tfs:MonitoringComponent", pattern: periodicStream, interval: PT1S }
     - { name: radio-counters, kind: transport/source/radio-counters@1.3.0,
         adapter: "u6g_adapters_sources.restconf:RadioCounters", pattern: poll, interval: PT15S }
   metrics:
-    - { metric: transport/metric/rsl@1.2.0, objectClass: mw-link, type: gauge, unit: dBm, aggregation: mean,
+    - { metric: transport/metric/rsl@1.3.0, objectClass: mw-link, type: gauge, unit: dBm, aggregation: mean,
         source: sdn-telemetry, window: PT10S }
-    - { metric: transport/metric/mse@1.0.0, objectClass: mw-link, type: gauge, unit: dB, aggregation: mean,
+    - { metric: transport/metric/mse@1.1.0, objectClass: mw-link, type: gauge, unit: dB, aggregation: mean,
         source: sdn-telemetry, window: PT10S }
     - { metric: transport/metric/modulation@1.0.0, objectClass: mw-link, type: state, unit: "1",
         aggregation: last, source: sdn-telemetry, window: PT10S }
-    - { metric: transport/metric/capacity@1.1.0, objectClass: mw-link, type: gauge, unit: Mbps,
+    - { metric: transport/metric/capacity@1.2.0, objectClass: mw-link, type: gauge, unit: Mbps,
         aggregation: mean, source: sdn-telemetry, window: PT10S }
     - { metric: transport/metric/link-state@1.0.0, objectClass: mw-link, type: state, unit: "1",
         aggregation: last, source: sdn-telemetry, window: PT10S }
-    - { metric: transport/metric/errored-seconds@1.0.0, objectClass: mw-link, type: gauge, unit: s,
+    - { metric: transport/metric/errored-seconds@1.1.0, objectClass: mw-link, type: gauge, unit: s,
         aggregation: sum, source: radio-counters, window: PT60S }
   scope:
     view: 37

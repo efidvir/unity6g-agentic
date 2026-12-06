@@ -23,13 +23,13 @@ from u6g.sdk import record
 
 METRICS = {
     "sdn-telemetry": {
-        "rsl": "catalog://transport/metric/rsl@1.2.0",
-        "mse": "catalog://transport/metric/mse@1.0.0",
+        "rsl": "catalog://transport/metric/rsl@1.3.0",
+        "mse": "catalog://transport/metric/mse@1.1.0",
         "modulation": "catalog://transport/metric/modulation@1.0.0",
-        "capacity": "catalog://transport/metric/capacity@1.1.0",
+        "capacity": "catalog://transport/metric/capacity@1.2.0",
         "state": "catalog://transport/metric/link-state@1.0.0",
     },
-    "radio-counters": {"erroredSeconds": "catalog://transport/metric/errored-seconds@1.0.0"},
+    "radio-counters": {"erroredSeconds": "catalog://transport/metric/errored-seconds@1.1.0"},
 }
 """For each declared source, the fields of its samples in the replay's form and the catalog metric each
 carries."""

@@ -40,13 +40,13 @@ def run(work: Coroutine[Any, Any, None]) -> None:
 
 
 def observation(
-    managed: str = "link-0041", metric: str = "catalog://transport/metric/rsl@1.2.0"
+    managed: str = "link-0041", metric: str = "catalog://transport/metric/rsl@1.3.0"
 ) -> dict[str, Any]:
     return {
         "envelope": {
             "id": "obs-7f3c9a52",
             "producer": "tx-1/example.link-assurance/i-0042",
-            "contract": "catalog://transport/contract/link-observation@2.1.0",
+            "contract": "catalog://transport/contract/link-observation@2.2.0",
             "generation": 4,
             "times": {"event": "2026-11-21T10:15:20Z"},
         },
@@ -94,7 +94,7 @@ def test_a_record_holds_the_key_the_value_and_the_headers() -> None:
     assert [name for name, _ in record.headers] == list(HEADERS)
     assert record.header("u6g-binding") == OUT and record.header("u6g-message") == "obs-7f3c9a52"
     assert record.header("u6g-generation") == "4"
-    assert record.header("u6g-schema") == "catalog://transport/contract/link-observation@2.1.0"
+    assert record.header("u6g-schema") == "catalog://transport/contract/link-observation@2.2.0"
     assert record.header("u6g-egress") == "2026-12-02T16:55:00.123Z" and record.header("absent") is None
 
 
@@ -210,7 +210,7 @@ def test_the_monitoring_systems_observations_reach_the_continuum() -> None:
         for second in range(0, 10, 2):
             rig.record(
                 "link-0041",
-                "transport/metric/rsl@1.2.0",
+                "transport/metric/rsl@1.3.0",
                 -40.0 - second,
                 event=T0 + timedelta(seconds=second),
             )

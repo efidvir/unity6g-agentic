@@ -99,12 +99,17 @@
   removal on its own, check that nothing is left, refuse objects found before their setup, need the context and
   topology admin, and handle SIGTERM; the image's name is u6g.local/faultproxy, its base image named by digest,
   its build backend locked with hashes; the proxy has a NetworkPolicy; the stand-ins follow the fork
+- The radio metrics name the monitoring component's source kind on branch item-0.5-catalog-ms (pull request
+  #21, stacked on #20): the next version of each of the eighteen metrics whose TeraFlowSDN realization is a KPI
+  sample type the source adapter reads names transport/source/sdn-monitoring@1.0.0 beside sdn-telemetry, the
+  contract link-observation@2.2.0 carries them, and the reference descriptor, 1.4.1, declares the source kind
+  for its stream of KPIs, lints clean and is signed with a new key, its content hash pinned by the four runtime
+  configurations; the agent and the tests follow
 - Next: the laptop session builds the image at pull request #20's commit and runs the three checks with the
   owner's go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
-  VerifyRead; the radio metrics naming the monitoring component's source kind, and the reference descriptor
-  moving to it; work item 1.1 on the lab node; the model, feature and source gateways of the runtime. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
-  docs/lab
+  VerifyRead; the registration of a published descriptor in the catalog and u6g descriptor init; work item 1.1
+  on the lab node; the model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster
+  under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -114,7 +119,7 @@
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
 | 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. After the laptop session's review (pull request #20): the proxy awaits the controller for upstreamTimeoutSeconds, a test through its process's serve() showing it; the check, 15 checks, removes its objects by identity straight through the northbound interface and checks that none is left, refuses objects it finds before its setup, needs the context and topology admin, configures only the check's own radios and handles SIGTERM; the image u6g.local/faultproxy with its base by digest and its build backend locked; the proxy's NetworkPolicy. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
-| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The registration in the catalog and init follow | 2026-12-02 |
+| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The catalog's radio metrics name the monitoring component's source kind in their next versions, with the contract link-observation@2.2.0 and the reference descriptor 1.4.1 on them (pull request #21). The registration in the catalog and init follow | 2026-12-06 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
@@ -351,6 +356,14 @@
   rehearsed in clean Python 3.12.3 environments: four wheels, pip check clean, the four entry points start. make
   check -> pre-commit all hooks passed, mypy strict no issues in 148 source files, pytest 1317 passed, cargo test
   passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.7-lab-checks at cb57e41 (run 47667635921) and
+  on pull request #20 (run 47667648528)
+- 2026-12-06, branch item-0.5-catalog-ms (stacked on item-0.7-lab-checks): the catalog builds without findings,
+  143 entries; the reference descriptor 1.4.1 verifies with the new key, lints clean against the catalog and the
+  trust store, every reference resolving, and u6g descriptor diff finds the patch increment it requires; the
+  latest version of each metric the source adapter reads names its source kind, and only those; the tests that
+  name the metrics' and the contract's versions follow them. make check -> pre-commit all hooks passed, mypy
+  strict no issues in 148 source files, pytest 1318 passed, cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -894,6 +907,20 @@
 - 2026-12-06 The path and the header of to-laptop/0002, point 4 (GET /u6g/v1/controller/version, a header on
   every reply), are withdrawn: the proxy's version path is GET /u6g/version with the release the build carries,
   as decided on 2026-12-02 (source: implementation, the laptop session's question 4 of to-cloud/0015)
+- 2026-12-06 The catalog's radio metrics name the monitoring component's source kind: the next version of each
+  metric whose TeraFlowSDN realization is a KPI sample type the source adapter reads (eighteen: rsl@1.3.0,
+  capacity@1.2.0, and background-block-errors, bytes-received, bytes-transmitted, errored-seconds, mcs-rx,
+  mcs-tx, modulation-order, mse, offered-traffic, per-rx, per-tx, severely-errored-seconds, snir, tx-power,
+  unavailable-seconds and xpi at 1.1.0) names transport/source/sdn-monitoring@1.0.0 beside sdn-telemetry@1.0.0,
+  a compatible extension, with a provenance of the monitoring component at f4748dd; the earlier versions stay.
+  transport/contract/link-observation@2.2.0 carries rsl@1.3.0, mse@1.1.0, capacity@1.2.0 and
+  errored-seconds@1.1.0. The reference descriptor 1.4.1 (a patch increment: its exposed contract is unchanged)
+  declares sdn-monitoring@1.0.0 for its stream of KPIs and refers to these versions; it is signed with a new key
+  of the kid example-publisher, whose public part replaces the earlier one in examples/contracts/keys, and the
+  four runtime configurations pin its content hash. The Monitoring System's runtime configuration keeps the
+  source's name sdn-telemetry, which the agent's logic and the replay read, with the kind sdn-monitoring@1.0.0
+  (source: the decision of 2026-11-30, carried out once lint checks a declared source against its metrics)
+  [carries out: the source kind of 2026-12-02]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

@@ -462,7 +462,7 @@ def test_the_service_resolves_references(built: tuple[Catalog, dict[str, Any]]) 
             assert len(actions) == 6
             assert (await client.get("/v1/latest/transport/metric/capacity")).json()[
                 "ref"
-            ] == "transport/metric/capacity@1.1.0"
+            ] == "transport/metric/capacity@1.2.0"
             code = (await client.get("/v1/reason-codes/ACT-UNVERIFIED")).json()
             assert code["entry"]["category"] == "actuation"
             assert (await client.get("/v1/health")).json()["entries"] == len(index["entries"])
