@@ -20,6 +20,10 @@ class ProbeFailed(Exception):
     """A probe message that did not arrive, did not validate, or arrived late."""
 
 
+class Conflict(Exception):
+    """A replacement refused because the object changed after it was read."""
+
+
 @dataclass(frozen=True)
 class Achievable:
     """What one kind of binding achieves at the site, by the platform's own measurements: the rate it carries
@@ -32,10 +36,16 @@ class Achievable:
 
 class Cluster(Protocol):
     """The Kubernetes API of the domain's cluster: the agents' namespace, and the stream layer's for the
-    topics and users its operators watch. An object is named by its kind, its namespace and its name."""
+    topics and users its operators watch. An object is named by its kind, its namespace and its name; each
+    object read carries its resource version (metadata.resourceVersion), which every change of it renews."""
 
     async def apply(self, obj: Mapping[str, Any]) -> None:
         """Creates the object, or replaces it, by its kind, namespace and name."""
+        ...
+
+    async def replace(self, obj: Mapping[str, Any]) -> None:
+        """Replaces the object as it was read, at the resource version it carries: Conflict where it changed
+        since, LookupError where it is gone. The status stays as it is."""
         ...
 
     async def delete(self, kind: str, namespace: str, name: str) -> None:
@@ -49,7 +59,8 @@ class Cluster(Protocol):
     async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None: ...
 
     async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
-        """Every object, of any kind and in any namespace, whose labels hold the selector."""
+        """Every object, of any kind the agent host creates and in the namespaces it acts in, whose labels
+        hold the selector."""
         ...
 
     async def ready(self, kind: str, namespace: str, name: str, within: float) -> None:

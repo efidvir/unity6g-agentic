@@ -19,13 +19,15 @@ u6g-authority-record+jwt, whose claims are:
 
 The copy holds what it withdraws by holds in its control scope, {"objects": {<class>: [<id>]}, "held":
 [<object>/<parameter>, <object>]}: a parameter of an object, as the runtimes read it, or a whole object, which
-leaves the control scope."""
+leaves the control scope.
+
+Several writers change a copy: this object, a termination, another process of the agent host. Each change
+replaces the copy at the resource version it read and is tried again on a newer one, so that no change
+overwrites another; from the moment the instance turns Terminating, a record raises its copy no more."""
 
 import asyncio
-import base64
 import contextlib
-import json
-from collections.abc import AsyncIterator, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,8 +38,8 @@ from u6g.fabric.token import KeySet
 from u6g.names import InstanceName
 from u6g.runtime.config import duration_seconds
 
-from u6g_agenthost.jws import SignatureRefused, verify
-from u6g_agenthost.ports import Cluster, Reports
+from u6g_agenthost.jws import SignatureRefused, claims_of, verify
+from u6g_agenthost.ports import Cluster, Conflict, Reports
 
 LADDER = (
     "terminated",
@@ -63,6 +65,10 @@ GRANT_KINDS = {
     "distributedPolicy": common_pb2.Grant.DISTRIBUTED_POLICY,
 }
 RECORD = "u6g-authority-record+jwt"
+ENDING = ("Terminating", "Terminated")
+"""The phases of an instance whose copy rises no more."""
+ATTEMPTS = 8
+"""How many times a change is tried on a copy that other writers change meanwhile."""
 
 
 def rank(state: str) -> int:
@@ -195,24 +201,49 @@ class Copies:
             sent = current.version
             yield current
 
+    async def notify(self) -> None:
+        """Wakes the watchers to read their copies again: a copy changed in the cluster by another writer, as
+        the operator sees it (u6g_agenthost.operator)."""
+        async with self._changed:
+            self._changed.notify_all()
+
     async def _change(
-        self, instance: str, generation: int, cause: str, mutate: Callable[[dict[str, Any]], bool]
+        self,
+        instance: str,
+        generation: int,
+        cause: str,
+        mutate: Callable[[dict[str, Any]], bool],
+        guard: Callable[[], Awaitable[None]] | None = None,
     ) -> int:
-        """Applies one change under the copy's lock: the mutation says whether it changed anything; a change
-        increases the version, stamps its time and cause, and is reported where it changed the state."""
+        """Applies one change: the mutation says whether it changed anything; a change increases the version,
+        stamps its time and cause, and is reported where it changed the state. The copy is replaced at the
+        version read, so that a change made meanwhile by another writer (another agent host process, a
+        termination) stays: the change is tried again on the newer copy. The guard runs after
+        each read, so that what it checks holds at least as late as the copy changed."""
         lock = self._locks.setdefault(instance, asyncio.Lock())
         async with lock:
-            copy = await self.copy(instance, generation)
-            spec = copy["spec"]
-            if spec["state"] == "terminated":
-                raise CopyRefused([f"{instance} is terminated"])
-            before = spec["state"]
-            if not mutate(spec):
-                return int(spec["version"])
-            spec["version"] += 1
-            spec["changed"] = self._now()
-            spec["cause"] = cause
-            await self.cluster.apply(copy)
+            for _ in range(ATTEMPTS):
+                copy = await self.copy(instance, generation)
+                if guard is not None:
+                    await guard()
+                spec = copy["spec"]
+                if spec["state"] == "terminated":
+                    raise CopyRefused([f"{instance} is terminated"])
+                before = spec["state"]
+                if not mutate(spec):
+                    return int(spec["version"])
+                spec["version"] += 1
+                spec["changed"] = self._now()
+                spec["cause"] = cause
+                try:
+                    await self.cluster.replace(copy)
+                except Conflict:
+                    continue
+                except LookupError as err:
+                    raise CopyRefused([f"the agent host holds no copy of {instance}"]) from err
+                break
+            else:
+                raise CopyRefused([f"the copy of {instance} changed meanwhile, {ATTEMPTS} times"])
             if spec["state"] != before:
                 await self.reports.authority_changed(
                     instance,
@@ -241,6 +272,25 @@ class Copies:
                     [f"{spec['state']} to {state} is no lowering: raising takes a signed authority record"]
                 )
             spec["state"] = state
+            return True
+
+        return await self._change(instance, generation, cause, mutate)
+
+    async def suspend(self, instance: str, generation: int, cause: str) -> int | None:
+        """Suspends the copy for a lifecycle operation, a termination among them: lowered to suspended, or
+        left as it is where it is there or below already; None where the agent host holds no copy of the
+        generation, as once a termination has closed it."""
+        try:
+            found = await self.copy(instance, generation)
+        except CopyRefused:
+            return None
+        if rank(found["spec"]["state"]) <= rank("suspended"):
+            return int(found["spec"]["version"])
+
+        def mutate(spec: dict[str, Any]) -> bool:
+            if rank(spec["state"]) <= rank("suspended"):
+                return False
+            spec["state"] = "suspended"
             return True
 
         return await self._change(instance, generation, cause, mutate)
@@ -287,10 +337,9 @@ class Copies:
         """Applies a signed authority record of the admitting AI/ML domain: the only way the copy rises.
         The record must name the instance and its generation, follow the last record applied, and decide a
         state at or below the ceiling it leaves; anything else is refused with every reason."""
-        parts = token.split(".")
         try:
-            claims = json.loads(_unpadded(parts[1])) if len(parts) == 3 else {}
-        except ValueError:
+            claims = claims_of(token)
+        except SignatureRefused:
             claims = {}
         instance, generation = claims.get("sub"), claims.get("gen")
         if not isinstance(instance, str) or not isinstance(generation, int):
@@ -329,7 +378,20 @@ class Copies:
             spec["lastRaise"] = {"record": claims["jti"], "signature": token, "verifiedAt": self._now()}
             return True
 
-        return await self._change(instance, generation, str(claims.get("cause", "")), mutate)
+        async def admitting() -> None:
+            await self._admitting(instance)
+
+        return await self._change(instance, generation, str(claims.get("cause", "")), mutate, admitting)
+
+    async def _admitting(self, instance: str) -> None:
+        """Refuses a raise of an instance the agent host is terminating or removing: from the moment its
+        AgentInstance turns Terminating, its copy only goes down."""
+        name = InstanceName.parse(instance)
+        found = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
+        if found is None:
+            raise CopyRefused([f"the agent host holds no instance {instance}"])
+        if (found.get("status") or {}).get("phase") in ENDING or found["metadata"].get("deletionTimestamp"):
+            raise CopyRefused([f"{instance} is being terminated, and its copy rises no more"])
 
     async def _registry(self, instance: str) -> str:
         """The AI/ML domain that admitted the instance, the only issuer of its records."""
@@ -343,15 +405,11 @@ class Copies:
         return str(found["spec"]["grant"]["registry"])
 
 
-def _unpadded(part: str) -> bytes:
-    return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
-
-
 def _seq(spec: Mapping[str, Any]) -> int:
     """The seq of the last record the copy applied, 0 before the first."""
     last = (spec.get("lastRaise") or {}).get("signature")
     if not last:
         return 0
-    with contextlib.suppress(ValueError, IndexError):
-        return int(json.loads(_unpadded(last.split(".")[1])).get("seq", 0))
+    with contextlib.suppress(SignatureRefused, ValueError, TypeError):
+        return int(claims_of(last).get("seq", 0))
     return 0

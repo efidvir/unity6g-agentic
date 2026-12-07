@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "The agent host of a DMO: the operator, realization, placement, gate and enforced copy"
 requires-python = ">=3.12"
 dependencies = [
+    "aiohttp>=3.14",
+    "kopf>=1.45",
     "u6g",
 ]
 

@@ -7,7 +7,7 @@ import copy
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from u6g_agenthost.ports import Achievable, NotReady
+from u6g_agenthost.ports import Achievable, Conflict, NotReady
 
 
 class Injected(Exception):
@@ -34,21 +34,40 @@ class Faults:
 
 class MemoryCluster:
     """A Kubernetes API in memory: objects by kind, namespace and name, the status of each kept apart from its
-    spec."""
+    spec, and a resource version that every change renews."""
 
     def __init__(self, faults: Faults, not_ready: Iterable[str] = ()) -> None:
         self.faults = faults
         self.objects: dict[tuple[str, str, str], dict[str, Any]] = {}
         self.not_ready = set(not_ready)
+        self.version = 0
 
-    async def apply(self, obj: Mapping[str, Any]) -> None:
-        key = (obj["kind"], obj["metadata"]["namespace"], obj["metadata"]["name"])
-        self.faults.check(f"apply {key[0]}/{key[2]}")
+    def _store(self, key: tuple[str, str, str], obj: Mapping[str, Any]) -> None:
         found = copy.deepcopy(dict(obj))
         found.pop("status", None)
         if key in self.objects and "status" in self.objects[key]:
             found["status"] = self.objects[key]["status"]
         self.objects[key] = found
+        self._renew(key)
+
+    def _renew(self, key: tuple[str, str, str]) -> None:
+        self.version += 1
+        self.objects[key]["metadata"]["resourceVersion"] = str(self.version)
+
+    async def apply(self, obj: Mapping[str, Any]) -> None:
+        key = (obj["kind"], obj["metadata"]["namespace"], obj["metadata"]["name"])
+        self.faults.check(f"apply {key[0]}/{key[2]}")
+        self._store(key, obj)
+
+    async def replace(self, obj: Mapping[str, Any]) -> None:
+        key = (obj["kind"], obj["metadata"]["namespace"], obj["metadata"]["name"])
+        self.faults.check(f"replace {key[0]}/{key[2]}")
+        if key not in self.objects:
+            raise LookupError(f"no {key[0]} {key[2]} in {key[1]}")
+        held, read = self.objects[key]["metadata"]["resourceVersion"], obj["metadata"].get("resourceVersion")
+        if read != held:
+            raise Conflict(f"{key[0]} {key[2]} is at {held}, read at {read}")
+        self._store(key, obj)
 
     async def delete(self, kind: str, namespace: str, name: str) -> None:
         self.faults.check(f"delete {kind}/{name}")
@@ -59,6 +78,7 @@ class MemoryCluster:
         if (kind, namespace, name) not in self.objects:
             raise LookupError(f"no {kind} {name} in {namespace}")
         self.objects[(kind, namespace, name)].setdefault("status", {}).update(copy.deepcopy(dict(status)))
+        self._renew((kind, namespace, name))
 
     async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None:
         found = self.objects.get((kind, namespace, name))
