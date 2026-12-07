@@ -25,10 +25,11 @@ allows a retry, and no reading holds the target. A transaction resumed in its su
 first, like a timeout, and a resubmission reuses the attempt's idempotency key."""
 
 import asyncio
+import contextlib
 import json
 import re
 import uuid
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -50,8 +51,9 @@ from u6g.runtime.actions import Parameter
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
 from u6g.runtime.logic import DeadlineExceeded, Logic, LogicError
-from u6g.runtime.pipeline import new_traceparent, parameters_struct
+from u6g.runtime.pipeline import parameters_struct
 from u6g.state import StateStore, StoreUnavailable
+from u6g.telemetry import Telemetry, new_traceparent, parent, traceparent_of
 
 REASON = re.compile(r"^[A-Z]+(?:-[A-Z0-9]+)+$")
 
@@ -103,6 +105,9 @@ class Txn:
     record: dict[str, str]
     action: ActAction | None
     evidence: list[str] = field(default_factory=list)
+    step_trace: str | None = None
+    """The trace context of the step in hand, which the feedback it closes with carries: the outcome closes
+    the cycle's trace."""
 
     @property
     def intent_id(self) -> str | None:
@@ -164,6 +169,17 @@ def _reason(code: str, fallback: str) -> str:
     return code if REASON.match(code) else fallback
 
 
+def _action_type(txn: Txn) -> str | None:
+    found = txn.intent.get("actionType")
+    return found if isinstance(found, str) else None
+
+
+def _correlation(txn: Txn) -> str | None:
+    envelope = txn.intent.get("envelope")
+    found = envelope.get("correlation") if isinstance(envelope, Mapping) else None
+    return found if isinstance(found, str) else None
+
+
 def new_transaction() -> str:
     return f"txn-{uuid.uuid4().hex}"
 
@@ -186,11 +202,13 @@ class TransactionEngine:
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
         store_retry_s: float = 1.0,
         poll_s: float = 1.0,
+        telemetry: Telemetry | None = None,
     ) -> None:
         self.settings = settings
         self._config = config
         self._instance = str(config.instance)
         self._generation = int(config.generation)
+        self.telemetry = telemetry or Telemetry("act", self._instance, self._generation)
         self._store = store
         self._adapter = adapter
         self._logic = logic
@@ -325,17 +343,27 @@ class TransactionEngine:
                 if step in (Step.CLAIMED, Step.PREPARED):
                     step = await self._prepare(txn)
                 elif step == Step.SUBMITTING:
-                    if resumed_submission:
-                        resumed_submission = False
-                        step = await self._after_unknown(
-                            txn, "ACT-TIMEOUT", "resumed after a restart", resumed=True
-                        )
-                    else:
-                        step = await self._submit(txn)
+                    with self._step("u6g.act.submit", txn):
+                        if resumed_submission:
+                            resumed_submission = False
+                            step = await self._after_unknown(
+                                txn, "ACT-TIMEOUT", "resumed after a restart", resumed=True
+                            )
+                        else:
+                            step = await self._submit(txn)
                 elif step == Step.VERIFYING:
-                    step = await self._verify(txn)
+                    with self._step("u6g.act.verify", txn):
+                        started = self._wall()
+                        try:
+                            step = await self._verify(txn)
+                        finally:
+                            elapsed = (self._wall() - started).total_seconds()
+                            self.telemetry.record(
+                                self.telemetry.verification_latency, elapsed, action_type=_action_type(txn)
+                            )
                 elif step == Step.ROLLING_BACK:
-                    step = await self._roll_back(txn)
+                    with self._step("u6g.act.rollback", txn):
+                        step = await self._roll_back(txn)
                 elif step == Step.CLOSING:
                     await self._finish(txn)
                     step = None
@@ -509,7 +537,10 @@ class TransactionEngine:
         except BindingFault as fault:
             return await self._after_unknown(txn, _reason(fault.reason, "ACT-TIMEOUT"), fault.detail)
         if result.kind == "acknowledged":
-            await self._put(txn, step=Step.VERIFYING.value, controllerRef=result.controller_ref)
+            acknowledged = str(_ms(self._wall()))
+            await self._put(
+                txn, step=Step.VERIFYING.value, controllerRef=result.controller_ref, acknowledged=acknowledged
+            )
             return Step.VERIFYING
         if result.kind == "rejected":
             return await self._retry_or_close(txn, "ACT-REJECTED", result.detail or "the controller refused")
@@ -813,8 +844,9 @@ class TransactionEngine:
             "intent": envelope["id"],
             "times": times,
         }
-        if isinstance(envelope.get("traceparent"), str):
-            stamped["traceparent"] = envelope["traceparent"]
+        trace = txn.step_trace or envelope.get("traceparent")
+        if isinstance(trace, str):
+            stamped["traceparent"] = trace
         document: dict[str, Any] = {
             "envelope": stamped,
             "actionType": txn.intent.get("actionType"),
@@ -831,8 +863,51 @@ class TransactionEngine:
             document["attempt"] = {"n": txn.attempt, "max": self.settings.retry.max_attempts}
         return document
 
+    @contextlib.contextmanager
+    def _step(self, name: str, txn: Txn) -> Iterator[None]:
+        """A span of a step of the transaction, a child of its intent's trace context."""
+        intent = self._trace(txn) or new_traceparent()
+        attributes = {
+            "action_type": _action_type(txn),
+            "correlation": _correlation(txn),
+            "target": txn.target,
+        }
+        with self.telemetry.step(name, parent(intent), **attributes) as span:
+            txn.step_trace = traceparent_of(span, intent)
+            try:
+                yield
+            except _Close as close:
+                span.set_attribute("u6g.outcome", close.outcome.value)
+                raise
+            except _Hold:
+                span.set_attribute("u6g.outcome", Outcome.UNRESOLVED.value)
+                raise
+
+    def _measure(self, txn: Txn, close: _Close) -> None:
+        """The loop's terms of a closed transaction: a verified one's reconfiguration time, from its intent's
+        formation to the controller's acknowledgement of the change verification confirmed; any other outcome
+        counted apart, as a cycle without enforcement."""
+        action_type = _action_type(txn)
+        self.telemetry.record(
+            self.telemetry.outcomes, 1, action_type=action_type, outcome=close.outcome.value
+        )
+        if close.outcome != Outcome.VERIFIED:
+            self.telemetry.record(
+                self.telemetry.without_enforcement, 1, action_type=action_type, outcome=close.outcome.value
+            )
+            return
+        formed = txn.intent.get("envelope", {}).get("formed")
+        acknowledged = txn.record.get("acknowledged")
+        if isinstance(formed, str) and acknowledged:
+            emitted = datetime.fromisoformat(formed).astimezone(UTC)
+            seconds = (_from_ms(acknowledged) - emitted).total_seconds()
+            self.telemetry.record(
+                self.telemetry.reconfiguration_time, max(0.0, seconds), action_type=action_type
+            )
+
     async def _close(self, txn: Txn, close: _Close) -> None:
         """Records the outcome and its feedback before anything leaves the engine."""
+        self._measure(txn, close)
         document = self._feedback(
             txn, close.outcome, close.reason, final=True, applied=close.applied, method=close.method
         )
@@ -872,6 +947,8 @@ class TransactionEngine:
         await self._store.txq_release(txn.target, txn.id)
 
     async def _hold(self, txn: Txn, detail: str) -> None:
+        unresolved = Outcome.UNRESOLVED.value
+        self.telemetry.record(self.telemetry.outcomes, 1, action_type=_action_type(txn), outcome=unresolved)
         await self._put(txn, step=Step.HELD.value, detail=detail)
         self.held.add(txn.target)
         document = self._feedback(txn, Outcome.UNRESOLVED, "ACT-HELD", final=False, applied=None, method=None)

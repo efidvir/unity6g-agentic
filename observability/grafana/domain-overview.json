@@ -1,0 +1,313 @@
+{
+  "title": "U6G domain overview",
+  "uid": "u6g-domain-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": [
+    "u6g"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "description": "Specification Section 23.5: agents by authority state, objectives by status, outcomes and verdicts by kind, holds in force, latency terms by class.",
+  "templating": {
+    "list": [
+      {
+        "name": "domain",
+        "label": "Domain",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "u6g-prometheus"
+        },
+        "query": {
+          "query": "label_values(u6g_capability_invocations_total, u6g_domain)",
+          "refId": "V"
+        },
+        "definition": "label_values(u6g_capability_invocations_total, u6g_domain)",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Agents by authority state",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "count by (state) (u6g_authority_state{u6g_domain=\"$domain\"} == 1)",
+          "legendFormat": "{{state}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "From the agent host's authority records (items 1.9, 1.10)."
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Objectives by status",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "count by (status) (u6g_objective_status{u6g_domain=\"$domain\"} == 1)",
+          "legendFormat": "{{status}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "From evaluation (item 1.13)."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Holds in force",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(u6g_outcomes_total{u6g_domain=\"$domain\", u6g_outcome=\"unresolved\"}[$__range]))",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "Targets the Actuators hold unresolved over the range."
+    },
+    {
+      "id": 4,
+      "type": "barchart",
+      "title": "Outcomes by kind",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_outcome) (increase(u6g_outcomes_total{u6g_domain=\"$domain\"}[$__range]))",
+          "legendFormat": "{{u6g_outcome}}",
+          "instant": true,
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "barchart",
+      "title": "Verdicts by kind",
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_verdict) (increase(u6g_verdicts_total{u6g_domain=\"$domain\"}[$__range]))",
+          "legendFormat": "{{u6g_verdict}}",
+          "instant": true,
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Capability latency, p99",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, u6g_capability) (rate(u6g_capability_latency_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "{{u6g_capability}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Runtime overhead, p99",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, u6g_capability) (rate(u6g_runtime_overhead_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "{{u6g_capability}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Latency terms by class, p99",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, latency_class) (rate(u6g_act_verification_latency_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "verification {{latency_class}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, latency_class) (rate(u6g_reconfiguration_time_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "reconfiguration {{latency_class}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, latency_class) (rate(u6g_binding_latency_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "transport {{latency_class}}",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Conformance faults by kind",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_kind) (rate(u6g_conformance_faults_total{u6g_domain=\"$domain\"}[5m]))",
+          "legendFormat": "{{u6g_kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ]
+    }
+  ]
+}

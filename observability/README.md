@@ -1,0 +1,38 @@
+# u6g-observability
+
+The package of the specification's Section 23.5, versioned with the platform: the Collector configurations, the
+recording and alerting rules, and the Grafana dashboards. Its first version (work item 1.15) covers one trace
+per cycle, the loop's metrics, and the domain overview and agent detail dashboards.
+
+| Path | What it holds |
+| --- | --- |
+| `collector/agent.yaml` | The Collector of each node: OTLP from the node's components to the site's gateway |
+| `collector/gateway.yaml` | The gateway of a site: tail sampling, metrics to Prometheus, traces to Tempo, logs to Loki |
+| `prometheus/recording-rules.yaml` | The UNITY-6G KPIs of Section 23.3 and the capabilities' latency terms |
+| `prometheus/alerting-rules.yaml` | The alerts of Section 23.5 that the running components feed |
+| `grafana/domain-overview.json`, `grafana/agent-detail.json` | The two dashboards |
+| `grafana/provisioning/datasources.yaml` | Prometheus, Tempo and Loki under the uids the dashboards name |
+
+## What the runtimes record
+
+The runtimes record through the OpenTelemetry API (`runtime/python/u6g/telemetry.py`); the process that hosts
+a runtime installs the SDK and its OTLP exporter toward the node's Collector.
+
+- A cycle is one trace. An observation's publication starts it (the span `u6g.egress` of the Monitoring System),
+  its envelope carries the trace context, and each capability's stages are spans of the same trace: the
+  insight continues the observation's, the intent the insight's through its mediation, and the outcome, which
+  carries the trace context of the Actuator's last step, closes it.
+- Spans: `u6g.ingress`, `u6g.pregate`, `u6g.logic`, `u6g.postgate`, `u6g.mediate`, `u6g.egress`, and the
+  Actuator's `u6g.act.lastmile`, `u6g.act.submit`, `u6g.act.verify`, `u6g.act.rollback`. Each carries
+  `u6g.instance`, `u6g.generation`, `u6g.capability`, `u6g.domain` and, where they apply, `u6g.correlation`,
+  `u6g.action_type`, `u6g.verdict` and `u6g.outcome`.
+- Metrics, labelled alike (`u6g_instance`, ...): `u6g_capability_latency_seconds`,
+  `u6g_runtime_overhead_seconds`, `u6g_binding_latency_seconds`, `u6g_capability_invocations_total`,
+  `u6g_deadline_overrun_total`, `u6g_conformance_faults_total`, `u6g_act_verification_latency_seconds`,
+  `u6g_reconfiguration_time_seconds`, `u6g_cycles_without_enforcement_total`, `u6g_outcomes_total` and
+  `u6g_verdicts_total`.
+
+The agent host sets each capability's resource attributes `domain_kind` and `latency_class`, which the
+gateway turns into labels. `u6g_loop_time_seconds` waits for the intent to carry the event time of its earliest
+observation; the authority states and objective status of the dashboards come with the agent host and
+evaluation.

@@ -1,0 +1,50 @@
+# The OpenTelemetry Collector of each node (specification Section 23.1): it receives the OTLP traces, metrics
+# and logs of the node's components and forwards them to the site's gateway Collector over mutual TLS.
+# The environment of its pod names the site, the node and the gateway; the certificates are the node's SPIFFE
+# identity, written by SPIRE's helper into /etc/u6g/tls.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
+  resource:
+    attributes:
+      - key: u6g.site
+        value: ${env:U6G_SITE}
+        action: upsert
+      - key: k8s.node.name
+        value: ${env:K8S_NODE_NAME}
+        action: upsert
+  batch:
+    timeout: 1s
+
+exporters:
+  otlp/gateway:
+    endpoint: ${env:U6G_GATEWAY_ENDPOINT}
+    tls:
+      ca_file: /etc/u6g/tls/bundle.crt
+      cert_file: /etc/u6g/tls/svid.crt
+      key_file: /etc/u6g/tls/svid.key
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlp/gateway]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlp/gateway]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlp/gateway]

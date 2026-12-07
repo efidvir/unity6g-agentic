@@ -95,7 +95,8 @@
         "inputQuality": 8,
         "validity": 9,
         "fallback": 10,
-        "inferenceLatencyMs": 11
+        "inferenceLatencyMs": 11,
+        "traceparent": 12
       },
       "reserved": {}
     },
@@ -176,7 +177,8 @@
         "scope": 6,
         "quality": 7,
         "sources": 8,
-        "pattern": 9
+        "pattern": 9,
+        "traceparent": 10
       },
       "reserved": {}
     },

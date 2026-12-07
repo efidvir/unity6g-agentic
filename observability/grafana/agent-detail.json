@@ -1,0 +1,259 @@
+{
+  "title": "U6G agent detail",
+  "uid": "u6g-agent-detail",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": [
+    "u6g"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "description": "Specification Section 23.5: the timeline of authority states, objective status, the outcome stream, verdicts, conformance faults, the loop's latency terms against its budget, the trace of any cycle.",
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "Instance",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "u6g-prometheus"
+        },
+        "query": {
+          "query": "label_values(u6g_capability_invocations_total, u6g_instance)",
+          "refId": "V"
+        },
+        "definition": "label_values(u6g_capability_invocations_total, u6g_instance)",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "state-timeline",
+      "title": "Authority states",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "u6g_authority_state{u6g_instance=\"$instance\"} == 1",
+          "legendFormat": "{{state}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "From the agent host's authority records (items 1.9, 1.10)."
+    },
+    {
+      "id": 2,
+      "type": "state-timeline",
+      "title": "Objective status",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "u6g_objective_status{u6g_instance=\"$instance\"} == 1",
+          "legendFormat": "{{kpi}} {{status}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "From evaluation (item 1.13)."
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Outcome stream",
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_outcome) (increase(u6g_outcomes_total{u6g_instance=\"$instance\"}[5m]))",
+          "legendFormat": "{{u6g_outcome}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Verdicts",
+      "gridPos": {
+        "x": 12,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_verdict) (increase(u6g_verdicts_total{u6g_instance=\"$instance\"}[5m]))",
+          "legendFormat": "{{u6g_verdict}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "The loop's latency terms, p99",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, u6g_capability) (rate(u6g_capability_latency_seconds_bucket{u6g_instance=\"$instance\"}[5m])))",
+          "legendFormat": "capability {{u6g_capability}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(u6g_runtime_overhead_seconds_bucket{u6g_instance=\"$instance\"}[5m])))",
+          "legendFormat": "platform overhead",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(u6g_act_verification_latency_seconds_bucket{u6g_instance=\"$instance\"}[5m])))",
+          "legendFormat": "verification",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(u6g_reconfiguration_time_seconds_bucket{u6g_instance=\"$instance\"}[5m])))",
+          "legendFormat": "reconfiguration",
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The budget is the descriptor's operations.loopBudget.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Conformance faults",
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_kind) (increase(u6g_conformance_faults_total{u6g_instance=\"$instance\"}[5m]))",
+          "legendFormat": "{{u6g_kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "Cycles",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "tempo",
+        "uid": "u6g-tempo"
+      },
+      "targets": [
+        {
+          "query": "{span.u6g.instance=\"$instance\" && name=\"u6g.egress\" && span.u6g.capability=\"ms\"}",
+          "queryType": "traceql",
+          "limit": 50,
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "u6g-tempo"
+          }
+        }
+      ],
+      "description": "Each row a cycle's trace, from the observation's publication; open one to follow it to its outcome."
+    }
+  ]
+}

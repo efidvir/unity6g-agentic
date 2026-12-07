@@ -1,0 +1,25 @@
+# The data sources the dashboards name by their uid: the site's Prometheus, Tempo and Loki.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: u6g-prometheus
+    type: prometheus
+    access: proxy
+    url: ${U6G_PROMETHEUS_URL}
+    jsonData:
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: u6g-tempo
+  - name: Tempo
+    uid: u6g-tempo
+    type: tempo
+    access: proxy
+    url: ${U6G_TEMPO_URL}
+    jsonData:
+      tracesToLogsV2:
+        datasourceUid: u6g-loki
+  - name: Loki
+    uid: u6g-loki
+    type: loki
+    access: proxy
+    url: ${U6G_LOKI_URL}

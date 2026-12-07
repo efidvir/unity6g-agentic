@@ -27,6 +27,7 @@ of the sources into records of catalog metrics, derivations included.
 import asyncio
 import contextlib
 import json
+import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -51,7 +52,8 @@ from u6g.ms.windows import EPOCH, Shaped, aggregate, delivery, iso, next_boundar
 from u6g.names import CATALOG_SCHEME
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
 from u6g.runtime.logic import DeadlineExceeded, Logic, LogicError
-from u6g.runtime.pipeline import Bindings, new_traceparent, parameters_struct
+from u6g.runtime.pipeline import Bindings, parameters_struct
+from u6g.telemetry import Telemetry, new_traceparent, parent, root, traceparent_of
 
 DOMAIN = "u6g.binding.v1.FlowService"
 
@@ -140,11 +142,13 @@ class MonitoringRuntime:
         scope: ScopeSource | None = None,
         credentials: Credentials | None = None,
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
+        telemetry: Telemetry | None = None,
     ) -> None:
         self.settings: MsSettings = check_settings(config)
         self._config = config
         self._instance = str(config.instance)
         self._generation = int(config.generation)
+        self.telemetry = telemetry or Telemetry("ms", self._instance, self._generation)
         self._logic = logic
         self._bindings = bindings
         self._faults = faults
@@ -177,6 +181,10 @@ class MonitoringRuntime:
         return self._generation
 
     # Acquisition
+
+    def _fault(self, fault: Fault) -> None:
+        self._faults.record(fault)
+        self.telemetry.record(self.telemetry.faults, 1, kind=str(fault.kind))
 
     def begin(self, at: datetime) -> None:
         """Sets the first windows of every metric: those that end at or before the moment count as closed."""
@@ -218,7 +226,7 @@ class MonitoringRuntime:
         """Takes a record of a declared source, stamped with its acquisition time."""
         if record.source not in self.settings.sources:
             detail = f"a record of {record.source}, which is not a declared source"
-            self._faults.record(Fault(FaultKind.ING_ORIGIN, record.source, detail))
+            self._fault(Fault(FaultKind.ING_ORIGIN, record.source, detail))
             return
         self._pending.append(_Raw(record, self._wall()))
         self._wake()
@@ -244,7 +252,7 @@ class MonitoringRuntime:
     def set_alive(self, name: str, alive: bool) -> None:
         if not alive and name not in self._lost:
             self._lost.add(name)
-            self._faults.record(Fault(FaultKind.MS_SOURCE_SILENT, name, "the source reports no liveness"))
+            self._fault(Fault(FaultKind.MS_SOURCE_SILENT, name, "the source reports no liveness"))
             response = self.settings.policy.source_loss
             self._report(MonitoringEvent("sourceLost", "MS-SOURCE-SILENT", response, source=name))
         elif alive and name in self._lost:
@@ -287,44 +295,51 @@ class MonitoringRuntime:
             length = duration_pb2.Duration()
             length.FromNanoseconds(int(default * 1e9))
             invocation = uuid.uuid4().hex
-            request = logic_pb2.CollectRequest(
-                call=logic_pb2.Invocation(
-                    invocation_id=invocation,
-                    generation=self._generation,
-                    deadline=stamp,
-                    traceparent=new_traceparent(),
-                ),
-                window=common_pb2.Window(start=start, length=length),
-                scope=self._scope.view().to_proto(),
-                sources=list(self.settings.sources),
-                parameters=parameters_struct(self._config),
-            )
-            for raw in batches:
-                acquired = timestamp_pb2.Timestamp()
-                acquired.FromDatetime(raw.acquired)
-                request.pushed.add(
-                    source=raw.record.source,
-                    content_type=raw.record.content_type,
-                    data=raw.record.data,
-                    acquired=acquired,
+            started = new_traceparent()
+            with self.telemetry.stage("u6g.logic", parent(started), invocation=invocation) as span:
+                request = logic_pb2.CollectRequest(
+                    call=logic_pb2.Invocation(
+                        invocation_id=invocation,
+                        generation=self._generation,
+                        deadline=stamp,
+                        traceparent=traceparent_of(span, started),
+                    ),
+                    window=common_pb2.Window(start=start, length=length),
+                    scope=self._scope.view().to_proto(),
+                    sources=list(self.settings.sources),
+                    parameters=parameters_struct(self._config),
                 )
-            try:
-                async with asyncio.timeout(deadline):
-                    response = await self._logic.invoke("ms", request, deadline)
-            except (DeadlineExceeded, TimeoutError):
-                detail = f"Collect gave no answer within {deadline} s"
-                self._faults.record(Fault(FaultKind.DEADLINE_OVERRUN, None, detail, invocation))
-                self._pending = batches + self._pending
-                return
-            except LogicError as err:
-                self._faults.record(Fault(FaultKind.LOGIC_ERROR, None, str(err), invocation))
-                self._pending = batches + self._pending
-                return
-            if not isinstance(response, logic_pb2.CollectResponse):
-                detail = "Collect answered with another message"
-                self._faults.record(Fault(FaultKind.LOGIC_ERROR, None, detail, invocation))
-                self._pending = batches + self._pending
-                return
+                for raw in batches:
+                    acquired = timestamp_pb2.Timestamp()
+                    acquired.FromDatetime(raw.acquired)
+                    request.pushed.add(
+                        source=raw.record.source,
+                        content_type=raw.record.content_type,
+                        data=raw.record.data,
+                        acquired=acquired,
+                    )
+                self.telemetry.record(self.telemetry.invocations, 1)
+                called = time.perf_counter()
+                try:
+                    async with asyncio.timeout(deadline):
+                        response = await self._logic.invoke("ms", request, deadline)
+                except (DeadlineExceeded, TimeoutError):
+                    detail = f"Collect gave no answer within {deadline} s"
+                    self.telemetry.record(self.telemetry.overruns, 1)
+                    self._fault(Fault(FaultKind.DEADLINE_OVERRUN, None, detail, invocation))
+                    self._pending = batches + self._pending
+                    return
+                except LogicError as err:
+                    self._fault(Fault(FaultKind.LOGIC_ERROR, None, str(err), invocation))
+                    self._pending = batches + self._pending
+                    return
+                finally:
+                    self.telemetry.record(self.telemetry.capability_latency, time.perf_counter() - called)
+                if not isinstance(response, logic_pb2.CollectResponse):
+                    detail = "Collect answered with another message"
+                    self._fault(Fault(FaultKind.LOGIC_ERROR, None, detail, invocation))
+                    self._pending = batches + self._pending
+                    return
             for record in response.records:
                 self._admit(record, batches, invocation)
         self._wake()
@@ -346,18 +361,18 @@ class MonitoringRuntime:
         elif metric is None:
             refused = f"a record of {record.metric}, which the flow does not carry"
         if refused is not None or metric is None:
-            self._faults.record(Fault(FaultKind.POST_CONTRACT, record.source, refused or "", invocation))
+            self._fault(Fault(FaultKind.POST_CONTRACT, record.source, refused or "", invocation))
             return
         view = self._scope.view()
         if record.object not in view.objects.get(metric.object_class, ()):
             detail = f"{record.object} lies outside the scope view {view.version} of {metric.object_class}"
-            self._faults.record(Fault(FaultKind.MS_OUT_OF_SCOPE, record.source, detail, invocation))
+            self._fault(Fault(FaultKind.MS_OUT_OF_SCOPE, record.source, detail, invocation))
             self._report(MonitoringEvent("outOfScope", "MS-OUT-OF-SCOPE", detail, object=record.object))
             return
         value = json_format.MessageToDict(record.value) if record.HasField("value") else None
         if not _fits(value, metric.type):
             detail = f"{metric.name} {value!r} is not a value of a {metric.type}"
-            self._faults.record(Fault(FaultKind.POST_CONTRACT, record.source, detail, invocation))
+            self._fault(Fault(FaultKind.POST_CONTRACT, record.source, detail, invocation))
             return
         acquired = self._acquired(record, batches)
         stamped = not record.HasField("event_time")
@@ -373,7 +388,7 @@ class MonitoringRuntime:
         end = start + timedelta(seconds=metric.window_s)
         if end <= self._closed.get(metric.metric, EPOCH):
             detail = f"{metric.name} of {record.object}: the window {iso(start)} closed"
-            self._faults.record(Fault(FaultKind.MS_LATE, record.source, detail, invocation))
+            self._fault(Fault(FaultKind.MS_LATE, record.source, detail, invocation))
             self._late[key] = self._late.get(key, 0) + 1
             self._report(
                 MonitoringEvent("late", "MS-LATE", iso(start), metric=metric.name, object=record.object)
@@ -510,17 +525,24 @@ class MonitoringRuntime:
         return document
 
     async def _publish(self, documents: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Each observation starts a cycle's trace: the span u6g.egress of its publication is the root whose
+        trace context its envelope carries."""
         published = []
         for document in documents:
-            try:
-                Observation.model_validate(document)
-            except ValidationError as err:
-                detail = "; ".join(f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors()[:5])
-                self._faults.record(Fault(FaultKind.POST_CONTRACT, None, detail))
-                continue
-            for binding in self.settings.outputs:
-                await self._bindings.publish(binding, document)
-            published.append(document)
+            started = new_traceparent()
+            with self.telemetry.stage("u6g.egress", root(), metric=document.get("metric")) as span:
+                document["envelope"]["traceparent"] = traceparent_of(span, started)
+                try:
+                    Observation.model_validate(document)
+                except ValidationError as err:
+                    detail = "; ".join(
+                        f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors()[:5]
+                    )
+                    self._fault(Fault(FaultKind.POST_CONTRACT, None, detail))
+                    continue
+                for binding in self.settings.outputs:
+                    await self._bindings.publish(binding, document)
+                published.append(document)
         return published
 
     # VerifyRead (Section 9.6)

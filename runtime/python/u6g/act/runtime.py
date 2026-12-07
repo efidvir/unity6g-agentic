@@ -47,6 +47,7 @@ from u6g.runtime.faults import Fault, FaultKind, FaultLog
 from u6g.runtime.logic import Logic
 from u6g.runtime.pipeline import Admitted, AuthoritySource, Bindings, GateDecision, Output, StampContext
 from u6g.state import StateStore
+from u6g.telemetry import Telemetry
 
 SKEW_S = 5.0
 """The clock skew the token check allows, and the margin the records of first use keep beyond an expiry."""
@@ -136,10 +137,12 @@ class ActuatorRuntime:
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
         store_retry_s: float = 1.0,
         poll_s: float = 1.0,
+        telemetry: Telemetry | None = None,
     ) -> None:
         self.settings: ActSettings = check_settings(config)
         self._instance = str(config.instance)
         self._generation = int(config.generation)
+        self.telemetry = telemetry or Telemetry("act", self._instance, self._generation)
         self._keys: Mapping[str, KeySet] = keys if keys is not None else load_keys(self.settings.issuers)
         self._faults = faults
         self._report = report
@@ -161,6 +164,7 @@ class ActuatorRuntime:
             wall=wall,
             store_retry_s=store_retry_s,
             poll_s=poll_s,
+            telemetry=self.telemetry,
         )
         self.pre_gate = _PreGate(self)
         self.post_gate = _PostGate()
@@ -338,7 +342,21 @@ class _PreGate:
         self._runtime = runtime
 
     async def evaluate(self, admitted: Admitted, authority: Any) -> GateDecision:
-        return await self._runtime.admit(admitted, authority)
+        """The last mile (Section 12.5), a span within the pre-gate's."""
+        document = admitted.document
+        action = document.get("actionType")
+        with self._runtime.telemetry.step(
+            "u6g.act.lastmile",
+            action_type=action if isinstance(action, str) else None,
+            correlation=_correlation(document),
+        ):
+            return await self._runtime.admit(admitted, authority)
+
+
+def _correlation(document: Mapping[str, Any]) -> str | None:
+    envelope = document.get("envelope")
+    found = envelope.get("correlation") if isinstance(envelope, Mapping) else None
+    return found if isinstance(found, str) else None
 
 
 class _PostGate:

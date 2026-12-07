@@ -1,0 +1,54 @@
+# The recording rules of the platform (specification Sections 23.2 and 23.3): the UNITY-6G KPIs that bind the
+# framework, over the runtimes' own metrics. Labels u6g_* are the runtimes' attributes; domain_kind and
+# latency_class are the resource attributes the agent host sets on each capability.
+groups:
+  - name: u6g-loop
+    rules:
+      - record: u6g:loop_time:p99_rt_ran
+        expr: |
+          histogram_quantile(0.99, sum by (le) (
+            rate(u6g_loop_time_seconds_bucket{domain_kind="ran", latency_class="realTime"}[5m])))
+      - record: u6g:reconfig_time:p99_rt
+        expr: |
+          histogram_quantile(0.99, sum by (le, u6g_domain) (
+            rate(u6g_reconfiguration_time_seconds_bucket{latency_class="realTime"}[5m])))
+      - record: u6g:loop_time:p99_federated
+        expr: |
+          histogram_quantile(0.99, sum by (le) (
+            rate(u6g_loop_time_seconds_bucket{latency_class="federated"}[5m])))
+      - record: u6g:loop_jitter
+        expr: |
+          histogram_quantile(0.99, sum by (le, u6g_instance) (rate(u6g_loop_time_seconds_bucket[5m])))
+          - histogram_quantile(0.5, sum by (le, u6g_instance) (rate(u6g_loop_time_seconds_bucket[5m])))
+      - record: u6g:deadline_miss_ratio
+        expr: |
+          sum(rate(u6g_deadline_overrun_total[5m])) / sum(rate(u6g_capability_invocations_total[5m]))
+      - record: u6g:time_to_authority:p50
+        expr: |
+          histogram_quantile(0.5, sum by (le) (rate(u6g_time_to_authority_seconds_bucket[1d])))
+  - name: u6g-capability
+    rules:
+      - record: u6g:capability_latency:p99
+        expr: |
+          histogram_quantile(0.99, sum by (le, u6g_instance, u6g_capability) (
+            rate(u6g_capability_latency_seconds_bucket[5m])))
+      - record: u6g:runtime_overhead:p99
+        expr: |
+          histogram_quantile(0.99, sum by (le, u6g_instance, u6g_capability) (
+            rate(u6g_runtime_overhead_seconds_bucket[5m])))
+      - record: u6g:binding_latency:p99
+        expr: |
+          histogram_quantile(0.99, sum by (le, u6g_instance, u6g_binding) (
+            rate(u6g_binding_latency_seconds_bucket[5m])))
+      - record: u6g:verification_latency:p99
+        expr: |
+          histogram_quantile(0.99, sum by (le, u6g_action_type) (
+            rate(u6g_act_verification_latency_seconds_bucket[5m])))
+      - record: u6g:outcomes:rate5m
+        expr: sum by (u6g_domain, u6g_instance, u6g_outcome) (rate(u6g_outcomes_total[5m]))
+      - record: u6g:verdicts:rate5m
+        expr: sum by (u6g_domain, u6g_instance, u6g_verdict) (rate(u6g_verdicts_total[5m]))
+      - record: u6g:conformance_faults:rate5m
+        expr: sum by (u6g_domain, u6g_instance, u6g_kind) (rate(u6g_conformance_faults_total[5m]))
+      - record: u6g:cycles_without_enforcement:rate5m
+        expr: sum by (u6g_domain, u6g_instance) (rate(u6g_cycles_without_enforcement_total[5m]))

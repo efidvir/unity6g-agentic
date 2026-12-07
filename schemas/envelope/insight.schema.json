@@ -61,6 +61,10 @@
         "generation": {
           "$ref": "../common/defs.schema.json#/$defs/Generation"
         },
+        "traceparent": {
+          "description": "The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's stages continue the trace.",
+          "$ref": "../common/defs.schema.json#/$defs/TraceParent"
+        },
         "times": {
           "$ref": "#/$defs/InsightTimes"
         },
