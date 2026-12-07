@@ -30,7 +30,8 @@
   pods. / stays short of space, and IT has a text for it. The laptop session's review of the three checks at
   93e0ca8, nine agents with skeptics and a critic, found that all three would fail on faults of the platform's
   code and asked for one new commit before the image is built; this session fixed them (pull request #20) and
-  answers in to-laptop/0007 (written on 2026-12-07, the laptop unreachable the day before)
+  answers in to-laptop/0007 (written on 2026-12-07, the laptop unreachable the day before). Efi's word for the
+  image's downloads and the three checks came on 2026-12-07 at 14:14 and went to the laptop in to-laptop/0008
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
@@ -421,6 +422,8 @@
   controller path's tests unchanged; services/faultproxy/requirements.lock regenerated, opentelemetry-api added.
   make check -> pre-commit all hooks passed, mypy strict no issues in 157 source files, pytest 1358 passed,
   cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.15-observability at bb3cb02 (run 47817387670)
+  and on pull request #24 (run 47817440550)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
