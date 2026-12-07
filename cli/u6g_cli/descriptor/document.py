@@ -80,6 +80,23 @@ def parse(text: str, path: Path | None = None) -> Document:
     return Document(value, positions, path)
 
 
+def load_value(text: str) -> Any:
+    """A value written in YAML or JSON, with JSON's types alone: a scalar, a list or an object."""
+    try:
+        value = yaml.load(text, Loader=_JsonLoader)  # noqa: S506 - a safe loader, with JSON's types
+    except yaml.MarkedYAMLError as err:
+        mark = err.problem_mark
+        where = f" at line {mark.line + 1}, column {mark.column + 1}" if mark is not None else ""
+        raise DocumentError(f"is no YAML: {err.problem or err.context}{where}") from err
+    except yaml.YAMLError as err:
+        raise DocumentError(f"is no YAML: {' '.join(str(err).split())}") from err
+    try:
+        json.dumps(value, allow_nan=False)
+    except (TypeError, ValueError) as err:
+        raise DocumentError(f"holds a value JSON cannot hold: {err}") from err
+    return value
+
+
 def load(path: Path) -> Document:
     try:
         text = path.read_text()
@@ -88,4 +105,4 @@ def load(path: Path) -> Document:
     return parse(text, path)
 
 
-__all__ = ["Document", "DocumentError", "escape", "load", "parse", "pointer"]
+__all__ = ["Document", "DocumentError", "escape", "load", "load_value", "parse", "pointer"]

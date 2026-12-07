@@ -2,11 +2,13 @@
 
 The specification's item 0.5 is done when the reference descriptor lints clean, a mutated corpus triggers every
 rule group with SARIF output, sign and verify round trip, and publication works with referrers. The toolchain
-holds `u6g descriptor lint`, `resolve`, `sign`, `verify`, `keygen` and `diff`, and `u6g publish`, which
-publishes the descriptor and registers its version in the catalog; `init` follows.
+holds `u6g descriptor init`, `lint`, `resolve`, `sign`, `verify`, `keygen` and `diff`, and `u6g publish`,
+which publishes the descriptor and registers its version in the catalog.
 
 | Piece | Where |
 | --- | --- |
+| init: the template of the functional specification, its workbook read, the draft | `cli/u6g_cli/descriptor/workbook.py` |
+| a workbook's file (.xlsx), read and written with the standard library | `cli/u6g_cli/descriptor/xlsx.py` |
 | the descriptor as read, with the line and column of each node | `cli/u6g_cli/descriptor/document.py` |
 | the catalog: its service, the catalog as code or a signed snapshot | `cli/u6g_cli/descriptor/catalog.py` |
 | the rules of [FW] 3.5.18 | `cli/u6g_cli/descriptor/rules.py` |
@@ -21,11 +23,13 @@ publishes the descriptor and registers its version in the catalog; `init` follow
 | the catalog's register of published versions | `services/catalog/u6g_catalog/register.py` |
 | the commands | `cli/u6g_cli/descriptor/commands.py` |
 | the example trust store | `examples/contracts/keys/publishers.json` |
-| the tests | `tests/test_descriptor_toolchain.py`, `tests/test_registration.py`, `tests/test_publisher.py` |
+| the tests | `tests/test_descriptor_toolchain.py`, `tests/test_descriptor_init.py`, `tests/test_registration.py`, `tests/test_publisher.py` |
 
 ## The commands
 
 ```text
+u6g descriptor init --from-workbook <file> -o <dir>
+u6g descriptor init --template <file>
 u6g descriptor lint <descriptor> --catalog <url|dir> [--trust <file>] [--sarif <file>] [--format text|sarif]
 u6g descriptor resolve <descriptor> --catalog <url|dir>
 u6g descriptor sign <descriptor> --key openbao://<mount>/keys/<name>    (BAO_ADDR, BAO_TOKEN)
@@ -46,6 +50,58 @@ catalog that builds with findings is refused. Against the service, `lint` asks f
 needs (`/v1/entries/{ref}`, `/v1/reason-codes/{code}`) and `resolve` resolves each reference
 (`/v1/resolve?ref=`). `lint` exits 0 when it finds nothing, 1 with violations, 2 when it cannot run; `resolve`
 prints each reference with the kind and digest of its entry, and exits 1 when a reference does not resolve.
+
+## Init: the draft from the functional specification
+
+The functional specification states what the agent is for; it is the contributor's workbook, and [FW] 3.4 has
+it follow the tuple specification template: the loop's objectives and, for each capability, its role,
+placement, inputs, processing, outputs, configurable parameters and non-functional requirements. The template
+here is the toolchain's own (a change request in STATE.md). `u6g descriptor init --template <file>` writes it,
+made from the descriptor's schema, so each field of the schema has its row:
+
+| Sheet | Rows |
+| --- | --- |
+| Guide | how to fill the workbook; init reads the other sheets |
+| Agent | the descriptor's fields outside the four capabilities: descriptor, identity, scope, action space, interfaces, operations, deployment groups and migration, policies, model hooks, service tree, ownership, and integrity's bills of materials and requirements |
+| Objectives | one row per objective of the loop: KPI, Direction, Target, Window, At-risk margin, Rank |
+| MS, AE, DE, ACT | the fields of each capability, by the groups of [FW] 3.4: Role (`tuple.<cap>`), Placement (`deployment.<cap>`), Inputs, Processing and Outputs (`functions.<cap>`, each field in its group), Configurable parameters, Non-functional requirements (`operations.capabilityLatencyP99.<cap>`, `failurePolicy.<cap>`) |
+
+A row of Agent and of the capability sheets holds Group, Field, Value and Description. Field is the path of the
+field the row fills: `identity.version`, `functions.ms.sources[0].kind`, `functions.ms.windows.default`. A list
+of objects takes one row per field of each item, numbered from 0; a map takes its keys one row each, or the
+whole map on one row; a condition, a map, a free object and a list of scalars take one row, whole. Value holds
+text, a list or an object in YAML's flow form (`[edge, regional]`, `{cpu: 500m, memory: 512Mi}`), with JSON's
+types. Each value is typed by its field: text as written, a whole number, a number, true or false, a list or an
+object. The template formats the Value column as text, so a spreadsheet application keeps `3.0` and `1.4.1` as
+typed. The Target of an objective is a number, an object (`{min: 0.5, max: 0.9}`) or the moment it is bound
+(`instantiation`). Group and Description are there to read; init reads neither.
+
+`u6g descriptor init --from-workbook <file> -o <dir>` writes the agent directory's `descriptor.yaml`, a new
+file, which `u6g publish <dir>` then finds:
+
+- Each field is filled from its row alone. A required field the workbook leaves empty is written as null, with
+  the comment `# to fill:` and what the field takes; an object it requires is written with its own required
+  fields to fill; an optional field left empty stays out. Nothing is filled by a default the contributor has not
+  seen ([FW] 9.2), and `u6g descriptor lint` lists what is left: its schema findings on the draft are the fields
+  to fill and the two values `sign` writes.
+- `identity.functionalSpecification` names the workbook: its path from the agent's directory and the SHA-256
+  digest of its bytes. `integrity.contentHash` and `integrity.signature` are null, with the comment
+  `# u6g descriptor sign writes it`, on lines of their own where `sign` writes them.
+- The fields of each object follow the schema's order; the draft reads back as the value it was made from.
+- init prints the number of values from the workbook and each field to fill, by its JSON Pointer.
+
+A workbook that holds anything init cannot place is refused, every problem at once with its sheet and row, and
+nothing is written (exit 1): a sheet the template lacks, a header of another form, a field of no form or that
+the descriptor lacks, a field on a sheet other than its own, a field the toolchain writes, a field filled twice
+or both whole and in parts, a list without one of its items, a value without its field, a value its field's
+type refuses, a date or a time (the descriptor writes them as text), an error value, a formula saved without its
+value, and a value the schema refuses.
+
+The workbook is read and the template written with Python's standard library (`zipfile` and ElementTree), so
+the toolchain takes no new dependency. A part larger than 32 MiB or with a document type declaration is
+refused, so no entity can be declared, and expat bounds what remains. The reader takes shared, inline and rich
+strings, numbers, booleans and formulas with their values, as spreadsheet applications write them (checked
+with copies saved by LibreOffice and openpyxl); a number in a date or time format comes back marked. The template's bytes depend on its content alone.
 
 ## Lint
 
@@ -274,6 +330,14 @@ anonymously, as a public project of Harbor allows. `python -m u6g_catalog serve 
   registry's token authentication; a registry without the referrers API; what is pulled by digest checked against
   it; `test_fw_3_5_16_a_descriptor_published_however_written_is_one_artifact` over generated orders of keys and
   three ways of writing it.
+- Init (`tests/test_descriptor_init.py`): the template has one row for each field a contributor fills, on the
+  sheet of its part and in its group, reads back as written, and its bytes depend on its content alone; the blank
+  template drafts the 21 required fields to fill and nothing else, which lint's schema check finds with the two
+  values sign writes; `test_fw_3_4_the_reference_agents_functional_specification_drafts_its_descriptor`: the
+  reference agent's workbook drafts its descriptor, 256 values, which signs and lints clean;
+  `test_fw_9_2_a_field_of_the_draft_comes_from_its_row_alone` over workbooks holding generated parts of the
+  reference's fields; eighteen refusals, each with its sheet and row and nothing written; cells as spreadsheet
+  applications save them, and files that hold no workbook; the command, and `sign` on its draft.
 - Registration (`tests/test_registration.py`): a version registered once its checks pass, and the same artifact
   answered as it stands without a pull; each refusal with its status, fourteen cases;
   `test_fw_3_5_19_a_registered_version_is_immutable` over generated sequences of registrations; versions ordered
@@ -283,6 +347,6 @@ anonymously, as a public project of Harbor allows. `python -m u6g_catalog serve 
 
 ## What is left for item 0.5
 
-`u6g descriptor init`; publication to the lab's registry; kids that name the version of a rotated transit key;
+Publication to the lab's registry; kids that name the version of a rotated transit key;
 the login of a contributor's pipeline bound to its publisher's entity; the caller's identity on the register's
 interface, with the policies of the platform's services.
