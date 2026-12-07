@@ -146,8 +146,17 @@
   resolve to their examples, three of whose values now follow the descriptor; its Monitoring System reads three
   metrics from the sources the catalog names first, where its example and the reference replay read them from
   others
-- Next: the agent host's realization of sequence 19.2 all or nothing and termination, against stand-ins of
-  Kubernetes, then its operator with Kopf (its download waits for the owner's word) and item 1.10; the reference
+- The agent host's realization is on branch item-1.9-realization (pull request #27, stacked on #26):
+  u6g_agenthost.realization realizes a local agent as sequence 19.2's step 6 has it (the grant verified, the
+  AgentInstance, the agent's topic, the SPIFFE identities, the service tree, the pods and their policies, the
+  bindings, the enforced copy), each thing written to the resolved configuration before it is created; a failure
+  at any step removes everything created, and what cannot be removed stays named until sweep() removes it;
+  termination closes every entry, the topic last, and leaves the resolved configuration empty. The binding
+  manager selects, opens, checks, probes and records each flow; the grant is a JWS of the admitting AI/ML
+  domain. All of it runs against stand-ins of the cluster, SPIRE, the bus, the DMO, OpenBao and the fabric
+  (u6g_agenthost.memory); a change request to Annex B.3 (U6G_PORT) is in the decision log
+- Next: the agent host's operator with Kopf (its download waits for the owner's word) and the site's sides of
+  its ports, then item 1.10; the reference
   replay and the Monitoring System's example read each metric from the source the catalog names first; the
   laptop session builds the image at pull request #20's commit and runs the three checks, once the owner gives it
   the go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
@@ -173,7 +182,7 @@
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
 | 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The loop time waits for the intent to carry the event time of its earliest observation; logs, the fabric's, platform's and holds' dashboards follow | 2026-12-07 |
-| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization all or nothing, termination, the binding manager and the operator follow | 2026-12-07 |
+| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator with Kopf and the site's sides of the ports follow | 2026-12-07 |
 | 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success. The reference agent's Collect on the monitoring component's samples (pull request #18): the near end of each link, scaled as the catalog says, its Monitoring System observing three links of the stand-ins through the source adapter; 2 tests | 2026-12-02 |
 
 ## Checks of the last session
@@ -471,6 +480,23 @@
   source files, pytest 1421 passed, cargo test passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.9-agenthost at 76b8526 (run 47831600136) and
   on pull request #26 (run 47831624266)
+- 2026-12-07, branch item-1.9-realization (stacked on item-1.9-agenthost): tests/test_realization.py -> 29
+  passed against the stand-ins (the reference agent realizes, the 38 entries of its resolved configuration in the
+  order of creation and the record kept as it is, each step reported, every custom resource valid against its
+  definition, the pods and the network policies of Section 22 and Annex B.3; the binding manager binds its four
+  flows, and with the Monitoring System and the Analytics Engine in pods of their own the observations go over
+  the stream layer; selection with its reasons, the serving runtime of each kind of flow, schema compatibility;
+  BND-NO-KIND, BND-PROBE and a workload not ready in time, each leaving nothing behind; eight refusals of the
+  grant and the request's other refusals before any change; an instance realized already;
+  test_fw_3_5_20_a_failure_at_any_change_leaves_nothing_behind over 150 generated sets of failing changes,
+  failures while undoing among them, and a realization left Failed swept by the next; termination in its order,
+  the topic last; a binding that cannot close keeping the topic until termination runs again;
+  test_fw_3_5_1_termination_closes_every_entry_of_the_resolved_configuration over 100 generated sets; the catalog's
+  four BND- codes); tests/test_agenthost.py -> 32 passed with the placement's latency of each flow. make check ->
+  pre-commit all hooks passed, mypy strict no issues in 172 source files, pytest 1450 passed, cargo test passed,
+  make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.9-realization at 3a94f65 (run 47837054414)
+  and on pull request #27 (run 47837076168)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1140,6 +1166,54 @@
   empty. The Monitoring System's example, like the reference replay, reads modulation, errored seconds and the
   link state from sources other than the catalog's first, and stays until the replay records them so (source:
   implementation) [carries out: Annex B, Section 19.2 step 6]
+- 2026-12-07 The agent host realizes a local agent as sequence 19.2's step 6 has it, in that order: it verifies
+  the grant, creates the AgentInstance, opens the agent's topic unity6g.agent.<resource name>, registers each
+  capability's SPIFFE identity, realizes the service tree through the DMO, deploys the capabilities, binds the
+  flows and creates the enforced copy, admittedNotActive; it reports each step and returns the resolved
+  configuration to the registry, and the AgentInstance turns Gating. Before anything is created it checks the
+  descriptor's content hash, the grant, the runtime configurations, the pods and the flows, and refuses an
+  instance realized already, with every problem at once. Each thing is written to the resolved configuration
+  before it is created, the record kept as the ConfigMap rc-<resource name>-g<generation>; when a step fails,
+  every entry closes in the reverse order, the generation's leases are revoked, and the record and the
+  AgentInstance go, as the step created them. An entry that cannot close stays with its error and the
+  AgentInstance stays Failed until sweep() closes it, and a new realization of the instance sweeps first.
+  Termination runs in the order of Section 19: Terminating, the copy suspended, the open transactions settled
+  and the unresolved reported, the controller bindings released, every other entry closed, the leases revoked,
+  the agent deregistered and its generation retired, AgentTermination, then the topic; a stopped termination
+  is run again (source: implementation) [carries out: Sections 15.7 and 19.2]
+- 2026-12-07 The objects of a realization: Kubernetes names <resource name>-<suffix>, every object labelled with
+  the instance and the generation; one pod per deployment group and one for each other capability, a runtime
+  and a logic container per capability, the logic container as Section 22 has it (the descriptor's image, the
+  two sockets and a scratch volume, a read-only root file system, every capability dropped, the site's seccomp
+  profile, no token), the service account token projected into the runtime containers alone; the SPIRE entry of
+  a capability selected by the namespace, the pod's service account and the runtime container's name; the Rust
+  runtime in the real-time class and the Python runtime in the others; a baseline network policy for every pod
+  of the instance (the name service and the platform's namespace), one per pod for what the services of its
+  tree name, and a pair per call between runtimes (each direct binding and the Actuator's read-back at the
+  Monitoring System); the streams of the Data Continuum as Strimzi KafkaTopics and the access lists as one
+  KafkaUser per capability, named as the site's principal-mapping rules name its workload identity, both in the
+  namespace the stream layer's operators watch (source: implementation) [carries out: Sections 14, 15.1 and 22,
+  Annexes A.4 and B.3]
+- 2026-12-07 Change request: Annex B.3 gains U6G_PORT, the port the runtime container serves its flows on, set by
+  the agent host: 8443 for the first capability of a pod and the next ports for the others, as the runtimes of
+  one pod share its network; each capability's Service maps 8443 onto it, so that addresses keep the form
+  <resource name>-<capability>.<namespace>.svc:8443 (source: implementation, for the owner's approval)
+  [refines: Annex B.3]
+- 2026-12-07 The binding manager (Section 14.3) takes each flow's latency demand from the placement, which allots
+  each declared flow its latency (Placement.transport); a local binding needs both capabilities in one pod; in a
+  direct binding the producer's runtime serves observations, insights and feedback as server streams and the
+  consumer's runtime serves intents as unary calls (Section 14.2); the range a consumer pinned at a version is
+  the later versions of the same major version ([FW] 8.6); a Binding is named <resource name>-<flow>, labelled
+  with the runtime's binding name b-<number>-<producer>-<consumer>; an Actuator whose feedback is published on
+  the Data Continuum may write the domain's outcome stream u6g.outcomes.<domain>. The codes BND-NO-KIND,
+  BND-SCHEMA, BND-PROBE and BND-CLOSE of Annex C enter the catalog in the category lifecycle (source:
+  implementation) [carries out: Sections 14.2 and 14.3, Annex C]
+- 2026-12-07 The grant travels as {registry, ref, signature}, the signature a JSON Web Signature in its compact
+  form, EdDSA over Ed25519, whose payload is the grant: iss the admitting AI/ML domain, jti the grant's identity,
+  sub and gen the instance and its generation, descriptor its content hash, ceiling, band, controlScope,
+  narrowedBounds, iat and exp; the key is named by its RFC 7638 thumbprint, and the agent host verifies it
+  against the AI/ML domain's key set and every claim against the request (source: implementation) [carries
+  out: Section 19.2 step 6]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1166,3 +1240,8 @@
   (cli/u6g_cli/descriptor/workbook.py), until the specification settles the template of [FW] 3.4
 - The schemas of the agent host's custom resources in crds/ (services/agenthost/u6g_agenthost/crds.py), drawn
   from Annex A.4's lists of fields, until the specification gives their schemas
+- The form of the grant (services/agenthost/u6g_agenthost/grant.py) and of the resolved configuration's record
+  (services/agenthost/u6g_agenthost/record.py), until the specification gives them
+- The interfaces of the systems the agent host acts on (services/agenthost/u6g_agenthost/ports.py), with the
+  steps of AgentInstantiationStatus and the confirmation of AgentTermination, until the bus's message schemas
+  (schemas/bus) give their forms

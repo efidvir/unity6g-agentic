@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/bnd-schema
+version: 1.0.0
+owner: framework
+description: The producer's version of the flow's contract lies outside the range the consumer pinned
+deprecated: false
+code: BND-SCHEMA
+category: lifecycle
+meaning: The producer's version of the flow's contract lies outside the range the consumer pinned
+raisedBy: The binding manager of the agent host
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family BND-
+- source: specification
+  ref: Implementation Specification 4.0, Section 14.3, step 3; Section 14.7
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 8.1.2'

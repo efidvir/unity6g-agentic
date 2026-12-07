@@ -1,0 +1,209 @@
+"""Stand-ins of the systems the agent host acts on (u6g_agenthost.ports), held in the process: for the tests,
+the development kit and a site that lacks one of them. Each holds what was created in it, so that what an
+instance left behind can be listed, and each change it makes passes a shared plan of faults first, so that any
+change can be made to fail."""
+
+import copy
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
+
+from u6g_agenthost.ports import Achievable, NotReady
+
+
+class Injected(Exception):
+    """A failure a plan of faults injected."""
+
+
+class Faults:
+    """Which changes fail: the changes of the positions given fail once each (at, counting every change of
+    every stand-in from 1), and every change whose description holds one of the texts given fails each time
+    (always). Every change is logged, failed or not."""
+
+    def __init__(self, at: Iterable[int] = (), always: Iterable[str] = ()) -> None:
+        self.at = set(at)
+        self.always = set(always)
+        self.count = 0
+        self.log: list[str] = []
+
+    def check(self, change: str) -> None:
+        self.count += 1
+        self.log.append(change)
+        if self.count in self.at or any(text in change for text in self.always):
+            raise Injected(change)
+
+
+class MemoryCluster:
+    """A Kubernetes API in memory: objects by kind, namespace and name, the status of each kept apart from its
+    spec."""
+
+    def __init__(self, faults: Faults, not_ready: Iterable[str] = ()) -> None:
+        self.faults = faults
+        self.objects: dict[tuple[str, str, str], dict[str, Any]] = {}
+        self.not_ready = set(not_ready)
+
+    async def apply(self, obj: Mapping[str, Any]) -> None:
+        key = (obj["kind"], obj["metadata"]["namespace"], obj["metadata"]["name"])
+        self.faults.check(f"apply {key[0]}/{key[2]}")
+        found = copy.deepcopy(dict(obj))
+        found.pop("status", None)
+        if key in self.objects and "status" in self.objects[key]:
+            found["status"] = self.objects[key]["status"]
+        self.objects[key] = found
+
+    async def delete(self, kind: str, namespace: str, name: str) -> None:
+        self.faults.check(f"delete {kind}/{name}")
+        self.objects.pop((kind, namespace, name), None)
+
+    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
+        self.faults.check(f"status {kind}/{name}")
+        if (kind, namespace, name) not in self.objects:
+            raise LookupError(f"no {kind} {name} in {namespace}")
+        self.objects[(kind, namespace, name)].setdefault("status", {}).update(copy.deepcopy(dict(status)))
+
+    async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None:
+        found = self.objects.get((kind, namespace, name))
+        return copy.deepcopy(found) if found is not None else None
+
+    async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
+        return [
+            copy.deepcopy(o)
+            for o in self.objects.values()
+            if all(o["metadata"].get("labels", {}).get(k) == v for k, v in selector.items())
+        ]
+
+    async def ready(self, kind: str, namespace: str, name: str, within: float) -> None:
+        self.faults.check(f"ready {kind}/{name}")
+        if (kind, namespace, name) not in self.objects or name in self.not_ready:
+            raise NotReady(f"{kind} {name} within {within:g} s")
+
+
+class MemoryIdentities:
+    """A SPIRE server's registration entries."""
+
+    def __init__(self, faults: Faults) -> None:
+        self.faults = faults
+        self.entries: dict[str, list[str]] = {}
+
+    async def register(self, spiffe_id: str, selectors: Sequence[str]) -> str:
+        self.faults.check(f"register {spiffe_id}")
+        self.entries[spiffe_id] = list(selectors)
+        return f"entry-{len(self.entries)}"
+
+    async def remove(self, spiffe_id: str) -> None:
+        self.faults.check(f"remove {spiffe_id}")
+        self.entries.pop(spiffe_id, None)
+
+
+class MemoryBus:
+    """The bus's topics and their policies."""
+
+    def __init__(self, faults: Faults) -> None:
+        self.faults = faults
+        self.topics: dict[str, dict[str, Any]] = {}
+
+    async def open_topic(self, name: str, policy: Mapping[str, Any]) -> None:
+        self.faults.check(f"open topic {name}")
+        self.topics[name] = dict(policy)
+
+    async def delete_topic(self, name: str) -> None:
+        self.faults.check(f"delete topic {name}")
+        self.topics.pop(name, None)
+
+
+class MemoryServices:
+    """The DMO's services of the agents' trees; each kind of service lets the runtime reach what it names."""
+
+    def __init__(self, faults: Faults, reach: Mapping[str, list[dict[str, Any]]]) -> None:
+        self.faults = faults
+        self.reach = reach
+        self.services: dict[str, dict[str, Any]] = {}
+
+    async def instantiate(self, name: str, service: Mapping[str, Any]) -> list[dict[str, Any]]:
+        self.faults.check(f"instantiate {name}")
+        self.services[name] = dict(service)
+        return copy.deepcopy(self.reach.get(service["kind"], []))
+
+    async def release(self, name: str) -> None:
+        self.faults.check(f"release {name}")
+        self.services.pop(name, None)
+
+
+class MemoryLinks:
+    """What each kind of binding achieves at the site, and probes that measure a latency of each kind."""
+
+    def __init__(
+        self, faults: Faults, achievable: Mapping[str, Achievable], measured: Mapping[str, float]
+    ) -> None:
+        self.faults = faults
+        self.table = dict(achievable)
+        self.measured = dict(measured)
+        self.probed: list[str] = []
+
+    def achievable(self, kind: str) -> Achievable | None:
+        return self.table.get(kind)
+
+    async def probe(self, binding: Mapping[str, Any], within: float) -> float:
+        name = binding["metadata"]["name"]
+        self.faults.check(f"probe {name}")
+        self.probed.append(name)
+        return self.measured[binding["spec"]["kind"]]
+
+
+class MemorySecrets:
+    """OpenBao's leases, by instance and generation."""
+
+    def __init__(self, faults: Faults, leases: Iterable[tuple[str, int]]) -> None:
+        self.faults = faults
+        self.leases = set(leases)
+
+    async def revoke(self, instance: str, generation: int) -> None:
+        self.faults.check(f"revoke {instance}")
+        self.leases.discard((instance, generation))
+
+
+class MemoryFabric:
+    """The fabric endpoint's registrations, by instance and generation."""
+
+    def __init__(self, faults: Faults, registered: Iterable[tuple[str, int]]) -> None:
+        self.faults = faults
+        self.registered = set(registered)
+        self.retired: set[tuple[str, int]] = set()
+
+    async def deregister(self, instance: str, generation: int) -> None:
+        self.faults.check(f"deregister {instance}")
+        self.registered.discard((instance, generation))
+
+    async def retire(self, instance: str, generation: int) -> None:
+        self.faults.check(f"retire {instance}")
+        self.retired.add((instance, generation))
+
+
+class MemoryTransactions:
+    """The Actuator's open transactions; those named stay unresolved."""
+
+    def __init__(self, faults: Faults, unresolved: Iterable[str]) -> None:
+        self.faults = faults
+        self.unresolved = list(unresolved)
+
+    async def settle(self, instance: str, generation: int, within: float) -> list[str]:
+        self.faults.check(f"settle {instance}")
+        return list(self.unresolved)
+
+
+class MemoryReports:
+    """The reports, in the order made."""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[str, str, int, Any]] = []
+
+    async def progress(self, instance: str, generation: int, step: str) -> None:
+        self.events.append(("progress", instance, generation, step))
+
+    async def realized(self, instance: str, generation: int, record: Mapping[str, Any]) -> None:
+        self.events.append(("realized", instance, generation, copy.deepcopy(dict(record))))
+
+    async def failed(self, instance: str, generation: int, diagnosis: Sequence[str]) -> None:
+        self.events.append(("failed", instance, generation, list(diagnosis)))
+
+    async def terminated(self, instance: str, generation: int, confirmation: Mapping[str, Any]) -> None:
+        self.events.append(("terminated", instance, generation, dict(confirmation)))

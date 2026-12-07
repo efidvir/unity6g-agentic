@@ -12,6 +12,7 @@ each capability it realizes (u6g_agenthost.configuration).
   property test)."""
 
 import copy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -64,7 +65,12 @@ SITE = Site(
     },
 )
 INSTANCE = Instance(NAME, 4, CONFIGS["ms"]["monitoring"]["scope"])
-PLACEMENT = Placement("nonRealTime", {"ms": "PT0.2S", "ae": "PT0.4S", "de": "PT2S", "act": "PT2S"}, "PT0.5S")
+PLACEMENT = Placement(
+    "nonRealTime",
+    {"ms": "PT0.2S", "ae": "PT0.4S", "de": "PT2S", "act": "PT2S"},
+    "PT0.5S",
+    {"obs-links": "PT0.05S", "ins-forecast": "PT0.1S", "int-actions": "PT0.1S", "out-feedback": "PT0.1S"},
+)
 MS_SOURCES = {
     "transport/metric/modulation@1.0.0": ("sdn-device-state", "sdn-telemetry"),
     "transport/metric/errored-seconds@1.1.0": ("sdn-telemetry", "radio-counters"),
@@ -415,7 +421,7 @@ def test_a_capability_the_agent_does_not_realize_has_no_configuration() -> None:
     descriptor["tuple"]["ae"]["mode"] = "delegated"
     descriptor["tuple"]["act"]["mode"] = "none"
     assert realized(descriptor) == ["ms", "de"]
-    placement = Placement("nonRealTime", {"ms": "PT0.2S", "de": "PT2S"}, "PT0.5S")
+    placement = replace(PLACEMENT, deadlines={"ms": "PT0.2S", "de": "PT2S"})
     assert list(resolve(descriptor, CATALOG, INSTANCE, placement, SITE)) == ["ms", "de"]
 
 
@@ -435,13 +441,11 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
     elif change == "an entry of another kind":
         descriptor["functions"]["ae"]["insightTypes"][0]["schema"] = "catalog://transport/metric/rsl@1.3.0"
     elif change == "a deadline below its declared latency":
-        placement = Placement("nonRealTime", {**PLACEMENT.deadlines, "ae": "PT0.3S"}, "PT0.5S")
+        placement = replace(PLACEMENT, deadlines={**PLACEMENT.deadlines, "ae": "PT0.3S"})
     elif change == "deadlines beyond the loop budget":
-        placement = Placement("nonRealTime", {**PLACEMENT.deadlines, "de": "PT3S"}, "PT0.5S")
+        placement = replace(PLACEMENT, deadlines={**PLACEMENT.deadlines, "de": "PT3S"})
     elif change == "a capability without its deadline":
-        placement = Placement(
-            "nonRealTime", {k: v for k, v in PLACEMENT.deadlines.items() if k != "act"}, "PT0.5S"
-        )
+        placement = replace(PLACEMENT, deadlines={k: v for k, v in PLACEMENT.deadlines.items() if k != "act"})
     elif change == "two reason codes of a safe intent":
         descriptor["functions"]["de"]["reasonCodes"].append("DEC-SAFE-UNAVAILABLE-INSIGHT")
     elif change == "a logic without its image":
@@ -486,7 +490,7 @@ def test_what_the_resolution_refuses(change: str, expected: str) -> None:
 def test_every_problem_is_reported_at_once() -> None:
     descriptor, placement, _ = spoil("a bound the action type lacks")
     descriptor["functions"]["ae"]["models"] = ["other-forecaster"]
-    placement = Placement("nonRealTime", {**PLACEMENT.deadlines, "ae": "PT0.3S"}, "PT0.5S")
+    placement = replace(PLACEMENT, deadlines={**PLACEMENT.deadlines, "ae": "PT0.3S"})
     with pytest.raises(ResolutionError) as raised:
         resolve(descriptor, CATALOG, INSTANCE, placement, SITE)
     assert len(raised.value.problems) == 3
