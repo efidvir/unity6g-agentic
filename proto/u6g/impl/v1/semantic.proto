@@ -161,6 +161,9 @@ message InsightEnvelope {
   optional string contract = 3;
   // The generation of the producing instance.
   optional int64 generation = 4;
+  // The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's
+  // stages continue the trace.
+  optional string traceparent = 12;
   InsightTimes times = 5;
   ModelRef model = 6;
   FeatureSetRef feature_set = 7;
@@ -245,6 +248,9 @@ message ObservationEnvelope {
   optional string contract = 3;
   // The generation of the producing instance.
   optional int64 generation = 4;
+  // The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's
+  // stages continue the trace.
+  optional string traceparent = 10;
   ObservationTimes times = 5;
   Scope scope = 6;
   ObservationQuality quality = 7;

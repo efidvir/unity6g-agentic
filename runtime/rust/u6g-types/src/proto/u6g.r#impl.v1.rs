@@ -203,6 +203,10 @@ pub struct InsightEnvelope {
     /// The generation of the producing instance.
     #[prost(int64, optional, tag = "4")]
     pub generation: ::core::option::Option<i64>,
+    /// The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's
+    /// stages continue the trace.
+    #[prost(string, optional, tag = "12")]
+    pub traceparent: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "5")]
     pub times: ::core::option::Option<InsightTimes>,
     #[prost(message, optional, tag = "6")]
@@ -322,6 +326,10 @@ pub struct ObservationEnvelope {
     /// The generation of the producing instance.
     #[prost(int64, optional, tag = "4")]
     pub generation: ::core::option::Option<i64>,
+    /// The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's
+    /// stages continue the trace.
+    #[prost(string, optional, tag = "10")]
+    pub traceparent: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(message, optional, tag = "5")]
     pub times: ::core::option::Option<ObservationTimes>,
     #[prost(message, optional, tag = "6")]

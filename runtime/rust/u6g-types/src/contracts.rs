@@ -4787,6 +4787,9 @@ pub struct InsightEnvelope {
     pub model: ::std::option::Option<ModelRef>,
     pub producer: InstanceId,
     pub times: InsightTimes,
+    ///The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's stages continue the trace.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub traceparent: ::std::option::Option<TraceParent>,
     ///Whether the input lay inside or outside the validity conditions of the model.
     pub validity: InsightEnvelopeValidity,
 }
@@ -7142,6 +7145,9 @@ pub struct ObservationEnvelope {
     ///The sources that contributed, in their declared order of precedence.
     pub sources: ::std::vec::Vec<ObservationEnvelopeSourcesItem>,
     pub times: ObservationTimes,
+    ///The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's stages continue the trace.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub traceparent: ::std::option::Option<TraceParent>,
 }
 ///`ObservationEnvelopeSourcesItem`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

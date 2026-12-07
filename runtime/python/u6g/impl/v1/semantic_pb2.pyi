@@ -584,6 +584,7 @@ class InsightEnvelope(_message.Message):
     PRODUCER_FIELD_NUMBER: _builtins.int
     CONTRACT_FIELD_NUMBER: _builtins.int
     GENERATION_FIELD_NUMBER: _builtins.int
+    TRACEPARENT_FIELD_NUMBER: _builtins.int
     TIMES_FIELD_NUMBER: _builtins.int
     MODEL_FIELD_NUMBER: _builtins.int
     FEATURE_SET_FIELD_NUMBER: _builtins.int
@@ -600,6 +601,10 @@ class InsightEnvelope(_message.Message):
     """
     generation: _builtins.int
     """The generation of the producing instance."""
+    traceparent: _builtins.str
+    """The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's
+    stages continue the trace.
+    """
     validity: _builtins.str
     """Whether the input lay inside or outside the validity conditions of the model. One of: inside,
     outside.
@@ -622,6 +627,7 @@ class InsightEnvelope(_message.Message):
         producer: _builtins.str | None = ...,
         contract: _builtins.str | None = ...,
         generation: _builtins.int | None = ...,
+        traceparent: _builtins.str | None = ...,
         times: Global___InsightTimes | None = ...,
         model: Global___ModelRef | None = ...,
         feature_set: Global___FeatureSetRef | None = ...,
@@ -630,9 +636,9 @@ class InsightEnvelope(_message.Message):
         fallback: _builtins.bool | None = ...,
         inference_latency_ms: _builtins.float | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_fallback", b"_fallback", "_generation", b"_generation", "_id", b"_id", "_inference_latency_ms", b"_inference_latency_ms", "_producer", b"_producer", "_validity", b"_validity", "contract", b"contract", "fallback", b"fallback", "feature_set", b"feature_set", "generation", b"generation", "id", b"id", "inference_latency_ms", b"inference_latency_ms", "input_quality", b"input_quality", "model", b"model", "producer", b"producer", "times", b"times", "validity", b"validity"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_fallback", b"_fallback", "_generation", b"_generation", "_id", b"_id", "_inference_latency_ms", b"_inference_latency_ms", "_producer", b"_producer", "_traceparent", b"_traceparent", "_validity", b"_validity", "contract", b"contract", "fallback", b"fallback", "feature_set", b"feature_set", "generation", b"generation", "id", b"id", "inference_latency_ms", b"inference_latency_ms", "input_quality", b"input_quality", "model", b"model", "producer", b"producer", "times", b"times", "traceparent", b"traceparent", "validity", b"validity"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_fallback", b"_fallback", "_generation", b"_generation", "_id", b"_id", "_inference_latency_ms", b"_inference_latency_ms", "_producer", b"_producer", "_validity", b"_validity", "contract", b"contract", "fallback", b"fallback", "feature_set", b"feature_set", "generation", b"generation", "id", b"id", "inference_latency_ms", b"inference_latency_ms", "input_quality", b"input_quality", "model", b"model", "producer", b"producer", "times", b"times", "validity", b"validity"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_fallback", b"_fallback", "_generation", b"_generation", "_id", b"_id", "_inference_latency_ms", b"_inference_latency_ms", "_producer", b"_producer", "_traceparent", b"_traceparent", "_validity", b"_validity", "contract", b"contract", "fallback", b"fallback", "feature_set", b"feature_set", "generation", b"generation", "id", b"id", "inference_latency_ms", b"inference_latency_ms", "input_quality", b"input_quality", "model", b"model", "producer", b"producer", "times", b"times", "traceparent", b"traceparent", "validity", b"validity"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__contract: _TypeAlias = _typing.Literal["contract"]  # noqa: Y015
     _WhichOneofArgType__contract: _TypeAlias = _typing.Literal["_contract", b"_contract"]  # noqa: Y015
@@ -646,6 +652,8 @@ class InsightEnvelope(_message.Message):
     _WhichOneofArgType__inference_latency_ms: _TypeAlias = _typing.Literal["_inference_latency_ms", b"_inference_latency_ms"]  # noqa: Y015
     _WhichOneofReturnType__producer: _TypeAlias = _typing.Literal["producer"]  # noqa: Y015
     _WhichOneofArgType__producer: _TypeAlias = _typing.Literal["_producer", b"_producer"]  # noqa: Y015
+    _WhichOneofReturnType__traceparent: _TypeAlias = _typing.Literal["traceparent"]  # noqa: Y015
+    _WhichOneofArgType__traceparent: _TypeAlias = _typing.Literal["_traceparent", b"_traceparent"]  # noqa: Y015
     _WhichOneofReturnType__validity: _TypeAlias = _typing.Literal["validity"]  # noqa: Y015
     _WhichOneofArgType__validity: _TypeAlias = _typing.Literal["_validity", b"_validity"]  # noqa: Y015
     @_typing.overload
@@ -660,6 +668,8 @@ class InsightEnvelope(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType__inference_latency_ms) -> _WhichOneofReturnType__inference_latency_ms | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__producer) -> _WhichOneofReturnType__producer | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__traceparent) -> _WhichOneofReturnType__traceparent | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__validity) -> _WhichOneofReturnType__validity | None: ...
 
@@ -914,6 +924,7 @@ class ObservationEnvelope(_message.Message):
     PRODUCER_FIELD_NUMBER: _builtins.int
     CONTRACT_FIELD_NUMBER: _builtins.int
     GENERATION_FIELD_NUMBER: _builtins.int
+    TRACEPARENT_FIELD_NUMBER: _builtins.int
     TIMES_FIELD_NUMBER: _builtins.int
     SCOPE_FIELD_NUMBER: _builtins.int
     QUALITY_FIELD_NUMBER: _builtins.int
@@ -926,6 +937,10 @@ class ObservationEnvelope(_message.Message):
     """The observation contract of the flow, a catalog entry."""
     generation: _builtins.int
     """The generation of the producing instance."""
+    traceparent: _builtins.str
+    """The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's
+    stages continue the trace.
+    """
     pattern: _builtins.str
     """The acquisition pattern of the source: periodicStream, poll, onChange or event."""
     @_builtins.property
@@ -945,15 +960,16 @@ class ObservationEnvelope(_message.Message):
         producer: _builtins.str | None = ...,
         contract: _builtins.str | None = ...,
         generation: _builtins.int | None = ...,
+        traceparent: _builtins.str | None = ...,
         times: Global___ObservationTimes | None = ...,
         scope: Global___Scope | None = ...,
         quality: Global___ObservationQuality | None = ...,
         sources: _abc.Iterable[_builtins.str] | None = ...,
         pattern: _builtins.str | None = ...,
     ) -> None: ...
-    _HasFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_generation", b"_generation", "_id", b"_id", "_pattern", b"_pattern", "_producer", b"_producer", "contract", b"contract", "generation", b"generation", "id", b"id", "pattern", b"pattern", "producer", b"producer", "quality", b"quality", "scope", b"scope", "times", b"times"]  # noqa: Y015
+    _HasFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_generation", b"_generation", "_id", b"_id", "_pattern", b"_pattern", "_producer", b"_producer", "_traceparent", b"_traceparent", "contract", b"contract", "generation", b"generation", "id", b"id", "pattern", b"pattern", "producer", b"producer", "quality", b"quality", "scope", b"scope", "times", b"times", "traceparent", b"traceparent"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_generation", b"_generation", "_id", b"_id", "_pattern", b"_pattern", "_producer", b"_producer", "contract", b"contract", "generation", b"generation", "id", b"id", "pattern", b"pattern", "producer", b"producer", "quality", b"quality", "scope", b"scope", "sources", b"sources", "times", b"times"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["_contract", b"_contract", "_generation", b"_generation", "_id", b"_id", "_pattern", b"_pattern", "_producer", b"_producer", "_traceparent", b"_traceparent", "contract", b"contract", "generation", b"generation", "id", b"id", "pattern", b"pattern", "producer", b"producer", "quality", b"quality", "scope", b"scope", "sources", b"sources", "times", b"times", "traceparent", b"traceparent"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType__contract: _TypeAlias = _typing.Literal["contract"]  # noqa: Y015
     _WhichOneofArgType__contract: _TypeAlias = _typing.Literal["_contract", b"_contract"]  # noqa: Y015
@@ -965,6 +981,8 @@ class ObservationEnvelope(_message.Message):
     _WhichOneofArgType__pattern: _TypeAlias = _typing.Literal["_pattern", b"_pattern"]  # noqa: Y015
     _WhichOneofReturnType__producer: _TypeAlias = _typing.Literal["producer"]  # noqa: Y015
     _WhichOneofArgType__producer: _TypeAlias = _typing.Literal["_producer", b"_producer"]  # noqa: Y015
+    _WhichOneofReturnType__traceparent: _TypeAlias = _typing.Literal["traceparent"]  # noqa: Y015
+    _WhichOneofArgType__traceparent: _TypeAlias = _typing.Literal["_traceparent", b"_traceparent"]  # noqa: Y015
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__contract) -> _WhichOneofReturnType__contract | None: ...
     @_typing.overload
@@ -975,6 +993,8 @@ class ObservationEnvelope(_message.Message):
     def WhichOneof(self, oneof_group: _WhichOneofArgType__pattern) -> _WhichOneofReturnType__pattern | None: ...
     @_typing.overload
     def WhichOneof(self, oneof_group: _WhichOneofArgType__producer) -> _WhichOneofReturnType__producer | None: ...
+    @_typing.overload
+    def WhichOneof(self, oneof_group: _WhichOneofArgType__traceparent) -> _WhichOneofReturnType__traceparent | None: ...
 
 Global___ObservationEnvelope: _TypeAlias = ObservationEnvelope  # noqa: Y015
 

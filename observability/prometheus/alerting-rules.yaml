@@ -1,0 +1,42 @@
+# The alerting rules of the platform (specification Section 23.5). Alertmanager routes them to the domain's
+# operations and to the platform's maintainers by the label audience. The rules on gates and demotions read the
+# metrics of the agent host (items 1.9, 1.10), and hold no data until it runs; those on correlations, clocks,
+# mirrors, unreachable domains and manual holds come with their components.
+groups:
+  - name: u6g-agents
+    rules:
+      - alert: U6GGateFailed
+        expr: increase(u6g_gate_failures_total[5m]) > 0
+        labels:
+          severity: warning
+          audience: operations
+        annotations:
+          summary: "An activation gate failed for {{ $labels.u6g_instance }}"
+      - alert: U6GDemotion
+        expr: increase(u6g_demotions_total[5m]) > 0
+        labels:
+          severity: warning
+          audience: operations
+        annotations:
+          summary: "{{ $labels.u6g_instance }} was demoted"
+      - alert: U6GTargetHeld
+        expr: increase(u6g_outcomes_total{u6g_outcome="unresolved"}[5m]) > 0
+        labels:
+          severity: critical
+          audience: operations
+        annotations:
+          summary: "{{ $labels.u6g_instance }} holds a target unresolved ({{ $labels.u6g_action_type }})"
+      - alert: U6GDeadlineOverruns
+        expr: sum by (u6g_instance, u6g_capability) (increase(u6g_deadline_overrun_total[5m])) > 0
+        labels:
+          severity: warning
+          audience: maintainers
+        annotations:
+          summary: "The logic of {{ $labels.u6g_capability }} of {{ $labels.u6g_instance }} overran its deadline"
+      - alert: U6GConformanceFaults
+        expr: sum by (u6g_instance, u6g_kind) (increase(u6g_conformance_faults_total[15m])) > 0
+        labels:
+          severity: info
+          audience: maintainers
+        annotations:
+          summary: "{{ $labels.u6g_instance }} counted conformance faults of kind {{ $labels.u6g_kind }}"

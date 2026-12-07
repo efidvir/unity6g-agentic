@@ -46,6 +46,10 @@ class InsightEnvelope(BaseModel):
     producer: defs_schema.InstanceId
     contract: defs_schema.CatalogRef
     generation: defs_schema.Generation
+    traceparent: defs_schema.TraceParent | None = None
+    """
+    The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's stages continue the trace.
+    """
     times: InsightTimes
     model: ModelRef | None = None
     feature_set: Annotated[

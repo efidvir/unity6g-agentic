@@ -35,6 +35,7 @@ from u6g.runtime import CapabilityPipeline, Cycle, FaultLog, Inbound
 from u6g.runtime.faults import Fault
 from u6g.sdk import Build, InProcessLogic
 from u6g.state import StateStore
+from u6g.telemetry import Telemetry
 
 from u6g_cli.harness.agent import Agent
 from u6g_cli.harness.clock import VirtualTime, run_virtual
@@ -63,6 +64,10 @@ class Options:
     stop: Callable[[Report], bool] | None = None
     """Ends the run early once it holds, looked at every second of the run's clock."""
     poll_s: float = 1.0
+    tracer_provider: Any = None
+    """The OpenTelemetry tracer provider the runtimes record their spans with; None: the process's."""
+    meter_provider: Any = None
+    """The OpenTelemetry meter provider the runtimes record their metrics with; None: the process's."""
 
 
 @dataclass
@@ -336,6 +341,16 @@ class Harness:
             store = await open_store(url, run_prefix(agent.instance), time)
         fabric = LocalFabric(agent, scope, time.timestamp) if "de" in configs else None
 
+        def telemetry(capability: str) -> Telemetry:
+            config = configs[capability]
+            return Telemetry(
+                capability,
+                str(config.instance),
+                int(config.generation),
+                tracer_provider=options.tracer_provider,
+                meter_provider=options.meter_provider,
+            )
+
         pipelines: dict[str, CapabilityPipeline] = {}
         ms: MonitoringRuntime | None = None
         act: ActuatorRuntime | None = None
@@ -367,6 +382,7 @@ class Harness:
                     report=reporter("ms"),
                     sources=sources,
                     wall=wall,
+                    telemetry=telemetry("ms"),
                 )
             if "ae" in configs:
                 features = Features([line for line in replay.lines if line.kind == "features"], time)
@@ -384,6 +400,7 @@ class Harness:
                     authority=authority,
                     faults=faults["ae"],
                     wall=wall,
+                    telemetry=telemetry("ae"),
                 )
             if "de" in configs:
                 if store is None or fabric is None:
@@ -411,11 +428,13 @@ class Harness:
                     mediation=de.mediation,
                     faults=faults["de"],
                     wall=wall,
+                    telemetry=telemetry("de"),
                 )
             if "act" in configs:
                 if store is None:
                     raise RuntimeError("an Actuator runs with the state store")
                 read_back = _LocalReadBack(ms) if ms is not None else _TwinReadBack(twin, wall)
+                act_telemetry = telemetry("act")
                 act = ActuatorRuntime(
                     configs["act"],
                     faults=faults["act"],
@@ -430,6 +449,7 @@ class Harness:
                     wall=wall,
                     store_retry_s=options.poll_s,
                     poll_s=options.poll_s,
+                    telemetry=act_telemetry,
                 )
                 pipelines["act"] = CapabilityPipeline(
                     configs["act"],
@@ -442,6 +462,7 @@ class Harness:
                     authority=authority,
                     faults=faults["act"],
                     wall=wall,
+                    telemetry=act_telemetry,
                 )
                 await act.start()
 

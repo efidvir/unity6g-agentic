@@ -92,6 +92,10 @@ class ObservationEnvelope(BaseModel):
     The observation contract of the flow, a catalog entry.
     """
     generation: defs_schema.Generation
+    traceparent: defs_schema.TraceParent | None = None
+    """
+    The cycle's trace context (W3C Trace Context), written by the runtime at egress; the consumer's stages continue the trace.
+    """
     times: ObservationTimes
     scope: defs_schema.Scope
     quality: ObservationQuality

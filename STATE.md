@@ -119,6 +119,14 @@
   makes a contributor's signing key <org>-publisher in OpenBao's transit engine, its policy and its entity, and
   prints the entry of the trust domain's key registry; a trust store lists each publisher's keys, and a key
   verifies the descriptors of its own publisher alone, as [FW] 3.5.16 has it
+- Work item 1.15, the observability package's first version, is on branch item-1.15-observability (pull request
+  #24, stacked on #23): the runtimes record through the OpenTelemetry API (u6g.telemetry); a cycle is one
+  trace, from the observation's publication through the Analytics Engine, the Decision Engine and its
+  mediation, to the Actuator's last mile, submission and verification and the outcome; the stages are the
+  spans Section 23.1 names, with their attributes; the loop's metrics of Section 23.2 but the loop time; and
+  observability/ holds the Collector's configurations with tail sampling, the recording and alerting rules, the
+  domain overview and agent detail dashboards. Observations and insights carry their trace context in their
+  envelopes (a change request below)
 - Next: the laptop session builds the image at pull request #20's commit and runs the three checks with the
   owner's go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
   VerifyRead; u6g descriptor init from the tuple specification template; work item 1.1 on the lab node; the
@@ -142,6 +150,7 @@
 | 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
+| 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The loop time waits for the intent to carry the event time of its earliest observation; logs, the fabric's, platform's and holds' dashboards follow | 2026-12-07 |
 | 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success. The reference agent's Collect on the monitoring component's samples (pull request #18): the near end of each link, scaled as the catalog says, its Monitoring System observing three links of the stand-ins through the source adapter; 2 tests | 2026-12-02 |
 
 ## Checks of the last session
@@ -399,6 +408,19 @@
   command; [FW] 3.5.16 over 60 generated registries); the toolchain's and the registration's tests on the
   per-publisher trust store. make check -> pre-commit all hooks passed, mypy strict no issues in 155 source
   files, pytest 1352 passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.5-publisher at 5c89270 (run 47814478286) and
+  on pull request #23 (run 47814517991)
+- 2026-12-07, branch item-1.15-observability (stacked on item-0.5-publisher), opentelemetry-api 1.45.2 for the
+  runtime and opentelemetry-sdk 1.45.2 for the tests: tests/test_observability.py -> 6 passed (the reference
+  agent's fade with an SDK recording in memory: the cycle of the verified change of modulation is one trace
+  rooted at the observation's publication, through the Analytics Engine, the Decision Engine's ingress, logic,
+  mediation and egress, the Actuator's last mile, submission and verification, and the outcome back at the
+  Decision Engine; every span a named stage with its attributes, the mediation's verdict allow; the metrics
+  recorded, one verification and one reconfiguration time, no fault; the rules read what the runtimes record,
+  the dashboards and alerts of their forms, the Collector's pipelines); the runtime's, the kit's and the
+  controller path's tests unchanged; services/faultproxy/requirements.lock regenerated, opentelemetry-api added.
+  make check -> pre-commit all hooks passed, mypy strict no issues in 157 source files, pytest 1358 passed,
+  cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -997,6 +1019,25 @@
   name; kids that name the version of a rotated key, and the login of a contributor's pipeline bound to the
   entity, come later (source: implementation, [FW] 3.5.16) [carries out: the publishers' keys bound to their
   organizations, left for later on 2026-12-07]
+- 2026-12-07 Change request: observations and insights carry the cycle's trace context in their envelopes, an
+  optional traceparent (W3C Trace Context) the runtime writes at egress, as intents and outcomes carry theirs.
+  In Section 23.1 the observation's trace context travels in its envelope and the insight continues it, and the
+  envelopes of Section 5.1 list traceparent for intents and outcomes alone. The Monitoring System's publication
+  of an observation is the root span of its cycle; each capability's stages are children of the inbound
+  envelope's trace context; the egress stamps its span's on observations and insights, the mediation stage its
+  span's on the intents it forms, and the Actuator its last step's on the outcome (source: implementation, for
+  the owner's approval) [refines: Section 5.1]
+- 2026-12-07 The runtimes record through the OpenTelemetry API, a dependency of the runtime (Apache 2.0, a
+  licence already held; the lab's image gains opentelemetry-api 1.45.2, a download that waits for Efi's word
+  with the image's others); the SDK and its OTLP exporter come with the process that hosts a runtime (item
+  1.9), and the tests use opentelemetry-sdk. Spans carry u6g.instance, u6g.generation, u6g.capability and
+  u6g.domain, and u6g.correlation, u6g.action_type, u6g.verdict, u6g.outcome, u6g.kind where they apply;
+  Prometheus receives them as labels u6g_*, and the resource attributes domain_kind and latency_class, which
+  the agent host sets, as the labels the recording rules of Section 23.3 select on. Beside the metrics of Section
+  23.2, u6g_outcomes_total and u6g_verdicts_total feed the dashboards. The reconfiguration time runs from the
+  intent's formed time to the controller's acknowledgement of the change verification confirmed, which the
+  Actuator now records; the loop time waits for the intent to carry the event time of its earliest observation
+  (source: implementation)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
