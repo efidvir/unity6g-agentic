@@ -44,7 +44,7 @@ INDEX = build_index(load(ROOT / "catalog"))
 DOMAIN = "unity6g.example"
 KEY = Ed25519PrivateKey.generate()
 SIGNER = LocalSigner("example-publisher", KEY)
-TEST_TRUST = TrustStore({DOMAIN: {"example-publisher": KEY.public_key()}})
+TEST_TRUST = TrustStore({DOMAIN: {"example": {"example-publisher": KEY.public_key()}}})
 NOW = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
 
 

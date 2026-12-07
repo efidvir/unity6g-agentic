@@ -1,14 +1,18 @@
 {
   "trustDomains": {
     "unity6g.example": {
-      "keys": [
-        {
-          "kty": "OKP",
-          "crv": "Ed25519",
-          "kid": "example-publisher",
-          "x": "AXbKykc5vPHOCZ6L07Z-Dr0p2_8caaYg0XGqApLPudo"
+      "publishers": {
+        "example": {
+          "keys": [
+            {
+              "kty": "OKP",
+              "crv": "Ed25519",
+              "kid": "example-publisher",
+              "x": "AXbKykc5vPHOCZ6L07Z-Dr0p2_8caaYg0XGqApLPudo"
+            }
+          ]
         }
-      ]
+      }
     }
   }
 }

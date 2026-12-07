@@ -8,9 +8,10 @@ publishes, the catalog when it registers a published version, admission before a
 - The signature is a JWS (RFC 7515) in the compact form with its payload detached: the protected header
   {"alg":"EdDSA","kid":<the key's identity>} (RFC 8037), the payload the content hash as written, and the
   signature over BASE64URL(header) "." BASE64URL(payload). The payload part of the compact form is empty.
-- The key that verifies it is the one registered for the publisher in the agent's trust domain
-  (ownership.trustDomain): a trust store lists each trust domain's keys as JWKs (RFC 8037, OKP Ed25519) by
-  their kid.
+- The key that verifies it is one registered for the publisher, identity.publisher.org, in the agent's trust
+  domain, ownership.trustDomain ([FW] 3.5.16): a trust store lists each trust domain's publishers and each
+  publisher's keys as JWKs (RFC 8037, OKP Ed25519) by their kid, as the trust domain's key registry holds
+  them. A key of one publisher verifies no descriptor of another.
 
 Signing stays with the toolchain (u6g_cli.descriptor.integrity), which holds the publisher's key or reaches
 it in OpenBao's transit engine."""
@@ -71,8 +72,7 @@ def content_hash(descriptor: Mapping[str, Any]) -> str:
 
 
 def public_jwk(key: Ed25519PublicKey, kid: str) -> dict[str, str]:
-    raw = key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    return {"kty": "OKP", "crv": "Ed25519", "kid": kid, "x": b64url(raw)}
+    return {"kty": "OKP", "crv": "Ed25519", "kid": kid, "x": b64url(raw(key))}
 
 
 def private_jwk(key: Ed25519PrivateKey, kid: str) -> dict[str, str]:
@@ -95,27 +95,32 @@ def okp(jwk: Any) -> tuple[str, bytes, bytes | None]:
 
 @dataclass(frozen=True)
 class TrustStore:
-    """The publishers' keys of each trust domain, by kid."""
+    """The publishers' keys of each trust domain: domain, then publisher, then kid."""
 
-    domains: Mapping[str, Mapping[str, Ed25519PublicKey]]
+    domains: Mapping[str, Mapping[str, Mapping[str, Ed25519PublicKey]]]
 
     @classmethod
     def parse(cls, data: Any) -> "TrustStore":
-        """{"trustDomains": {"<domain>": {"keys": [JWK, ...]}}}."""
+        """{"trustDomains": {"<domain>": {"publishers": {"<org>": {"keys": [JWK, ...]}}}}}."""
         domains = data.get("trustDomains") if isinstance(data, Mapping) else None
         if not isinstance(domains, Mapping):
-            raise IntegrityError("a trust store holds trustDomains, each with its keys")
-        found: dict[str, dict[str, Ed25519PublicKey]] = {}
+            raise IntegrityError("a trust store holds trustDomains, each with its publishers")
+        found: dict[str, dict[str, dict[str, Ed25519PublicKey]]] = {}
         for domain, entry in domains.items():
-            keys = entry.get("keys") if isinstance(entry, Mapping) else None
-            if not isinstance(keys, list):
-                raise IntegrityError(f"the trust domain {domain} lists no keys")
-            for jwk in keys:
-                kid, x, _ = okp(jwk)
-                try:
-                    found.setdefault(str(domain), {})[kid] = Ed25519PublicKey.from_public_bytes(x)
-                except ValueError as err:
-                    raise IntegrityError(f"the key {kid} of {domain} is no Ed25519 key") from err
+            publishers = entry.get("publishers") if isinstance(entry, Mapping) else None
+            if not isinstance(publishers, Mapping) or not publishers:
+                raise IntegrityError(f"the trust domain {domain} lists no publishers")
+            for org, held in publishers.items():
+                keys = held.get("keys") if isinstance(held, Mapping) else None
+                if not isinstance(keys, list) or not keys:
+                    raise IntegrityError(f"the publisher {org} of {domain} lists no keys")
+                for jwk in keys:
+                    kid, x, _ = okp(jwk)
+                    try:
+                        key = Ed25519PublicKey.from_public_bytes(x)
+                    except ValueError as err:
+                        raise IntegrityError(f"the key {kid} of {org} in {domain} is no Ed25519 key") from err
+                    found.setdefault(str(domain), {}).setdefault(str(org), {})[kid] = key
         return cls(found)
 
     @classmethod
@@ -125,13 +130,48 @@ class TrustStore:
         except (OSError, json.JSONDecodeError) as err:
             raise IntegrityError(f"{path}: {err}") from err
 
-    def key(self, domain: str, kid: str) -> Ed25519PublicKey:
-        keys = self.domains.get(domain)
-        if keys is None:
+    def to_json(self) -> dict[str, Any]:
+        """The trust store in the form parse reads."""
+        return {
+            "trustDomains": {
+                domain: {
+                    "publishers": {
+                        org: {"keys": [public_jwk(key, kid) for kid, key in sorted(keys.items())]}
+                        for org, keys in sorted(publishers.items())
+                    }
+                }
+                for domain, publishers in sorted(self.domains.items())
+            }
+        }
+
+    def with_key(self, domain: str, org: str, kid: str, key: Ed25519PublicKey) -> "TrustStore":
+        """The trust store with a publisher's key added; a kid it holds for the publisher with another key is
+        refused."""
+        held = self.domains.get(domain, {}).get(org, {}).get(kid)
+        if held is not None and raw(held) != raw(key):
+            raise IntegrityError(
+                f"the publisher {org} of {domain} registers the key {kid} with another value"
+            )
+        domains = {d: {o: dict(k) for o, k in p.items()} for d, p in self.domains.items()}
+        domains.setdefault(domain, {}).setdefault(org, {})[kid] = key
+        return TrustStore(domains)
+
+    def key(self, domain: str, org: str, kid: str) -> Ed25519PublicKey:
+        publishers = self.domains.get(domain)
+        if publishers is None:
             raise IntegrityError(f"the trust store holds no keys for the trust domain {domain!r}")
+        keys = publishers.get(org)
+        if keys is None:
+            raise IntegrityError(f"the trust domain {domain} registers no key for the publisher {org!r}")
         if kid not in keys:
-            raise IntegrityError(f"the trust domain {domain} registers no key {kid!r}")
+            raise IntegrityError(
+                f"the trust domain {domain} registers no key {kid!r} for the publisher {org}"
+            )
         return keys[kid]
+
+
+def raw(key: Ed25519PublicKey) -> bytes:
+    return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
 
 # The signature
@@ -173,8 +213,13 @@ def verify(descriptor: Mapping[str, Any], trust: TrustStore) -> str:
     domain = ownership.get("trustDomain") if isinstance(ownership, Mapping) else None
     if not isinstance(domain, str) or not domain:
         raise IntegrityError("the descriptor names no trust domain, whose keys verify its signature")
+    identity = descriptor.get("identity")
+    publisher = identity.get("publisher") if isinstance(identity, Mapping) else None
+    org = publisher.get("org") if isinstance(publisher, Mapping) else None
+    if not isinstance(org, str) or not org:
+        raise IntegrityError("the descriptor names no publisher, whose keys verify its signature")
     return verify_detached(
-        str(integrity.get("signature", "")), computed.encode(), lambda kid: trust.key(domain, kid)
+        str(integrity.get("signature", "")), computed.encode(), lambda kid: trust.key(domain, org, kid)
     )
 
 
@@ -189,6 +234,7 @@ __all__ = [
     "okp",
     "private_jwk",
     "public_jwk",
+    "raw",
     "unb64url",
     "unsigned",
     "verify",

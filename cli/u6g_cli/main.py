@@ -3,7 +3,8 @@
 u6g run --replay <file> [--agent <dir or agent file>] [--state <url>] [--show <kinds>] [--json <file>]
 u6g test --conformance [--agent ...] [--replay <file>] [--state <url>] [--json <file>]
 u6g agent new --capability <cap> --technique <technique> [--package <name>] [--out <dir>]
-u6g descriptor lint|resolve|sign|verify|keygen ... (u6g_cli.descriptor.commands)"""
+u6g descriptor lint|resolve|sign|verify|keygen|diff ..., u6g publish (u6g_cli.descriptor.commands)
+u6g publisher create <org> --trust-domain <domain> (u6g_cli.publisher)"""
 
 import argparse
 import json
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import u6g
 
-from u6g_cli import templates
+from u6g_cli import publisher, templates
 from u6g_cli.descriptor import commands as descriptor_commands
 from u6g_cli.harness.agent import AgentError, load_agent
 from u6g_cli.harness.conformance import conformance
@@ -111,6 +112,7 @@ def parser() -> argparse.ArgumentParser:
     new.set_defaults(handler=cmd_agent_new)
 
     descriptor_commands.register(commands)
+    publisher.register(commands)
     return made
 
 
