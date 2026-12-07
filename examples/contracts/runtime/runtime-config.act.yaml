@@ -13,7 +13,7 @@ authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
 state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
 descriptor:
   digest: "sha256:69d36b30351439f004c6297d4a5e6c74691e1c87af87a09a64c1ddf701a265d8"
-  parameters: { risk_threshold: 0.25, minCapacityMbps: 400 }
+  parameters: {}                                 # the Actuator's function has no parameter block
 logic: { image: "sha256:ae6ccca6f0f6c1ce85bc48f3e1f76de9d22cf04fb6a8db344567c004dec69fc9" }
 inputs:
   - { binding: b-0042-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0" }

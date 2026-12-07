@@ -14,7 +14,7 @@ state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-li
 descriptor:
   digest: "sha256:69d36b30351439f004c6297d4a5e6c74691e1c87af87a09a64c1ddf701a265d8"
   parameters: { risk_threshold: 0.25, minCapacityMbps: 400 }
-logic: { image: "sha256:9a1ff92645765a9768795753c61a23d67c3ab0986774b3c00cd0d769ead4391e", statePolicy: retained }
+logic: { image: "sha256:caaa01b3743cf3cb43ed7a0165c5cc716bb7dce194a56cc45f852d6720feb741", statePolicy: retained }
 inputs:
   - { binding: b-0042-ae-de, flow: insight, schema: "transport/contract/link-forecast@1.3.0" }
   - { binding: b-0042-act-de, flow: outcome, schema: "transport/contract/link-intent@1.1.0" }

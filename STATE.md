@@ -137,11 +137,23 @@
   leaves empty is null and marked to fill ([FW] 9.2); the draft names the workbook by its digest and leaves the
   content hash and the signature to sign. The reference agent's workbook drafts its descriptor, which signs and
   lints clean
-- Next: the laptop session builds the image at pull request #20's commit and runs the three checks, once the
-  owner gives it the go-ahead; the base image's digest it reports is pinned; the reference
-  agent's run on the lab, with VerifyRead; work item 1.1 on the lab node; the
-  model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster
-  under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
+- Work item 1.9, the agent host, is begun on branch item-1.9-agenthost (pull request #26, stacked on #25): the
+  custom resources of Annex A.4 (AgentInstance, Capability, Binding, AuthorityCopy, Hold and Delegation, in
+  agents.unity6g.io/v1alpha1), their definitions written from u6g_agenthost.crds into crds/; and the runtime
+  configuration of each capability the agent realizes itself (Annex B), resolved from the admitted descriptor,
+  the catalog, the instance, the placement's deadlines and the site, every problem at once, the deadlines held to
+  [FW] 3.7.3 (docs/design/agent-host.md). The reference agent's Analytics Engine, Decision Engine and Actuator
+  resolve to their examples, three of whose values now follow the descriptor; its Monitoring System reads three
+  metrics from the sources the catalog names first, where its example and the reference replay read them from
+  others
+- Next: the agent host's realization of sequence 19.2 all or nothing and termination, against stand-ins of
+  Kubernetes, then its operator with Kopf (its download waits for the owner's word) and item 1.10; the reference
+  replay and the Monitoring System's example read each metric from the source the catalog names first; the
+  laptop session builds the image at pull request #20's commit and runs the three checks, once the owner gives it
+  the go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
+  VerifyRead; work item 1.1 on the lab node; the model, feature and source gateways of the runtime. The lab's
+  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
+  docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -161,6 +173,7 @@
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success | 2026-12-01 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
 | 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The loop time waits for the intent to carry the event time of its earliest observation; logs, the fabric's, platform's and holds' dashboards follow | 2026-12-07 |
+| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3. Realization all or nothing, termination, the binding manager and the operator follow | 2026-12-07 |
 | 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success. The reference agent's Collect on the monitoring component's samples (pull request #18): the near end of each link, scaled as the catalog says, its Monitoring System observing three links of the stand-ins through the source adapter; 2 tests | 2026-12-02 |
 
 ## Checks of the last session
@@ -446,6 +459,16 @@
   strict no issues in 160 source files, pytest 1389 passed, cargo test passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-0.5-init at 25ba0e5 (run 47824198244) and on
   pull request #25 (run 47824252499)
+- 2026-12-07, branch item-1.9-agenthost (stacked on item-0.5-init): tests/test_agenthost.py -> 32 passed (the
+  definitions under crds/ are the module's, with the fields of Annex A.4, a status subresource and the group's
+  version; resources of the reference agent of each kind validate, thirteen resources of other forms and every
+  resource without one of its required fields refused; the reference agent's four runtime configurations
+  resolve, the Analytics Engine's, the Decision Engine's and the Actuator's the examples exactly, the Monitoring
+  System's with the differences the test names; a delegated or absent capability without one; twelve refusals,
+  and every problem at once; test_fw_3_7_3_the_deadlines_fit_the_loop_budget_each_at_least_its_declared_latency
+  over generated latencies, deadlines and budgets); the examples of the Analytics Engine, the Decision Engine and
+  the Actuator follow the descriptor. make check -> pre-commit all hooks passed, mypy strict no issues in 164
+  source files, pytest 1421 passed, cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1087,6 +1110,34 @@
   14:14, in answer to those two questions. This session first read it as the go-ahead for the image at cb57e41
   and the three checks (to-laptop/0008) and corrected that in to-laptop/0009; those wait for the owner's
   go-ahead, given at the laptop
+- 2026-12-07 The agent host's custom resources follow Annex A.4 field by field, in the API group
+  agents.unity6g.io, version v1alpha1, namespaced: AgentInstance, Capability, Binding, AuthorityCopy, Hold and
+  Delegation. Each definition's schema validates the fields and their closed values (a phase, an authority state,
+  a gate's outcome, a binding's kind, delivery and state, a hold's kind, a delegation's phase and answer); where
+  Annex A.4 gives alternatives, a binding's producer or consumer and a hold's holder, exactly one is given; the
+  free-form parts (the values bound at instantiation, affinity and separation, accelerators, the control scope, a
+  grant's bounds, a KPI's target, a delegation's limits) keep their unknown fields. The status is a subresource
+  the operator alone writes. python -m u6g_agenthost crds writes the definitions into crds/ from
+  u6g_agenthost.crds, and a test checks the files against it (source: implementation) [carries out: Annex A.4]
+- 2026-12-07 The agent host resolves each capability's runtime configuration (Annex B) from the admitted
+  descriptor, the catalog, the instance, the placement and the site alone, and settles what Annex B leaves open
+  as follows: the deadlines and the mediation deadline are the placement's (Sections 15 and 18.7, item 1.10),
+  and the resolution refuses them unless each deadline is at least its capability's declared latency and the four
+  fit the loop budget ([FW] 3.7.3); a binding is named b-<instance number>-<producer>-<consumer>, as Annex B's
+  example; the logic's state policy is persisted for a stateful deployment and retained for a statefulRetained
+  one, as Annex A.4's logicState, and absent for a stateless one; the parameter block is the function's, empty
+  where it has none; an input's schema is its flow's contract, the Monitoring System's for an observation, the
+  catalog's contract that carries the insight types for an insight and the action types for an intent or an
+  outcome; the Monitoring System names each declared source as the site names the domain's source of its kind,
+  and reads each metric from the first source its catalog entry names among the declared ones, a state's unit
+  being 1; the safe intent's reason is the one code of the family DEC-SAFE- the function declares; the Actuator
+  rolls back by the catalog's rollback where the descriptor declares catalog and the action type has one. A value
+  none of the five places holds is a problem, and every problem is reported at once. Three values of the runtime
+  configuration's examples follow the descriptor: the Analytics and Decision Engines' logic images are the
+  descriptor's artifacts, the Analytics Engine's state policy is persisted, and the Actuator's parameter block is
+  empty. The Monitoring System's example, like the reference replay, reads modulation, errored seconds and the
+  link state from sources other than the catalog's first, and stays until the replay records them so (source:
+  implementation) [carries out: Annex B, Section 19.2 step 6]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1111,3 +1162,5 @@
   D.3; their source is [FW] Section 3.6 and guide Section 11.4
 - The functional specification's template, the workbook u6g descriptor init --template writes
   (cli/u6g_cli/descriptor/workbook.py), until the specification settles the template of [FW] 3.4
+- The schemas of the agent host's custom resources in crds/ (services/agenthost/u6g_agenthost/crds.py), drawn
+  from Annex A.4's lists of fields, until the specification gives their schemas
