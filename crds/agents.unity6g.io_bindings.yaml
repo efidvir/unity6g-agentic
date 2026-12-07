@@ -1,0 +1,155 @@
+# Written by python -m u6g_agenthost crds from u6g_agenthost.crds; change that module and write again.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: bindings.agents.unity6g.io
+spec:
+  group: agents.unity6g.io
+  names:
+    kind: Binding
+    listKind: BindingList
+    plural: bindings
+    singular: binding
+    shortNames:
+    - bd
+    categories:
+    - u6g
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    served: true
+    storage: true
+    subresources:
+      status: {}
+    additionalPrinterColumns:
+    - name: Flow
+      type: string
+      jsonPath: .spec.flow
+    - name: Kind
+      type: string
+      jsonPath: .spec.kind
+    - name: State
+      type: string
+      jsonPath: .status.state
+    - name: Age
+      type: date
+      jsonPath: .metadata.creationTimestamp
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            type: object
+            properties:
+              instance:
+                type: string
+                description: the AgentInstance
+              flow:
+                type: string
+                pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+              kind:
+                type: string
+                enum:
+                - local
+                - direct
+                - dataContinuum
+                - southbound
+              producer: &id001
+                type: object
+                properties:
+                  capability:
+                    type: string
+                    enum:
+                    - ms
+                    - ae
+                    - de
+                    - act
+                  external:
+                    type: string
+                    description: a contract or a data product
+                minProperties: 1
+                maxProperties: 1
+              consumer: *id001
+              schema:
+                type: object
+                properties:
+                  subject:
+                    type: string
+                  version:
+                    type: string
+                    description: the producer's
+                  accepts:
+                    type: string
+                required:
+                - subject
+                - version
+              delivery:
+                type: string
+                enum:
+                - atMostOnce
+                - atLeastOnce
+                - exactlyOnce
+              demands:
+                type: object
+                properties:
+                  rate:
+                    type: string
+                  freshness:
+                    type: string
+                    pattern: ^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$
+                  latencyP99:
+                    type: string
+                    pattern: ^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$
+            required:
+            - instance
+            - flow
+            - kind
+            - producer
+            - consumer
+            - schema
+          status:
+            type: object
+            properties:
+              state:
+                type: string
+                enum:
+                - Selecting
+                - Opening
+                - Checking
+                - Probing
+                - Recorded
+                - Closing
+                - Closed
+                - Error
+              realized:
+                type: object
+                properties:
+                  stream:
+                    type: string
+                    pattern: ^u6g\.flow\.
+                  endpoint:
+                    type: string
+                  subscription:
+                    type: string
+              measured:
+                type: object
+                properties:
+                  latencyP99:
+                    type: string
+                    pattern: ^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$
+                  loss:
+                    type: number
+                  at:
+                    type: string
+                    format: date-time
+              error:
+                type: string
+                description: the diagnosis, kept while the entry cannot be closed
+        required:
+        - spec

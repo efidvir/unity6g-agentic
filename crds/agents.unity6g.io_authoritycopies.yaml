@@ -1,0 +1,183 @@
+# Written by python -m u6g_agenthost crds from u6g_agenthost.crds; change that module and write again.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: authoritycopies.agents.unity6g.io
+spec:
+  group: agents.unity6g.io
+  names:
+    kind: AuthorityCopy
+    listKind: AuthorityCopyList
+    plural: authoritycopies
+    singular: authoritycopy
+    shortNames:
+    - acopy
+    categories:
+    - u6g
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    served: true
+    storage: true
+    subresources:
+      status: {}
+    additionalPrinterColumns:
+    - name: State
+      type: string
+      jsonPath: .spec.state
+    - name: Version
+      type: integer
+      jsonPath: .spec.version
+    - name: Age
+      type: date
+      jsonPath: .metadata.creationTimestamp
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            type: object
+            properties:
+              instance:
+                type: string
+              generation:
+                type: integer
+                minimum: 1
+              state:
+                type: string
+                enum: &id001
+                - admittedNotActive
+                - monitoringOnly
+                - advisory
+                - closedLoopReduced
+                - closedLoopFull
+                - suspended
+                - terminated
+              ceiling:
+                type: string
+                enum: *id001
+              band:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  rank:
+                    type: integer
+                required:
+                - name
+                - rank
+              controlScope:
+                type: object
+                x-kubernetes-preserve-unknown-fields: true
+                description: the scope view, held parameters withdrawn
+              narrowedBounds:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    actionType:
+                      type: string
+                    parameter:
+                      type: string
+                    min:
+                      type: number
+                    max:
+                      type: number
+                    step:
+                      type: number
+                    allowed:
+                      type: array
+                      items:
+                        x-kubernetes-int-or-string: true
+                    cause:
+                      type: string
+                  required:
+                  - actionType
+                  - parameter
+                  - cause
+              liveGrants:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: string
+                      pattern: ^grt-
+                    kind:
+                      type: string
+                      enum:
+                      - actionEnvelope
+                      - distributedPolicy
+                    validUntil:
+                      type: string
+                      format: date-time
+                    bounds:
+                      type: object
+                      x-kubernetes-preserve-unknown-fields: true
+                    issuer:
+                      type: string
+                  required:
+                  - id
+                  - kind
+                  - validUntil
+                  - issuer
+              scopeViewVersion:
+                type: integer
+                minimum: 0
+              lease:
+                type: string
+                pattern: ^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$
+              version:
+                type: integer
+                minimum: 0
+              lastRaise:
+                type: object
+                properties:
+                  record:
+                    type: string
+                  signature:
+                    type: string
+                  verifiedAt:
+                    type: string
+                    format: date-time
+            required:
+            - instance
+            - generation
+            - state
+            - ceiling
+            - band
+            - scopeViewVersion
+            - lease
+            - version
+          status:
+            type: object
+            properties:
+              watchers:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    capability:
+                      type: string
+                      enum:
+                      - ms
+                      - ae
+                      - de
+                      - act
+                    version:
+                      type: integer
+                      minimum: 0
+                    since:
+                      type: string
+                      format: date-time
+                  required:
+                  - capability
+                  - version
+        required:
+        - spec

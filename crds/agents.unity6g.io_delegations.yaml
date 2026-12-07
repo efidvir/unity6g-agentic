@@ -1,0 +1,189 @@
+# Written by python -m u6g_agenthost crds from u6g_agenthost.crds; change that module and write again.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: delegations.agents.unity6g.io
+spec:
+  group: agents.unity6g.io
+  names:
+    kind: Delegation
+    listKind: DelegationList
+    plural: delegations
+    singular: delegation
+    shortNames:
+    - dlg
+    categories:
+    - u6g
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    served: true
+    storage: true
+    subresources:
+      status: {}
+    additionalPrinterColumns:
+    - name: Phase
+      type: string
+      jsonPath: .spec.phase
+    - name: Answer
+      type: string
+      jsonPath: .status.answer.kind
+    - name: Age
+      type: date
+      jsonPath: .metadata.creationTimestamp
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          apiVersion:
+            type: string
+          kind:
+            type: string
+          metadata:
+            type: object
+          spec:
+            type: object
+            properties:
+              id:
+                type: string
+                pattern: ^dlg-
+              version:
+                type: integer
+                minimum: 1
+              globalAgent:
+                type: object
+                properties:
+                  instance:
+                    type: string
+                  generation:
+                    type: integer
+                    minimum: 1
+                  owningAimlDomain:
+                    type: string
+                required:
+                - instance
+                - generation
+                - owningAimlDomain
+              objective:
+                type: object
+                properties:
+                  kpis:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kpi:
+                          type: string
+                        target:
+                          type: object
+                          x-kubernetes-preserve-unknown-fields: true
+                      required:
+                      - kpi
+              scope:
+                type: object
+                properties:
+                  objects:
+                    type: array
+                    items:
+                      type: string
+                  services:
+                    type: array
+                    items:
+                      type: string
+              capabilities:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    capability:
+                      type: string
+                      enum:
+                      - ms
+                      - ae
+                      - de
+                      - act
+                    realize:
+                      type: string
+                      enum:
+                      - new
+                      - reuse
+                  required:
+                  - capability
+                  - realize
+              envelope:
+                type: object
+                properties:
+                  limits:
+                    type: object
+                    x-kubernetes-preserve-unknown-fields: true
+                  validity:
+                    type: string
+                    pattern: ^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$
+              reports:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    product:
+                      type: string
+                      pattern: ^dc://
+                    cadence:
+                      type: string
+                      pattern: ^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$
+                  required:
+                  - product
+                  - cadence
+              requiredForActivation:
+                type: boolean
+              degradedAllowed:
+                type: boolean
+              validUntil:
+                type: string
+                format: date-time
+              phase:
+                type: string
+                enum:
+                - proposed
+                - active
+                - withdrawn
+            required:
+            - id
+            - version
+            - globalAgent
+            - objective
+            - scope
+            - capabilities
+            - envelope
+            - phase
+          status:
+            type: object
+            properties:
+              answer:
+                type: object
+                properties:
+                  kind:
+                    type: string
+                    enum:
+                    - accepted
+                    - rejected
+                    - escalated
+                  reasonCode:
+                    type: string
+                    pattern: ^DLG-
+                  version:
+                    type: integer
+                    minimum: 1
+                  at:
+                    type: string
+                    format: date-time
+                required:
+                - kind
+                - version
+                - at
+              localInstance:
+                type: string
+              lastReport:
+                type: string
+                format: date-time
+        required:
+        - spec
