@@ -73,7 +73,7 @@ CATALOG = CatalogView.from_directory(ROOT / "catalog")
 DOMAIN = "unity6g.example"
 KEY = Ed25519PrivateKey.generate()
 SIGNER = LocalSigner("example-publisher", KEY)
-TEST_TRUST = TrustStore({DOMAIN: {"example-publisher": KEY.public_key()}})
+TEST_TRUST = TrustStore({DOMAIN: {"example": {"example-publisher": KEY.public_key()}}})
 
 INSIGHT_WITH_ACTION = "transport/insight/u6g-test-insight@1.0.0"
 ACTION_WITH_COMMANDS = "transport/action/u6g-test-action@1.0.0"
@@ -501,8 +501,10 @@ def test_keys_and_trust_stores_of_another_form_are_refused() -> None:
     assert LocalSigner.from_jwk(private_jwk(KEY, "k")).sign(b"x") == KEY.sign(b"x")
     with pytest.raises(IntegrityError, match="holds trustDomains"):
         TrustStore.parse({"keys": []})
-    with pytest.raises(IntegrityError, match="lists no keys"):
+    with pytest.raises(IntegrityError, match="lists no publishers"):
         TrustStore.parse({"trustDomains": {DOMAIN: {}}})
+    with pytest.raises(IntegrityError, match=r"the publisher example of unity6g\.example lists no keys"):
+        TrustStore.parse({"trustDomains": {DOMAIN: {"publishers": {"example": {"keys": []}}}}})
 
 
 # [FW] 3.5.16
@@ -585,7 +587,7 @@ def test_the_commands_of_u6g_descriptor(tmp_path: Path, capsys: pytest.CaptureFi
     public = json.loads(capsys.readouterr().out)
     assert key.stat().st_mode & 0o777 == 0o600 and "d" not in public
     trust = tmp_path / "trust.json"
-    trust.write_text(json.dumps({"trustDomains": {DOMAIN: {"keys": [public]}}}))
+    trust.write_text(json.dumps({"trustDomains": {DOMAIN: {"publishers": {"example": {"keys": [public]}}}}}))
     before = path.read_text()
     path.write_text(before.replace("loopBudget: PT5S", "loopBudget: PT6S"))
     assert main(["descriptor", "lint", str(path), *common, "--trust", str(trust)]) == 1

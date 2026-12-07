@@ -7,7 +7,6 @@ key, openbao://<mount>/keys/<name>: a key of OpenBao's transit engine, which sig
 at the address OpenBao's own clients take from BAO_ADDR and with the token they take from BAO_TOKEN; the
 key's name is its kid. A path names a JWK file, for development and tests."""
 
-import base64
 import copy
 import json
 import os
@@ -36,6 +35,8 @@ from u6g.integrity import (
     verify,
     verify_detached,
 )
+
+from u6g_cli.openbao import OpenBao
 
 KEY_REFERENCE = re.compile(
     r"^openbao://(?P<mount>[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)/keys/(?P<name>[A-Za-z0-9_.-]+)$"
@@ -88,20 +89,8 @@ class TransitSigner:
     timeout_s: float = 10.0
 
     def sign(self, data: bytes) -> bytes:
-        url = f"{self.address.rstrip('/')}/v1/{self.mount}/sign/{self.key_name}"
-        body = {"input": base64.b64encode(data).decode()}
-        try:
-            with httpx.Client(transport=self.transport, timeout=self.timeout_s) as client:
-                answer = client.post(url, json=body, headers={"X-Vault-Token": self.token})
-        except httpx.HTTPError as err:
-            raise IntegrityError(f"OpenBao: {type(err).__name__}: {err}") from err
-        if answer.status_code != 200:
-            raise IntegrityError(f"OpenBao answered {answer.status_code} to the signing of {self.key_name}")
-        signature = answer.json().get("data", {}).get("signature", "")
-        prefix, _, encoded = str(signature).rpartition(":")
-        if not prefix.startswith("vault:v") or not encoded:
-            raise IntegrityError(f"OpenBao answered the signature {str(signature)[:24]!r}")
-        return base64.b64decode(encoded)
+        bao = OpenBao(self.address, self.token, self.transport, self.timeout_s)
+        return bao.sign(self.mount, self.key_name, data)
 
 
 def signer_for(

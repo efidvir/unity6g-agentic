@@ -13,13 +13,15 @@ publishes the descriptor and registers its version in the catalog; `init` follow
 | lint, its text and its SARIF | `cli/u6g_cli/descriptor/lint.py` |
 | the content hash, the trust store and verification, shared by every party | `runtime/python/u6g/integrity.py` |
 | the signature and the signers | `cli/u6g_cli/descriptor/integrity.py` |
+| OpenBao: the transit engine's keys and signatures, policies, entities | `cli/u6g_cli/openbao.py` |
+| `u6g publisher create` | `cli/u6g_cli/publisher.py` |
 | the increment a change requires | `cli/u6g_cli/descriptor/diff.py` |
 | the client of the OCI distribution API, and the artifact's names | `services/catalog/u6g_catalog/oci.py` |
 | publication with referrers | `cli/u6g_cli/descriptor/publish.py` |
 | the catalog's register of published versions | `services/catalog/u6g_catalog/register.py` |
 | the commands | `cli/u6g_cli/descriptor/commands.py` |
 | the example trust store | `examples/contracts/keys/publishers.json` |
-| the tests | `tests/test_descriptor_toolchain.py`, `tests/test_registration.py` |
+| the tests | `tests/test_descriptor_toolchain.py`, `tests/test_registration.py`, `tests/test_publisher.py` |
 
 ## The commands
 
@@ -34,6 +36,8 @@ u6g descriptor keygen --kid <kid> --out <jwk file>
 u6g descriptor diff <old descriptor> <new descriptor>
 u6g publish <dir | descriptor> --registry <registry> --catalog <url> --trust <file>
             [--sbom <artifact>=<file>]... [--provenance <file>] [--plain-http] [--username <user>]
+u6g publisher create <org> --trust-domain <domain> [--mount <transit mount>] [--trust <file>]
+            (BAO_ADDR, BAO_TOKEN)
 ```
 
 The catalog is an AI/ML domain's catalog service by its URL, the catalog as code, or an AI/ML domain's signed
@@ -119,9 +123,11 @@ The canonical form is RFC 8785's form of the descriptor without `integrity.conte
 `integrity.signature`; the content hash is SHA-256 over it, `sha256:<64 hexadecimal digits>`, as the platform
 computes every digest (`u6g.runtime.canonical_digest`). The signature is a JWS in the compact form with its
 payload detached: the protected header `{"alg":"EdDSA","kid":"<key>"}`, the payload the content hash as written,
-Ed25519 over the two. It verifies with the key the trust store registers under its kid for the descriptor's trust
-domain (`ownership.trustDomain`). A trust store is JSON: `{"trustDomains": {"<domain>": {"keys": [<JWK>]}}}`,
-each key a JWK of kty OKP and crv Ed25519.
+Ed25519 over the two. It verifies with the key the trust store registers under its kid for the descriptor's publisher
+(`identity.publisher.org`) in its trust domain (`ownership.trustDomain`), as [FW] 3.5.16 has it: a key of one
+publisher verifies no descriptor of another. A trust store is JSON, as the trust domain's key registry holds
+the keys: `{"trustDomains": {"<domain>": {"publishers": {"<org>": {"keys": [<JWK>]}}}}}`, each key a JWK of kty
+OKP and crv Ed25519.
 
 `sign` writes the two values into the source and leaves every other byte as written. Its key is named as the
 specification's forms name a signing key, `openbao://<mount>/keys/<name>`, a key of OpenBao's transit engine,
@@ -135,6 +141,23 @@ use before any other check. `verify` takes a file or a published artifact, which
 The reference descriptor is signed with a key made for it by `u6g descriptor keygen`, whose public part the
 example trust store registers for `unity6g.example` under `example-publisher`. The private part is kept nowhere:
 a change to the descriptor is signed with a new key, whose public part replaces the old one in the store.
+
+## Publishers
+
+`u6g publisher create <org> --trust-domain <domain>` is the first step of a contributor's onboarding: the
+publisher's identity and its signing key in OpenBao.
+
+| What it makes | Name | What it holds |
+| --- | --- | --- |
+| the signing key, in the transit engine | `<org>-publisher`, the signature's kid | an Ed25519 key, which stays in OpenBao; a key of that name already there is taken as it is, when it is an Ed25519 key |
+| the policy | `u6g-publisher-<org>` | the signing with that key and the reading of its public part |
+| the identity, an entity | `publisher-<org>` | the policy, and the metadata of the organization and the trust domain |
+
+It prints the key's reference for `sign`, `openbao://<mount>/keys/<org>-publisher`, and the entry of the trust
+domain's key registry: the trust domain, the publisher and its key as a JWK. With `--trust <file>` it writes the
+key into a trust store file, as the examples and the lab keep one until the registry holds the keys; a kid the
+store holds for the publisher with another key is refused. The signature's kid is the key's name, so a rotated
+transit key verifies with its latest version alone until the kids name versions.
 
 ## The increment a change requires
 
@@ -240,6 +263,11 @@ anonymously, as a public project of Harbor allows. `python -m u6g_catalog serve 
   `test_fw_3_5_19_the_increment_is_the_largest_its_changes_require` over generated sets of changes.
 - Signing keys named `openbao://<mount>/keys/<name>` against a stand-in of OpenBao, and keys named otherwise
   refused.
+- Publishers (`tests/test_publisher.py`, against a stand-in of OpenBao, `tests/openbao_standin.py`): the key,
+  its policy and its entity, found again by a second run; a descriptor signed through the transit engine verifies
+  against the trust store the key was written into, and a key of another publisher does not; a kid held with
+  another key refused; names of other forms, a key of another type and a refusing OpenBao refused; the command;
+  `test_fw_3_5_16_a_key_verifies_the_descriptors_of_its_publisher_alone` over generated registries.
 - Publication against a stand-in of an OCI registry (`tests/oci_standin.py`), which keeps each repository's tags
   and manifests apart: the descriptor artifact in the specification's form and its four referrers, each naming it
   as its subject; a version published once; what an artifact cannot carry; only a descriptor that verifies; the
@@ -255,6 +283,6 @@ anonymously, as a public project of Harbor allows. `python -m u6g_catalog serve 
 
 ## What is left for item 0.5
 
-`u6g descriptor init`; publication to the lab's registry; the publishers' keys bound to their organizations when
-`u6g publisher create` comes; the caller's identity on the register's interface, with the policies of the
-platform's services.
+`u6g descriptor init`; publication to the lab's registry; kids that name the version of a rotated transit key;
+the login of a contributor's pipeline bound to its publisher's entity; the caller's identity on the register's
+interface, with the policies of the platform's services.
