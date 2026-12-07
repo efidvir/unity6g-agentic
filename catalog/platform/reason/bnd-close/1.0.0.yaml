@@ -1,0 +1,21 @@
+kind: ReasonCode
+id: platform/reason/bnd-close
+version: 1.0.0
+owner: framework
+description: A binding could not close; it stays in the resolved configuration with its error until a later attempt
+  closes it
+deprecated: false
+code: BND-CLOSE
+category: lifecycle
+meaning: A binding could not close; it stays in the resolved configuration with its error until a later attempt
+  closes it
+raisedBy: The binding manager of the agent host
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family BND-
+- source: specification
+  ref: Implementation Specification 4.0, Section 14.3
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: framework
+  ref: '[FW] Section 8.1.2'

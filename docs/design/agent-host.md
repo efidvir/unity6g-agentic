@@ -6,15 +6,21 @@ authority copy, demotes it on evidence and applies every lifecycle operation (sp
 configuration empty; item 1.10 when the nine checks of the gate run with evidence, demotion applies at once,
 holds withdraw scope and approvals reach the runtime.
 
-This first part holds the custom resources and the runtime configuration the agent host writes for each
-capability. Realization, the binding manager's selection, the operator, the gate, the enforced copy's service,
-demotion, holds and approvals follow.
+Two parts are built: the custom resources with the runtime configuration the agent host writes for each
+capability, and realization all or nothing with the binding manager and termination, run against stand-ins of
+the site's systems. The operator, the gate, the enforced copy's service, demotion, holds and approvals follow.
 
 | Piece | Where |
 | --- | --- |
 | the custom resources and their definitions | `services/agenthost/u6g_agenthost/crds.py`, written to `crds/` |
 | the runtime configuration of each capability | `services/agenthost/u6g_agenthost/configuration.py` |
-| the tests | `tests/test_agenthost.py` |
+| the resolved configuration | `services/agenthost/u6g_agenthost/record.py` |
+| the grant and its verification | `services/agenthost/u6g_agenthost/grant.py` |
+| the objects realization creates | `services/agenthost/u6g_agenthost/objects.py` |
+| the binding manager | `services/agenthost/u6g_agenthost/bindings.py` |
+| realization and termination | `services/agenthost/u6g_agenthost/realization.py` |
+| the systems they act on, and their stand-ins | `services/agenthost/u6g_agenthost/ports.py`, `memory.py` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py` |
 
 ## The custom resources
 
@@ -94,7 +100,140 @@ the catalog's adapter of `radio-counters`, and reads modulation from `sdn-device
 declared ones. The example and the reference replay read them from other sources; the development kit keeps
 them until the replay records each metric under the source the catalog names.
 
+## Realization (sequence 19.2, step 6)
+
+`u6g_agenthost.realization.realize(host, request)` realizes one generation of a local agent. The request is
+AgentInstantiationRequest as the agent host acts on it: the admitted descriptor by digest, the grant and the
+values bound at instantiation, with the placement the domain's feasibility answer fixed: the grant's effective
+latency class, each capability's deadline, the mediation deadline, and the latency each declared flow may take
+(`Placement.transport`), the demand its binding meets.
+
+Nothing is created before every check passes, and every problem is reported at once: the descriptor's content
+hash; the grant; the runtime configuration of every capability (above); the pods; the flows, each joining two
+capabilities the agent realizes and allotted its latency; and no realization of the instance in place already.
+Then each step creates what it names and reports its progress (AgentInstantiationStatus):
+
+| Step | What it creates |
+| --- | --- |
+| `instanceCreated` | the AgentInstance, phase `Realizing`, its status naming the resolved configuration |
+| `topicOpened` | the agent's topic on the bus, `unity6g.agent.<resource name>`, with its policy |
+| `identitiesAssigned` | each capability's SPIRE registration entry: its SPIFFE identity, selected by the namespace, the pod's service account and the runtime container's name, so that no entry selects a logic container |
+| `serviceTreeRealized` | each service of the tree through the DMO, in the tree's order ([FW] 3.5.20) |
+| `capabilitiesDeployed` | each pod's service account and Deployment, each capability's runtime configuration (an immutable ConfigMap), the network policies, each capability's Service and Capability resource; then each Deployment is ready within its time, and each Capability ready |
+| `flowsBound` | each flow's binding (below) |
+| `copyCreated` | the enforced copy: AuthorityCopy, `admittedNotActive`, within the grant's ceiling, band, control scope and narrowed bounds |
+
+The AgentInstance then turns `Gating`, with the condition `Realized`, and the resolved configuration goes to the
+registry.
+
+### The resolved configuration
+
+`u6g_agenthost.record` keeps the record of everything created for one generation of an instance ([FW] 3.5.1),
+entry by entry in the order of creation, as the ConfigMap `rc-<resource name>-g<generation>`. An entry is
+written before what it names is created, so that a realization stopped at any point leaves a record naming
+everything that may exist; closing what did not get created costs nothing, as every removal of something absent
+is no error.
+
+### All or nothing
+
+When a step fails, the realization closes every entry in the reverse order of creation, revokes the leases of
+the generation, and removes the record and the AgentInstance: a failure leaves nothing behind. An entry that
+cannot close stays in the record with its error, and the AgentInstance stays `Failed`, its condition `Realized`
+false with the failed step; `sweep()` closes what is left, and the next realization of the instance sweeps first.
+The diagnosis names the step and the cause, or the binding manager's reason code.
+
+### The pods
+
+The capabilities of one deployment group share a pod; every other capability has a pod of its own. A pod holds,
+for each of its capabilities, a runtime container and a logic container (Section 22, Annex B.3):
+
+- the runtime container: the platform's runtime by digest, Python or, in the real-time class, Rust; the
+  variables of Annex B.3; its runtime configuration at `/etc/u6g`, the sockets it shares with its logic at
+  `/run/u6g`, the SPIRE agent's socket, and the service account token in a projected volume, the only place it
+  appears;
+- the logic container: the image the descriptor pins; the two sockets and its scratch volume, the only writable
+  path; a read-only root file system, every Linux capability dropped, a non-root user, and the site's seccomp
+  profile refusing sockets of the Internet families;
+- the pod: no service account token mounted, the restricted profile's security context, the gVisor runtime
+  class where the trust domain asks for it, and the nodes of the tiers its capabilities share.
+
+The runtimes of one pod share a volume for the local bindings between them. Each serves its flows on a port of
+its own, 8443 and the next ones, given as `U6G_PORT` (a change request to Annex B.3), and its Service maps
+`<resource name>-<capability>.<namespace>.svc:8443` onto it.
+
+### The network policies
+
+A baseline policy lets every pod of the instance reach the name service and the platform's namespace, and
+nothing else. Each service of the tree names what its capability's runtime must reach, and a policy of the pod
+allows it. Each call between runtimes has its pair of policies, the serving pod's ingress from the calling pod
+on the serving runtime's port and the calling pod's egress to it: one pair per direct binding, and one for the
+Actuator's read-back at the Monitoring System.
+
+## The binding manager (Section 14.3)
+
+For each declared flow, `u6g_agenthost.bindings.Manager`:
+
+1. selects the first kind the descriptor permits whose achievable rate, latency, freshness and delivery meet
+   the flow's demands, by what the site measures of each kind (`Links.achievable`): a local binding needs both
+   capabilities in one pod; the latency demand is the flow's allotment in the placement (BND-NO-KIND);
+2. writes the binding's entry and opens what the kind needs. A local binding has its socket on the pod's shared
+   volume. A direct binding has the serving runtime's Service as its endpoint and the pair of policies:
+   observations, insights and feedback are server streams of the producer's runtime, intents unary calls of the
+   producer's runtime to the consumer's. A binding over the Data Continuum has the stream
+   `u6g.flow.<resource name>.<flow>` as a Strimzi KafkaTopic, its access lists and the policy to the stream
+   layer;
+3. checks the producer's version of the flow's contract against the range the consumer pinned, the later
+   versions of its major version (BND-SCHEMA). Within one local agent both ends take the version from the same
+   descriptor, so the check holds by construction; it decides for producers outside the agent, data products and
+   global agents;
+4. probes the binding: the probe must arrive, validate and meet the latency demand (BND-PROBE);
+5. records the binding with its measured latency, and its Binding resource turns `Recorded`.
+
+The access lists on the stream layer are one KafkaUser per capability, named as the site's principal-mapping
+rules name the capability's workload identity, holding what the bindings in the record need: write and describe
+on its streams for a producer, read and describe with its group for a consumer, and write on the domain's outcome
+stream `u6g.outcomes.<domain>` for an Actuator whose feedback is published on the Data Continuum. The topics and
+users live in the namespace the stream layer's operators watch. A binding closes by removing what it opened and
+its part of the access lists; one that cannot close stays in the record with BND-CLOSE and its error.
+
+## Termination
+
+`terminate(host, instance, generation)` (Section 19): the AgentInstance turns `Terminating`; the enforced copy
+is lowered to `suspended`; open transactions finish verification or their permitted rollback, and those left
+unresolved are reported; the controller bindings of the tree are released; every other entry closes in the
+reverse order of creation; the generation's leases are revoked; the agent is deregistered from the fabric and
+its generation retired; AgentTermination reports the domain's deactivation and what is unresolved. The agent's
+topic goes last, once every participating domain has confirmed, here the agent's own. The resolved configuration
+is then empty, and the AgentInstance `Terminated`. Entries that cannot close stay with their errors, the topic
+with them, and running the termination again closes them.
+
+## The grant
+
+The grant travels as `{registry, ref, signature}`: the admitting AI/ML domain, the grant's identity and a JSON
+Web Signature, EdDSA over Ed25519, whose payload is the grant: the AI/ML domain, the grant's identity, the
+instance and its generation, the descriptor's content hash, the ceiling, the band, the control scope and the
+narrowed bounds, when it was issued and until when it holds. The agent host verifies the signature against the
+AI/ML domain's keys, named by their thumbprints, and checks every claim against the request.
+
+## The systems it acts on
+
+| Port | What it stands for |
+| --- | --- |
+| `Cluster` | the Kubernetes API: the agents' namespace, and the stream layer's for its topics and users |
+| `Identities` | the SPIRE server's registration entries |
+| `Bus` | the agent's topic on the bus |
+| `Services` | the DMO's services of the tree, each naming what its capability's runtime must reach |
+| `Links` | what each kind of binding achieves at the site, and the probe of a binding |
+| `Secrets` | OpenBao, whose leases end with the generation |
+| `Fabric` | the domain endpoint of the conflict fabric |
+| `Transactions` | the Actuator's open transactions |
+| `Reports` | AgentInstantiationStatus and AgentTermination, and the resolved configuration to the registry |
+
+`u6g_agenthost.memory` holds a stand-in of each, and a plan of faults that makes any change of any of them fail.
+
 ## The tests
+
+`tests/test_agenthost.py`:
 
 - The definitions under `crds/` are the module's, with the fields of Annex A.4, a status subresource and the
   group's version; resources of the reference agent of each kind validate against them; thirteen resources of
@@ -105,9 +244,31 @@ them until the replay records each metric under the source the catalog names.
 - `test_fw_3_7_3_the_deadlines_fit_the_loop_budget_each_at_least_its_declared_latency` over generated
   latencies, deadlines and budgets.
 
+`tests/test_realization.py`, against the stand-ins:
+
+- The reference agent realizes: the 38 entries of its resolved configuration in the order of creation, the
+  record kept as it is, the progress of each step, its identities, topic, tree, pods and enforced copy; each
+  capability's runtime configuration; every custom resource it creates validates against its definition; the
+  pods and the network policies as above.
+- The binding manager binds the reference agent's four flows: the observations locally, the insights, intents
+  and feedback directly, the Actuator's access to the domain's outcome stream; with the Monitoring System and
+  the Analytics Engine in pods of their own, the observations over the stream layer with the topic and the two
+  users; selection, its reasons and the serving runtime of each kind of flow; schema compatibility; BND-NO-KIND,
+  BND-PROBE and a workload not ready in time, each leaving nothing behind.
+- Eight refusals of the grant and the other refusals of the request, each before anything is created; the
+  instance realized already.
+- `test_fw_3_5_20_a_failure_at_any_change_leaves_nothing_behind`, over generated sets of failing changes,
+  failures while undoing among them; what could not be closed stays named, with the AgentInstance `Failed`,
+  and the next realization sweeps it.
+- Termination in its order, the topic last, the record empty; a binding that cannot close keeps the topic until
+  termination runs again; `test_fw_3_5_1_termination_closes_every_entry_of_the_resolved_configuration`, over
+  generated sets of failing changes, the termination run again until it completes.
+- The catalog holds BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE.
+
 ## What follows
 
-Realization of sequence 19.2 all or nothing (the agent's topic, identities, the service tree, the capabilities'
-ConfigMaps, workloads and services, the bindings and the enforced copy, each undone when a later one fails),
-and termination; the binding manager's selection by the platform's measurements; the operator over the
-custom resources, with Kopf; then item 1.10.
+The operator over the custom resources, with Kopf, and the Kubernetes, SPIRE, bus, OpenBao and DMO sides of
+the ports; the process that hosts a runtime in its container, reading what the pod gives it; the publication
+of observations on the domain's topic in the pod's policies; the audit chain's records of each procedure; the
+check of a realization on the lab's cluster; then item 1.10: placement, the gate, the enforced copy's service,
+demotion, holds and approvals.

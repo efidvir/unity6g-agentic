@@ -111,6 +111,8 @@ class Placement:
     latency_class: str
     deadlines: Mapping[str, str]
     mediation_deadline: str
+    transport: Mapping[str, str]
+    """The latency each declared flow may take, as the placement allots it: the demand its binding meets."""
 
 
 class ResolutionError(ValueError):

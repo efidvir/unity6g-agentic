@@ -1,0 +1,143 @@
+"""What the agent host acts on while it realizes and terminates an agent (specification Sections 14, 15 and
+19): the domain's cluster, the SPIRE server, the bus, the DMO's services, the platform's measurements of its
+bindings, the fabric endpoint, the Actuator's transactions and the reports of the procedure. Each is reached
+through one of these interfaces, so that the realization runs alike against the site's systems and against
+stand-ins (u6g_agenthost.memory).
+
+Every call that creates something is matched by one that removes it, and removing what is absent is no error,
+so that a procedure stopped at any point can run again."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+
+class NotReady(Exception):
+    """A workload not ready within the time the realization allows it."""
+
+
+class ProbeFailed(Exception):
+    """A probe message that did not arrive, did not validate, or arrived late."""
+
+
+@dataclass(frozen=True)
+class Achievable:
+    """What one kind of binding achieves at the site, by the platform's own measurements: the rate it carries
+    in messages a second, its latency's 99th percentile in seconds, and the delivery guarantees it offers."""
+
+    rate: float
+    latency_p99: float
+    deliveries: frozenset[str]
+
+
+class Cluster(Protocol):
+    """The Kubernetes API of the domain's cluster: the agents' namespace, and the stream layer's for the
+    topics and users its operators watch. An object is named by its kind, its namespace and its name."""
+
+    async def apply(self, obj: Mapping[str, Any]) -> None:
+        """Creates the object, or replaces it, by its kind, namespace and name."""
+        ...
+
+    async def delete(self, kind: str, namespace: str, name: str) -> None:
+        """Removes the object; an absent object is no error."""
+        ...
+
+    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
+        """Merges the fields given into the status of a custom resource, through its status subresource."""
+        ...
+
+    async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None: ...
+
+    async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
+        """Every object, of any kind and in any namespace, whose labels hold the selector."""
+        ...
+
+    async def ready(self, kind: str, namespace: str, name: str, within: float) -> None:
+        """Returns once the workload is ready; NotReady when it is not within the time given."""
+        ...
+
+
+class Identities(Protocol):
+    """The registration entries of the SPIRE server of the domain's trust domain (Section 22)."""
+
+    async def register(self, spiffe_id: str, selectors: Sequence[str]) -> str:
+        """Creates the entry, or finds the one held for this identity and these selectors; its identity."""
+        ...
+
+    async def remove(self, spiffe_id: str) -> None:
+        """Removes every entry of the identity; none is no error."""
+        ...
+
+
+class Bus(Protocol):
+    """The service-based management bus at the inter-domain site (Section 14.1)."""
+
+    async def open_topic(self, name: str, policy: Mapping[str, Any]) -> None: ...
+
+    async def delete_topic(self, name: str) -> None: ...
+
+
+class Services(Protocol):
+    """The DMO's services an agent's tree needs: source subscriptions, controller bindings and platform
+    services ([FW] 3.5.20). A service is named by the instance, the generation and its place in the tree."""
+
+    async def instantiate(self, name: str, service: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """Instantiates the service; the egress rules of a network policy (Kubernetes' form) that let the
+        capability's runtime reach it, none where it needs no connection."""
+        ...
+
+    async def release(self, name: str) -> None:
+        """Releases the service; an unknown one is no error."""
+        ...
+
+
+class Links(Protocol):
+    """The platform's measurements of each kind of binding at the site, and the probe of an opened binding."""
+
+    def achievable(self, kind: str) -> Achievable | None:
+        """What the kind achieves at the site, None where the site offers it not."""
+        ...
+
+    async def probe(self, binding: Mapping[str, Any], within: float) -> float:
+        """Sends an authenticated message over the binding and returns its latency in seconds once it arrived
+        and validated; ProbeFailed otherwise."""
+        ...
+
+
+class Secrets(Protocol):
+    """OpenBao, which issues the runtimes' credentials, each lease bound to the instance's generation (Section
+    22)."""
+
+    async def revoke(self, instance: str, generation: int) -> None:
+        """Revokes every lease of the generation; none is no error."""
+        ...
+
+
+class Fabric(Protocol):
+    """The domain endpoint of the conflict fabric (Section 18)."""
+
+    async def deregister(self, instance: str, generation: int) -> None: ...
+
+    async def retire(self, instance: str, generation: int) -> None: ...
+
+
+class Transactions(Protocol):
+    """The Actuator's open transactions (Section 12)."""
+
+    async def settle(self, instance: str, generation: int, within: float) -> list[str]:
+        """Lets the open transactions finish verification or their permitted rollback within the time given;
+        the identities of those left unresolved."""
+        ...
+
+
+class Reports(Protocol):
+    """The reports of the procedures: AgentInstantiationStatus and AgentTermination on the agent's topic, and
+    the resolved configuration to the registry (Section 19)."""
+
+    async def progress(self, instance: str, generation: int, step: str) -> None: ...
+
+    async def realized(self, instance: str, generation: int, record: Mapping[str, Any]) -> None: ...
+
+    async def failed(self, instance: str, generation: int, diagnosis: Sequence[str]) -> None: ...
+
+    async def terminated(self, instance: str, generation: int, confirmation: Mapping[str, Any]) -> None: ...
