@@ -207,3 +207,6 @@ class MemoryReports:
 
     async def terminated(self, instance: str, generation: int, confirmation: Mapping[str, Any]) -> None:
         self.events.append(("terminated", instance, generation, dict(confirmation)))
+
+    async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
+        self.events.append(("authorityChanged", instance, generation, dict(change)))

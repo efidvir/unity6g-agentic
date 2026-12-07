@@ -117,6 +117,8 @@ FIELDS = {
             "lease",
             "version",
             "lastRaise",
+            "changed",
+            "cause",
         },
         {"watchers"},
     ),
@@ -142,7 +144,8 @@ FIELDS = {
         {"answer", "localInstance", "lastReport"},
     ),
 }
-"""The fields of each resource in Annex A.4."""
+"""The fields of each resource in Annex A.4, and the AuthorityCopy's changed and cause, which its snapshot
+carries (Section 15.3)."""
 DIGEST = "sha256:" + "a" * 64
 
 
@@ -238,7 +241,10 @@ REFERENCE: dict[str, dict[str, Any]] = {
             "state": "admittedNotActive",
             "ceiling": "closedLoopFull",
             "band": {"name": "standard", "rank": 2},
-            "controlScope": {"mw-link": ["link-0041", "link-0042", "link-0057"]},
+            "controlScope": {
+                "objects": {"mw-link": ["link-0041", "link-0042", "link-0057"]},
+                "held": ["link-0041/transport/param/modulation-profile@1.0.0"],
+            },
             "narrowedBounds": [
                 {
                     "actionType": "transport/action/set-tx-power@1.0.0",

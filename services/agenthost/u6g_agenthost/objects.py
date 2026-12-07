@@ -626,7 +626,7 @@ def authority_copy(
             "state": "admittedNotActive",
             "ceiling": grant.ceiling,
             "band": dict(grant.band),
-            "controlScope": dict(grant.control_scope),
+            "controlScope": {"objects": dict(grant.control_scope), "held": []},
             "narrowedBounds": [dict(b) for b in grant.narrowed_bounds],
             "liveGrants": [],
             "scopeViewVersion": scope["view"],

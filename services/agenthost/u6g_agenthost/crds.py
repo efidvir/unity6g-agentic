@@ -291,6 +291,8 @@ AUTHORITY_COPY = (
             "lease": duration(),
             "version": integer(0),
             "lastRaise": obj({"record": string(), "signature": string(), "verifiedAt": time()}),
+            "changed": time(),
+            "cause": string(description="the reason code or the decision of the last change"),
         },
         ["instance", "generation", "state", "ceiling", "band", "scopeViewVersion", "lease", "version"],
     ),

@@ -1,0 +1,393 @@
+"""Work item 1.10, the enforced copies (u6g_agenthost.copies) and the agent host's AuthorityService
+(u6g_agenthost.service), on the reference agent realized against the stand-ins.
+
+- The copy is served as its snapshot, and the runtime's client watches it over gRPC: a signed record raises
+  it, a demotion lowers it at once, a hold withdraws a parameter, and each change reaches the runtime.
+- A signed authority record of the admitting AI/ML domain is the only way up; records that do not hold are
+  refused with every reason.
+- Lowering applies at once; raising locally is refused.
+- Holds withdraw parameters and objects from the control scope, and their release returns them.
+- A live grant ends at once.
+- A watch of another generation is refused with PRE-AUTHORITY-UNKNOWN; events are counted and acknowledged.
+- [FW] 3.4.7: over generated sequences of changes, the copy rises only by a signed decision and every change
+  applied increases its version by one (a property test)."""
+
+import asyncio
+from collections.abc import Callable, Coroutine
+from typing import Any
+
+import grpc
+import grpc.aio
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from test_agenthost import NAME
+from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
+from u6g.authority.client import AuthorityClient
+from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
+from u6g.common.v1 import common_pb2
+from u6g.errors import reason_of
+from u6g.fabric.token import KeySet, LocalSigner, Signer
+from u6g_agenthost import jws
+from u6g_agenthost.copies import RECORD, Copies, CopyRefused, rank, snapshot_of
+from u6g_agenthost.realization import realize
+from u6g_agenthost.service import AuthorityServicer, Events
+
+INSTANCE = str(NAME)
+POWER = "link-0041/transport/param/tx-power@1.0.0"
+ENVELOPE = {
+    "id": "grt-env-7",
+    "kind": "actionEnvelope",
+    "validUntil": "2026-12-08T10:00:00Z",
+    "issuer": "fabric://tx-1",
+    "bounds": {
+        "actions": [
+            {
+                "actionType": "transport/action/set-tx-power@1.0.0",
+                "targets": ["link-0041"],
+                "parameters": [{"parameter": "transport/param/tx-power@1.0.0", "min": 5, "max": 20}],
+            }
+        ]
+    },
+}
+
+
+def realized() -> tuple[World, Copies]:
+    w = world()
+    asyncio.run(realize(w.host, REQUEST))
+    return w, Copies(w.cluster, "u6g-agents", KEYS, w.reports, lambda: NOW)
+
+
+async def record(seq: int, state: str, signer: Signer = SIGNER, **claims: Any) -> str:
+    """An authority record of the admitting AI/ML domain."""
+    body = {
+        "iss": "aiml-1",
+        "jti": f"rec-0042-{seq}",
+        "sub": INSTANCE,
+        "gen": 4,
+        "seq": seq,
+        "state": state,
+        "cause": "evaluation ev-0042-1",
+        "iat": NOW,
+        **claims,
+    }
+    return await jws.sign(body, signer, RECORD)
+
+
+def spec(w: World) -> dict[str, Any]:
+    copy: dict[str, Any] = found(w, "AuthorityCopy", RESOURCE)["spec"]
+    return copy
+
+
+# The snapshot
+
+
+def test_the_copy_is_served_as_its_snapshot() -> None:
+    _, copies = realized()
+    snapshot = asyncio.run(copies.snapshot(INSTANCE, 4))
+    assert snapshot.instance == INSTANCE and snapshot.generation == 4
+    assert (
+        snapshot.state == common_pb2.ADMITTED_NOT_ACTIVE and snapshot.ceiling == common_pb2.CLOSED_LOOP_FULL
+    )
+    assert (snapshot.band.name, snapshot.band.rank) == ("standard", 2)
+    assert list(snapshot.control_scope.objects["mw-link"].ids) == ["link-0041", "link-0042", "link-0057"]
+    assert snapshot.control_scope.version == snapshot.scope_view_version == 37
+    assert snapshot.lease.ToNanoseconds() == 5_000_000_000 and snapshot.version == 1
+    assert [(o.action_type, o.bound.parameter, o.cause) for o in snapshot.narrowed_bounds] == [
+        ("transport/action/set-tx-power@1.0.0", "transport/param/tx-power@1.0.0", "the site's licence")
+    ]
+    assert snapshot.narrowed_bounds[0].bound.max.number_value == 20
+    assert list(snapshot.held) == [] and list(snapshot.live_grants) == []
+
+
+# Up only by a signed record, down at once
+
+
+def test_a_signed_record_of_the_admitting_domain_raises_the_copy() -> None:
+    w, copies = realized()
+    token = asyncio.run(record(1, "advisory"))
+    assert asyncio.run(copies.apply_record(token)) == 2
+    copy = spec(w)
+    assert (copy["state"], copy["version"], copy["cause"]) == ("advisory", 2, "evaluation ev-0042-1")
+    assert copy["lastRaise"]["record"] == "rec-0042-1" and copy["lastRaise"]["signature"] == token
+    assert copy["changed"] == "2026-11-30T00:53:20Z"
+    assert w.reports.events[-1] == (
+        "authorityChanged",
+        INSTANCE,
+        4,
+        {
+            "from": "admittedNotActive",
+            "to": "advisory",
+            "cause": "evaluation ev-0042-1",
+            "version": 2,
+            "at": "2026-11-30T00:53:20Z",
+        },
+    )
+    asyncio.run(copies.apply_record(asyncio.run(record(2, "closedLoopFull", liveGrants=[ENVELOPE]))))
+    snapshot = asyncio.run(copies.snapshot(INSTANCE, 4))
+    assert snapshot.state == common_pb2.CLOSED_LOOP_FULL and snapshot.version == 3
+    assert [g.id for g in snapshot.live_grants] == ["grt-env-7"]
+    assert snapshot.live_grants[0].kind == common_pb2.Grant.ACTION_ENVELOPE
+    assert list(snapshot.live_grants[0].bounds.actions[0].targets) == ["link-0041"]
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        ("another key", "the key"),
+        ("another AI/ML domain named", "the record is issued by 'aiml-2', where 'aiml-1' admitted"),
+        ("a key of another AI/ML domain", "the key"),
+        ("a seq that does not follow", "the record's seq 1 does not follow the last applied, 1"),
+        ("above the ceiling", "the record decides closedLoopFull, above the ceiling advisory"),
+        ("terminated", "the record decides 'terminated'"),
+        (
+            "another generation",
+            "the copy of tx-1/example.link-assurance/i-0042 is of generation 4; 5 is asked",
+        ),
+        ("another instance", "the agent host holds no instance tx-1/example.link-assurance/i-0043"),
+        ("a grant in its place", "the document is a 'u6g-grant+jwt'"),
+        ("no cause", "the record names its identity and its cause"),
+    ],
+)
+def test_a_record_that_does_not_hold_is_refused_and_changes_nothing(change: str, expected: str) -> None:
+    w, copies = realized()
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "advisory"))))
+    other = LocalSigner.generate()
+    tokens: dict[str, Callable[[], Coroutine[Any, Any, str]]] = {
+        "another key": lambda: record(2, "closedLoopReduced", signer=other),
+        "another AI/ML domain named": lambda: record(2, "closedLoopReduced", iss="aiml-2"),
+        "a key of another AI/ML domain": lambda: record(2, "closedLoopReduced", signer=other, iss="aiml-2"),
+        "a seq that does not follow": lambda: record(1, "closedLoopReduced"),
+        "above the ceiling": lambda: record(2, "closedLoopFull", ceiling="advisory"),
+        "terminated": lambda: record(2, "terminated"),
+        "another generation": lambda: record(2, "closedLoopReduced", gen=5),
+        "another instance": lambda: record(2, "closedLoopReduced", sub="tx-1/example.link-assurance/i-0043"),
+        "a grant in its place": lambda: jws.sign(
+            {"iss": "aiml-1", "sub": INSTANCE, "gen": 4, "seq": 2, "state": "closedLoopFull"},
+            SIGNER,
+            "u6g-grant+jwt",
+        ),
+        "no cause": lambda: record(2, "closedLoopReduced", cause=None, jti=""),
+    }
+    keys = {**KEYS, "aiml-2": KeySet.of(other.public_key())}
+    copies = Copies(w.cluster, "u6g-agents", keys, w.reports, lambda: NOW)
+    before = dict(spec(w))
+    with pytest.raises(CopyRefused) as raised:
+        asyncio.run(copies.apply_record(asyncio.run(tokens[change]())))
+    assert any(r.startswith(expected) for r in raised.value.reasons), raised.value.reasons
+    assert spec(w) == before
+
+
+def test_lowering_applies_at_once_and_raising_locally_is_refused() -> None:
+    w, copies = realized()
+    with pytest.raises(CopyRefused) as raised:
+        asyncio.run(copies.lower(INSTANCE, 4, "advisory", "DEM-FAULT-RATE"))
+    assert raised.value.reasons == [
+        "admittedNotActive to advisory is no lowering: raising takes a signed authority record"
+    ]
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "closedLoopFull"))))
+    assert asyncio.run(copies.lower(INSTANCE, 4, "closedLoopReduced", "DEM-UNVERIFIED")) == 3
+    assert asyncio.run(copies.lower(INSTANCE, 4, "suspended", "DEM-LIFECYCLE")) == 4
+    with pytest.raises(CopyRefused):
+        asyncio.run(copies.lower(INSTANCE, 4, "closedLoopReduced", "DEM-LIFECYCLE"))
+    assert (spec(w)["state"], spec(w)["cause"]) == ("suspended", "DEM-LIFECYCLE")
+    assert [e[3]["to"] for e in w.reports.events if e[0] == "authorityChanged"] == [
+        "closedLoopFull",
+        "closedLoopReduced",
+        "suspended",
+    ]
+
+
+def test_holds_withdraw_scope_and_their_release_returns_it() -> None:
+    w, copies = realized()
+    assert asyncio.run(copies.withdraw(INSTANCE, 4, POWER, "HOLD-MANUAL")) == 2
+    assert asyncio.run(copies.withdraw(INSTANCE, 4, POWER, "HOLD-MANUAL")) == 2
+    assert asyncio.run(copies.withdraw(INSTANCE, 4, "link-0042", "HOLD-TARGET")) == 3
+    snapshot = asyncio.run(copies.snapshot(INSTANCE, 4))
+    assert list(snapshot.held) == [POWER]
+    assert list(snapshot.control_scope.objects["mw-link"].ids) == ["link-0041", "link-0057"]
+    assert spec(w)["controlScope"]["held"] == ["link-0041/transport/param/tx-power@1.0.0", "link-0042"]
+    assert asyncio.run(copies.restore(INSTANCE, 4, "link-0042", "HOLD-TARGET")) == 4
+    assert asyncio.run(copies.restore(INSTANCE, 4, "link-0042", "HOLD-TARGET")) == 4
+    snapshot = asyncio.run(copies.snapshot(INSTANCE, 4))
+    assert list(snapshot.control_scope.objects["mw-link"].ids) == ["link-0041", "link-0042", "link-0057"]
+    assert snapshot.state == common_pb2.ADMITTED_NOT_ACTIVE
+    assert not [e for e in w.reports.events if e[0] == "authorityChanged"]
+
+
+def test_a_live_grant_ends_at_once() -> None:
+    w, copies = realized()
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "closedLoopFull", liveGrants=[ENVELOPE]))))
+    assert asyncio.run(copies.end_grant(INSTANCE, 4, "grt-env-7", "FAB-EXPIRED")) == 3
+    assert asyncio.run(copies.end_grant(INSTANCE, 4, "grt-env-7", "FAB-EXPIRED")) == 3
+    assert spec(w)["liveGrants"] == [] and spec(w)["state"] == "closedLoopFull"
+
+
+# The service
+
+
+async def serve(copies: Copies, events: Events) -> tuple[grpc.aio.Server, str]:
+    server = grpc.aio.server()
+    authority_pb2_grpc.add_AuthorityServiceServicer_to_server(AuthorityServicer(copies, events), server)
+    port = server.add_insecure_port("127.0.0.1:0")
+    await server.start()
+    return server, f"127.0.0.1:{port}"
+
+
+async def until(test: Callable[[], bool], within: float = 5.0) -> None:
+    """Returns once the test holds, polling it every 10 ms; AssertionError beyond the time given."""
+    for _ in range(int(within / 0.01)):
+        if test():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("the runtime's copy did not change in time")
+
+
+def test_the_runtime_watches_its_copy_over_the_service() -> None:
+    _, copies = realized()
+
+    async def run() -> None:
+        server, target = await serve(copies, Events())
+        client = AuthorityClient(target, instance=INSTANCE, capability="de", generation=4)
+        watching = asyncio.ensure_future(client.run())
+        try:
+            await until(lambda: client.snapshot().known)
+            assert client.snapshot().state == common_pb2.ADMITTED_NOT_ACTIVE
+            assert not client.snapshot().emits_decisions
+            await copies.apply_record(await record(1, "advisory"))
+            await until(lambda: client.snapshot().state == common_pb2.ADVISORY)
+            assert client.snapshot().emits_decisions and not client.snapshot().closed_loop
+            await copies.withdraw(INSTANCE, 4, POWER, "HOLD-MANUAL")
+            await until(lambda: list(client.snapshot().snapshot.held) == [POWER])  # type: ignore[union-attr]
+            await copies.lower(INSTANCE, 4, "suspended", "DEM-FAULT-RATE")
+            await until(lambda: client.snapshot().state == common_pb2.SUSPENDED)
+            assert client.snapshot().snapshot.version == 4  # type: ignore[union-attr]
+        finally:
+            await client.stop()
+            await watching
+            await server.stop(None)
+
+    asyncio.run(run())
+
+
+def test_a_watch_of_another_generation_or_instance_is_refused() -> None:
+    _, copies = realized()
+
+    async def run() -> list[tuple[grpc.StatusCode, str | None]]:
+        server, target = await serve(copies, Events())
+        found_errors = []
+        try:
+            async with grpc.aio.insecure_channel(target) as channel:
+                stub = authority_pb2_grpc.AuthorityServiceStub(channel)
+                for instance, generation in ((INSTANCE, 3), ("tx-1/example.link-assurance/i-0043", 4)):
+                    call = stub.WatchAuthority(
+                        authority_pb2.WatchRequest(instance=instance, capability="de", generation=generation)
+                    )
+                    with pytest.raises(grpc.aio.AioRpcError) as raised:
+                        await call.read()
+                    found_errors.append((raised.value.code(), reason_of(raised.value)))
+        finally:
+            await server.stop(None)
+        return found_errors
+
+    assert asyncio.run(run()) == [(grpc.StatusCode.FAILED_PRECONDITION, "PRE-AUTHORITY-UNKNOWN")] * 2
+
+
+def test_runtime_events_are_counted_and_acknowledged_with_the_copys_version() -> None:
+    _, copies = realized()
+    events = Events()
+
+    async def run() -> int:
+        server, target = await serve(copies, events)
+        try:
+            async with grpc.aio.insecure_channel(target) as channel:
+                stub = authority_pb2_grpc.AuthorityServiceStub(channel)
+                event = authority_pb2.RuntimeEvent(
+                    instance=INSTANCE,
+                    generation=4,
+                    capability="ae",
+                    kind=authority_pb2.RuntimeEvent.CONFORMANCE_FAULT,
+                    reason_code="AE-UNDECLARED-TYPE",
+                )
+                await stub.ReportEvent(event)
+                ack = await stub.ReportEvent(event)
+                return int(ack.version)
+        finally:
+            await server.stop(None)
+
+    assert asyncio.run(run()) == 1
+    assert events.count(INSTANCE, 4, authority_pb2.RuntimeEvent.CONFORMANCE_FAULT) == 2
+    assert [e.reason_code for e in events.latest[(INSTANCE, 4)]] == ["AE-UNDECLARED-TYPE"] * 2
+
+
+# [FW] 3.4.7
+
+STEPS = st.lists(
+    st.one_of(
+        st.tuples(
+            st.just("lower"), st.sampled_from(["suspended", "monitoringOnly", "advisory", "closedLoopFull"])
+        ),
+        st.tuples(
+            st.just("record"),
+            st.sampled_from(["monitoringOnly", "advisory", "closedLoopReduced", "closedLoopFull"]),
+        ),
+        st.tuples(st.just("forged"), st.sampled_from(["closedLoopFull"])),
+        st.tuples(st.just("stale"), st.sampled_from(["closedLoopFull"])),
+        st.tuples(st.just("withdraw"), st.sampled_from([POWER, "link-0057"])),
+        st.tuples(st.just("restore"), st.sampled_from([POWER, "link-0057"])),
+    ),
+    min_size=1,
+    max_size=12,
+)
+
+
+@settings(max_examples=60, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(STEPS)
+def test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once(
+    steps: list[tuple[str, str]],
+) -> None:
+    """[FW] 3.4.7: the authority state rises only by a decision of the admitting AI/ML domain, a signed record
+    that follows the last one applied; a demotion lowers it at once. Every change applied increases the
+    version by one, and a refused one changes nothing."""
+    w, copies = realized()
+    forger = LocalSigner.generate()
+
+    async def run() -> None:
+        seq = 0
+        for kind, value in steps:
+            before = dict(spec(w))
+            applied = True
+            try:
+                if kind == "lower":
+                    await copies.lower(INSTANCE, 4, value, "DEM-FAULT-RATE")
+                elif kind == "record":
+                    seq += 1
+                    await copies.apply_record(await record(seq, value))
+                elif kind == "forged":
+                    await copies.apply_record(await record(seq + 1, value, signer=forger))
+                elif kind == "stale":
+                    await copies.apply_record(await record(seq, value))
+                elif kind == "withdraw":
+                    applied = value not in (before.get("controlScope") or {}).get("held", [])
+                    await copies.withdraw(INSTANCE, 4, value, "HOLD-MANUAL")
+                else:
+                    applied = value in (before.get("controlScope") or {}).get("held", [])
+                    await copies.restore(INSTANCE, 4, value, "HOLD-MANUAL")
+            except CopyRefused:
+                applied = False
+                if kind == "record":
+                    seq -= 1
+            after = spec(w)
+            if kind in ("forged", "stale"):
+                assert not applied, kind
+            if applied:
+                assert after["version"] == before["version"] + 1
+            else:
+                assert after == before, (kind, value)
+            if rank(after["state"]) > rank(before["state"]):
+                assert kind == "record" and applied
+            if kind == "lower" and applied:
+                assert after["state"] == value
+
+    asyncio.run(run())
+    assert snapshot_of(found(w, "AuthorityCopy", RESOURCE)).version == spec(w)["version"]
