@@ -1,8 +1,14 @@
-"""A client of the OCI distribution API (v1.1) for the descriptor toolchain: blobs, manifests by tag and
-digest, and the referrers of a manifest, with the token authentication registries such as Harbor ask for.
+"""A client of the OCI distribution API (v1.1) for descriptors: blobs, manifests by tag and digest, and the
+referrers of a manifest, with the token authentication registries such as Harbor ask for. The descriptor
+toolchain pushes with it (u6g publish); the catalog pulls with it when it registers a published version.
 
-It writes artifacts as ORAS writes them: an image manifest with its artifactType, the empty configuration, one
-layer per file, and the subject of a referrer, so that ORAS and the registry's interface read them alike."""
+It writes artifacts as ORAS writes them: an image manifest with its artifactType, the empty configuration,
+one layer per file, and the subject of a referrer, so that ORAS and the registry's interface read them alike.
+What it pulls by digest it checks against that digest, whatever the registry answers.
+
+A descriptor artifact is named oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (specification
+Section 3.2): the repository is the publisher's organization and the last part of the descriptor's identity,
+and the digest is the manifest's."""
 
 import hashlib
 import json
@@ -18,15 +24,75 @@ MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 INDEX = "application/vnd.oci.image.index.v1+json"
 EMPTY = "application/vnd.oci.empty.v1+json"
 EMPTY_BLOB = b"{}"
+DESCRIPTOR = "application/vnd.unity6g.agent-descriptor.v3+json"
+"""The media type of a descriptor artifact, and of its one layer: the descriptor in RFC 8785's form."""
 CHALLENGE = re.compile(r'(\w+)="([^"]*)"')
+COMPONENT = r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*"
+REPOSITORY = re.compile(rf"^{COMPONENT}(?:/{COMPONENT})*$")
+DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+REFERENCE = re.compile(
+    r"^oci://(?P<registry>[A-Za-z0-9.-]+(?::[0-9]+)?)/(?P<repository>[^@]+)@(?P<digest>sha256:[0-9a-f]{64})$"
+)
 
 
 class RegistryError(RuntimeError):
     """A registry that refuses or answers outside the distribution API, with what it answered."""
 
 
+class RegistryUnreachable(RegistryError):
+    """A registry, or its token service, that answers nothing: refused, timed out, or not found by its
+    name."""
+
+
 def digest(data: bytes) -> str:
     return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+@dataclass(frozen=True)
+class ArtifactReference:
+    """oci://<registry>/<repository>@sha256:<hex>"""
+
+    registry: str
+    repository: str
+    digest: str
+
+    @classmethod
+    def parse(cls, text: str) -> "ArtifactReference":
+        found = REFERENCE.match(text)
+        if found is None or REPOSITORY.match(found["repository"]) is None:
+            raise RegistryError(
+                f"{text!r} is no artifact reference oci://<registry>/<repository>@sha256:<hex>"
+            )
+        return cls(found["registry"], found["repository"], found["digest"])
+
+    def __str__(self) -> str:
+        return f"oci://{self.registry}/{self.repository}@{self.digest}"
+
+
+def descriptor_repository(descriptor: Mapping[str, Any]) -> str:
+    """The repository of a descriptor's artifact: <publisher>/<descriptor-name>, the publisher's organization
+    and the last part of the descriptor's identity."""
+    identity = descriptor.get("identity")
+    publisher = identity.get("publisher") if isinstance(identity, Mapping) else None
+    org = publisher.get("org") if isinstance(publisher, Mapping) else None
+    agent = identity.get("id") if isinstance(identity, Mapping) else None
+    if not isinstance(org, str) or not isinstance(agent, str):
+        raise RegistryError("the descriptor names no identity.id and identity.publisher.org")
+    repository = f"{org}/{agent.rsplit('.', 1)[-1]}"
+    if not REPOSITORY.match(repository):
+        raise RegistryError(f"{repository!r} is no repository name of the distribution API")
+    return repository
+
+
+def registry_url(registry: str, plain_http: bool = False) -> str:
+    """The base URL of a registry named by its host and port, over HTTPS unless it is reached in plain
+    HTTP."""
+    return f"{'http' if plain_http else 'https'}://{registry}"
+
+
+def registry_host(url: str) -> str:
+    """The host and port a registry's base URL names, as an artifact reference writes them."""
+    return url.split("://", 1)[-1].rstrip("/")
 
 
 @dataclass(frozen=True)
@@ -70,7 +136,7 @@ def manifest(
 
 
 class Registry:
-    """One repository of a registry: https://<host>/v2/<repository>/..."""
+    """One repository of a registry: <url>/v2/<repository>/..."""
 
     def __init__(
         self,
@@ -82,7 +148,7 @@ class Registry:
         transport: httpx.BaseTransport | None = None,
         timeout_s: float = 30.0,
     ) -> None:
-        if not re.fullmatch(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?:/[a-z0-9]+(?:[._-][a-z0-9]+)*)*", repository):
+        if not REPOSITORY.match(repository):
             raise RegistryError(f"{repository!r} is no repository name of the distribution API")
         self.base = url.rstrip("/")
         self.repository = repository
@@ -92,6 +158,16 @@ class Registry:
 
     def close(self) -> None:
         self._client.close()
+
+    def __enter__(self) -> "Registry":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    @property
+    def host(self) -> str:
+        return registry_host(self.base)
 
     def _url(self, path: str) -> str:
         return f"{self.base}/v2/{self.repository}/{path}"
@@ -103,7 +179,12 @@ class Registry:
         if scheme.lower() != "bearer" or "realm" not in params:
             raise RegistryError(f"the registry asks for {scheme} authentication")
         query = {k: v for k, v in params.items() if k in ("service", "scope")}
-        answer = self._client.get(params["realm"], params=query, auth=self._basic or httpx.USE_CLIENT_DEFAULT)
+        try:
+            answer = self._client.get(
+                params["realm"], params=query, auth=self._basic or httpx.USE_CLIENT_DEFAULT
+            )
+        except httpx.HTTPError as err:
+            raise RegistryUnreachable(f"the registry's token service: {type(err).__name__}: {err}") from err
         if answer.status_code != 200:
             raise RegistryError(f"the registry's token service answered {answer.status_code}")
         body = answer.json()
@@ -125,7 +206,7 @@ class Registry:
             try:
                 answer = self._client.request(method, url, headers=sent, auth=auth, **options)
             except httpx.HTTPError as err:
-                raise RegistryError(f"{method} {url}: {type(err).__name__}: {err}") from err
+                raise RegistryUnreachable(f"{method} {url}: {type(err).__name__}: {err}") from err
             challenge = answer.headers.get("www-authenticate", "")
             if answer.status_code == 401 and attempt == 0 and challenge.lower().startswith("bearer"):
                 self._authenticate(challenge)
@@ -135,6 +216,15 @@ class Registry:
 
     def has_blob(self, blob_digest: str) -> bool:
         return self.request("HEAD", self._url(f"blobs/{blob_digest}")).status_code == 200
+
+    def blob(self, blob_digest: str) -> bytes:
+        """A blob by its digest, checked against it."""
+        answer = self.request("GET", self._url(f"blobs/{blob_digest}"))
+        if answer.status_code != 200:
+            raise RegistryError(f"the registry answered {answer.status_code} for the blob {blob_digest}")
+        if digest(answer.content) != blob_digest:
+            raise RegistryError(f"the registry answered other bytes than the blob {blob_digest}")
+        return answer.content
 
     def push_blob(self, data: bytes) -> str:
         found = digest(data)
@@ -157,13 +247,23 @@ class Registry:
         return found
 
     def manifest(self, reference: str) -> tuple[str, int, dict[str, Any]] | None:
-        """The digest, the size and the manifest of a tag or digest; None where the registry has none."""
+        """The digest, the size and the manifest of a tag or digest; None where the registry has none. A
+        manifest asked for by its digest is checked against it."""
         answer = self.request("GET", self._url(f"manifests/{reference}"), headers={"Accept": MANIFEST})
         if answer.status_code == 404:
             return None
         if answer.status_code != 200:
             raise RegistryError(f"the registry answered {answer.status_code} for the manifest {reference}")
-        return digest(answer.content), len(answer.content), answer.json()
+        found = digest(answer.content)
+        if DIGEST.match(reference) and found != reference:
+            raise RegistryError(f"the registry answered other bytes than the manifest {reference}")
+        try:
+            body = answer.json()
+        except json.JSONDecodeError as err:
+            raise RegistryError(f"the manifest {reference} is no JSON") from err
+        if not isinstance(body, dict):
+            raise RegistryError(f"the manifest {reference} is no object")
+        return found, len(answer.content), body
 
     def push_manifest(self, body: bytes, reference: str) -> str:
         answer = self.request(
@@ -207,5 +307,44 @@ class Registry:
             "artifactType": artifact_type,
         }
 
+    def pull_descriptor(self, manifest_digest: str) -> dict[str, Any]:
+        """The descriptor an artifact of this repository holds, by the manifest's digest: the manifest is a
+        descriptor artifact with one layer of the descriptor's media type, and the layer a JSON object."""
+        found = self.manifest(manifest_digest)
+        if found is None:
+            raise RegistryError(f"{self.host}/{self.repository} holds no manifest {manifest_digest}")
+        body = found[2]
+        layers = body.get("layers")
+        if body.get("artifactType") != DESCRIPTOR or not isinstance(layers, list) or len(layers) != 1:
+            raise RegistryError(
+                f"the manifest {manifest_digest} is no descriptor artifact: {DESCRIPTOR} with one layer"
+            )
+        layer = layers[0]
+        if not isinstance(layer, dict) or layer.get("mediaType") != DESCRIPTOR:
+            raise RegistryError(f"the layer of {manifest_digest} is not of the media type {DESCRIPTOR}")
+        data = self.blob(str(layer.get("digest")))
+        try:
+            value = json.loads(data)
+        except (json.JSONDecodeError, UnicodeDecodeError) as err:
+            raise RegistryError(f"the descriptor of {manifest_digest} is no JSON") from err
+        if not isinstance(value, dict):
+            raise RegistryError(f"the descriptor of {manifest_digest} is no object")
+        return value
 
-__all__ = ["EMPTY", "INDEX", "MANIFEST", "Blob", "Registry", "RegistryError", "digest", "manifest"]
+
+__all__ = [
+    "DESCRIPTOR",
+    "EMPTY",
+    "INDEX",
+    "MANIFEST",
+    "ArtifactReference",
+    "Blob",
+    "Registry",
+    "RegistryError",
+    "RegistryUnreachable",
+    "descriptor_repository",
+    "digest",
+    "manifest",
+    "registry_host",
+    "registry_url",
+]

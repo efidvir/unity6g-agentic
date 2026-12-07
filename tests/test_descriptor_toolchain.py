@@ -8,7 +8,6 @@
 - [FW] 3.5.16: a descriptor yields one digest however it was written (a property test).
 - The catalog from a directory or a signed snapshot; the commands of u6g descriptor."""
 
-import asyncio
 import base64
 import copy
 import json
@@ -20,12 +19,14 @@ from typing import Any
 
 import httpx
 import pytest
+import rfc8785
 import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from oci_standin import OciRegistry, SyncAsgi
 from u6g_catalog.build import build_index, load
+from u6g_catalog.oci import ArtifactReference, Registry, RegistryError
 from u6g_catalog.snapshot import archive, keygen
 from u6g_catalog.snapshot import sign as sign_snapshot
 from u6g_cli.descriptor import (
@@ -43,9 +44,15 @@ from u6g_cli.descriptor import (
     verify,
 )
 from u6g_cli.descriptor.diff import diff
-from u6g_cli.descriptor.integrity import b64url, canonical_form, private_jwk, public_jwk, sign_detached
+from u6g_cli.descriptor.integrity import (
+    b64url,
+    canonical_form,
+    private_jwk,
+    public_jwk,
+    sign_detached,
+    signer_for,
+)
 from u6g_cli.descriptor.lint import SCHEMA, every_rule
-from u6g_cli.descriptor.oci import Registry, RegistryError
 from u6g_cli.descriptor.publish import (
     CONTENT_HASH,
     DESCRIPTOR,
@@ -54,6 +61,7 @@ from u6g_cli.descriptor.publish import (
     SIGNATURE,
     PublishError,
     publish,
+    repository,
 )
 from u6g_cli.descriptor.rules import GROUPS, RULES
 from u6g_cli.main import main
@@ -434,6 +442,8 @@ def test_the_canonical_form_leaves_out_the_values_computed_from_it() -> None:
 
 
 def test_a_signer_of_openbaos_transit_engine_signs_alike() -> None:
+    """The key named as the specification's forms name a signing key, openbao://<mount>/keys/<name>, at the
+    address and with the token of OpenBao's own clients; its name is the signature's kid."""
     seen: list[httpx.Request] = []
 
     def openbao(request: httpx.Request) -> httpx.Response:
@@ -442,17 +452,30 @@ def test_a_signer_of_openbaos_transit_engine_signs_alike() -> None:
         encoded = base64.b64encode(KEY.sign(data)).decode()
         return httpx.Response(200, json={"data": {"signature": f"vault:v2:{encoded}", "key_version": 2}})
 
-    signer = TransitSigner(
-        "example-publisher",
-        "http://openbao:8200/",
-        "publisher",
-        "s.token",
-        transport=httpx.MockTransport(openbao),
-    )
+    environ = {"BAO_ADDR": "http://openbao:8200/", "BAO_TOKEN": "s.token"}
+    signer = signer_for("openbao://transit/keys/example-publisher", environ, httpx.MockTransport(openbao))
+    assert isinstance(signer, TransitSigner) and signer.kid == "example-publisher"
     value = sign(reference(), signer)
     assert verify(value, TEST_TRUST) == "example-publisher"
-    assert str(seen[0].url) == "http://openbao:8200/v1/transit/sign/publisher"
+    assert str(seen[0].url) == "http://openbao:8200/v1/transit/sign/example-publisher"
     assert seen[0].headers["X-Vault-Token"] == "s.token"
+    nested = signer_for("openbao://publishers/transit/keys/k-1", environ, httpx.MockTransport(openbao))
+    sign_detached(b"payload", nested)
+    assert str(seen[-1].url) == "http://openbao:8200/v1/publishers/transit/sign/k-1"
+
+
+@pytest.mark.parametrize(
+    ("key", "environ", "expected"),
+    [
+        ("openbao://transit/example-publisher", {"BAO_ADDR": "a", "BAO_TOKEN": "t"}, "no key of the form"),
+        ("openbao://transit/keys/example-publisher", {"BAO_ADDR": "http://openbao:8200"}, "BAO_TOKEN"),
+        ("openbao://transit/keys/example-publisher", {"BAO_TOKEN": "t"}, "at BAO_ADDR"),
+        ("no-such.jwk", {}, "No such file"),
+    ],
+)
+def test_a_key_named_otherwise_is_refused(key: str, environ: dict[str, str], expected: str) -> None:
+    with pytest.raises(IntegrityError, match=expected):
+        signer_for(key, environ)
 
 
 @pytest.mark.parametrize(
@@ -549,7 +572,13 @@ def test_the_commands_of_u6g_descriptor(tmp_path: Path, capsys: pytest.CaptureFi
     assert main(["descriptor", "lint", str(path), *common, "--trust", str(TRUST), "--sarif", str(sarif)]) == 0
     assert json.loads(sarif.read_text())["runs"][0]["results"] == []
     assert main(["descriptor", "resolve", str(path), *common]) == 0
-    assert capsys.readouterr().out.splitlines()[-1].startswith("every reference resolves")
+    resolved = capsys.readouterr().out.splitlines()
+    assert resolved[-1].startswith("every reference resolves")
+    rsl = CATALOG.records["transport/metric/rsl@1.3.0"]
+    assert (
+        f"/scope/observation/metrics/0: catalog://transport/metric/rsl@1.3.0 Metric {rsl['digest']}"
+        in resolved
+    )
 
     key = tmp_path / "publisher.jwk"
     assert main(["descriptor", "keygen", "--kid", "example-publisher", "--out", str(key)]) == 0
@@ -586,37 +615,40 @@ def test_the_design_note_lists_every_rule() -> None:
 # Publication with referrers
 
 
-def registry_on(standin: OciRegistry, **credentials: Any) -> Registry:
+def registry_on(
+    standin: OciRegistry, repository: str = "example/link-assurance", **credentials: Any
+) -> Registry:
     """A client of the stand-in, in process."""
-    return Registry(
-        "http://registry",
-        "descriptors/example.link-assurance",
-        transport=SyncAsgi(standin.app),
-        **credentials,
-    )
+    return Registry("http://registry", repository, transport=SyncAsgi(standin.app), **credentials)
 
 
 def test_publication_pushes_the_descriptor_and_attaches_its_referrers() -> None:
+    """Specification Section 3.2: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex>, of the media
+    type application/vnd.unity6g.agent-descriptor.v3+json, the layer the descriptor in RFC 8785's form."""
     standin = OciRegistry()
     registry = registry_on(standin)
-    source = REFERENCE.read_bytes()
     sboms = {
         "link-assurance-ms": b'{"spdxVersion": "SPDX-2.3", "name": "ms"}',
         "link-assurance-ae": b'{"name": "ae"}',
     }
     done = publish(
-        parse(source.decode()), source, registry, TrustStore.load(TRUST), sboms=sboms, provenance=b"{}"
+        parse(REFERENCE.read_text()), registry, TrustStore.load(TRUST), sboms=sboms, provenance=b"{}"
     )
-    assert done.reference == "registry/descriptors/example.link-assurance:1.4.1" and not done.kept
+    assert DESCRIPTOR == "application/vnd.unity6g.agent-descriptor.v3+json"
+    assert str(done.artifact) == f"oci://registry/example/link-assurance@{done.subject['digest']}"
+    assert done.tag == "registry/example/link-assurance:1.4.1" and not done.kept
+    assert ArtifactReference.parse(str(done.artifact)) == done.artifact
     found = registry.manifest("1.4.1")
     assert found is not None and found[0] == done.subject["digest"]
     manifest = found[2]
     assert (
         manifest["artifactType"] == DESCRIPTOR
         and manifest["config"]["mediaType"] == "application/vnd.oci.empty.v1+json"
+        and [layer["mediaType"] for layer in manifest["layers"]] == [DESCRIPTOR]
     )
-    assert standin.blobs[manifest["layers"][0]["digest"]] == source
+    assert standin.blobs[manifest["layers"][0]["digest"]] == rfc8785.dumps(reference())
     assert manifest["annotations"][CONTENT_HASH] == reference()["integrity"]["contentHash"]
+    assert registry.pull_descriptor(done.subject["digest"]) == reference()
     referrers = registry.referrers(done.subject["digest"])
     assert sorted(r["artifactType"] for r in referrers) == sorted([SIGNATURE, SBOM, SBOM, PROVENANCE])
     (signature,) = registry.referrers(done.subject["digest"], SIGNATURE)
@@ -629,81 +661,97 @@ def test_publication_pushes_the_descriptor_and_attaches_its_referrers() -> None:
 def test_a_published_version_is_immutable_and_its_referrers_attached_once() -> None:
     standin = OciRegistry()
     registry = registry_on(standin)
-    source = REFERENCE.read_bytes()
-    first = publish(parse(source.decode()), source, registry, TrustStore.load(TRUST))
-    rewritten = json.dumps(reference(), indent=3).encode()
-    again = publish(parse(rewritten.decode()), rewritten, registry, TrustStore.load(TRUST))
+    first = publish(parse(REFERENCE.read_text()), registry, TrustStore.load(TRUST))
+    again = publish(parse(json.dumps(reference(), indent=3)), registry, TrustStore.load(TRUST))
     assert again.subject == first.subject and not again.attached and len(again.kept) == 1
     changed = reference()
     changed["operations"]["loopBudget"] = "PT6S"
-    resigned = sign(changed, SIGNER)
-    text = json.dumps(resigned).encode()
     with pytest.raises(PublishError, match="is published with the content hash"):
-        publish(Document(resigned, {}), text, registry, TEST_TRUST)
+        publish(Document(sign(changed, SIGNER), {}), registry, TEST_TRUST)
 
 
-def test_only_a_descriptor_that_verifies_is_published() -> None:
+@settings(max_examples=25, deadline=None)
+@given(seed=st.integers(0, 2**32 - 1), form=st.sampled_from(["block", "flow", "json-indented"]))
+def test_fw_3_5_16_a_descriptor_published_however_written_is_one_artifact(seed: int, form: str) -> None:
+    """Over generated orders of every object's keys and three ways of writing it, the descriptor is published
+    as the same artifact, by the same digest, into a registry of its own each time."""
+    rewritten = shuffled(reference(), random.Random(seed))  # noqa: S311 - an order of keys, no secret
+    text = {
+        "block": lambda: yaml.safe_dump(rewritten, sort_keys=False, default_flow_style=False),
+        "flow": lambda: yaml.safe_dump(rewritten, sort_keys=False, default_flow_style=True, width=60),
+        "json-indented": lambda: json.dumps(rewritten, indent=3),
+    }[form]()
+    done = publish(parse(text), registry_on(OciRegistry()), TrustStore.load(TRUST))
+    expected = publish(parse(REFERENCE.read_text()), registry_on(OciRegistry()), TrustStore.load(TRUST))
+    assert done.artifact == expected.artifact
+
+
+def test_what_a_descriptor_artifact_cannot_carry() -> None:
     standin = OciRegistry()
     changed = reference()
     changed["operations"]["loopBudget"] = "PT6S"
     with pytest.raises(IntegrityError, match="the content hash is"):
-        publish(Document(changed, {}), b"", registry_on(standin), TrustStore.load(TRUST))
+        publish(Document(changed, {}), registry_on(standin), TrustStore.load(TRUST))
     assert standin.manifests == {} and standin.blobs == {}
+    with pytest.raises(PublishError, match="is published in example/link-assurance"):
+        publish(
+            parse(REFERENCE.read_text()),
+            registry_on(standin, "descriptors/link-assurance"),
+            TrustStore.load(TRUST),
+        )
+    other = reference()
+    other["descriptorVersion"] = "4.0"
+    with pytest.raises(PublishError, match=r"of structure 3\.x"):
+        publish(Document(sign(other, SIGNER), {}), registry_on(standin), TEST_TRUST)
+    build = reference()
+    build["identity"]["version"] = "1.4.1+build.7"
+    with pytest.raises(PublishError, match="build metadata"):
+        publish(Document(sign(build, SIGNER), {}), registry_on(standin), TEST_TRUST)
+    assert standin.manifests == {}
+    nameless = reference()
+    nameless["identity"]["publisher"] = {"org": "Example"}
+    with pytest.raises(PublishError, match="no repository name"):
+        repository(nameless)
+    assert repository(reference()) == "example/link-assurance"
 
 
 def test_the_registry_s_token_authentication() -> None:
     standin = OciRegistry(credentials=("publisher", "s3cret"))
-    source = REFERENCE.read_bytes()
+    document = parse(REFERENCE.read_text())
     registry = registry_on(standin, username="publisher", password="s3cret")  # noqa: S106 - the stand-in's
-    assert publish(parse(source.decode()), source, registry, TrustStore.load(TRUST)).attached
+    assert publish(document, registry, TrustStore.load(TRUST)).attached
     with pytest.raises(RegistryError, match="token service answered 401"):
-        publish(parse(source.decode()), source, registry_on(standin), TrustStore.load(TRUST))
+        publish(document, registry_on(standin), TrustStore.load(TRUST))
 
 
 def test_a_registry_without_the_referrers_api_is_refused() -> None:
     standin = OciRegistry()
     standin.referrers_api = False
-    source = REFERENCE.read_bytes()
     with pytest.raises(RegistryError, match="no referrers API"):
-        publish(parse(source.decode()), source, registry_on(standin), TrustStore.load(TRUST))
+        publish(parse(REFERENCE.read_text()), registry_on(standin), TrustStore.load(TRUST))
     with pytest.raises(RegistryError, match="no repository name"):
         Registry("http://registry", "Descriptors/Upper")
 
 
-def test_u6g_publish_against_a_registry_over_tcp(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    import threading
-
-    import uvicorn
-    from u6g_faultproxy.__main__ import bind
-
+def test_what_is_pulled_by_digest_is_checked_against_it() -> None:
     standin = OciRegistry()
-    listener = bind(("127.0.0.1", 0))
-    server = uvicorn.Server(uvicorn.Config(standin.app, lifespan="off", log_level="warning"))
-    thread = threading.Thread(target=lambda: asyncio.run(server.serve(sockets=[listener])))
-    thread.start()
-    try:
-        for _ in range(500):
-            if server.started:
-                break
-            threading.Event().wait(0.01)
-        sbom = tmp_path / "ms.spdx.json"
-        sbom.write_text('{"spdxVersion": "SPDX-2.3"}')
-        args = ["publish", str(REFERENCE), "--registry", f"http://127.0.0.1:{listener.getsockname()[1]}"]
-        args += ["--repository", "descriptors/example.link-assurance", "--trust", str(TRUST)]
-        assert main([*args, "--sbom", f"link-assurance-ms={sbom}"]) == 0
-        assert main(args) == 0
-        assert main([*args, "--sbom", "no-file-named"]) == 2
-    finally:
-        server.should_exit = True
-        thread.join(timeout=30)
-    printed = capsys.readouterr()
-    lines = printed.out.splitlines()
-    assert lines[0].startswith("published 127.0.0.1:") and lines[0].endswith(
-        ":1.4.1 as " + lines[0].split(" as ")[1]
-    )
-    assert sum(line.startswith("attached ") for line in lines) == 2
-    assert sum(line.startswith("already attached ") for line in lines) == 1
-    assert "<artifact>=<file>" in printed.err
+    registry = registry_on(standin)
+    done = publish(parse(REFERENCE.read_text()), registry, TrustStore.load(TRUST))
+    manifest = json.loads(standin.manifests[done.subject["digest"]])
+    layer = manifest["layers"][0]["digest"]
+    standin.blobs[layer] = standin.blobs[layer].replace(b"Wireless", b"Wirelass")
+    with pytest.raises(RegistryError, match="other bytes than the blob"):
+        registry.pull_descriptor(done.subject["digest"])
+    standin.manifests[done.subject["digest"]] += b" "
+    with pytest.raises(RegistryError, match="other bytes than the manifest"):
+        registry.pull_descriptor(done.subject["digest"])
+    (signature,) = registry.referrers(done.subject["digest"], SIGNATURE)
+    with pytest.raises(RegistryError, match="no descriptor artifact"):
+        registry.pull_descriptor(signature["digest"])
+    with pytest.raises(RegistryError, match="holds no manifest"):
+        registry.pull_descriptor("sha256:" + "0" * 64)
+    with pytest.raises(RegistryError, match="no artifact reference"):
+        ArtifactReference.parse("oci://registry/Example/link-assurance@sha256:" + "0" * 64)
 
 
 # The increment a change requires

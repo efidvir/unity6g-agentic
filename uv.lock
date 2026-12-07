@@ -1949,6 +1949,7 @@ source = { editable = "services/catalog" }
 dependencies = [
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pyyaml" },
     { name = "rfc8785" },
     { name = "u6g" },
@@ -1959,6 +1960,7 @@ dependencies = [
 requires-dist = [
     { name = "cryptography", specifier = ">=44" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "rfc8785", specifier = ">=0.1" },
     { name = "u6g", editable = "runtime/python" },

@@ -1,17 +1,24 @@
-"""The commands of the descriptor toolchain:
+"""The commands of the descriptor toolchain (specification Section 4.4 and Annex F.13):
 
-u6g descriptor lint <descriptor> --catalog <dir> [--trust <file>] [--sarif <file>] [--format text|sarif]
-u6g descriptor resolve <descriptor> --catalog <dir>
-u6g descriptor sign <descriptor> (--key <jwk file> | --transit <address> --transit-key <name> --kid <kid>)
-u6g descriptor verify <descriptor> --trust <file>
+u6g descriptor lint <descriptor> --catalog <url|dir> [--trust <file>] [--sarif <file>] [--format text|sarif]
+u6g descriptor resolve <descriptor> --catalog <url|dir>
+u6g descriptor sign <descriptor> --key <openbao://<mount>/keys/<name> | jwk file> [--out <file>]
+u6g descriptor verify <descriptor | oci://<registry>/<publisher>/<name>@sha256:<hex>> --trust <file>
 u6g descriptor keygen --kid <kid> --out <jwk file>
 u6g descriptor diff <old descriptor> <new descriptor>
-u6g publish <descriptor> --registry <url> --repository <name> --trust <file> [--sbom <artifact>=<file>] ...
+u6g publish <dir | descriptor> --registry <registry> --catalog <url> --trust <file>
+            [--sbom <artifact>=<file>]...
 
-The catalog is the catalog as code (--catalog) or an AI/ML domain's signed snapshot, offline (--snapshot with
---snapshot-signature and --snapshot-key). lint exits 1 when it finds a violation; sign writes the content hash
-and the signature into the descriptor's source, leaving every other byte as written. The transit signer's
-token comes from the environment, BAO_TOKEN, as OpenBao's own clients take it."""
+The catalog is an AI/ML domain's catalog service (--catalog <url>), the catalog as code (--catalog <dir>), or
+a signed snapshot, offline (--snapshot with --snapshot-signature and --snapshot-key). lint exits 1 when it
+finds a violation; resolve prints each reference with its kind and digest; sign writes the content hash and
+the signature into the descriptor's source, leaving every other byte as written. A key of OpenBao's transit
+engine is reached at BAO_ADDR with the token in BAO_TOKEN, as OpenBao's own clients take them.
+
+u6g publish takes an agent's directory, whose agent file (u6g-agent.yaml) names the descriptor, or which holds
+descriptor.yaml, or the descriptor itself. It publishes in the repository <publisher>/<descriptor-name> of the
+registry, https://<registry> unless --plain-http or a URL with its scheme says otherwise, then registers the
+version in the catalog."""
 
 import argparse
 import json
@@ -20,33 +27,34 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from u6g_catalog.oci import ArtifactReference, Registry, RegistryError, registry_url
 
-from u6g_cli.descriptor.catalog import CatalogError, CatalogView
+from u6g_cli.descriptor.catalog import CatalogError, CatalogService, CatalogView
 from u6g_cli.descriptor.diff import diff
 from u6g_cli.descriptor.document import DocumentError, load
 from u6g_cli.descriptor.integrity import (
     IntegrityError,
-    LocalSigner,
-    Signer,
-    TransitSigner,
     TrustStore,
     private_jwk,
     public_jwk,
     sign,
+    signer_for,
     verify,
 )
 from u6g_cli.descriptor.lint import lint
-from u6g_cli.descriptor.oci import Registry, RegistryError
-from u6g_cli.descriptor.publish import PublishError, publish
+from u6g_cli.descriptor.publish import PublishError, publish, repository
 from u6g_cli.descriptor.rules import references
 
 ERRORS = (CatalogError, DocumentError, IntegrityError, PublishError, RegistryError)
+AGENT_FILE = "u6g-agent.yaml"
+DESCRIPTOR_FILE = "descriptor.yaml"
 
 
 def _catalog(args: argparse.Namespace) -> CatalogView:
     if args.catalog is not None:
-        return CatalogView.from_directory(Path(args.catalog))
+        return CatalogView.at(args.catalog)
     if args.snapshot is not None:
         if args.snapshot_signature is None or args.snapshot_key is None:
             raise CatalogError("a snapshot comes with its signature and the AI/ML domain's key")
@@ -54,7 +62,7 @@ def _catalog(args: argparse.Namespace) -> CatalogView:
         return CatalogView.from_snapshot(
             Path(args.snapshot).read_bytes(), signature, Path(args.snapshot_key).read_bytes()
         )
-    raise CatalogError("name the catalog: --catalog <dir>, or --snapshot with its signature and key")
+    raise CatalogError("name the catalog: --catalog <url|dir>, or --snapshot with its signature and key")
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
@@ -75,29 +83,19 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     catalog = _catalog(args)
     unresolved = 0
     for at, ref in references(document.value):
-        entry = catalog.get(ref)
-        if entry is None:
+        found = catalog.resolve(ref)
+        if found is None:
             unresolved += 1
             print(f"{at}: {ref} does not resolve")
         else:
-            print(f"{at}: {ref} {entry.get('kind')}{' (deprecated)' if entry.get('deprecated') else ''}")
+            deprecated = " (deprecated)" if found.get("deprecated") else ""
+            print(f"{at}: {ref} {found.get('kind')} {found.get('digest')}{deprecated}")
     print(
         f"{unresolved} of the references do not resolve in {catalog.source}"
         if unresolved
         else f"every reference resolves in {catalog.source}"
     )
     return 1 if unresolved else 0
-
-
-def _signer(args: argparse.Namespace) -> Signer:
-    if args.key is not None:
-        return LocalSigner.load(Path(args.key))
-    if args.transit is not None:
-        token = os.environ.get("BAO_TOKEN")
-        if not token or not args.transit_key or not args.kid:
-            raise IntegrityError("the transit signer takes --transit-key, --kid and the token in BAO_TOKEN")
-        return TransitSigner(args.kid, args.transit, args.transit_key, token, mount=args.transit_mount)
-    raise IntegrityError("name the key: --key <jwk file>, or --transit <address> with its key")
 
 
 INTEGRITY_VALUE = (
@@ -125,7 +123,7 @@ def write_integrity(text: str, signed: dict[str, Any]) -> str:
 def cmd_sign(args: argparse.Namespace) -> int:
     path = Path(args.descriptor)
     document = load(path)
-    signed = sign(document.value, _signer(args))
+    signed = sign(document.value, signer_for(args.key))
     text = write_integrity(path.read_text(), signed)
     out = Path(args.out) if args.out else path
     out.write_text(text)
@@ -134,8 +132,18 @@ def cmd_sign(args: argparse.Namespace) -> int:
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
-    document = load(Path(args.descriptor))
-    kid = verify(document.value, TrustStore.load(Path(args.trust)))
+    trust = TrustStore.load(Path(args.trust))
+    if args.ref.startswith("oci://"):
+        reference = ArtifactReference.parse(args.ref)
+        url = registry_url(reference.registry, args.plain_http)
+        password = os.environ.get("U6G_REGISTRY_PASSWORD") if args.username else None
+        with Registry(url, reference.repository, username=args.username, password=password) as registry:
+            value = registry.pull_descriptor(reference.digest)
+        kid = verify(value, trust)
+        print(f"verified {reference}: {value['integrity']['contentHash']}, signed with {kid}")
+        return 0
+    document = load(Path(args.ref))
+    kid = verify(document.value, trust)
     print(f"verified: {document.value['integrity']['contentHash']}, signed with {kid}")
     return 0
 
@@ -162,9 +170,28 @@ def cmd_diff(args: argparse.Namespace) -> int:
     return 0 if satisfied else 1
 
 
+def descriptor_in(path: Path) -> Path:
+    """The descriptor of an agent's directory: the one its agent file names, or its descriptor.yaml; a file is
+    the descriptor itself."""
+    if not path.is_dir():
+        return path
+    agent_file = path / AGENT_FILE
+    if agent_file.is_file():
+        try:
+            named = yaml.safe_load(agent_file.read_text())
+        except yaml.YAMLError as err:
+            raise PublishError(f"{agent_file}: {err}") from err
+        descriptor = named.get("descriptor") if isinstance(named, dict) else None
+        if not isinstance(descriptor, str):
+            raise PublishError(f"{agent_file} names no descriptor")
+        return agent_file.parent / descriptor
+    if (path / DESCRIPTOR_FILE).is_file():
+        return path / DESCRIPTOR_FILE
+    raise PublishError(f"{path} holds neither an agent file {AGENT_FILE} nor {DESCRIPTOR_FILE}")
+
+
 def cmd_publish(args: argparse.Namespace) -> int:
-    path = Path(args.descriptor)
-    document = load(path)
+    document = load(descriptor_in(Path(args.dir)))
     sboms = {}
     for item in args.sbom or []:
         name, _, file = item.partition("=")
@@ -172,35 +199,34 @@ def cmd_publish(args: argparse.Namespace) -> int:
             raise PublishError(f"a bill of materials is given as <artifact>=<file>: {item!r}")
         sboms[name] = Path(file).read_bytes()
     provenance = Path(args.provenance).read_bytes() if args.provenance else None
+    trust = TrustStore.load(Path(args.trust))
+    url = args.registry if "://" in args.registry else registry_url(args.registry, args.plain_http)
     password = os.environ.get("U6G_REGISTRY_PASSWORD") if args.username else None
-    registry = Registry(args.registry, args.repository, username=args.username, password=password)
-    try:
-        done = publish(
-            document,
-            path.read_bytes(),
-            registry,
-            TrustStore.load(Path(args.trust)),
-            sboms=sboms,
-            provenance=provenance,
-        )
-    finally:
-        registry.close()
-    print(f"published {done.reference} as {done.subject['digest']}")
+    with Registry(url, repository(document.value), username=args.username, password=password) as registry:
+        done = publish(document, registry, trust, sboms=sboms, provenance=provenance)
+    print(f"published {done.artifact}, tagged {done.tag}")
     for referrer in done.attached:
         print(f"attached {referrer['artifactType']} {referrer['digest']}")
     for referrer in done.kept:
         print(f"already attached {referrer['artifactType']} {referrer['digest']}")
+    identity = document.value["identity"]
+    with CatalogService(args.catalog) as catalog:
+        added, record = catalog.register(str(identity["id"]), str(identity["version"]), str(done.artifact))
+    state = "registered" if added else "already registered"
+    print(f"{state} {record['id']}@{record['version']} in {args.catalog} on {record['registered']}")
     return 0
 
 
 def register(commands: Any) -> None:
     descriptor = commands.add_parser(
-        "descriptor", help="the descriptor toolchain: lint, resolve, sign, verify"
+        "descriptor", help="the descriptor toolchain: lint, resolve, sign, verify, keygen, diff"
     )
     sub = descriptor.add_subparsers(dest="descriptor_command")
 
     def catalog_options(parser: argparse.ArgumentParser) -> None:
-        parser.add_argument("--catalog", help="the catalog as code, a directory")
+        parser.add_argument(
+            "--catalog", help="an AI/ML domain's catalog service, a URL, or the catalog as code"
+        )
         parser.add_argument("--snapshot", help="an AI/ML domain's signed snapshot of its catalog")
         parser.add_argument("--snapshot-signature", help="the snapshot's signature, JSON")
         parser.add_argument("--snapshot-key", help="the AI/ML domain's public key, PEM")
@@ -213,24 +239,26 @@ def register(commands: Any) -> None:
     lint_.add_argument("--format", choices=("text", "sarif"), default="text")
     lint_.set_defaults(handler=cmd_lint)
 
-    resolve = sub.add_parser("resolve", help="every catalog reference against a catalog")
+    resolve = sub.add_parser("resolve", help="every catalog reference to its kind and digest")
     resolve.add_argument("descriptor")
     catalog_options(resolve)
     resolve.set_defaults(handler=cmd_resolve)
 
     sign_ = sub.add_parser("sign", help="the content hash and the publisher's detached signature")
     sign_.add_argument("descriptor")
-    sign_.add_argument("--key", help="a private key, a JWK file (development and tests)")
-    sign_.add_argument("--transit", help="OpenBao's address, whose transit engine holds the key")
-    sign_.add_argument("--transit-key", help="the transit engine's key")
-    sign_.add_argument("--transit-mount", default="transit", help="the transit engine's mount")
-    sign_.add_argument("--kid", help="the key's identity in the trust store")
+    sign_.add_argument(
+        "--key", required=True, help="openbao://<mount>/keys/<name>, or a JWK file (development and tests)"
+    )
     sign_.add_argument("--out", help="write the signed descriptor here; default: in place")
     sign_.set_defaults(handler=cmd_sign)
 
     verify_ = sub.add_parser("verify", help="the content hash and the signature against the trust store")
-    verify_.add_argument("descriptor")
+    verify_.add_argument(
+        "ref", help="a descriptor's file, or a published one: oci://<registry>/<repository>@<digest>"
+    )
     verify_.add_argument("--trust", required=True, help="the trust store of the publishers' keys, JSON")
+    verify_.add_argument("--plain-http", action="store_true", help="reach the registry in plain HTTP")
+    verify_.add_argument("--username", help="the registry's user; the password in U6G_REGISTRY_PASSWORD")
     verify_.set_defaults(handler=cmd_verify)
 
     keygen = sub.add_parser("keygen", help="a new Ed25519 key, private JWK to a file, public JWK printed")
@@ -244,16 +272,20 @@ def register(commands: Any) -> None:
     diff_.set_defaults(handler=cmd_diff)
 
     publish_ = commands.add_parser(
-        "publish", help="the signed descriptor and its referrers to an OCI registry"
+        "publish",
+        help="the signed descriptor and its referrers to an OCI registry, its version to the catalog",
     )
-    publish_.add_argument("descriptor")
-    publish_.add_argument("--registry", required=True, help="the registry, https://host[:port]")
-    publish_.add_argument("--repository", required=True, help="the repository, for example descriptors/<id>")
+    publish_.add_argument("dir", help="the agent's directory, or the descriptor")
+    publish_.add_argument("--registry", required=True, help="the registry: host[:port], or its URL")
+    publish_.add_argument(
+        "--catalog", required=True, help="the catalog service that registers the version, a URL"
+    )
     publish_.add_argument("--trust", required=True, help="the trust store the signature is verified against")
     publish_.add_argument("--sbom", action="append", help="<artifact>=<file>, an SPDX bill of materials")
     publish_.add_argument("--provenance", help="the SLSA provenance, an in-toto statement")
+    publish_.add_argument("--plain-http", action="store_true", help="reach the registry in plain HTTP")
     publish_.add_argument("--username", help="the registry's user; the password in U6G_REGISTRY_PASSWORD")
     publish_.set_defaults(handler=cmd_publish)
 
 
-__all__ = ["ERRORS", "register", "write_integrity"]
+__all__ = ["ERRORS", "descriptor_in", "register", "write_integrity"]

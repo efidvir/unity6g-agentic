@@ -109,7 +109,10 @@ The snapshot is a reproducible archive of the index and every file, so that its 
 catalog's content. `sign` and `verify` use Ed25519 over that digest. A development machine makes its own key
 pair with `keygen`; the private key stays out of the repository. `serve` exposes the index read-only:
 `/v1/resolve?ref=`, `/v1/entries`, `/v1/entries/<id>@<version>`, `/v1/latest/<id>`,
-`/v1/reason-codes/<code>` and `/v1/health`.
+`/v1/reason-codes/<code>` and `/v1/health`. With `--register <dir>` and `--trust <file>` it also keeps the
+register of published descriptor versions under `/v1/agents`, which `u6g publish` writes and which records a
+version once its artifact verifies and its references resolve in this catalog
+(`docs/design/descriptor-toolchain.md`, Registration in the catalog).
 
 ## What making it exact turned up
 

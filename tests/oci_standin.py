@@ -4,9 +4,10 @@ toolchain uses, in memory.
 - Blobs: HEAD and GET by digest; an upload begun with POST /blobs/uploads/ (202 and its Location) and ended
   with PUT on that location, ?digest=, which the registry checks.
 - Manifests: PUT by tag or digest, the digest the registry's own over the bytes; GET and HEAD by either; a
-  manifest whose blobs are missing is refused (400), as registries refuse it.
-- Referrers: GET /referrers/<digest>, an image index of the manifests whose subject is that digest, each with
-  its artifactType and annotations; filtered by ?artifactType=.
+  manifest whose blobs are missing is refused (400), as registries refuse it. Tags and manifests belong to
+  their repository; blobs are shared by digest.
+- Referrers: GET /referrers/<digest>, an image index of the repository's manifests whose subject is that
+  digest, each with its artifactType and annotations; filtered by ?artifactType=.
 - Optionally token authentication: 401 with a Bearer challenge naming the token service, which answers a
   token to the basic credentials given."""
 
@@ -39,7 +40,8 @@ class OciRegistry:
     def __init__(self, credentials: tuple[str, str] | None = None) -> None:
         self.blobs: dict[str, bytes] = {}
         self.manifests: dict[str, bytes] = {}
-        self.tags: dict[str, str] = {}
+        self.held: set[tuple[str, str]] = set()  # (repository, manifest digest)
+        self.tags: dict[tuple[str, str], str] = {}  # (repository, tag) -> manifest digest
         self.uploads: set[str] = set()
         self.credentials = credentials
         self.token = uuid.uuid4().hex
@@ -84,7 +86,7 @@ class OciRegistry:
             return Response(b"" if request.method == "HEAD" else self.blobs[ref], 200)
         if kind == "manifests":
             return self._manifest(request, name, ref, body)
-        return self._referrers(request, ref)
+        return self._referrers(request, name, ref)
 
     def _upload(self, request: Request, name: str, ref: str, body: bytes) -> Response:
         if request.method == "POST" and not ref:
@@ -112,24 +114,27 @@ class OciRegistry:
             if ref.startswith("sha256:") and ref != digest:
                 return JSONResponse({"errors": [{"code": "DIGEST_INVALID"}]}, 400)
             self.manifests[digest] = body
+            self.held.add((name, digest))
             if not ref.startswith("sha256:"):
-                self.tags[ref] = digest
+                self.tags[(name, ref)] = digest
             headers = {"Docker-Content-Digest": digest, "Location": f"/v2/{name}/manifests/{digest}"}
             if "subject" in value:
                 headers["OCI-Subject"] = value["subject"]["digest"]
             return Response(status_code=201, headers=headers)
-        digest = self.tags.get(ref, ref)
-        if digest not in self.manifests:
+        digest = self.tags.get((name, ref), ref)
+        if (name, digest) not in self.held:
             return JSONResponse({"errors": [{"code": "MANIFEST_UNKNOWN"}]}, 404)
         content = b"" if request.method == "HEAD" else self.manifests[digest]
         return Response(content, 200, media_type=MANIFEST, headers={"Docker-Content-Digest": digest})
 
-    def _referrers(self, request: Request, subject: str) -> Response:
+    def _referrers(self, request: Request, name: str, subject: str) -> Response:
         if not self.referrers_api:
             return JSONResponse({"errors": [{"code": "NAME_UNKNOWN"}]}, 404)
         wanted = request.query_params.get("artifactType")
         found: list[dict[str, Any]] = []
         for digest, raw in sorted(self.manifests.items()):
+            if (name, digest) not in self.held:
+                continue
             value = json.loads(raw)
             if value.get("subject", {}).get("digest") != subject:
                 continue
