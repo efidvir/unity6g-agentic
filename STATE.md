@@ -30,8 +30,10 @@
   pods. / stays short of space, and IT has a text for it. The laptop session's review of the three checks at
   93e0ca8, nine agents with skeptics and a critic, found that all three would fail on faults of the platform's
   code and asked for one new commit before the image is built; this session fixed them (pull request #20) and
-  answers in to-laptop/0007 (written on 2026-12-07, the laptop unreachable the day before). Efi's word for the
-  image's downloads and the three checks came on 2026-12-07 at 14:14 and went to the laptop in to-laptop/0008
+  answers in to-laptop/0007 (written on 2026-12-07, the laptop unreachable the day before). to-laptop/0008
+  read the owner's word of 14:14 as the go-ahead for the image's downloads and the three checks, and
+  to-laptop/0009 corrects it: that word approved two change requests and the image's one new package (decision
+  log), and the image at cb57e41 and the checks wait for the owner's go-ahead, given at the laptop
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
@@ -93,7 +95,7 @@
   u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as
   referrers. The reference descriptor lints clean after three corrections lint found (its operating mode, the
   source of its modulation, its signature), and a mutated corpus triggers every rule. The registration of a
-  published version in the catalog and init follow
+  published version in the catalog follows (pull request #22), and init (pull request #25)
 - The lab checks after the review are on branch item-0.7-lab-checks (pull request #20, stacked on #19): the
   stream check's consumer subscribes to its topic; the proxy awaits the controller for upstreamTimeoutSeconds;
   the source adapter's KPIs each carry a link identity of their own, each session draws its window, and a KPI the
@@ -128,9 +130,16 @@
   observability/ holds the Collector's configurations with tail sampling, the recording and alerting rules, the
   domain overview and agent detail dashboards. Observations and insights carry their trace context in their
   envelopes (a change request below)
-- Next: the laptop session builds the image at pull request #20's commit and runs the three checks with the
-  owner's go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
-  VerifyRead; u6g descriptor init from the tuple specification template; work item 1.1 on the lab node; the
+- u6g descriptor init is on branch item-0.5-init (pull request #25, stacked on #24): it drafts the agent
+  directory's descriptor.yaml from the functional specification, a workbook in a template of the toolchain's own
+  (a change request below, by the owner's word of 2026-12-07); u6g descriptor init --template writes the
+  template from the descriptor's schema. Each field comes from its row alone; each required field the workbook
+  leaves empty is null and marked to fill ([FW] 9.2); the draft names the workbook by its digest and leaves the
+  content hash and the signature to sign. The reference agent's workbook drafts its descriptor, which signs and
+  lints clean
+- Next: the laptop session builds the image at pull request #20's commit and runs the three checks, once the
+  owner gives it the go-ahead; the base image's digest it reports is pinned; the reference
+  agent's run on the lab, with VerifyRead; work item 1.1 on the lab node; the
   model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster
   under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
@@ -142,7 +151,7 @@
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
 | 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. After the laptop session's review (pull request #20): the proxy awaits the controller for upstreamTimeoutSeconds, a test through its process's serve() showing it; the check, 15 checks, removes its objects by identity straight through the northbound interface and checks that none is left, refuses objects it finds before its setup, needs the context and topology admin, configures only the check's own radios and handles SIGTERM; the image u6g.local/faultproxy with its base by digest and its build backend locked; the proxy's NetworkPolicy. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
-| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The catalog's radio metrics name the monitoring component's source kind in their next versions, with the contract link-observation@2.2.0 and the reference descriptor 1.4.1 on them (pull request #21). u6g publish <dir> in the specification's artifact form registers the version in the catalog's register of published versions, which checks the artifact by its digest, its schema, identity, repository, content hash, signature and references; sign by openbao://<mount>/keys/<name>; verify of a published artifact; resolve and lint against the catalog service; 108 tests with property tests naming [FW] 3.5.16 and 3.5.19 (pull request #22). u6g publisher create: the signing key, policy and entity of a publisher in OpenBao, and its entry of the key registry; a key verifies its own publisher's descriptors alone; 9 tests, a property test naming [FW] 3.5.16 (pull request #23). init follows | 2026-12-07 |
+| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The catalog's radio metrics name the monitoring component's source kind in their next versions, with the contract link-observation@2.2.0 and the reference descriptor 1.4.1 on them (pull request #21). u6g publish <dir> in the specification's artifact form registers the version in the catalog's register of published versions, which checks the artifact by its digest, its schema, identity, repository, content hash, signature and references; sign by openbao://<mount>/keys/<name>; verify of a published artifact; resolve and lint against the catalog service; 108 tests with property tests naming [FW] 3.5.16 and 3.5.19 (pull request #22). u6g publisher create: the signing key, policy and entity of a publisher in OpenBao, and its entry of the key registry; a key verifies its own publisher's descriptors alone; 9 tests, a property test naming [FW] 3.5.16 (pull request #23). u6g descriptor init: the draft of the descriptor from the functional specification, a workbook in the toolchain's template, which init --template writes from the schema (a change request); each field from its row alone, each required field left empty marked to fill, the workbook named by its digest; the workbook read and written with the standard library; the reference agent's workbook drafts its descriptor, which signs and lints clean; 31 tests, property tests naming [FW] 3.4 and 9.2 (pull request #25) | 2026-12-07 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
@@ -424,6 +433,19 @@
   cargo test passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.15-observability at bb3cb02 (run 47817387670)
   and on pull request #24 (run 47817440550)
+- 2026-12-07, branch item-0.5-init (stacked on item-1.15-observability): tests/test_descriptor_init.py -> 31
+  passed (the template's rows, one per field a contributor fills, on the sheet of its part and in its group, read
+  back as written, its bytes the same at each writing; the blank template drafts the 21 required fields to fill
+  and nothing else, which lint's schema check finds with the two values sign writes;
+  test_fw_3_4_the_reference_agents_functional_specification_drafts_its_descriptor, 256 values, signed and
+  linted clean; test_fw_9_2_a_field_of_the_draft_comes_from_its_row_alone over 40 generated workbooks; eighteen
+  refusals with their sheet and row; cells as spreadsheet applications save them, and files that hold no
+  workbook; the command and sign on its draft). Checked by hand in this session: the reference agent's workbook
+  saved again by LibreOffice 24.2 drafts alike, and a template filled with openpyxl 3.1.5 with numbers,
+  booleans, a date and a formula is read as the tests expect. make check -> pre-commit all hooks passed, mypy
+  strict no issues in 160 source files, pytest 1389 passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.5-init at 25ba0e5 (run 47824198244) and on
+  pull request #25 (run 47824252499)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1041,6 +1063,30 @@
   intent's formed time to the controller's acknowledgement of the change verification confirmed, which the
   Actuator now records; the loop time waits for the intent to carry the event time of its earliest observation
   (source: implementation)
+- 2026-12-07 Change request: the functional specification's template is the toolchain's own, by the owner's word
+  of 2026-12-07 ("use your own template"); the owner has no workbook named "Functional Specifications v7", which
+  [INST] 1.5 Section 21.2 keeps as the template. u6g descriptor init --template <file> writes it from the
+  descriptor's schema, as the tuple specification template of [FW] 3.4: the sheets Guide; Agent, the
+  descriptor's fields outside the four capabilities; Objectives, one row per objective (KPI, Direction, Target,
+  Window, At-risk margin, Rank); and MS, AE, DE and ACT, each capability's fields in the groups of [FW] 3.4,
+  Role (tuple), Placement (deployment), Inputs, Processing and Outputs (functions), Configurable parameters, and
+  Non-functional requirements (capabilityLatencyP99, failurePolicy). A row's Field is the path of the field it
+  fills (functions.ms.sources[0].kind, functions.ms.windows.default), its Value text, or a list or an object in
+  YAML's flow form; an objective's Target is a number, an object or the moment it is bound. u6g descriptor init
+  --from-workbook <file> -o <dir> writes <dir>/descriptor.yaml as a new file: each field from its row alone,
+  each required field the workbook leaves empty null with the comment "to fill" and an object it requires with
+  its own required fields to fill ([FW] 9.2), identity.functionalSpecification the workbook's path from the
+  directory and the SHA-256 digest of its bytes, the content hash and the signature null on lines of their own
+  for sign. A workbook holding anything init cannot place is refused with every problem, each with its sheet and
+  row, and nothing written. The workbook is read and written with Python's standard library, so the toolchain
+  takes no new dependency (source: the owner's word and implementation, for the owner's approval) [refines:
+  Section 4.4 and Annex F.13, u6g descriptor init]
+- 2026-12-07 The owner approves the two change requests of 2026-12-07 above, the catalog's register of published
+  descriptor versions and the trace context in the envelopes of observations and insights, and the image's one
+  new package, opentelemetry-api 1.45.2, for the images built from bb3cb02 on: "Yes, both approved", by voice at
+  14:14, in answer to those two questions. This session first read it as the go-ahead for the image at cb57e41
+  and the three checks (to-laptop/0008) and corrected that in to-laptop/0009; those wait for the owner's
+  go-ahead, given at the laptop
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1063,3 +1109,5 @@
   until the specification settles a source kind's record
 - schemas/catalog/*.schema.json, the ten kinds of catalog entry, stand in for [IMPL] Annex B until work item
   D.3; their source is [FW] Section 3.6 and guide Section 11.4
+- The functional specification's template, the workbook u6g descriptor init --template writes
+  (cli/u6g_cli/descriptor/workbook.py), until the specification settles the template of [FW] 3.4

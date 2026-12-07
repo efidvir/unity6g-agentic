@@ -3,7 +3,7 @@
 u6g run --replay <file> [--agent <dir or agent file>] [--state <url>] [--show <kinds>] [--json <file>]
 u6g test --conformance [--agent ...] [--replay <file>] [--state <url>] [--json <file>]
 u6g agent new --capability <cap> --technique <technique> [--package <name>] [--out <dir>]
-u6g descriptor lint|resolve|sign|verify|keygen|diff ..., u6g publish (u6g_cli.descriptor.commands)
+u6g descriptor init|lint|resolve|sign|verify|keygen|diff ..., u6g publish (u6g_cli.descriptor.commands)
 u6g publisher create <org> --trust-domain <domain> (u6g_cli.publisher)"""
 
 import argparse

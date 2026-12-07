@@ -1,5 +1,7 @@
 """The commands of the descriptor toolchain (specification Section 4.4 and Annex F.13):
 
+u6g descriptor init --from-workbook <file> -o <dir>
+u6g descriptor init --template <file>
 u6g descriptor lint <descriptor> --catalog <url|dir> [--trust <file>] [--sarif <file>] [--format text|sarif]
 u6g descriptor resolve <descriptor> --catalog <url|dir>
 u6g descriptor sign <descriptor> --key <openbao://<mount>/keys/<name> | jwk file> [--out <file>]
@@ -8,6 +10,10 @@ u6g descriptor keygen --kid <kid> --out <jwk file>
 u6g descriptor diff <old descriptor> <new descriptor>
 u6g publish <dir | descriptor> --registry <registry> --catalog <url> --trust <file>
             [--sbom <artifact>=<file>]...
+
+init drafts the descriptor of an agent's directory, its descriptor.yaml, from the agent's functional
+specification, a workbook in the template init --template writes; it exits 1 when the workbook holds anything
+it cannot place, each with its sheet and row (u6g_cli.descriptor.workbook).
 
 The catalog is an AI/ML domain's catalog service (--catalog <url>), the catalog as code (--catalog <dir>), or
 a signed snapshot, offline (--snapshot with --snapshot-signature and --snapshot-key). lint exits 1 when it
@@ -24,6 +30,7 @@ import argparse
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -46,8 +53,10 @@ from u6g_cli.descriptor.integrity import (
 from u6g_cli.descriptor.lint import lint
 from u6g_cli.descriptor.publish import PublishError, publish, repository
 from u6g_cli.descriptor.rules import references
+from u6g_cli.descriptor.workbook import InitError, SpecificationError, write_draft, write_template
+from u6g_cli.descriptor.xlsx import WorkbookError
 
-ERRORS = (CatalogError, DocumentError, IntegrityError, PublishError, RegistryError)
+ERRORS = (CatalogError, DocumentError, InitError, IntegrityError, PublishError, RegistryError, WorkbookError)
 AGENT_FILE = "u6g-agent.yaml"
 DESCRIPTOR_FILE = "descriptor.yaml"
 
@@ -63,6 +72,33 @@ def _catalog(args: argparse.Namespace) -> CatalogView:
             Path(args.snapshot).read_bytes(), signature, Path(args.snapshot_key).read_bytes()
         )
     raise CatalogError("name the catalog: --catalog <url|dir>, or --snapshot with its signature and key")
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    if args.template is not None:
+        write_template(Path(args.template))
+        print(f"wrote the template of the functional specification to {args.template}")
+        return 0
+    if args.out is None:
+        raise InitError("init takes the agent's directory: --from-workbook <file> -o <dir>")
+    try:
+        draft, target = write_draft(Path(args.from_workbook), Path(args.out))
+    except SpecificationError as err:
+        for problem in err.problems:
+            print(f"{args.from_workbook}: {problem}", file=sys.stderr)
+        count = len(err.problems)
+        print(
+            f"{count} problem{'s' if count != 1 else ''} in {args.from_workbook}; nothing written",
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        f"drafted {target} from {args.from_workbook}: {draft.filled} values from the workbook, "
+        f"{len(draft.to_fill)} fields to fill"
+    )
+    for at in draft.to_fill:
+        print(f"to fill: {at}")
+    return 0
 
 
 def cmd_lint(args: argparse.Namespace) -> int:
@@ -219,9 +255,24 @@ def cmd_publish(args: argparse.Namespace) -> int:
 
 def register(commands: Any) -> None:
     descriptor = commands.add_parser(
-        "descriptor", help="the descriptor toolchain: lint, resolve, sign, verify, keygen, diff"
+        "descriptor", help="the descriptor toolchain: init, lint, resolve, sign, verify, keygen, diff"
     )
     sub = descriptor.add_subparsers(dest="descriptor_command")
+
+    init = sub.add_parser("init", help="a draft of the descriptor from the agent's functional specification")
+    source = init.add_mutually_exclusive_group(required=True)
+    source.add_argument(
+        "--from-workbook",
+        metavar="FILE",
+        help="the functional specification, a workbook (.xlsx) in the template",
+    )
+    source.add_argument(
+        "--template", metavar="FILE", help="write the template of the functional specification to a new file"
+    )
+    init.add_argument(
+        "-o", "--out", metavar="DIR", help="the agent's directory; the draft is its descriptor.yaml"
+    )
+    init.set_defaults(handler=cmd_init)
 
     def catalog_options(parser: argparse.ArgumentParser) -> None:
         parser.add_argument(
