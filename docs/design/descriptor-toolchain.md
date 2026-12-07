@@ -2,41 +2,46 @@
 
 The specification's item 0.5 is done when the reference descriptor lints clean, a mutated corpus triggers every
 rule group with SARIF output, sign and verify round trip, and publication works with referrers. The toolchain
-holds `u6g descriptor lint`, `resolve`, `sign`, `verify`, `keygen` and `diff`, and `u6g publish`; `init` and
-the registration of a published version in the catalog follow.
+holds `u6g descriptor lint`, `resolve`, `sign`, `verify`, `keygen` and `diff`, and `u6g publish`, which
+publishes the descriptor and registers its version in the catalog; `init` follows.
 
 | Piece | Where |
 | --- | --- |
 | the descriptor as read, with the line and column of each node | `cli/u6g_cli/descriptor/document.py` |
-| the catalog, as code or a signed snapshot | `cli/u6g_cli/descriptor/catalog.py` |
+| the catalog: its service, the catalog as code or a signed snapshot | `cli/u6g_cli/descriptor/catalog.py` |
 | the rules of [FW] 3.5.18 | `cli/u6g_cli/descriptor/rules.py` |
 | lint, its text and its SARIF | `cli/u6g_cli/descriptor/lint.py` |
-| the content hash, the signature, the signers, the trust store | `cli/u6g_cli/descriptor/integrity.py` |
+| the content hash, the trust store and verification, shared by every party | `runtime/python/u6g/integrity.py` |
+| the signature and the signers | `cli/u6g_cli/descriptor/integrity.py` |
 | the increment a change requires | `cli/u6g_cli/descriptor/diff.py` |
-| the client of the OCI distribution API | `cli/u6g_cli/descriptor/oci.py` |
+| the client of the OCI distribution API, and the artifact's names | `services/catalog/u6g_catalog/oci.py` |
 | publication with referrers | `cli/u6g_cli/descriptor/publish.py` |
+| the catalog's register of published versions | `services/catalog/u6g_catalog/register.py` |
 | the commands | `cli/u6g_cli/descriptor/commands.py` |
 | the example trust store | `examples/contracts/keys/publishers.json` |
-| the tests | `tests/test_descriptor_toolchain.py` |
+| the tests | `tests/test_descriptor_toolchain.py`, `tests/test_registration.py` |
 
 ## The commands
 
 ```text
-u6g descriptor lint <descriptor> --catalog <dir> [--trust <file>] [--sarif <file>] [--format text|sarif]
-u6g descriptor resolve <descriptor> --catalog <dir>
+u6g descriptor lint <descriptor> --catalog <url|dir> [--trust <file>] [--sarif <file>] [--format text|sarif]
+u6g descriptor resolve <descriptor> --catalog <url|dir>
+u6g descriptor sign <descriptor> --key openbao://<mount>/keys/<name>    (BAO_ADDR, BAO_TOKEN)
 u6g descriptor sign <descriptor> --key <jwk file>
-u6g descriptor sign <descriptor> --transit <address> --transit-key <name> --kid <kid>    (BAO_TOKEN)
-u6g descriptor verify <descriptor> --trust <file>
+u6g descriptor verify <descriptor | oci://<registry>/<publisher>/<name>@sha256:<hex>> --trust <file>
+            [--plain-http] [--username <user>]    (U6G_REGISTRY_PASSWORD)
 u6g descriptor keygen --kid <kid> --out <jwk file>
 u6g descriptor diff <old descriptor> <new descriptor>
-u6g publish <descriptor> --registry <url> --repository <name> --trust <file> [--sbom <artifact>=<file>]...
-            [--provenance <file>] [--username <user>]    (U6G_REGISTRY_PASSWORD)
+u6g publish <dir | descriptor> --registry <registry> --catalog <url> --trust <file>
+            [--sbom <artifact>=<file>]... [--provenance <file>] [--plain-http] [--username <user>]
 ```
 
-The catalog is the catalog as code, or an AI/ML domain's signed snapshot offline (`--snapshot`,
-`--snapshot-signature`, `--snapshot-key`), verified before its index is read. A catalog that builds with findings
-is refused. `lint` exits 0 when it finds nothing, 1 with violations, 2 when it cannot run; `resolve` exits 1 when
-a reference does not resolve.
+The catalog is an AI/ML domain's catalog service by its URL, the catalog as code, or an AI/ML domain's signed
+snapshot offline (`--snapshot`, `--snapshot-signature`, `--snapshot-key`), verified before its index is read. A
+catalog that builds with findings is refused. Against the service, `lint` asks for each entry and reason code it
+needs (`/v1/entries/{ref}`, `/v1/reason-codes/{code}`) and `resolve` resolves each reference
+(`/v1/resolve?ref=`). `lint` exits 0 when it finds nothing, 1 with violations, 2 when it cannot run; `resolve`
+prints each reference with the kind and digest of its entry, and exits 1 when a reference does not resolve.
 
 ## Lint
 
@@ -118,9 +123,14 @@ Ed25519 over the two. It verifies with the key the trust store registers under i
 domain (`ownership.trustDomain`). A trust store is JSON: `{"trustDomains": {"<domain>": {"keys": [<JWK>]}}}`,
 each key a JWK of kty OKP and crv Ed25519.
 
-`sign` writes the two values into the source and leaves every other byte as written. Its signer is a private
-JWK file, for development and tests, or a key of OpenBao's transit engine, which signs without the key leaving
-it: `POST /v1/<mount>/sign/<key>`, the token in `BAO_TOKEN`.
+`sign` writes the two values into the source and leaves every other byte as written. Its key is named as the
+specification's forms name a signing key, `openbao://<mount>/keys/<name>`, a key of OpenBao's transit engine,
+which signs without the key leaving it: `POST /v1/<mount>/sign/<name>` at `BAO_ADDR` with the token in
+`BAO_TOKEN`, as OpenBao's own clients take them; the key's name is the signature's kid. A path names a private JWK
+file, for development and tests.
+
+The verification is `u6g.integrity`'s, which the catalog uses when it registers a version and admission will
+use before any other check. `verify` takes a file or a published artifact, which it pulls by its digest.
 
 The reference descriptor is signed with a key made for it by `u6g descriptor keygen`, whose public part the
 example trust store registers for `unity6g.example` under `example-publisher`. The private part is kept nowhere:
@@ -145,21 +155,64 @@ one by that part.
 
 ## Publication
 
-`u6g publish` pushes a descriptor that verifies against the trust store to an OCI registry, speaking the
-distribution API v1.1 itself, with the token authentication registries such as Harbor ask for. Its artifacts are
-those ORAS writes, an image manifest with its artifactType, the empty configuration and its layers, so that ORAS
-and the registry read them alike.
+`u6g publish` takes an agent's directory, whose agent file (`u6g-agent.yaml`) names the descriptor, or which
+holds `descriptor.yaml`, or the descriptor itself. It pushes a descriptor that verifies against the trust store to
+an OCI registry, speaking the distribution API v1.1 itself, with the token authentication registries such as
+Harbor ask for, then registers its version in the catalog. Its artifacts are those ORAS writes, an image manifest
+with its artifactType, the empty configuration and its layers, so that ORAS and the registry read them alike.
+
+The descriptor artifact is the specification's form (Section 3.2):
+`oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex>`, in the repository of the publisher's organization
+and the last part of the descriptor's identity (`example/link-assurance` for `example.link-assurance`), named by
+its manifest's digest. The registry is reached over HTTPS, unless `--plain-http` or a URL with its scheme says
+otherwise.
 
 | Artifact | artifactType | Layer | Annotations |
 | --- | --- | --- | --- |
-| the descriptor, tagged with its version | `application/vnd.unity6g.agent.descriptor.v1` | the source as written, `application/vnd.unity6g.agent.descriptor.v1+yaml` | its identity, version and content hash |
-| its signature, a referrer | `application/vnd.unity6g.agent.descriptor.signature.v1` | the detached JWS, `application/jose` | the content hash and the key |
+| the descriptor, tagged with its version | `application/vnd.unity6g.agent-descriptor.v3+json` | the descriptor in RFC 8785's form, of the same media type | its identity, version and content hash |
+| its signature, a referrer | `application/vnd.unity6g.agent-descriptor.signature.v1` | the detached JWS, `application/jose` | the content hash and the key |
 | each bill of materials, a referrer | `application/spdx+json` | the SPDX document | the artifact it describes |
 | the provenance, a referrer | `application/vnd.in-toto+json` | the in-toto statement | the content hash |
 
-A published version is immutable: the tag of a version whose content hash differs is refused, and content
-written another way is the same version. A referrer already attached is left as it is. A registry without the
-referrers API is refused.
+The same descriptor is the same artifact, by the same digest, however it was written. A published version is
+immutable: the tag of a version whose content hash differs is refused. A version with build metadata is refused,
+as an OCI tag cannot hold it; so is a descriptor of another structure than 3.x, which the media type names. A
+referrer already attached is left as it is. A registry without the referrers API is refused. What the toolchain
+pulls by digest, a manifest or a blob, it checks against that digest.
+
+## Registration in the catalog
+
+The specification has `u6g publish` register the version in the catalog, and the catalog's interface is
+read-only; the register below fills that gap, as the change request of 2026-12-07 in STATE.md's decision log
+proposes. The catalog service keeps a register of published versions beside the type catalog, one file for each
+version, created once:
+
+```text
+PUT /v1/agents/{id}@{version}      {"artifact": "oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex>"}
+GET /v1/agents?publisher=&domain=  the registered versions
+GET /v1/agents/{id}                its versions, by SemVer's precedence, and the latest
+GET /v1/agents/{id}@{version}      the record: identity, version, kind, name, publisher, domain, trust domain,
+                                   artifact, content hash, kid, the time of the registration
+```
+
+The catalog records a version once it has checked, in this order, and answers with the status of the first
+check that fails:
+
+| Check | Refused with |
+| --- | --- |
+| the identity and the version are of their forms, without build metadata, and the reference is of its form | 400 |
+| the reference names a registry the catalog pulls from, one named when the service starts | 422 |
+| the register holds no other artifact for the version; the same artifact again is answered as it stands, 200 | 409 |
+| the registry answers | 502 |
+| the reference resolves to a descriptor artifact by its digest, one layer of the descriptor's media type | 422 |
+| the descriptor is valid against its schema, of the identity and version asked for, in its publisher's repository | 422 |
+| its content hash and its signature verify against the keys of its trust domain ([FW] 3.5.16) | 422 |
+| every catalog reference it makes resolves in this catalog ([FW] 3.6) | 422 |
+
+The full validity rules of [FW] 3.5.18 stay with `lint` before publication and with admission. The catalog pulls
+from the platform's registries alone, so that a registration sends no request to a host its caller names, and
+anonymously, as a public project of Harbor allows. `python -m u6g_catalog serve --index <index.json> --register
+<dir> --trust <file> --registry <host>... [--plain-http <host>]...` runs the service with its register.
 
 ## What lint found in the reference descriptor
 
@@ -185,12 +238,23 @@ referrers API is refused.
   commands.
 - `diff`: the increment of each kind of change, a version that satisfies it or not, and
   `test_fw_3_5_19_the_increment_is_the_largest_its_changes_require` over generated sets of changes.
-- Publication against a stand-in of an OCI registry (`tests/oci_standin.py`): the descriptor and its four
-  referrers, each naming it as its subject; a version published once; only a descriptor that verifies; the
-  registry's token authentication; a registry without the referrers API; `u6g publish` over TCP.
+- Signing keys named `openbao://<mount>/keys/<name>` against a stand-in of OpenBao, and keys named otherwise
+  refused.
+- Publication against a stand-in of an OCI registry (`tests/oci_standin.py`), which keeps each repository's tags
+  and manifests apart: the descriptor artifact in the specification's form and its four referrers, each naming it
+  as its subject; a version published once; what an artifact cannot carry; only a descriptor that verifies; the
+  registry's token authentication; a registry without the referrers API; what is pulled by digest checked against
+  it; `test_fw_3_5_16_a_descriptor_published_however_written_is_one_artifact` over generated orders of keys and
+  three ways of writing it.
+- Registration (`tests/test_registration.py`): a version registered once its checks pass, and the same artifact
+  answered as it stands without a pull; each refusal with its status, fourteen cases;
+  `test_fw_3_5_19_a_registered_version_is_immutable` over generated sequences of registrations; versions ordered
+  by SemVer's precedence; the service's routes; `u6g publish` over TCP against a registry and two catalog
+  services, one that registers and one that refuses, with `verify` of the published artifact and `resolve` and
+  `lint` against the service.
 
 ## What is left for item 0.5
 
-The registration of a published version in the catalog, with the registry of descriptors; `u6g descriptor init`;
-publication to the lab's registry. The catalog's radio metrics naming the monitoring component's source kind, and
-the reference descriptor moving to it (the decision of 2026-11-30).
+`u6g descriptor init`; publication to the lab's registry; the publishers' keys bound to their organizations when
+`u6g publisher create` comes; the caller's identity on the register's interface, with the policies of the
+platform's services.

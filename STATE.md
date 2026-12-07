@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-06, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-07, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -106,10 +106,19 @@
   contract link-observation@2.2.0 carries them, and the reference descriptor, 1.4.1, declares the source kind
   for its stream of KPIs, lints clean and is signed with a new key, its content hash pinned by the four runtime
   configurations; the agent and the tests follow
+- The registration of a published version in the catalog is on branch item-0.5-registration (pull request #22,
+  stacked on #21), with the toolchain in the specification's forms: u6g publish <dir> publishes the descriptor
+  artifact oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> of the media type
+  application/vnd.unity6g.agent-descriptor.v3+json and registers its version in the catalog service, which keeps
+  a register of published versions under /v1/agents and records a version once its artifact verifies and its
+  references resolve (a change request below, for the owner's approval); sign takes the key as
+  openbao://<mount>/keys/<name>; verify takes a published artifact; resolve and lint take the catalog service's
+  URL, resolve printing each reference's digest. The verification of a descriptor's integrity moves to
+  u6g.integrity, shared by the toolchain, the catalog and admission
 - Next: the laptop session builds the image at pull request #20's commit and runs the three checks with the
   owner's go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
-  VerifyRead; the registration of a published descriptor in the catalog and u6g descriptor init; work item 1.1
-  on the lab node; the model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster
+  VerifyRead; u6g descriptor init from the tuple specification template; work item 1.1 on the lab node; the
+  model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster
   under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
@@ -120,7 +129,7 @@
 | 0.3 | done | make check passes locally (Checks below) and in the pipeline: runs 45620156774 (push) and 45620208026 (pull request #3), both success; 26 tests, 8 of them property tests over generated condition trees: structure, declared operands, depth limit, results | 2026-11-25 |
 | 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. After the laptop session's review (pull request #20): the proxy awaits the controller for upstreamTimeoutSeconds, a test through its process's serve() showing it; the check, 15 checks, removes its objects by identity straight through the northbound interface and checks that none is left, refuses objects it finds before its setup, needs the context and topology admin, configures only the check's own radios and handles SIGTERM; the image u6g.local/faultproxy with its base by digest and its build backend locked; the proxy's NetworkPolicy. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-02 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
-| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The catalog's radio metrics name the monitoring component's source kind in their next versions, with the contract link-observation@2.2.0 and the reference descriptor 1.4.1 on them (pull request #21). The registration in the catalog and init follow | 2026-12-06 |
+| 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The catalog's radio metrics name the monitoring component's source kind in their next versions, with the contract link-observation@2.2.0 and the reference descriptor 1.4.1 on them (pull request #21). u6g publish <dir> in the specification's artifact form registers the version in the catalog's register of published versions, which checks the artifact by its digest, its schema, identity, repository, content hash, signature and references; sign by openbao://<mount>/keys/<name>; verify of a published artifact; resolve and lint against the catalog service; 108 tests with property tests naming [FW] 3.5.16 and 3.5.19 (pull request #22). init follows | 2026-12-07 |
 | 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
@@ -367,6 +376,16 @@
   strict no issues in 148 source files, pytest 1318 passed, cargo test passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-0.5-catalog-ms at f97fb4e (run 47668820378) and
   on pull request #21 (run 47668842009)
+- 2026-12-07, branch item-0.5-registration (stacked on item-0.5-catalog-ms): tests/test_descriptor_toolchain.py
+  -> 88 passed (the descriptor artifact in the specification's form with its four referrers; one artifact
+  however the descriptor was written, [FW] 3.5.16 over generated orders of keys; what an artifact cannot carry;
+  what is pulled by digest checked against it; keys named openbao://<mount>/keys/<name> and keys named otherwise
+  refused); tests/test_registration.py -> 20 passed (a version registered once its checks pass; fourteen
+  refusals, each with its status, a registry the catalog does not pull from among them; [FW] 3.5.19 over generated sequences of registrations; versions by SemVer's
+  precedence; the service's routes; u6g publish over TCP against a registry and two catalog services, one that
+  refuses, with verify of the published artifact and resolve and lint against the service). make check ->
+  pre-commit all hooks passed, mypy strict no issues in 151 source files, pytest 1343 passed, cargo test
+  passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -924,6 +943,35 @@
   source's name sdn-telemetry, which the agent's logic and the replay read, with the kind sdn-monitoring@1.0.0
   (source: the decision of 2026-11-30, carried out once lint checks a declared source against its metrics)
   [carries out: the source kind of 2026-12-02]
+- 2026-12-07 Change request: the catalog keeps a register of published descriptor versions. The specification
+  has u6g publish register the version in the catalog (Sections 4.4 and Annex F.13) and [FW] 3.4 registers a
+  descriptor in the catalog, while the catalog's interface of Section 6.5 is read-only and its ten kinds hold no
+  descriptor. The catalog service of an AI/ML domain gains PUT /v1/agents/{id}@{version} with {"artifact":
+  "oci://..."}, and GET /v1/agents, /v1/agents/{id} and /v1/agents/{id}@{version}. It pulls from the platform's
+  registries alone, named when it starts, and records a version once the reference names one of them and
+  resolves to a descriptor artifact by its digest, the artifact holds a descriptor
+  valid against its schema, of that identity and version, in the repository of its publisher, its content hash
+  and signature verify against the keys of its trust domain, and every catalog reference it makes resolves in
+  this catalog; the same artifact again is answered as it stands (200), another one for a registered version is
+  refused (409), and a recorded version stays as recorded ([FW] 3.5.19). The record holds the identity, version,
+  kind, name, publisher, domain, trust domain, artifact, content hash, kid and the time of the registration; u6g
+  agent instantiate will resolve <id>@<version> through it. The full validity rules stay with lint and admission.
+  Left for later: the publishers' keys bound to their organizations (u6g publisher create), the caller's identity
+  and the policies of Section 22 on the interface, credentials for pulls from a private project, and the register
+  across several AI/ML domains (source: implementation, for the owner's approval) [refines: Section 6.5]
+- 2026-12-07 The toolchain follows the specification's forms (Section 3.2, Annex F.13). The descriptor artifact
+  is oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex>, the manifest's digest, in the repository of
+  the publisher's organization and the last part of the identity; its type and its one layer's media type are
+  application/vnd.unity6g.agent-descriptor.v3+json, the layer the descriptor in RFC 8785's form, so one
+  descriptor is one artifact however it was written; a version with build metadata is refused, as an OCI tag
+  cannot hold it. u6g publish takes the agent's directory, whose agent file names the descriptor or which holds
+  descriptor.yaml, then --registry and --catalog; sign takes --key openbao://<mount>/keys/<name>, the key's name
+  its kid, at BAO_ADDR with the token in BAO_TOKEN, or a JWK file for development; verify takes a file or a
+  published artifact; resolve and lint take --catalog <url> as well as a directory, resolve printing the kind
+  and digest of each reference. The verification of a descriptor's integrity moves to u6g.integrity and the OCI
+  client to u6g_catalog.oci, shared by the toolchain, the catalog and admission (source: implementation)
+  [refines: u6g publish of 2026-12-02, whose descriptor artifact was application/vnd.unity6g.agent.descriptor.v1
+  with the YAML source]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

@@ -4,7 +4,11 @@ python -m u6g_catalog build <catalog_dir> --out <dir>     validate, index and ar
 python -m u6g_catalog keygen --out <dir>                  a signing key pair for a development machine
 python -m u6g_catalog sign <snapshot> --key <pem>         write <snapshot>.sig.json
 python -m u6g_catalog verify <snapshot> --pub <pem>       check <snapshot>.sig.json
-python -m u6g_catalog serve --index <index.json>          serve the index over REST
+python -m u6g_catalog serve --index <index.json> [--register <dir> --trust <file> --registry <host>...]
+                                                          serve the index over REST, and the register of
+                                                          published versions where one is named, pulling
+                                                          from the registries named (--plain-http <host>
+                                                          for one reached in plain HTTP)
 python -m u6g_catalog import-tfs <tfs_dir> --source <owner/repo@commit> --binding <entry.yaml>
                                                           write what TeraFlowSDN declares into a binding"""
 
@@ -89,11 +93,33 @@ def cmd_import_tfs(args: argparse.Namespace) -> int:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
+    from u6g.integrity import TrustStore
 
     from u6g_catalog.app import create_app
+    from u6g_catalog.oci import ArtifactReference, Registry, registry_url
+    from u6g_catalog.register import Register, Registrar, resolver
 
     text = args.index.read_bytes()
-    uvicorn.run(create_app(json.loads(text), sha256(text)), host=args.host, port=args.port)
+    index = json.loads(text)
+    registrar = None
+    if args.register is not None:
+        plain = frozenset(args.plain_http or [])
+        registries = frozenset(args.registry or []) | plain
+        if args.trust is None or not registries:
+            print(
+                "u6g-catalog: a register verifies its publishers' signatures and pulls from the platform's "
+                "registries: name --trust and --registry",
+                file=sys.stderr,
+            )
+            return 2
+
+        def registry(reference: ArtifactReference) -> Registry:
+            url = registry_url(reference.registry, reference.registry in plain)
+            return Registry(url, reference.repository)
+
+        trust = TrustStore.load(args.trust)
+        registrar = Registrar(Register(args.register), trust, resolver(index), registry, registries)
+    uvicorn.run(create_app(index, sha256(text), registrar), host=args.host, port=args.port)
     return 0
 
 
@@ -125,6 +151,14 @@ def main(argv: list[str]) -> int:
     imp.set_defaults(run=cmd_import_tfs)
     serve = commands.add_parser("serve")
     serve.add_argument("--index", type=Path, required=True)
+    serve.add_argument("--register", type=Path, help="the directory of the register of published versions")
+    serve.add_argument("--trust", type=Path, help="the trust store of the publishers' keys, JSON")
+    serve.add_argument(
+        "--registry", action="append", help="a registry, host[:port], the register pulls from; repeatable"
+    )
+    serve.add_argument(
+        "--plain-http", action="append", help="a registry, host[:port], reached in plain HTTP; repeatable"
+    )
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8081)
     serve.set_defaults(run=cmd_serve)

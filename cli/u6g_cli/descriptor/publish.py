@@ -1,50 +1,74 @@
 """u6g publish: the signed descriptor pushed as an OCI artifact, its signature, bills of materials and
-provenance attached as its referrers (specification, the descriptor toolchain).
+provenance attached as its referrers, and its version registered in the catalog (specification Sections 3.2
+and 4.4).
 
-- The descriptor is an artifact of type application/vnd.unity6g.agent.descriptor.v1, its one layer the source
-  as written, tagged with its version and annotated with its identity, version and content hash. A published
-  version is immutable: the tag of a version whose content hash differs is refused, and the same content is
-  published once, whatever its spacing.
+- The descriptor artifact is oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex>: the repository is
+  the publisher's organization and the last part of the descriptor's identity, the digest the manifest's. Its
+  type and the media type of its one layer are application/vnd.unity6g.agent-descriptor.v3+json, the layer the
+  descriptor in RFC 8785's form; the manifest is tagged with the version and annotated with the identity, the
+  version and the content hash. The same descriptor gives the same artifact, however it was written.
+- A published version is immutable: the tag of a version whose content hash differs is refused.
 - Each referrer names the descriptor's manifest as its subject: the signature (application/jose, the detached
   JWS), each bill of materials (application/spdx+json, annotated with its artifact) and the provenance
   (application/vnd.in-toto+json). A referrer already attached is left as it is.
-- Only a descriptor whose content hash and signature verify against the trust store is published."""
+- Only a descriptor whose content hash and signature verify against the trust store is published, and its
+  version is registered in the catalog once it is published (u6g_catalog.register)."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import rfc8785
+from u6g_catalog.oci import (
+    DESCRIPTOR,
+    MANIFEST,
+    ArtifactReference,
+    Blob,
+    Registry,
+    RegistryError,
+    descriptor_repository,
+)
+
 from u6g_cli.descriptor.document import Document
 from u6g_cli.descriptor.integrity import TrustStore, verify
-from u6g_cli.descriptor.oci import MANIFEST, Blob, Registry
 
-DESCRIPTOR = "application/vnd.unity6g.agent.descriptor.v1"
-DESCRIPTOR_LAYER = "application/vnd.unity6g.agent.descriptor.v1+yaml"
-SIGNATURE = "application/vnd.unity6g.agent.descriptor.signature.v1"
+SIGNATURE = "application/vnd.unity6g.agent-descriptor.signature.v1"
 JOSE = "application/jose"
 SBOM = "application/spdx+json"
 PROVENANCE = "application/vnd.in-toto+json"
 CONTENT_HASH = "io.unity6g.descriptor.content-hash"
 ARTIFACT = "io.unity6g.sbom.artifact"
+KEY = "io.unity6g.key"
 TITLE = "org.opencontainers.image.title"
 VERSION = "org.opencontainers.image.version"
+STRUCTURE = "3"
+"""The major version of the descriptor structure the media type names (v3)."""
 
 
 class PublishError(RuntimeError):
-    """A publication refused: a version published with other content."""
+    """A publication refused: a version published with other content, or a descriptor no artifact can
+    carry."""
 
 
 @dataclass(frozen=True)
 class Published:
-    reference: str
+    artifact: ArtifactReference
+    tag: str
     subject: dict[str, Any]
     attached: list[dict[str, Any]]
     kept: list[dict[str, Any]]
 
 
+def repository(descriptor: Mapping[str, Any]) -> str:
+    """The repository a descriptor is published in: <publisher>/<descriptor-name>."""
+    try:
+        return descriptor_repository(descriptor)
+    except RegistryError as err:
+        raise PublishError(str(err)) from err
+
+
 def publish(
     document: Document,
-    source: bytes,
     registry: Registry,
     trust: TrustStore,
     *,
@@ -52,9 +76,16 @@ def publish(
     provenance: bytes | None = None,
 ) -> Published:
     kid = verify(document.value, trust)
-    identity = document.value["identity"]
-    integrity = document.value["integrity"]
+    value = document.value
+    structure = str(value.get("descriptorVersion", "")).split(".")[0]
+    if structure != STRUCTURE:
+        raise PublishError(f"the artifact {DESCRIPTOR} carries a descriptor of structure {STRUCTURE}.x")
+    if registry.repository != repository(value):
+        raise PublishError(f"{value['identity']['id']} is published in {repository(value)}")
+    identity, integrity = value["identity"], value["integrity"]
     version, content = str(identity["version"]), str(integrity["contentHash"])
+    if "+" in version:
+        raise PublishError(f"the version {version} carries build metadata, which an OCI tag cannot hold")
     existing = registry.manifest(version)
     if existing is not None:
         found, size, body = existing
@@ -66,7 +97,8 @@ def publish(
             )
         subject: dict[str, Any] = {"mediaType": MANIFEST, "digest": found, "size": size}
     else:
-        layer = Blob(DESCRIPTOR_LAYER, source, {TITLE: f"{identity['id']}-{version}.yaml"})
+        name = registry.repository.rsplit("/", 1)[-1]
+        layer = Blob(DESCRIPTOR, rfc8785.dumps(value), {TITLE: f"{name}-{version}.json"})
         annotations = {TITLE: str(identity["id"]), VERSION: version, CONTENT_HASH: content}
         pushed = registry.push_artifact(DESCRIPTOR, [layer], version, annotations=annotations)
         subject = {k: pushed[k] for k in ("mediaType", "digest", "size")}
@@ -86,13 +118,13 @@ def publish(
         )
 
     signature = str(integrity["signature"]).encode()
-    attach(SIGNATURE, Blob(JOSE, signature, {CONTENT_HASH: content, "io.unity6g.key": kid}), CONTENT_HASH)
+    attach(SIGNATURE, Blob(JOSE, signature, {CONTENT_HASH: content, KEY: kid}), CONTENT_HASH)
     for name, data in sorted((sboms or {}).items()):
         attach(SBOM, Blob(SBOM, data, {ARTIFACT: name}), ARTIFACT)
     if provenance is not None:
         attach(PROVENANCE, Blob(PROVENANCE, provenance, {CONTENT_HASH: content}), CONTENT_HASH)
-    host = registry.base.split("://", 1)[-1]
-    return Published(f"{host}/{registry.repository}:{version}", subject, attached, kept)
+    artifact = ArtifactReference(registry.host, registry.repository, str(subject["digest"]))
+    return Published(artifact, f"{registry.host}/{registry.repository}:{version}", subject, attached, kept)
 
 
 __all__ = [
@@ -104,4 +136,5 @@ __all__ = [
     "PublishError",
     "Published",
     "publish",
+    "repository",
 ]
