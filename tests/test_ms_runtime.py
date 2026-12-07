@@ -54,9 +54,9 @@ A = str(BASE["instance"])
 OUT = "b-0042-ms-ae"
 LINKS = ("link-0041", "link-0042", "link-0057")
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
-RSL = "transport/metric/rsl@1.2.0"
+RSL = "transport/metric/rsl@1.3.0"
 MODULATION = "transport/metric/modulation@1.0.0"
-ERRORED = "transport/metric/errored-seconds@1.0.0"
+ERRORED = "transport/metric/errored-seconds@1.1.0"
 
 
 def config(change: Callable[[dict[str, Any]], object] | None = None) -> RuntimeConfig:
@@ -640,7 +640,7 @@ def test_the_declared_response_to_a_lost_source(response: str, expected: Mapping
 class FakeSource:
     """A source adapter: records pushed by the test, liveness as the test sets it."""
 
-    kind = "transport/source/sdn-telemetry@1.0.0"
+    kind = "transport/source/sdn-monitoring@1.0.0"
 
     def __init__(self) -> None:
         self.queue: asyncio.Queue[SourceRecord] = asyncio.Queue()

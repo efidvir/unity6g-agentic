@@ -570,7 +570,7 @@ def test_the_commands_of_u6g_descriptor(tmp_path: Path, capsys: pytest.CaptureFi
     assert main(["descriptor", "lint", str(path), *common, "--trust", str(trust), "--format", "sarif"]) == 0
     capsys.readouterr()
 
-    path.write_text(after.replace("rsl@1.2.0", "rsl@9.9.9"))
+    path.write_text(after.replace("rsl@1.3.0", "rsl@9.9.9"))
     assert main(["descriptor", "resolve", str(path), *common]) == 1
     assert main(["descriptor", "lint", str(path)]) == 2
     assert "name the catalog" in capsys.readouterr().err
@@ -607,8 +607,8 @@ def test_publication_pushes_the_descriptor_and_attaches_its_referrers() -> None:
     done = publish(
         parse(source.decode()), source, registry, TrustStore.load(TRUST), sboms=sboms, provenance=b"{}"
     )
-    assert done.reference == "registry/descriptors/example.link-assurance:1.4.0" and not done.kept
-    found = registry.manifest("1.4.0")
+    assert done.reference == "registry/descriptors/example.link-assurance:1.4.1" and not done.kept
+    found = registry.manifest("1.4.1")
     assert found is not None and found[0] == done.subject["digest"]
     manifest = found[2]
     assert (
@@ -699,7 +699,7 @@ def test_u6g_publish_against_a_registry_over_tcp(tmp_path: Path, capsys: pytest.
     printed = capsys.readouterr()
     lines = printed.out.splitlines()
     assert lines[0].startswith("published 127.0.0.1:") and lines[0].endswith(
-        ":1.4.0 as " + lines[0].split(" as ")[1]
+        ":1.4.1 as " + lines[0].split(" as ")[1]
     )
     assert sum(line.startswith("attached ") for line in lines) == 2
     assert sum(line.startswith("already attached ") for line in lines) == 1
@@ -793,7 +793,7 @@ def test_u6g_descriptor_diff(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert printed[-3:] == [
         "the change requires a minor increment:",
         "  ins-forecast is exposed to the trust domain unity6g.other",
-        "1.4.0 to 1.5.0 satisfies it",
+        "1.4.1 to 1.5.0 satisfies it",
     ]
 
 

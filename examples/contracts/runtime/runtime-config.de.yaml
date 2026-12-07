@@ -12,7 +12,7 @@ authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
 fabric: { address: mediator.u6g-system.svc:8443, mediationDeadline: PT0.5S }
 state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
 descriptor:
-  digest: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a"
+  digest: "sha256:69d36b30351439f004c6297d4a5e6c74691e1c87af87a09a64c1ddf701a265d8"
   parameters: { risk_threshold: 0.25, minCapacityMbps: 400 }
 logic: { image: "sha256:9a1ff92645765a9768795753c61a23d67c3ab0986774b3c00cd0d769ead4391e", statePolicy: retained }
 inputs:

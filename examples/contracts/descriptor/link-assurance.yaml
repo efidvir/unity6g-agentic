@@ -7,7 +7,7 @@ descriptorVersion: "3.0"
 kind: LocalAgentDescriptor
 identity:
   id: example.link-assurance
-  version: 1.4.0
+  version: 1.4.1
   name: Wireless link assurance
   publisher: { org: example, support: noc@example.org }
   functionalSpecification: { ref: "fs/link-assurance-fs-v7.xlsx", digest: "sha256:3d1f1ac55de970be84a23c2363cb34055d1e73b4d29eda4cebaf460b558e71ca" }
@@ -38,11 +38,11 @@ scope:
   observation:
     objectClasses: [mw-link, mw-radio]
     metrics:
-      - catalog://transport/metric/rsl@1.2.0
-      - catalog://transport/metric/mse@1.0.0
+      - catalog://transport/metric/rsl@1.3.0
+      - catalog://transport/metric/mse@1.1.0
       - catalog://transport/metric/modulation@1.0.0
-      - catalog://transport/metric/capacity@1.1.0
-      - catalog://transport/metric/errored-seconds@1.0.0
+      - catalog://transport/metric/capacity@1.2.0
+      - catalog://transport/metric/errored-seconds@1.1.0
       - catalog://transport/metric/link-state@1.0.0
   control:
     objectClasses: [mw-link]
@@ -75,9 +75,9 @@ functions:
   ms:
     technique: deterministic
     trigger: periodic
-    contract: catalog://transport/contract/link-observation@2.1.0
+    contract: catalog://transport/contract/link-observation@2.2.0
     sources:
-      - { kind: catalog://transport/source/sdn-telemetry@1.0.0,
+      - { kind: catalog://transport/source/sdn-monitoring@1.0.0,
           pattern: periodicStream, interval: PT1S }
       - { kind: catalog://transport/source/sdn-device-state@1.0.0,
           pattern: poll, interval: PT5S }
@@ -182,7 +182,7 @@ modelHooks:
     fallback: baselineRules
 serviceTree:
   services:
-    - { kind: subscription, capability: ms, contract: catalog://transport/source/sdn-telemetry@1.0.0 }
+    - { kind: subscription, capability: ms, contract: catalog://transport/source/sdn-monitoring@1.0.0 }
     - { kind: subscription, capability: ms, contract: catalog://transport/source/sdn-device-state@1.0.0 }
     - { kind: subscription, capability: ms, contract: catalog://transport/source/radio-counters@1.3.0 }
     - { kind: controllerBinding, capability: act, contract: catalog://transport/binding/tfs-nbi@2.0.0 }
@@ -196,8 +196,8 @@ ownership:
   dataAccess: domain-operations
   contact: noc@example.org
 integrity:
-  contentHash: "sha256:927b6122baa64445adcc0fb2b7ce37d8ef1d7529a7979d3c0f3946cdd505a92a"
-  signature: "eyJhbGciOiJFZERTQSIsImtpZCI6ImV4YW1wbGUtcHVibGlzaGVyIn0..EF8-6dtlqo40_DAk8dHwH2qQF__x6eB2Sn96i61NUZuUeoIg3oF8zyMY7XhmiGW_XmNMVb-5gK1IYRay1t3BAg"
+  contentHash: "sha256:69d36b30351439f004c6297d4a5e6c74691e1c87af87a09a64c1ddf701a265d8"
+  signature: "eyJhbGciOiJFZERTQSIsImtpZCI6ImV4YW1wbGUtcHVibGlzaGVyIn0..lIalccT0sNL5mobhYjWnDuk081VMnbxa8_sjYfpacr47BDWUW9aUr28Z3wFHPbCQVjHM1s59AKf70IqZyKhwCQ"
   sbom:
     - { artifact: link-assurance-ms, ref: "sha256:559dc715f0f4afda5520213bd4ac1c742b67e164a6107623ab6f4a2da57c6903" }
     - { artifact: link-assurance-ae, ref: "sha256:67521ecb7fe5a2df78ec0e29c6213e0a92ff80997a7fa8878f7e0f2191f2ad14" }

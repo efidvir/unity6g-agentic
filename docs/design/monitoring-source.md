@@ -117,10 +117,14 @@ until a poll succeeds.
 `transport/source/sdn-monitoring@1.0.0` is the source kind of the monitoring component, beside
 `transport/source/sdn-telemetry@1.0.0`, whose protocol is TeraFlowSDN's KPI framework (KPI manager and telemetry),
 which the lab does not run. The decision of 2026-11-30 moves the catalog's radio metrics to the monitoring
-component's source kind: their next versions name it among their sources, with the contract
-`transport/contract/link-observation` and the examples that name them, when the descriptor toolchain (item 0.5)
-checks a declared source against its metrics. Until then the example's source `sdn-telemetry` keeps its kind and
-names this adapter, and the reference replay's records keep their provisional form.
+component's source kind: the next version of each metric whose TeraFlowSDN realization is a KPI sample type the
+adapter reads, eighteen of them, names it among its sources beside `sdn-telemetry`, a minor increment
+(`rsl@1.3.0`, `capacity@1.2.0`, the others `1.1.0`), with a provenance of the monitoring component; a test holds
+the catalog and the adapter's sample types to each other. The contract `transport/contract/link-observation@2.2.0`
+carries those versions. The reference descriptor, 1.4.1, declares the source kind for its stream of KPIs, with the
+metrics and the contract of these versions; the descriptor toolchain's rule TMA-02 checks each metric against the
+declared sources. Its runtime configuration keeps the source's name, `sdn-telemetry`, which the agent's logic and
+the replay read, with the kind `sdn-monitoring@1.0.0`.
 
 ## The tests
 
@@ -156,5 +160,4 @@ update, and refuses the removal of a device a link holds.
 
 ## What is left for later items
 
-The reference agent's logic for the monitoring component's samples, and its run on the lab; the catalog's metrics
-naming this source kind (item 0.5).
+The reference agent's run on the lab, with VerifyRead.
