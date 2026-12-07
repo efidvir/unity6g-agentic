@@ -160,8 +160,17 @@
   grant's end) and raised only by a signed authority record of the admitting AI/ML domain, every change
   versioned, stamped and reported; u6g_agenthost.service serves the copies on AuthorityService, WatchAuthority
   and ReportEvent, to the runtime's own client
-- Next: the agent host's operator with Kopf (its download waits for the owner's word) and the site's sides of
-  its ports, then item 1.10; the reference
+- The agent host's operator is on branch item-1.9-operator (pull request #29, stacked on #28):
+  u6g_agenthost.operator runs Kopf over agents.unity6g.io (Kopf downloaded with the owner's word of 17:25): an
+  AgentInstance deleted is terminated, a realization stopped with the agent host is reported failed and swept
+  when the operator starts, what a failed realization left is swept at an interval, and every change of an
+  AuthorityCopy reaches the runtimes watching it; u6g_agenthost.kube is the cluster over the Kubernetes API, from
+  Kopf's credentials. The copy's writers replace it at the version read, so that no change overwrites another,
+  and a record raises it no more once the instance is Terminating. All of it runs against a stand-in of the API
+  server (tests/kube_standin.py), Kopf included
+- Next: the agent host's process (its configuration, the operator and AuthorityService together, its access and
+  Deployment), the instantiation and termination requests from the bus, and the site's sides of the other
+  ports, then the rest of item 1.10; the reference
   replay and the Monitoring System's example read each metric from the source the catalog names first; the
   laptop session builds the image at pull request #20's commit and runs the three checks, once the owner gives it
   the go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
@@ -188,8 +197,8 @@
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
 | 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The loop time waits for the intent to carry the event time of its earliest observation; logs, the fabric's, platform's and holds' dashboards follow | 2026-12-07 |
 | 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success. The reference agent's Collect on the monitoring component's samples (pull request #18): the near end of each link, scaled as the catalog says, its Monitoring System observing three links of the stand-ins through the source adapter; 2 tests | 2026-12-02 |
-| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator with Kopf and the site's sides of the ports follow | 2026-12-07 |
-| 1.10 | in progress | the enforced copy and its service (pull request #28): u6g_agenthost.copies, the copy lowered at once and raised only by a signed authority record of the admitting AI/ML domain (u6g_agenthost.jws), holds withdrawing parameters and objects from its control scope, grants ending, every change versioned and reported; u6g_agenthost.service, AuthorityService's WatchAuthority and ReportEvent, the runtime's own client watching the copy over gRPC; 19 tests, a property test naming [FW] 3.4.7; pipeline runs 47839192701 (push) and 47839216668 (pull request #28), both success. The holds' reach across instances, the demotion engine, the approval service, the gate's nine checks and the placement follow | 2026-12-07 |
+| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator (pull request #29): u6g_agenthost.operator, Kopf's handlers over the AgentInstances and AuthorityCopies under a lock per instance (a deletion terminated or swept, a stopped realization reported failed and swept, a Failed instance swept at an interval, the copies' watchers woken at every change), and u6g_agenthost.kube, the Cluster port over the Kubernetes API; 7 tests against a stand-in of the API server with Kopf running, the reference agent realized over the API object for object as in memory; pipeline runs 47861388535 (push) and 47861472797 (pull request #29), both success. The process of the agent host, the requests from the bus and the site's other sides of the ports follow | 2026-12-07 |
+| 1.10 | in progress | the enforced copy and its service (pull request #28): u6g_agenthost.copies, the copy lowered at once and raised only by a signed authority record of the admitting AI/ML domain (u6g_agenthost.jws), holds withdrawing parameters and objects from its control scope, grants ending, every change versioned and reported; u6g_agenthost.service, AuthorityService's WatchAuthority and ReportEvent, the runtime's own client watching the copy over gRPC; 19 tests, a property test naming [FW] 3.4.7; pipeline runs 47839192701 (push) and 47839216668 (pull request #28), both success. With the operator (pull request #29), the copy's writers replace it at the version read and a record is refused once the instance is Terminating; 4 more tests, a property test naming [FW] 3.4.7 over interleavings of a record and a termination. The holds' reach across instances, the demotion engine, the approval service, the gate's nine checks and the placement follow | 2026-12-07 |
 
 ## Checks of the last session
 - 2026-11-25, branch item-0.1-skeleton, on a development container (Python 3.13, uv 0.11, Rust 1.97, buf 1.75)
@@ -515,6 +524,21 @@
   make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.10-copy at 50354b6 (run 47839192701) and on
   pull request #28 (run 47839216668)
+- 2026-12-07, branch item-1.9-operator (stacked on item-1.10-copy), with kopf 1.45.2: tests/test_operator.py -> 7
+  passed against tests/kube_standin.py (the cluster over the API, each operation and its refusals, a login
+  renewed after 401; the reference agent realized over the API object for object as in memory and terminated;
+  under Kopf, an AgentInstance deleted terminated with its record and the runtime's watch seeing the copy
+  suspended, a stopped realization reported failed and swept at the operator's start, a failed realization's
+  leftovers swept at an interval; a failed instance realized again keeping its AgentInstance; an AgentInstance
+  being removed not realized again); three runs in a row passed. tests/test_copies.py -> 23 passed (a record
+  refused once the instance is Terminating; a change made meanwhile by another writer kept; watchers woken when
+  notified; test_fw_3_4_7_a_record_racing_a_termination_leaves_its_copy_suspended over 150 generated
+  interleavings, which fails if the copy is written without its version or the instance is checked before the
+  copy is read); tests/test_realization.py -> 29 passed, the termination suspending through the copies. make
+  check -> pre-commit all hooks passed, mypy strict no issues in 180 source files, pytest 1480 passed, cargo test
+  passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.9-operator at 603c333 (run 47861388535) and
+  on pull request #29 (run 47861472797)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1251,6 +1275,37 @@
 - 2026-12-07 Change request: the AuthorityCopy of Annex A.4 gains changed and cause, when and why the copy last
   changed, which its snapshot carries (Section 15.3, the snapshot's fields changed and cause) (source:
   implementation, for the owner's approval) [refines: Annex A.4]
+- 2026-12-07 The owner approves the change requests of Annex B.3 (U6G_PORT) and Annex A.4 (the AuthorityCopy's
+  changed and cause), and sets how change requests proceed until the specification's next version, which the
+  owner releases once the implementation is done with every change it needs: a small change request takes
+  effect once recorded here with its reason, and a major one, a change of concept or of an interface others
+  build on, is discussed with the owner before it takes effect. By voice at 17:25: "if those are just small
+  ones, it's okay to go ahead" (source: the owner's word)
+- 2026-12-07 The owner approves the download of Kopf and its helper packages into the development environment,
+  provided the site's network lets it through: "it is okay to download", by voice at 17:25. uv resolved kopf
+  1.45.2 with aiohappyeyeballs 2.7.1, aiohttp 3.14.5, aiosignal 1.4.0, frozenlist 1.8.0, iso8601 2.1.0,
+  jsonpatch 1.48, multidict 7.2.1, propcache 0.5.4, python-json-logger 4.2.0 and yarl 1.25.1 from PyPI through
+  the proxy, with no block, about 14 MB installed; their licences are MIT, Apache 2.0, PSF 2.0, BSD-2-Clause
+  and BSD-3-Clause. They enter the agent host's dependencies and the lockfile (source: the owner's word)
+- 2026-12-07 The enforced copy has several writers (the service, a termination, another process of the agent
+  host): each change replaces the copy at the resource version it read (Cluster.replace, Conflict where it
+  changed since) and is tried again on the newer copy, eight times at most, so that no change overwrites
+  another. A record is checked against the AgentInstance after each read of the copy and refused from the
+  moment the instance is Terminating or its AgentInstance is being deleted; as termination turns the
+  AgentInstance Terminating before it suspends the copy, a record racing it is applied before the suspension or
+  refused. Termination suspends the copy through the copies (Copies.suspend, cause DEM-LIFECYCLE), reported as
+  AuthorityStateChange (source: implementation) [carries out: Sections 15.2, 15.5 and 19; [FW] 3.4.7]
+- 2026-12-07 The operator (Section 15) runs Kopf in the agents' namespace, one process (standalone), Kopf's state
+  in annotations under agents.unity6g.io and its finalizer agents.unity6g.io/agent-host, no status written by
+  Kopf. Each instance's procedures and handlers run under a lock of the instance. An AgentInstance being deleted
+  is terminated where realized (its record then goes) and swept otherwise, the deletion waiting while something
+  is left; an AgentInstance found still Realizing once no procedure of it runs (at the operator's start, or as
+  it appears) stopped with the agent host: it turns Failed with the reason agentHostStopped, is reported
+  failed, and is swept; one found Terminating is terminated again; a Failed one is swept at an interval and
+  goes once nothing is left; every change of an AuthorityCopy wakes the copy's watchers. A new realization of a
+  failed instance closes what the earlier attempt left and keeps the AgentInstance, and an AgentInstance being
+  removed is not realized again until it is gone. An AgentInstance names its instance by its grant's subject,
+  checked against its name (source: implementation) [carries out: Sections 15 and 19; [FW] 3.5.1 and 3.5.20]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

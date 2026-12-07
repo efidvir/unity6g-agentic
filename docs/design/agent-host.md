@@ -6,10 +6,10 @@ authority copy, demotes it on evidence and applies every lifecycle operation (sp
 configuration empty; item 1.10 when the nine checks of the gate run with evidence, demotion applies at once,
 holds withdraw scope and approvals reach the runtime.
 
-Three parts are built: the custom resources with the runtime configuration the agent host writes for each
+Four parts are built: the custom resources with the runtime configuration the agent host writes for each
 capability; realization all or nothing with the binding manager and termination, run against stand-ins of the
-site's systems; and the enforced copy with its service. The operator, the gate, the demotion engine, the holds'
-reach and approvals follow.
+site's systems; the enforced copy with its service; and the operator, with Kopf, over the Kubernetes API. The
+gate, the demotion engine, the holds' reach and approvals follow.
 
 | Piece | Where |
 | --- | --- |
@@ -21,9 +21,11 @@ reach and approvals follow.
 | the binding manager | `services/agenthost/u6g_agenthost/bindings.py` |
 | realization and termination | `services/agenthost/u6g_agenthost/realization.py` |
 | the systems they act on, and their stand-ins | `services/agenthost/u6g_agenthost/ports.py`, `memory.py` |
+| the cluster over the Kubernetes API | `services/agenthost/u6g_agenthost/kube.py` |
 | the enforced copies and the authority records | `services/agenthost/u6g_agenthost/copies.py`, `jws.py` |
 | the AuthorityService | `services/agenthost/u6g_agenthost/service.py` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py` |
+| the operator | `services/agenthost/u6g_agenthost/operator.py` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`) |
 
 ## The custom resources
 
@@ -113,8 +115,9 @@ latency class, each capability's deadline, the mediation deadline, and the laten
 
 Nothing is created before every check passes, and every problem is reported at once: the descriptor's content
 hash; the grant; the runtime configuration of every capability (above); the pods; the flows, each joining two
-capabilities the agent realizes and allotted its latency; and no realization of the instance in place already.
-Then each step creates what it names and reports its progress (AgentInstantiationStatus):
+capabilities the agent realizes and allotted its latency; no realization of the instance in place already; and
+no AgentInstance of the instance being removed (its deletion is under way, and the instance is realized again
+once it is gone). Then each step creates what it names and reports its progress (AgentInstantiationStatus):
 
 | Step | What it creates |
 | --- | --- |
@@ -141,9 +144,11 @@ is no error.
 
 When a step fails, the realization closes every entry in the reverse order of creation, revokes the leases of
 the generation, and removes the record and the AgentInstance: a failure leaves nothing behind. An entry that
-cannot close stays in the record with its error, and the AgentInstance stays `Failed`, its condition `Realized`
-false with the failed step; `sweep()` closes what is left, and the next realization of the instance sweeps first.
-The diagnosis names the step and the cause, or the binding manager's reason code.
+cannot close stays in the record with its error, and the AgentInstance stays `Failed`, its condition
+`Realized` false with the failed step; `sweep()` closes what is left, and the AgentInstance with it. The next
+realization of the instance closes what an earlier attempt left first and keeps the AgentInstance, which it
+takes over: removing it would leave the operator's finalizer to sweep, later, an AgentInstance the new
+realization uses. The diagnosis names the step and the cause, or the binding manager's reason code.
 
 ### The pods
 
@@ -202,13 +207,14 @@ its part of the access lists; one that cannot close stays in the record with BND
 ## Termination
 
 `terminate(host, instance, generation)` (Section 19): the AgentInstance turns `Terminating`; the enforced copy
-is lowered to `suspended`; open transactions finish verification or their permitted rollback, and those left
-unresolved are reported; the controller bindings of the tree are released; every other entry closes in the
-reverse order of creation; the generation's leases are revoked; the agent is deregistered from the fabric and
-its generation retired; AgentTermination reports the domain's deactivation and what is unresolved. The agent's
-topic goes last, once every participating domain has confirmed, here the agent's own. The resolved configuration
-is then empty, and the AgentInstance `Terminated`. Entries that cannot close stay with their errors, the topic
-with them, and running the termination again closes them.
+is lowered to `suspended` (`Copies.suspend`, cause `DEM-LIFECYCLE`, reported as AuthorityStateChange); open
+transactions finish verification or their permitted rollback, and those left unresolved are reported; the
+controller bindings of the tree are released; every other entry closes in the reverse order of creation; the
+generation's leases are revoked; the agent is deregistered from the fabric and its generation retired;
+AgentTermination reports the domain's deactivation and what is unresolved. The agent's topic goes last, once
+every participating domain has confirmed, here the agent's own. The resolved configuration is then empty, and
+the AgentInstance `Terminated`. Entries that cannot close stay with their errors, the topic with them, and
+running the termination again closes them.
 
 ## The grant
 
@@ -222,7 +228,7 @@ AI/ML domain's keys, named by their thumbprints, and checks every claim against 
 
 | Port | What it stands for |
 | --- | --- |
-| `Cluster` | the Kubernetes API: the agents' namespace, and the stream layer's for its topics and users |
+| `Cluster` | the Kubernetes API: the agents' namespace, and the stream layer's for its topics and users (`u6g_agenthost.kube`) |
 | `Identities` | the SPIRE server's registration entries |
 | `Bus` | the agent's topic on the bus |
 | `Services` | the DMO's services of the tree, each naming what its capability's runtime must reach |
@@ -232,7 +238,9 @@ AI/ML domain's keys, named by their thumbprints, and checks every claim against 
 | `Transactions` | the Actuator's open transactions |
 | `Reports` | AgentInstantiationStatus and AgentTermination, and the resolved configuration to the registry |
 
-`u6g_agenthost.memory` holds a stand-in of each, and a plan of faults that makes any change of any of them fail.
+`u6g_agenthost.memory` holds a stand-in of each, and a plan of faults that makes any change of any of them
+fail. Every object the cluster returns carries its resource version, and `Cluster.replace` writes an object
+back at the version it was read, `Conflict` where it changed since.
 
 ## The tests
 
@@ -286,6 +294,13 @@ reported as AuthorityStateChange (`Reports.authority_changed`), and the runtimes
 new snapshot. A change that changes nothing (a hold already in force, a grant already ended) leaves the version
 as it is, and a refused one changes nothing.
 
+Several writers change a copy: the service's `Copies`, a termination, another process of the agent host. Each
+change replaces the copy at the resource version it read (`Cluster.replace`) and is tried again on the newer
+copy where another writer came first, eight times at most; no change overwrites another. A record is checked
+against the instance after each read of the copy: from the moment the AgentInstance turns `Terminating` (or is
+being deleted), a record raises the copy no more. As the termination turns the AgentInstance `Terminating`
+before it suspends the copy, a record that races it is applied before the suspension or refused.
+
 An authority record is a JSON Web Signature of the type `u6g-authority-record+jwt`, signed with a key of the
 AI/ML domain that admitted the instance (its grant's registry). Its claims name the record (`jti`), the
 instance and its generation (`sub`, `gen`), the record's place among the instance's records (`seq`, which must
@@ -312,11 +327,59 @@ parameter and a demotion suspends it; the refusals of the watch; events counted 
 `test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once` over generated sequences of
 lowerings, records, forged and repeated records, and holds.
 
+## The operator (Section 15)
+
+The agent host runs as a Kubernetes operator, with Kopf, over the API group `agents.unity6g.io`.
+`u6g_agenthost.operator.AgentHost` holds the domain's systems (`Host`), the copies it serves and a lock for
+each instance: its realization (`AgentHost.realize`), its termination (`AgentHost.terminate`) and the handlers
+each run under the instance's lock, so that a handler sees an instance once no procedure of it runs in the
+process. `run()` runs Kopf in the agents' namespace with these handlers:
+
+| Kopf handler | On | What the agent host does |
+| --- | --- | --- |
+| `on.delete`, with the finalizer `agents.unity6g.io/agent-host` | an AgentInstance being deleted | a realized generation is terminated and its record goes; of anything else, what a realization left is swept; where something is left, the deletion waits and the handler runs again |
+| `on.create` and `on.resume` | an AgentInstance the operator finds, as it appears or as the operator starts | one still `Realizing` stopped with the agent host: it turns `Failed` (reason `agentHostStopped`), is reported failed, and what it created is swept ([FW] 3.5.20); one still `Terminating` is terminated again ([FW] 3.5.1) |
+| `timer`, while the phase is `Failed` | a Failed AgentInstance | what its realization left is swept at an interval; once nothing is left, the AgentInstance goes |
+| `on.event` | every change of an AuthorityCopy | the runtimes watching the copy read it again (`Copies.notify`), whoever changed it |
+
+Kopf logs in as the agent host does, and keeps its state in annotations under `agents.unity6g.io`; it writes
+no status, which stays the agent host's alone. It scans no other resources or namespaces, and one process of
+it runs in the namespace (standalone). An AgentInstance names its instance by its grant: the grant's subject,
+which must be the instance the resource's name derives from.
+
+`u6g_agenthost.kube.KubeCluster` is the `Cluster` port over the API, built from Kopf's credentials
+(`kopf.ConnectionInfo`: the pod's service account, else the kubeconfig) and spoken with aiohttp: server-side
+apply as the field manager `u6g-agenthost`, forcing its fields, with what the API server owns left out;
+`replace` as an update at the version read, 409 being `Conflict`; the status as a merge patch of the status
+subresource; deletion in the background, an absent object being no error; lists by label in the agents' and
+the stream layer's namespaces, a kind the cluster does not serve being skipped; readiness as every replica of
+the Deployment's current generation updated and available. An answer 401 logs in again, once, and repeats the
+request, as a projected service account token is renewed while the agent host runs.
+
+`tests/kube_standin.py` stands in for the API server in the tests: discovery, objects with their resource
+versions and generations, lists and watches by label, creation, replacement at the version read, server-side
+apply, merge and JSON patches of the object and of its status, deletion with finalizers, immutable ConfigMaps,
+Deployments available once written unless held back, and the bearer token. Kopf runs against it as against a
+cluster.
+
+The tests (`tests/test_operator.py`): the cluster over the API, each operation and its refusals, and a login
+renewed after 401; the reference agent realized over the API object for object as against the stand-ins in
+memory, and its termination leaving its AgentInstance and its empty record; under Kopf, an AgentInstance
+deleted terminated, its record gone and its deletion finished, the runtime watching its copy seeing it
+suspended and then gone; a realization stopped with the agent host reported failed and swept when the operator
+starts; what a failed realization left swept at an interval; a failed instance realized again keeping its
+AgentInstance; and an AgentInstance being removed not realized again. `tests/test_copies.py` adds: a record
+refused once the instance is `Terminating`; a change made meanwhile by another writer kept; watchers reading
+their copies again when notified; and `test_fw_3_4_7_a_record_racing_a_termination_leaves_its_copy_suspended`,
+over generated interleavings of a record and a termination.
+
 ## What follows
 
-The operator over the custom resources, with Kopf, and the Kubernetes, SPIRE, bus, OpenBao and DMO sides of
-the ports; the process that hosts a runtime in its container, reading what the pod gives it; the publication
-of observations on the domain's topic in the pod's policies; the audit chain's records of each procedure; the
-check of a realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach
-across the instances, the demotion engine on the events and its thresholds, the approval service, the gate's
-nine checks, and the placement.
+The agent host's process: its configuration, the operator and the AuthorityService served together, its
+role-based access and its Deployment; the instantiation and termination requests from the bus
+(AgentInstantiationRequest, AgentTermination) through `AgentHost.realize` and `AgentHost.terminate`; the
+SPIRE, bus, OpenBao and DMO sides of the ports; the process that hosts a runtime in its container, reading
+what the pod gives it; the publication of observations on the domain's topic in the pod's policies; the audit
+chain's records of each procedure; the check of a realization on the lab's cluster; and the rest of item 1.10:
+the holds' resources and their reach across the instances, the demotion engine on the events and its
+thresholds, the approval service, the gate's nine checks, and the placement.

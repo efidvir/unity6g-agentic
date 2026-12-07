@@ -45,6 +45,15 @@ def _object(part: str) -> dict[str, Any]:
     return value
 
 
+def claims_of(token: str) -> dict[str, Any]:
+    """The claims of a compact JWS read apart from its verification, to know what it concerns before it is
+    verified (which keys, which copy); SignatureRefused where it holds no claims."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        raise SignatureRefused(["the signature has three parts"])
+    return _object(parts[1])
+
+
 async def sign(claims: Mapping[str, Any], signer: Signer, typ: str) -> str:
     """The claims signed in the compact form, the header naming the signer's key and the type."""
     header = {"alg": ALGORITHM, "kid": signer.key_id, "typ": typ}

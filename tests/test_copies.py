@@ -10,10 +10,16 @@
 - A live grant ends at once.
 - A watch of another generation is refused with PRE-AUTHORITY-UNKNOWN; events are counted and acknowledged.
 - [FW] 3.4.7: over generated sequences of changes, the copy rises only by a signed decision and every change
-  applied increases its version by one (a property test)."""
+  applied increases its version by one (a property test).
+- A change made meanwhile by another writer is kept: the copy is replaced at the version read, and the change
+  is tried again on the newer copy; watchers are woken when the operator sees such a change.
+- [FW] 3.4.7: a record racing a termination, at generated interleavings, leaves the copy suspended once
+  the instance is Terminating (a property test)."""
 
 import asyncio
-from collections.abc import Callable, Coroutine
+import dataclasses
+import itertools
+from collections.abc import Callable, Coroutine, Mapping
 from typing import Any
 
 import grpc
@@ -30,7 +36,8 @@ from u6g.errors import reason_of
 from u6g.fabric.token import KeySet, LocalSigner, Signer
 from u6g_agenthost import jws
 from u6g_agenthost.copies import RECORD, Copies, CopyRefused, rank, snapshot_of
-from u6g_agenthost.realization import realize
+from u6g_agenthost.memory import Injected, MemoryCluster
+from u6g_agenthost.realization import realize, terminate
 from u6g_agenthost.service import AuthorityServicer, Events
 
 INSTANCE = str(NAME)
@@ -223,6 +230,79 @@ def test_a_live_grant_ends_at_once() -> None:
     assert spec(w)["liveGrants"] == [] and spec(w)["state"] == "closedLoopFull"
 
 
+def test_a_record_is_refused_once_the_instance_is_terminating() -> None:
+    w, copies = realized()
+    asyncio.run(w.cluster.status("AgentInstance", "u6g-agents", RESOURCE, {"phase": "Terminating"}))
+    before = dict(spec(w))
+    with pytest.raises(CopyRefused) as raised:
+        asyncio.run(copies.apply_record(asyncio.run(record(1, "advisory"))))
+    assert raised.value.reasons == [f"{INSTANCE} is being terminated, and its copy rises no more"]
+    assert spec(w) == before
+    assert asyncio.run(copies.lower(INSTANCE, 4, "suspended", "DEM-LIFECYCLE")) == 2
+
+
+class Meanwhile:
+    """The cluster of a world where another writer changes the copy once, between a read of it and the
+    replacement that follows."""
+
+    def __init__(self, cluster: MemoryCluster, change: Callable[[], Coroutine[Any, Any, Any]]) -> None:
+        self.cluster = cluster
+        self.change: Callable[[], Coroutine[Any, Any, Any]] | None = change
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.cluster, name)
+
+    async def replace(self, obj: Mapping[str, Any]) -> None:
+        if self.change is not None:
+            change, self.change = self.change, None
+            await change()
+        await self.cluster.replace(obj)
+
+
+def test_a_change_made_meanwhile_by_another_writer_is_kept() -> None:
+    w, copies = realized()
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "advisory"))))
+    other = Copies(w.cluster, "u6g-agents", KEYS, w.reports, lambda: NOW)
+    racing = Copies(
+        Meanwhile(w.cluster, lambda: other.lower(INSTANCE, 4, "monitoringOnly", "DEM-FAULT-RATE")),
+        "u6g-agents",
+        KEYS,
+        w.reports,
+        lambda: NOW,
+    )
+    assert asyncio.run(racing.withdraw(INSTANCE, 4, POWER, "HOLD-MANUAL")) == 4
+    assert (spec(w)["state"], spec(w)["controlScope"]["held"]) == ("monitoringOnly", [POWER])
+    assert [e[3]["to"] for e in w.reports.events if e[0] == "authorityChanged"] == [
+        "advisory",
+        "monitoringOnly",
+    ]
+
+
+def test_watchers_read_their_copies_again_when_notified() -> None:
+    w, copies = realized()
+    other = Copies(w.cluster, "u6g-agents", KEYS, w.reports, lambda: NOW)
+
+    async def run() -> list[int]:
+        versions: list[int] = []
+
+        async def watch() -> None:
+            async for snapshot in copies.watch(INSTANCE, 4, 1):
+                versions.append(snapshot.version)
+                if len(versions) == 2:
+                    return
+
+        watching = asyncio.ensure_future(watch())
+        await until(lambda: versions == [1])
+        await other.lower(INSTANCE, 4, "suspended", "DEM-LIFECYCLE")
+        await asyncio.sleep(0.05)
+        assert versions == [1], "another writer's change wakes no watcher by itself"
+        await copies.notify()
+        await asyncio.wait_for(watching, 5)
+        return versions
+
+    assert asyncio.run(run()) == [1, 2]
+
+
 # The service
 
 
@@ -391,3 +471,81 @@ def test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once(
 
     asyncio.run(run())
     assert snapshot_of(found(w, "AuthorityCopy", RESOURCE)).version == spec(w)["version"]
+
+
+class Interleaved:
+    """The cluster of a world, each call of which first lets the other tasks run as many times as the plan
+    says, so that procedures running together interleave at generated points."""
+
+    def __init__(self, cluster: MemoryCluster, plan: list[int]) -> None:
+        self.cluster = cluster
+        self.plan = list(plan)
+
+    async def _turn(self) -> None:
+        for _ in range(self.plan.pop(0) if self.plan else 0):
+            await asyncio.sleep(0)
+
+    async def apply(self, obj: Mapping[str, Any]) -> None:
+        await self._turn()
+        await self.cluster.apply(obj)
+
+    async def replace(self, obj: Mapping[str, Any]) -> None:
+        await self._turn()
+        await self.cluster.replace(obj)
+
+    async def delete(self, kind: str, namespace: str, name: str) -> None:
+        await self._turn()
+        await self.cluster.delete(kind, namespace, name)
+
+    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
+        await self._turn()
+        await self.cluster.status(kind, namespace, name, status)
+
+    async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None:
+        await self._turn()
+        return await self.cluster.get(kind, namespace, name)
+
+    async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
+        return await self.cluster.labelled(selector)
+
+    async def ready(self, kind: str, namespace: str, name: str, within: float) -> None:
+        await self.cluster.ready(kind, namespace, name, within)
+
+
+@settings(max_examples=150, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    st.lists(st.integers(min_value=0, max_value=3), max_size=40),
+    st.sampled_from(["advisory", "closedLoopReduced", "closedLoopFull"]),
+)
+def test_fw_3_4_7_a_record_racing_a_termination_leaves_its_copy_suspended(
+    plan: list[int], state: str
+) -> None:
+    """[FW] 3.4.7: the copy is lowered at once and raised only by a signed decision, and a termination
+    suspends it. A record applied while the instance is being terminated, at any interleaving of the two, is
+    applied before the suspension or refused: once the instance is Terminating its copy only goes down, every
+    change applied increases the version by one, and each change of state starts where the last one ended."""
+    w, _ = realized()
+    w.faults.always.add("settle")
+    cluster = Interleaved(w.cluster, plan)
+    host = dataclasses.replace(w.host, cluster=cluster)
+    copies = Copies(cluster, "u6g-agents", KEYS, w.reports, lambda: NOW)
+
+    async def run() -> tuple[object, object]:
+        token = await record(1, state)
+        return await asyncio.gather(
+            copies.apply_record(token), terminate(host, NAME, 4), return_exceptions=True
+        )
+
+    raised, terminated = asyncio.run(run())
+    assert isinstance(terminated, Injected), terminated
+    assert isinstance(raised, (int, CopyRefused)), raised
+    assert found(w, "AgentInstance", RESOURCE)["status"]["phase"] == "Terminating"
+    assert spec(w)["state"] == "suspended" and spec(w)["cause"] == "DEM-LIFECYCLE"
+    changes = [e[3] for e in w.reports.events if e[0] == "authorityChanged"]
+    assert [c["to"] for c in changes] in ([state, "suspended"], ["suspended"])
+    assert (
+        [c["version"] for c in changes]
+        == list(range(2, 2 + len(changes)))
+        == [*range(2, spec(w)["version"] + 1)]
+    )
+    assert all(a["to"] == b["from"] for a, b in itertools.pairwise(changes))

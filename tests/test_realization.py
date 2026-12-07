@@ -708,10 +708,25 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
             "complete": True,
         },
     )
+    suspension = [e for e in w.reports.events if e[0] == "authorityChanged"]
+    assert suspension == [
+        (
+            "authorityChanged",
+            str(NAME),
+            4,
+            {
+                "from": "admittedNotActive",
+                "to": "suspended",
+                "cause": "DEM-LIFECYCLE",
+                "version": 2,
+                "at": "2026-11-30T00:53:20Z",
+            },
+        )
+    ]
     log = w.faults.log[start:]
     assert log[:3] == [
         f"status AgentInstance/{RESOURCE}",
-        f"apply AuthorityCopy/{RESOURCE}",
+        f"replace AuthorityCopy/{RESOURCE}",
         f"settle {NAME}",
     ]
     assert log[3] == f"release {RESOURCE}-g4-s3"
