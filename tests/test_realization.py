@@ -128,7 +128,7 @@ GRANT = Grant(
     narrowed_bounds=[
         {
             "actionType": "transport/action/set-tx-power@1.0.0",
-            "parameter": "powerDbm",
+            "parameter": "transport/param/tx-power@1.0.0",
             "max": 20,
             "cause": "the site's licence",
         }
@@ -279,7 +279,8 @@ def test_the_reference_agent_realizes() -> None:
     assert sorted(by_kind(w, "Deployment")) == [f"{RESOURCE}-act", f"{RESOURCE}-de", f"{RESOURCE}-ms-ae"]
     copy_ = found(w, "AuthorityCopy", RESOURCE)["spec"]
     assert copy_["state"] == "admittedNotActive" and copy_["ceiling"] == "closedLoopFull"
-    assert copy_["controlScope"] == SCOPE["objects"] and copy_["scopeViewVersion"] == SCOPE["view"]
+    assert copy_["controlScope"] == {"objects": SCOPE["objects"], "held": []}
+    assert copy_["scopeViewVersion"] == SCOPE["view"]
     assert copy_["narrowedBounds"] == GRANT.narrowed_bounds and copy_["lease"] == SITE.lease
     events = w.reports.events
     assert [e[3] for e in events if e[0] == "progress"] == list(STEPS)
@@ -539,7 +540,7 @@ def test_a_workload_not_ready_in_time_leaves_nothing_behind() -> None:
         ("another descriptor", "the grant's descriptor is"),
         ("expired", "the grant has expired"),
         ("issued in the future", "the grant is issued in the future"),
-        ("a signature altered", "the grant's signature does not verify"),
+        ("a signature altered", "the signature does not verify"),
     ],
 )
 def test_a_grant_that_does_not_hold_is_refused_before_anything_is_created(change: str, expected: str) -> None:

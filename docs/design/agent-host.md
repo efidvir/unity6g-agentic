@@ -6,9 +6,10 @@ authority copy, demotes it on evidence and applies every lifecycle operation (sp
 configuration empty; item 1.10 when the nine checks of the gate run with evidence, demotion applies at once,
 holds withdraw scope and approvals reach the runtime.
 
-Two parts are built: the custom resources with the runtime configuration the agent host writes for each
-capability, and realization all or nothing with the binding manager and termination, run against stand-ins of
-the site's systems. The operator, the gate, the enforced copy's service, demotion, holds and approvals follow.
+Three parts are built: the custom resources with the runtime configuration the agent host writes for each
+capability; realization all or nothing with the binding manager and termination, run against stand-ins of the
+site's systems; and the enforced copy with its service. The operator, the gate, the demotion engine, the holds'
+reach and approvals follow.
 
 | Piece | Where |
 | --- | --- |
@@ -20,7 +21,9 @@ the site's systems. The operator, the gate, the enforced copy's service, demotio
 | the binding manager | `services/agenthost/u6g_agenthost/bindings.py` |
 | realization and termination | `services/agenthost/u6g_agenthost/realization.py` |
 | the systems they act on, and their stand-ins | `services/agenthost/u6g_agenthost/ports.py`, `memory.py` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py` |
+| the enforced copies and the authority records | `services/agenthost/u6g_agenthost/copies.py`, `jws.py` |
+| the AuthorityService | `services/agenthost/u6g_agenthost/service.py` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py` |
 
 ## The custom resources
 
@@ -265,10 +268,55 @@ AI/ML domain's keys, named by their thumbprints, and checks every claim against 
   generated sets of failing changes, the termination run again until it completes.
 - The catalog holds BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE.
 
+## The enforced copy and its service (item 1.10)
+
+`u6g_agenthost.copies.Copies` keeps each instance's enforced copy as its AuthorityCopy resource (Sections 15.2,
+15.3, 15.5 and 15.6; [FW] 3.4.7 and 3.5.22). The copy is lowered locally and at once, and raised only by a
+decision of the admitting AI/ML domain:
+
+| Change | How | Raises? |
+| --- | --- | --- |
+| `lower` | a demotion, a suspension, a lifecycle operation: a state below the current one, named by its cause (`DEM-…`) | no; a state at or above the current one is refused |
+| `withdraw`, `restore` | a hold takes a parameter of an object (`<object>/<parameter>`) or a whole object out of the control scope, and its release returns it | no |
+| `end_grant` | a live grant ends at once | no |
+| `apply_record` | a signed authority record of the admitting AI/ML domain | the only way up |
+
+Every change applied increases the copy's version by one and stamps when and why; a change of state is
+reported as AuthorityStateChange (`Reports.authority_changed`), and the runtimes watching the copy receive the
+new snapshot. A change that changes nothing (a hold already in force, a grant already ended) leaves the version
+as it is, and a refused one changes nothing.
+
+An authority record is a JSON Web Signature of the type `u6g-authority-record+jwt`, signed with a key of the
+AI/ML domain that admitted the instance (its grant's registry). Its claims name the record (`jti`), the
+instance and its generation (`sub`, `gen`), the record's place among the instance's records (`seq`, which must
+follow the last applied), the state it decides and its cause; it may also set the ceiling, the band, the
+narrowed bounds and the live grants. A record that decides a state above the ceiling it leaves, or the
+terminated state, is refused. The last record applied stays in the copy (`lastRaise`).
+
+The copy holds its control scope as `{"objects": {<class>: [<id>]}, "held": [...]}`: the snapshot's scope view
+leaves out the objects a hold took whole, and its `held` list names the withdrawn parameters as the runtimes read
+them, `<object>/<parameter's catalog reference>`. The narrowed bounds name their parameters by catalog
+reference, and the live grants carry their bounds in the form of the snapshot's ActionSpaceView.
+
+`u6g_agenthost.service.AuthorityServicer` serves the copies on `AuthorityService`: WatchAuthority sends the
+current snapshot and then each later version, and refuses an instance the agent host does not hold, or another
+generation, with FAILED_PRECONDITION and PRE-AUTHORITY-UNKNOWN; ReportEvent counts each runtime event by
+instance, generation and kind (`Events`), the input of the demotion engine, and acknowledges it with the copy's
+version.
+
+The tests (`tests/test_copies.py`): the snapshot of the reference agent's copy; a signed record raising the
+copy and setting its live grants; ten records that do not hold, each refused and changing nothing; lowering at
+once and raising locally refused; holds and their release; a grant ending; the runtime's own client
+(`u6g.authority.AuthorityClient`) watching the copy over gRPC while a record raises it, a hold withdraws a
+parameter and a demotion suspends it; the refusals of the watch; events counted and acknowledged; and
+`test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once` over generated sequences of
+lowerings, records, forged and repeated records, and holds.
+
 ## What follows
 
 The operator over the custom resources, with Kopf, and the Kubernetes, SPIRE, bus, OpenBao and DMO sides of
 the ports; the process that hosts a runtime in its container, reading what the pod gives it; the publication
 of observations on the domain's topic in the pod's policies; the audit chain's records of each procedure; the
-check of a realization on the lab's cluster; then item 1.10: placement, the gate, the enforced copy's service,
-demotion, holds and approvals.
+check of a realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach
+across the instances, the demotion engine on the events and its thresholds, the approval service, the gate's
+nine checks, and the placement.
