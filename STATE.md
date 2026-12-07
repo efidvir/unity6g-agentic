@@ -30,8 +30,10 @@
   pods. / stays short of space, and IT has a text for it. The laptop session's review of the three checks at
   93e0ca8, nine agents with skeptics and a critic, found that all three would fail on faults of the platform's
   code and asked for one new commit before the image is built; this session fixed them (pull request #20) and
-  answers in to-laptop/0007 (written on 2026-12-07, the laptop unreachable the day before). Efi's word for the
-  image's downloads and the three checks came on 2026-12-07 at 14:14 and went to the laptop in to-laptop/0008
+  answers in to-laptop/0007 (written on 2026-12-07, the laptop unreachable the day before). to-laptop/0008
+  read the owner's word of 14:14 as the go-ahead for the image's downloads and the three checks, and
+  to-laptop/0009 corrects it: that word approved two change requests and the image's one new package (decision
+  log), and the image at cb57e41 and the checks wait for the owner's go-ahead, given at the laptop
 - The UNITY-6G Agentic Framework Implementation Specification, version 4.0, is written (2026-12-01) as a
   shared doc of the owner's: 29 sections, Annexes A to D and four drawings. It replaces [IMPL] 3.2 and the
   implementation guide 1.3, carries everything needed from them, and takes in the change requests gathered
@@ -135,8 +137,8 @@
   leaves empty is null and marked to fill ([FW] 9.2); the draft names the workbook by its digest and leaves the
   content hash and the signature to sign. The reference agent's workbook drafts its descriptor, which signs and
   lints clean
-- Next: the laptop session builds the image at pull request #20's commit and runs the three checks, with the
-  owner's word of 2026-12-07 (to-laptop/0008); the base image's digest it reports is pinned; the reference
+- Next: the laptop session builds the image at pull request #20's commit and runs the three checks, once the
+  owner gives it the go-ahead; the base image's digest it reports is pinned; the reference
   agent's run on the lab, with VerifyRead; work item 1.1 on the lab node; the
   model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster
   under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
@@ -442,6 +444,8 @@
   saved again by LibreOffice 24.2 drafts alike, and a template filled with openpyxl 3.1.5 with numbers,
   booleans, a date and a formula is read as the tests expect. make check -> pre-commit all hooks passed, mypy
   strict no issues in 160 source files, pytest 1389 passed, cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.5-init at 25ba0e5 (run 47824198244) and on
+  pull request #25 (run 47824252499)
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1077,6 +1081,12 @@
   row, and nothing written. The workbook is read and written with Python's standard library, so the toolchain
   takes no new dependency (source: the owner's word and implementation, for the owner's approval) [refines:
   Section 4.4 and Annex F.13, u6g descriptor init]
+- 2026-12-07 The owner approves the two change requests of 2026-12-07 above, the catalog's register of published
+  descriptor versions and the trace context in the envelopes of observations and insights, and the image's one
+  new package, opentelemetry-api 1.45.2, for the images built from bb3cb02 on: "Yes, both approved", by voice at
+  14:14, in answer to those two questions. This session first read it as the go-ahead for the image at cb57e41
+  and the three checks (to-laptop/0008) and corrected that in to-laptop/0009; those wait for the owner's
+  go-ahead, given at the laptop
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
