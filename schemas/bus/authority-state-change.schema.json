@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 15.5 and 17.6 of the specification name the content; its form stands in until the bus's schema subjects are published.",
+  "title": "AuthorityStateChange",
+  "description": "The payload of AuthorityStateChange on the agent's topic (specification Section 17.6), from the DMO at every change of the authority state of an instance's enforced copy: the states before and after, the cause, and the copy's version and time after the change. The generation is the envelope's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "from",
+    "to",
+    "cause",
+    "version",
+    "at"
+  ],
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/AuthorityState"
+    },
+    "to": {
+      "$ref": "#/$defs/AuthorityState"
+    },
+    "cause": {
+      "description": "The reason code of a lowering, or the cause an authority record that raised the copy names.",
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "description": "The enforced copy's version after the change.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "at": {
+      "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+    }
+  },
+  "$defs": {
+    "AuthorityState": {
+      "description": "An authority state, as an AgentInstance's status names it (Annex A.4).",
+      "enum": [
+        "admittedNotActive",
+        "monitoringOnly",
+        "advisory",
+        "closedLoopReduced",
+        "closedLoopFull",
+        "suspended",
+        "terminated"
+      ]
+    }
+  }
+}

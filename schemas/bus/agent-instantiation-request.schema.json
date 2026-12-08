@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Section 17.6 of the specification names the content; its form stands in until the bus's schema subjects are published.",
+  "title": "AgentInstantiationRequest",
+  "description": "The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "descriptorRef",
+    "grant",
+    "values"
+  ],
+  "properties": {
+    "descriptorRef": {
+      "description": "The admitted descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).",
+      "type": "string",
+      "pattern": "^oci://[^@\\s]+@sha256:[0-9a-f]{64}$"
+    },
+    "grant": {
+      "$ref": "#/$defs/GrantReference"
+    },
+    "values": {
+      "description": "The values bound at instantiation, by the names the descriptor declares; the scope among them.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "GrantReference": {
+      "title": "GrantReference",
+      "description": "The signed grant as admission wrote it: the AI/ML domain's registry, the grant's reference there, and its signature (Section 16).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registry",
+        "ref",
+        "signature"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signature": {
+          "$ref": "../common/defs.schema.json#/$defs/CompactJws"
+        }
+      }
+    }
+  }
+}

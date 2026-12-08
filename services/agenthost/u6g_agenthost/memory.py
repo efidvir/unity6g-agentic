@@ -7,6 +7,7 @@ import copy
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
+from u6g_agenthost.configuration import Placement
 from u6g_agenthost.ports import Achievable, Conflict, NotReady
 
 
@@ -230,3 +231,25 @@ class MemoryReports:
 
     async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
         self.events.append(("authorityChanged", instance, generation, dict(change)))
+
+
+class MemoryDescriptors:
+    """The admitted descriptors, by reference."""
+
+    def __init__(self, descriptors: Mapping[str, Mapping[str, Any]]) -> None:
+        self.descriptors = {ref: copy.deepcopy(dict(d)) for ref, d in descriptors.items()}
+
+    async def fetch(self, reference: str) -> dict[str, Any]:
+        if reference not in self.descriptors:
+            raise LookupError(f"the registry holds no descriptor {reference}")
+        return copy.deepcopy(self.descriptors[reference])
+
+
+class MemoryPlacements:
+    """The placements fixed, by instance and generation."""
+
+    def __init__(self, placements: Mapping[tuple[str, int], Placement]) -> None:
+        self.placements = dict(placements)
+
+    async def fixed(self, instance: str, generation: int) -> Placement | None:
+        return self.placements.get((instance, generation))

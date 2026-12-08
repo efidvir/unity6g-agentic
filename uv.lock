@@ -2447,11 +2447,15 @@ name = "u6g-adapters-idmo"
 version = "0.1.0"
 source = { editable = "adapters/idmo" }
 dependencies = [
+    { name = "aiokafka" },
     { name = "u6g" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+requires-dist = [
+    { name = "aiokafka", specifier = ">=0.12" },
+    { name = "u6g", editable = "runtime/python" },
+]
 
 [[package]]
 name = "u6g-adapters-ran"
@@ -2517,6 +2521,7 @@ dependencies = [
     { name = "aiohttp" },
     { name = "kopf" },
     { name = "u6g" },
+    { name = "u6g-adapters-idmo" },
 ]
 
 [package.metadata]
@@ -2524,6 +2529,7 @@ requires-dist = [
     { name = "aiohttp", specifier = ">=3.14" },
     { name = "kopf", specifier = ">=1.45" },
     { name = "u6g", editable = "runtime/python" },
+    { name = "u6g-adapters-idmo", editable = "adapters/idmo" },
 ]
 
 [[package]]

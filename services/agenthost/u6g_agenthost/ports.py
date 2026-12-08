@@ -1,8 +1,9 @@
 """What the agent host acts on while it realizes and terminates an agent (specification Sections 14, 15 and
 19): the domain's cluster, the SPIRE server, the bus, the DMO's services, the platform's measurements of its
-bindings, the fabric endpoint, the Actuator's transactions and the reports of the procedure. Each is reached
-through one of these interfaces, so that the realization runs alike against the site's systems and against
-stand-ins (u6g_agenthost.memory).
+bindings, the fabric endpoint, the Actuator's transactions and the reports of the procedure; and what a
+request from the bus needs: the registry of the admitted descriptors and the placements the feasibility
+answers fixed. Each is reached through one of these interfaces, so that the realization runs alike against the
+site's systems and against stand-ins (u6g_agenthost.memory).
 
 Every call that creates something is matched by one that removes it, and removing what is absent is no error,
 so that a procedure stopped at any point can run again."""
@@ -10,6 +11,8 @@ so that a procedure stopped at any point can run again."""
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
+
+from u6g_agenthost.configuration import Placement
 
 
 class NotReady(Exception):
@@ -157,3 +160,18 @@ class Reports(Protocol):
         """AuthorityStateChange on the agent's topic, and the authority record to the registry (Section
         19)."""
         ...
+
+
+class Descriptors(Protocol):
+    """The OCI registry of the admitted descriptors (Section 3.2)."""
+
+    async def fetch(self, reference: str) -> dict[str, Any]:
+        """The descriptor oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex>, its digest verified;
+        LookupError where the registry holds no such descriptor."""
+        ...
+
+
+class Placements(Protocol):
+    """The placements the domain's feasibility answers fixed (Section 19.2), by instance and generation."""
+
+    async def fixed(self, instance: str, generation: int) -> Placement | None: ...

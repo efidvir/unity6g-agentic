@@ -1,0 +1,658 @@
+"""Requests to start and stop an agent, arriving over the service-based management bus (specification Sections
+14.1, 17.6 and 19), on the IDMO's topics and in the structure of its reference implementation
+(u6g_adapters_idmo):
+
+- AgentInstantiationRequest, from the AI/ML domain that admitted the agent or from the IDMO, on the domain's
+  down topic: the agent host realizes the generation (u6g_agenthost.realization) and reports each step as
+  AgentInstantiationStatus on the agent's topic, the steps before the topic opened once it has, and the
+  resolved configuration on completion. An instantiation that ends without an instance has its topic closed
+  with everything else, and is answered on the domain's up topic with its diagnosis.
+- AgentTermination, from the instantiation's requester or the agent's owning AI/ML domain, on the agent's
+  topic: the agent host terminates the generation and answers with AgentTermination, the domain's
+  confirmation of deactivation, the transactions left unresolved and whether every entry closed; the
+  AgentInstance then goes, and the operator finishes what the termination left (u6g_agenthost.operator).
+- Every termination, requested over the bus or not, and every change of an instance's authority state are
+  published on the agent's topic (AgentTermination, AuthorityStateChange; Section 19.8).
+
+Each request is answered once (Section 19.1). The answer owed to a request is kept from the request's
+acceptance as the ConfigMap ans-<resource name>-g<generation>-<operation>, with the request's identity, key
+and sender, the last message of its exchange, and the answer once given. A request that repeats the key is
+given the earlier answer, or nothing while the answer is owed; one for the same instance, generation and
+operation under another key is refused, unless the earlier instantiation ended without an instance, which a
+new one may then attempt. Every message of an exchange carries the request's correlation identifier and key,
+and as causation the message before it. A request is refused with every problem found where its envelope or
+payload does not hold, where its sender may not ask it, or where its generation is not the instance's
+(GEN-STALE for an older one); a refusal is not kept, so a repeat of it is examined again, and changes nothing
+either."""
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable, Coroutine, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel
+from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
+from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
+from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
+from u6g.generated.bus.envelope_schema import BusEnvelope, BusParty
+from u6g.generated.bus.message_schema import BusMessage
+from u6g.names import InstanceName
+from u6g_adapters_idmo import topics
+from u6g_adapters_idmo.bus import BusUnavailable, ManagementBus
+from u6g_adapters_idmo.messages import (
+    MessageRefused,
+    agent_message,
+    domain_party,
+    idempotency_key,
+    message_id_of,
+    read_agent,
+)
+
+from u6g_agenthost import objects
+from u6g_agenthost.operator import REALIZED, STOPPED, AgentHost, phase_of
+from u6g_agenthost.ports import Cluster, Descriptors, Placements
+from u6g_agenthost.realization import RUNNING, STEPS, RealizationFailed, Request, TerminationIncomplete
+from u6g_agenthost.record import record_id
+
+type Operation = Literal["instantiate", "terminate"]
+INSTANTIATE: Operation = "instantiate"
+TERMINATE: Operation = "terminate"
+ACCEPTED, ANSWERED = "accepted", "answered"
+ANSWER_OF = "agents.unity6g.io/answer-of"
+"""The label of an answer's ConfigMap: the resource name of the instance it concerns."""
+OPERATION = "agents.unity6g.io/operation"
+STATE = "agents.unity6g.io/answer"
+"""The label of an answer's ConfigMap: accepted while the answer is owed, answered once it is given."""
+EARLY = STEPS[: STEPS.index("topicOpened")]
+"""The steps completed before the agent's topic opens, reported once it has."""
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class Answer:
+    """The answer owed to one request, or given: the instance, generation and operation it concerns, the
+    request's key, identity and sender, the identity of the exchange's last message, and the answer with the
+    topic it went on, once given (None while owed, and for a termination concluded after its topic went)."""
+
+    instance: str
+    generation: int
+    operation: Operation
+    key: str
+    request: str
+    requester: BusParty
+    state: str
+    last: str
+    message: dict[str, Any] | None
+    topic: str | None
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "instance": self.instance,
+            "generation": self.generation,
+            "operation": self.operation,
+            "key": self.key,
+            "request": self.request,
+            "requester": self.requester.model_dump(),
+            "state": self.state,
+            "last": self.last,
+            "message": self.message,
+            "topic": self.topic,
+        }
+
+    @classmethod
+    def from_json(cls, found: Mapping[str, Any]) -> "Answer":
+        operation = found["operation"]
+        if operation not in (INSTANTIATE, TERMINATE):
+            raise ValueError(f"an answer of the operation {operation!r}")
+        return cls(
+            instance=str(found["instance"]),
+            generation=int(found["generation"]),
+            operation=operation,
+            key=str(found["key"]),
+            request=str(found["request"]),
+            requester=BusParty.model_validate(found["requester"]),
+            state=str(found["state"]),
+            last=str(found["last"]),
+            message=found["message"],
+            topic=found["topic"],
+        )
+
+
+class Answers:
+    """The answers owed and given, as ConfigMaps in the agents' namespace."""
+
+    def __init__(self, cluster: Cluster, namespace: str) -> None:
+        self.cluster = cluster
+        self.namespace = namespace
+
+    @staticmethod
+    def name_of(instance: InstanceName, generation: int, operation: Operation) -> str:
+        return f"ans-{instance.resource_name}-g{generation}-{operation}"
+
+    async def get(self, instance: InstanceName, generation: int, operation: Operation) -> Answer | None:
+        found = await self.cluster.get(
+            "ConfigMap", self.namespace, self.name_of(instance, generation, operation)
+        )
+        return None if found is None else Answer.from_json(json.loads(found["data"]["answer.json"]))
+
+    async def put(self, answer: Answer) -> None:
+        instance = InstanceName.parse(answer.instance)
+        labels = {
+            **objects.MANAGED,
+            ANSWER_OF: instance.resource_name,
+            objects.GENERATION: str(answer.generation),
+            OPERATION: answer.operation,
+            STATE: answer.state,
+        }
+        await self.cluster.apply(
+            {
+                "apiVersion": "v1",
+                "kind": "ConfigMap",
+                "metadata": objects.metadata(
+                    self.name_of(instance, answer.generation, answer.operation), self.namespace, labels
+                ),
+                "data": {"answer.json": json.dumps(answer.to_json(), sort_keys=True, separators=(",", ":"))},
+            }
+        )
+
+    async def accepted(self) -> list[Answer]:
+        """The answers still owed."""
+        found = await self.cluster.labelled({STATE: ACCEPTED})
+        return [
+            Answer.from_json(json.loads(o["data"]["answer.json"]))
+            for o in found
+            if o["kind"] == "ConfigMap" and o["metadata"]["namespace"] == self.namespace
+        ]
+
+
+class BusReports:
+    """The reports of the procedures (u6g_agenthost.ports.Reports) on the bus, as the domain the IDMO
+    registered as domain_id: each as the answer owed to the request it concerns, or published to the
+    instance's requester where the instance's procedure was not requested over the bus. The agent's topic is
+    read from the moment it opens until it goes. A progress report or an authority change that the bus does
+    not take is left out; an answer that it does not take stays owed, and is given when the request is
+    repeated or the agent host starts again."""
+
+    def __init__(
+        self,
+        bus: ManagementBus,
+        answers: Answers,
+        *,
+        domain_id: str,
+        site_domain: str,
+        clock: Callable[[], float],
+    ) -> None:
+        self.bus = bus
+        self.answers = answers
+        self.domain_id = domain_id
+        self.site_domain = site_domain
+        self.clock = clock
+        self.party = domain_party(domain_id)
+        self._early: dict[tuple[str, int], list[str]] = {}
+
+    def now(self) -> datetime:
+        return datetime.fromtimestamp(self.clock(), UTC)
+
+    async def send(self, answer: Answer, topic: str, payload: BaseModel, *, final: bool) -> None:
+        """Publishes the next message of the request's exchange, the answer where final, and keeps it."""
+        message = agent_message(
+            payload,
+            domain_id=self.domain_id,
+            sender=self.party,
+            recipient=answer.requester,
+            instance=answer.instance,
+            generation=answer.generation,
+            key=answer.key,
+            causation_id=answer.last,
+            now=self.now(),
+        )
+        await self.bus.publish(topic, message)
+        answer.last = message_id_of(message)
+        if final:
+            answer.state, answer.message, answer.topic = ANSWERED, message.model_dump(), topic
+        await self.answers.put(answer)
+
+    async def notify(
+        self, instance: InstanceName, generation: int, payload: BaseModel, operation: str, *, required: bool
+    ) -> None:
+        """Publishes on the agent's topic, to the requester of its instantiation, a message no request asked
+        for, following the instantiation's last message. One the bus does not take raises BusUnavailable where
+        required, and is left out otherwise."""
+        instantiated = await self.answers.get(instance, generation, INSTANTIATE)
+        if instantiated is None:
+            logger.warning("%s of %s has no requester on the bus", type(payload).__name__, instance)
+            return
+        message = agent_message(
+            payload,
+            domain_id=self.domain_id,
+            sender=self.party,
+            recipient=instantiated.requester,
+            instance=str(instance),
+            generation=generation,
+            key=idempotency_key(str(instance), generation, self.domain_id, operation),
+            causation_id=instantiated.last,
+            now=self.now(),
+        )
+        try:
+            await self.bus.publish(topics.agent(instance.resource_name), message)
+        except BusUnavailable as err:
+            if required:
+                raise
+            logger.warning("%s of %s was not published: %s", type(payload).__name__, instance, err)
+            return
+        instantiated.last = message_id_of(message)
+        await self.answers.put(instantiated)
+
+    async def progress(self, instance: str, generation: int, step: str) -> None:
+        if step in EARLY:
+            self._early.setdefault((instance, generation), []).append(step)
+            return
+        steps = [*self._early.pop((instance, generation), []), step]
+        name = InstanceName.parse(instance)
+        topic = topics.agent(name.resource_name)
+        if step == "topicOpened":
+            await self.bus.subscribe(topic, start="earliest")
+        answer = await self.answers.get(name, generation, INSTANTIATE)
+        if answer is None or answer.state != ACCEPTED:
+            return
+        try:
+            for done in steps:
+                status = AgentInstantiationStatus.model_validate({"state": "inProgress", "step": done})
+                await self.send(answer, topic, status, final=False)
+        except BusUnavailable as err:
+            logger.warning("the progress of %s was not published: %s", instance, err)
+
+    async def realized(self, instance: str, generation: int, record: Mapping[str, Any]) -> None:
+        name = InstanceName.parse(instance)
+        answer = await self.answers.get(name, generation, INSTANTIATE)
+        if answer is not None and answer.state == ACCEPTED:
+            await self.answer_realized(answer, record)
+
+    async def answer_realized(self, answer: Answer, record: Mapping[str, Any]) -> None:
+        status = AgentInstantiationStatus.model_validate(
+            {"state": "realized", "resolvedConfiguration": dict(record)}
+        )
+        topic = topics.agent(InstanceName.parse(answer.instance).resource_name)
+        await self.send(answer, topic, status, final=True)
+
+    async def failed(self, instance: str, generation: int, diagnosis: Sequence[str]) -> None:
+        self._early.pop((instance, generation), None)
+        name = InstanceName.parse(instance)
+        await self.bus.unsubscribe(topics.agent(name.resource_name))
+        answer = await self.answers.get(name, generation, INSTANTIATE)
+        if answer is not None and answer.state == ACCEPTED:
+            await self.answer_failed(answer, diagnosis)
+
+    async def answer_failed(self, answer: Answer, diagnosis: Sequence[str]) -> None:
+        """The instantiation's end without an instance, on the domain's up topic: the agent's topic closed
+        with everything the realization created."""
+        found = list(diagnosis) or [
+            f"the realization of generation {answer.generation} ended without a cause"
+        ]
+        status = AgentInstantiationStatus.model_validate({"state": "failed", "diagnosis": found})
+        await self.send(answer, topics.domain_up(self.domain_id), status, final=True)
+
+    async def terminated(self, instance: str, generation: int, confirmation: Mapping[str, Any]) -> None:
+        name = InstanceName.parse(instance)
+        payload = AgentTermination.model_validate(
+            {
+                "domains": {
+                    self.domain_id if domain == self.site_domain else domain: state
+                    for domain, state in confirmation["domains"].items()
+                },
+                "unresolved": list(confirmation["unresolved"]),
+                "complete": bool(confirmation["complete"]),
+            }
+        )
+        answer = await self.answers.get(name, generation, TERMINATE)
+        if answer is not None and answer.state == ACCEPTED:
+            await self.send(answer, topics.agent(name.resource_name), payload, final=True)
+        else:
+            await self.notify(name, generation, payload, TERMINATE, required=True)
+        if payload.complete:
+            await self.bus.unsubscribe(topics.agent(name.resource_name))
+
+    async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
+        payload = AuthorityStateChange.model_validate(dict(change))
+        operation = f"authority-{change['version']}"
+        await self.notify(InstanceName.parse(instance), generation, payload, operation, required=False)
+
+
+class Lifecycle:
+    """The agent host's endpoint on the bus for the requests to start and stop an agent, as the domain the
+    IDMO registered as domain_id, reading the domain's down topic and the topics of the instances it holds."""
+
+    def __init__(
+        self,
+        agent_host: AgentHost,
+        reports: BusReports,
+        descriptors: Descriptors,
+        placements: Placements,
+    ) -> None:
+        self.agent_host = agent_host
+        self.reports = reports
+        self.descriptors = descriptors
+        self.placements = placements
+        self._running: set[tuple[str, int, str]] = set()
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    @property
+    def bus(self) -> ManagementBus:
+        return self.reports.bus
+
+    @property
+    def answers(self) -> Answers:
+        return self.reports.answers
+
+    @property
+    def party(self) -> BusParty:
+        return self.reports.party
+
+    @property
+    def down(self) -> str:
+        return topics.domain_down(self.reports.domain_id)
+
+    @property
+    def cluster(self) -> Cluster:
+        return self.agent_host.host.cluster
+
+    @property
+    def namespace(self) -> str:
+        return self.agent_host.namespace
+
+    async def start(self) -> None:
+        """Reads the domain's down topic from its next request, and each held instance's topic from where it
+        was left; then gives each answer still owed by a procedure that stopped with the agent host."""
+        await self.bus.subscribe(self.down, start="latest")
+        held = await self.cluster.labelled(objects.MANAGED)
+        for found in held:
+            if found["kind"] == "AgentInstance" and phase_of(found) not in ("Terminated", "Failed"):
+                await self.bus.subscribe(topics.agent(found["metadata"]["name"]), start="earliest")
+        for answer in await self.answers.accepted():
+            await self.conclude(answer)
+
+    async def stop(self) -> None:
+        """Stops the procedures started from the bus, as the agent host's end does: the answer each owes is
+        given when the agent host starts again."""
+        for task in list(self._tasks):
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    @property
+    def busy(self) -> bool:
+        """Whether a procedure started from the bus runs."""
+        return any(not task.done() for task in self._tasks)
+
+    async def settled(self) -> None:
+        """Returns once no procedure started from the bus runs."""
+        while running := {task for task in self._tasks if not task.done()}:
+            await asyncio.wait(running)
+
+    async def received(self, topic: str, message: BusMessage) -> None:
+        """The handler of the bus's records: the requests the agent host answers, every other message left."""
+        if topic == self.down and message.message_type == AgentInstantiationRequest.__name__:
+            if message.domain_id in (None, self.reports.domain_id):  # as the reference adapter
+                await self._instantiation(message)
+        elif message.message_type == AgentTermination.__name__:
+            resource = topics.agent_resource(topic)
+            if resource is not None:
+                await self._termination(resource, message)
+
+    def _addressed(self, envelope: BusEnvelope) -> bool:
+        return envelope.recipient == self.party and envelope.sender != self.party
+
+    async def _instantiation(self, message: BusMessage) -> None:
+        try:
+            received = read_agent(message, AgentInstantiationRequest, self.reports.now())
+        except MessageRefused as refused:
+            if refused.envelope is not None and self._addressed(refused.envelope):
+                refusal = {"state": "failed", "diagnosis": refused.problems}
+                await self._refuse(
+                    refused.envelope, INSTANTIATE, AgentInstantiationStatus.model_validate(refusal)
+                )
+            return
+        envelope, request = received.envelope, received.payload
+        if not self._addressed(envelope):
+            return
+        instance, generation = (
+            InstanceName.parse(str(envelope.agent_instance_id)),
+            int(envelope.generation or 0),
+        )
+        known = await self.answers.get(instance, generation, INSTANTIATE)
+        if known is not None and not (known.key != envelope.idempotency_key and self._failed(known)):
+            await self._repeated(known, envelope)
+            return
+        problems = []
+        sender = envelope.sender
+        if not (sender.kind == "idmo" or (sender.kind == "domain" and sender.id == request.grant.registry)):
+            problems.append(
+                f"the {sender.kind} {sender.id} may not ask the instantiation of an agent the AI/ML domain "
+                f"{request.grant.registry} admitted"
+            )
+        if "scope" not in request.values:
+            problems.append("the values bound at instantiation hold no scope")
+        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        if current is not None and int(current["spec"]["generation"]) > generation:
+            problems.append(
+                f"GEN-STALE: generation {generation} of {instance} is older than its generation "
+                f"{current['spec']['generation']}"
+            )
+        placement = await self.placements.fixed(str(instance), generation)
+        if placement is None:
+            problems.append(f"no placement of generation {generation} of {instance} was fixed in this domain")
+        descriptor: dict[str, Any] = {}
+        try:
+            descriptor = await self.descriptors.fetch(request.descriptor_ref)
+        except LookupError as err:
+            problems.append(f"the descriptor {request.descriptor_ref}: {err}")
+        if problems or placement is None:
+            status = AgentInstantiationStatus.model_validate({"state": "failed", "diagnosis": problems})
+            await self._refuse(envelope, INSTANTIATE, status)
+            return
+        await self.answers.put(self._accepted(envelope, instance, generation, INSTANTIATE))
+        realization = Request(
+            instance=instance,
+            generation=generation,
+            descriptor_ref=request.descriptor_ref,
+            descriptor=descriptor,
+            grant=request.grant.model_dump(),
+            owner={"kind": "local", "aimlDomain": request.grant.registry},
+            values=dict(request.values),
+            placement=placement,
+        )
+        self._spawn(instance, generation, INSTANTIATE, self._instantiate(realization))
+
+    async def _instantiate(self, request: Request) -> None:
+        try:
+            await self.agent_host.realize(request)
+        except RealizationFailed:  # answered, its topic closed with everything else
+            return
+        except Exception:  # the answer stays owed, and is given once the request repeats or the host starts
+            logger.exception(
+                "the realization of generation %d of %s stopped", request.generation, request.instance
+            )
+
+    async def _termination(self, resource: str, message: BusMessage) -> None:
+        try:
+            received = read_agent(message, AgentTermination, self.reports.now())
+        except MessageRefused as refused:
+            if refused.envelope is not None and self._addressed(refused.envelope):
+                refusal = AgentTermination.model_validate({"diagnosis": refused.problems})
+                await self._refuse(refused.envelope, TERMINATE, refusal)
+            return
+        envelope, request = received.envelope, received.payload
+        answered = (request.domains, request.unresolved, request.complete, request.diagnosis)
+        if not self._addressed(envelope) or any(part is not None for part in answered):
+            return  # not addressed to the domain, or no request
+        instance, generation = (
+            InstanceName.parse(str(envelope.agent_instance_id)),
+            int(envelope.generation or 0),
+        )
+        known = await self.answers.get(instance, generation, TERMINATE)
+        if known is not None:
+            await self._repeated(known, envelope)
+            return
+        problems = []
+        if request.cause is None:
+            problems.append("a termination names its cause")
+        if instance.resource_name != resource:
+            problems.append(f"the termination of {instance} arrived on the topic of {resource}")
+        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        instantiated = await self.answers.get(instance, generation, INSTANTIATE)
+        if current is None:
+            problems.append(f"the domain holds no instance {instance}")
+        else:
+            held, phase = int(current["spec"]["generation"]), phase_of(current)
+            if generation < held:
+                problems.append(
+                    f"GEN-STALE: generation {generation} of {instance} is older than its generation {held}"
+                )
+            elif generation > held:
+                problems.append(f"{instance} holds generation {held}, and no generation {generation}")
+            elif phase not in REALIZED:
+                problems.append(
+                    f"generation {generation} of {instance} is {phase}, and is terminated once realized"
+                )
+            owner = domain_party(str(current["spec"]["owner"]["aimlDomain"]))
+            may = [owner] if instantiated is None else [owner, instantiated.requester]
+            if envelope.sender not in may:
+                sender = f"the {envelope.sender.kind} {envelope.sender.id}"
+                problems.append(f"{sender} may not ask the termination of {instance}")
+        if problems:
+            await self._refuse(envelope, TERMINATE, AgentTermination.model_validate({"diagnosis": problems}))
+            return
+        await self.answers.put(self._accepted(envelope, instance, generation, TERMINATE))
+        self._spawn(instance, generation, TERMINATE, self._terminate(instance, generation))
+
+    async def _terminate(self, instance: InstanceName, generation: int) -> None:
+        try:
+            await self.agent_host.terminate(instance, generation)
+        except TerminationIncomplete as err:  # answered, complete false; the operator closes the rest
+            logger.warning("the termination of %s left %s", instance, err)
+        except Exception:  # the operator terminates it again, and the answer is given then
+            logger.exception("the termination of generation %d of %s stopped", generation, instance)
+        try:
+            await self.cluster.delete("AgentInstance", self.namespace, instance.resource_name)
+        except Exception:  # the answer stays owed; the termination's repeat or the host's start concludes it
+            logger.exception("the AgentInstance of %s was not deleted", instance)
+
+    def _failed(self, answer: Answer) -> bool:
+        """An instantiation that ended without an instance, which a request under a new key may attempt
+        again."""
+        return (
+            answer.state == ANSWERED
+            and answer.message is not None
+            and (answer.message.get("payload") or {}).get("payload", {}).get("state") == "failed"
+        )
+
+    def _accepted(
+        self, envelope: BusEnvelope, instance: InstanceName, generation: int, operation: Operation
+    ) -> Answer:
+        return Answer(
+            instance=str(instance),
+            generation=generation,
+            operation=operation,
+            key=str(envelope.idempotency_key),
+            request=envelope.message_id,
+            requester=envelope.sender,
+            state=ACCEPTED,
+            last=envelope.message_id,
+            message=None,
+            topic=None,
+        )
+
+    async def _repeated(self, known: Answer, envelope: BusEnvelope) -> None:
+        """A request for an instance, generation and operation asked already: under its key, the earlier
+        answer, or nothing while it is owed; under another, a refusal."""
+        if known.key != envelope.idempotency_key:
+            asked = f"generation {known.generation} of {known.instance} is asked to {known.operation}"
+            problem = f"{asked} under the key {known.key}"
+            payload: BaseModel = (
+                AgentInstantiationStatus.model_validate({"state": "failed", "diagnosis": [problem]})
+                if known.operation == INSTANTIATE
+                else AgentTermination.model_validate({"diagnosis": [problem]})
+            )
+            await self._refuse(envelope, known.operation, payload)
+        elif known.state == ANSWERED:
+            if known.message is not None and known.topic is not None:
+                await self.bus.publish(known.topic, BusMessage.model_validate(known.message))
+        elif (known.instance, known.generation, known.operation) not in self._running:
+            await self.conclude(known)
+
+    async def _refuse(self, envelope: BusEnvelope, operation: Operation, payload: BaseModel) -> None:
+        """Answers a request refused, where it names its instance and generation; nothing of it is kept."""
+        if envelope.agent_instance_id is None or envelope.generation is None:
+            logger.warning("a request %s naming no instance was refused: %s", envelope.message_id, payload)
+            return
+        instance, generation = envelope.agent_instance_id, envelope.generation
+        domain = self.reports.domain_id
+        resource = InstanceName.parse(instance).resource_name
+        topic = topics.domain_up(domain) if operation == INSTANTIATE else topics.agent(resource)
+        message = agent_message(
+            payload,
+            domain_id=domain,
+            sender=self.party,
+            recipient=envelope.sender,
+            instance=instance,
+            generation=generation,
+            key=envelope.idempotency_key or idempotency_key(instance, generation, domain, operation),
+            causation_id=envelope.message_id,
+            now=self.reports.now(),
+        )
+        await self.bus.publish(topic, message)
+
+    async def conclude(self, answer: Answer) -> None:
+        """Gives the answer owed by a procedure that stopped with the agent host, from what it left: under the
+        instance's lock, so after the operator's own conclusion of the procedure where it ran first. A
+        realization the operator finds still Realizing is concluded by the operator (u6g_agenthost.operator),
+        and a termination still Terminating is run again by it."""
+        instance = InstanceName.parse(answer.instance)
+        async with self.agent_host.lock(instance):
+            owed = await self.answers.get(instance, answer.generation, answer.operation)
+            if owed is None or owed.state != ACCEPTED:
+                return
+            current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+            if current is not None and int(current["spec"]["generation"]) != owed.generation:
+                current = None
+            phase = None if current is None else phase_of(current)
+            if owed.operation == TERMINATE:
+                if phase in REALIZED and phase != "Terminating":  # accepted, and stopped before it began
+                    self._spawn(
+                        instance, owed.generation, TERMINATE, self._terminate(instance, owed.generation)
+                    )
+                elif phase != "Terminating":  # it ended, its topic with it: nothing is left to answer on
+                    owed.state = ANSWERED
+                    await self.answers.put(owed)
+                return
+            if current is None:
+                ended = f"the instantiation of generation {owed.generation} ended without an instance"
+                await self.reports.answer_failed(owed, [f"{STOPPED}: {ended} before it was answered"])
+            elif phase == "Failed":
+                reasons = [c.get("reason") for c in (current.get("status") or {}).get("conditions", [])]
+                found = [f"{r}: the realization of generation {owed.generation} failed" for r in reasons if r]
+                await self.reports.answer_failed(owed, found)
+            elif phase in RUNNING:
+                kept = await self.cluster.get(
+                    "ConfigMap", self.namespace, record_id(instance, owed.generation)
+                )
+                if kept is not None:
+                    await self.reports.answer_realized(owed, json.loads(kept["data"]["record.json"]))
+
+    def _spawn(
+        self, instance: InstanceName, generation: int, operation: Operation, run: Coroutine[Any, Any, None]
+    ) -> None:
+        key = (str(instance), generation, operation)
+        self._running.add(key)
+        task = asyncio.create_task(run, name=f"{operation} {instance} g{generation}")
+        self._tasks.add(task)
+
+        def done(finished: asyncio.Task[None]) -> None:
+            self._running.discard(key)
+            self._tasks.discard(finished)
+
+        task.add_done_callback(done)

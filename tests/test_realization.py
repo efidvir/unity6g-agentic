@@ -562,7 +562,8 @@ def test_a_grant_that_does_not_hold_is_refused_before_anything_is_created(change
     signed = asyncio.run(sign_grant(grant, signer))
     if change == "a signature altered":
         head, payload, signature = signed["signature"].split(".")
-        signed = {**signed, "signature": f"{head}.{payload}.{signature[:-2]}AA"}
+        altered = ("B" if signature[0] == "A" else "A") + signature[1:]
+        signed = {**signed, "signature": f"{head}.{payload}.{altered}"}
     w = world()
     with pytest.raises(RealizationFailed) as raised:
         asyncio.run(realize(w.host, replace(REQUEST, grant=signed)))
