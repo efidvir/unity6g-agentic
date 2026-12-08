@@ -835,6 +835,22 @@
   Helm 3.21; here they skip, and a stand-in of Helm's rendering built from Go's standard library rendered the
   chart before the push. Choices: (a) Helm built here from its source through the Go module proxy, a download
   that waits for the owner's word with its size; (b) as it stands -> open
+- 2026-12-08 The activation gate's checks that need the runtimes (Section 15.4: live observation, model,
+  controller, verification path, rollback, the conflict binding's dry run, the feedback route and the correlated
+  dry run) have no interface between the gate runner and the runtimes in the specification. Proposed: a call on
+  each runtime's flow port that runs one check within its deadline and answers passed or failed with its evidence
+  and reason code (GATE-...), the Actuator inhibited while the copy is admittedNotActive, and the correlated dry
+  run begun by the gate runner at the Monitoring System under one trace -> open
+- 2026-12-08 Where the demotion thresholds are declared (Section 15.5, [FW] 9.4 "declared thresholds"): the
+  descriptor, as the agent's own tolerances; the grant, as the admitting AI/ML domain's decision; or the domain's
+  configuration. Proposed: the grant -> open
+- 2026-12-08 The message type of the signed authority records the registry's relay publishes on the agent's topic
+  (Section 16.2), which Section 17.6's table does not list. Proposed: AuthorityRecord, its payload the record's
+  compact JWS, which the enforced copy applies (u6g_agenthost.copies.apply_record) -> open
+- 2026-12-08 The approval service: the runtimes' side (ApprovalService, Recommend and WatchDecisions) and the
+  approvers' side (GET /v1/recommendations, POST /v1/recommendations/{id}:approve and :decline, u6g approve),
+  which Section 22 authenticates with OpenID Connect through Keycloak and authorizes with Rego policies. Whether
+  the agent host takes OpenID Connect and the Open Policy Agent now, and which Keycloak the lab has -> open
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
