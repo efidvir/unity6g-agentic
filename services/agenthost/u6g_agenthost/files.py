@@ -2,9 +2,9 @@
 
 - the admitted descriptors, each the file sha256-<hex>.yaml by the digest of its reference, standing for the
   OCI registry (u6g_agenthost.ports.Descriptors);
-- the placements the domain's feasibility answers fixed, each the file <resource name>-g<generation>.yaml in
-  the form of schemas/agenthost/placement.schema.json, until the agent host answers AgentFeasibilityRequest
-  itself (u6g_agenthost.ports.Placements).
+- for development, the placements of the instantiations, each the file <resource name>-g<generation>.yaml in
+  the form of schemas/agenthost/placement.schema.json, where the agent host's own feasibility answers do not
+  fix them (u6g_agenthost.ports.Placements).
 
 A file is read when it is asked for, so a file added while the agent host runs is found; a file that cannot be
 read or does not hold what it should refuses the request with its problem (FileRefused)."""
@@ -69,4 +69,5 @@ class DirectoryPlacements:
             mediation_deadline=found.mediation_deadline,
             transport=dict(found.transport),
             budget=found.budget,
+            tiers={str(capability): str(tier) for capability, tier in found.tiers.items()},
         )

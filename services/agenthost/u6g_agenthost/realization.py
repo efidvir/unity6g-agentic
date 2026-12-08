@@ -203,6 +203,37 @@ def layout_of(pods: Sequence[Sequence[str]]) -> Layout:
     )
 
 
+def tier_problems(
+    descriptor: Mapping[str, Any], pods: Sequence[Sequence[str]], placement: Placement
+) -> list[str]:
+    """Each pod at the one tier the placement gives its capabilities, a tier each of them allows: the tier
+    where the latencies the placement allots were found."""
+    problems = []
+    deployment = descriptor.get("deployment") or {}
+    held = {c for pod in pods for c in pod}
+    for capability in placement.tiers:
+        if capability not in held:
+            problems.append(f"the placement gives a tier to {capability}, which the agent does not realize")
+    for pod in pods:
+        if any("tiers" not in (deployment.get(c) or {}) for c in pod):
+            continue  # a problem of the pod already
+        missing = [c for c in pod if c not in placement.tiers]
+        if missing:
+            problems.append(f"the placement gives {', '.join(missing)} no tier")
+            continue
+        tiers = sorted({placement.tiers[c] for c in pod})
+        if len(tiers) > 1:
+            problems.append(f"the placement puts the pod {objects.pod_name(pod)} at {' and '.join(tiers)}")
+            continue
+        refusing = [c for c in pod if tiers[0] not in deployment[c]["tiers"]]
+        if refusing:
+            problems.append(
+                f"the placement puts the pod {objects.pod_name(pod)} at {tiers[0]}, which "
+                f"{', '.join(refusing)} does not allow"
+            )
+    return problems
+
+
 def flow_problems(flows: Sequence[Flow], capabilities: Sequence[str], placement: Placement) -> list[str]:
     problems = []
     for flow in flows:
@@ -401,7 +432,8 @@ async def realize(host: Host, request: Request) -> Record:
         problems += err.problems
     pods, pod_problems = pods_of(descriptor, capabilities)
     flows = flows_of(descriptor)
-    problems += pod_problems + flow_problems(flows, capabilities, request.placement)
+    problems += pod_problems + tier_problems(descriptor, pods, request.placement)
+    problems += flow_problems(flows, capabilities, request.placement)
     class_problems, warnings = assignment(descriptor, request.placement)
     problems += class_problems
     existing = await host.cluster.get("AgentInstance", namespace, instance.resource_name)
@@ -607,6 +639,7 @@ def _steps(
                     pod,
                     descriptor=descriptor,
                     latency_class=request.placement.latency_class,
+                    tier=request.placement.tiers[pod[0]],
                     platform=platform,
                 ),
             )

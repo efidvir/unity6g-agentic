@@ -253,9 +253,11 @@ def workload(
     *,
     descriptor: Mapping[str, Any],
     latency_class: str,
+    tier: str,
     platform: Platform,
 ) -> dict[str, Any]:
-    """The Deployment of one pod: a runtime container and a logic container for each capability it holds. The
+    """The Deployment of one pod, on the nodes of the tier its placement gives it: a runtime container and a
+    logic container for each capability it holds. The
     logic container has no network, identity or credential (Section 22): a seccomp profile refusing sockets of
     the Internet families, a read-only root file system with one scratch volume, every Linux capability
     dropped, and no service account token. A pod holding several capabilities gives their runtimes a volume
@@ -292,7 +294,6 @@ def workload(
             {"name": f"{capability}-sockets", "emptyDir": {"medium": "Memory"}},
             {"name": f"{capability}-scratch", "emptyDir": {}},
         ]
-    tiers = set.intersection(*(set(deployments[c]["tiers"]) for c in capabilities))
     selector = {INSTANCE: instance.resource_name, POD: pod}
     spec: dict[str, Any] = {
         "serviceAccountName": name_of(instance, pod),
@@ -304,7 +305,7 @@ def workload(
                     "nodeSelectorTerms": [
                         {
                             "matchExpressions": [
-                                {"key": platform.tier_label, "operator": "In", "values": sorted(tiers)}
+                                {"key": platform.tier_label, "operator": "In", "values": [tier]}
                             ]
                         }
                     ]
