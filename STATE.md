@@ -583,6 +583,8 @@
   an HTTP error alone, the note after the lists, and the teardown's SIGINT, which then interrupts the run).
   make check -> pre-commit all hooks passed, mypy strict no issues in 188 source files, pytest 1528 passed,
   cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.7-checks-stops at 756644d (run 48070553249)
+  and on pull request #31 (run 48070612134); to-laptop/0010 answers to-cloud/0018 to 0020 with the commit
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
