@@ -232,6 +232,8 @@
   manifest and layer checked against their digests by the toolchain's client, with credentials read from their
   files at each pull; the files stay for development, and the example's values pull from a registry
   (docs/design/agent-host.md)
+- The specification's update of 8 December waits for the owner in the shared doc: 120 suggestions, each a card
+  he accepts or rejects, covering every decision of 2 to 8 December (decision log)
 - Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop session
   the go-ahead; the agent host's image built and its chart installed on the lab with the laptop session, once the
   owner gives the go-ahead for it; the agent host's own network policy, and the site's sides of the other ports,
@@ -754,7 +756,8 @@
   channel_bandwidth_mhz, atpc_enabled and the others, and /interface[name=<if>]/acm with min_modulation,
   max_modulation and adaptive_enabled
 - 2026-11-26 How the transport adapter learns the interface version of TeraFlowSDN, which the tfs-api does
-  not report -> open: the ref of the fork deployed on cersrv-029 is the first source, for work item 1.7
+  not report -> answered 2026-12-02 by the decision log: the fault proxy reports the release the build carries at
+  GET /u6g/version, with the northbound image's revision from tfs-build-info
 - 2026-11-26 The category of the reason codes of the runtime's own stages (GEN, ING, PRE, POST, MS, AE):
   [FW] Section 3.6 names decision, mediation, actuation and lifecycle -> answered 2026-12-01: the owner left it
   to the implementation, which adds the category runtime (decision log)
@@ -1695,6 +1698,18 @@
   JWS. The specification takes every decision of this log since 1 December 2026, laid in the shared doc as
   suggestions the owner accepts, and its date moves to 8 December. In chat at 22:59, "go on and update", and the
   choice "Spec: all decisions since 1 Dec" (source: the owner's word)
+- 2026-12-08 The gate runner's call on a runtime's flow port is FlowService.GateCheck, named so in the
+  specification's update (Annex A.1) (source: implementation) [carries out: the owner's approval above]
+- 2026-12-08 The specification's update is laid in the shared doc as 120 suggestions of this session, open at the
+  doc's revision 194: the byline and the introduction dated 8 December; every decision of 2 to 8 December in the
+  sections it touches (3, 4.4, 5.1, 14, 15, 16, 17.6, 19, 20.1, 21.1, 22, 23, 28.1, Annexes A to C); Section 29.1
+  gains each decision with its date and source (a new table, Agent host and bus), 29.2 the edition's changes, 29.3
+  the proposal WatchBindings, and 29.4 two open questions while the answered question on TeraFlowSDN's interface
+  version goes. Left out as the lab's or the repository's: the lab's sizing, checks, image and stops, the fork's
+  recommendations, the example's key, the dependency approvals' details, YAML 1.2 and Helm in the pipeline. The
+  change requests recorded on 2026-12-01 (the runtimes' settings, the approval reference, the transaction's record,
+  VerifyRead, and the codes MS-, POST-, PRE- and ACT- the catalog holds since then) predate the update and wait
+  (source: implementation, on the owner's word above)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
