@@ -48,8 +48,9 @@ from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
 from u6g_adapters_idmo.messages import agent_message, domain_party, encode, message_id_of
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.feasibility import Facts
+from u6g_agenthost.gate import CHECKS, GateRunner
 from u6g_agenthost.lifecycle import FEASIBILITY, Answer, AnsweredPlacements, Answers, BusReports, Lifecycle
-from u6g_agenthost.memory import MemoryDescriptors, MemoryPlacements
+from u6g_agenthost.memory import MemoryDescriptors, MemoryPlacements, MemoryRuntimes
 from u6g_agenthost.objects import INSTANCE
 from u6g_agenthost.operator import STOPPED, AgentHost
 from u6g_agenthost.realization import STEPS
@@ -62,6 +63,7 @@ GROUP = f"u6g-agenthost.{DOMAIN}"
 MOMENT = datetime.fromtimestamp(NOW, UTC)
 KEY = f"{NAME}/4/{DOMAIN}/instantiate"
 SCHEMAS = {
+    "ActivationGateResult": "bus/activation-gate-result.schema.json",
     "AgentFeasibilityRequest": "bus/agent-feasibility-request.schema.json",
     "AgentFeasibilityResponse": "bus/agent-feasibility-response.schema.json",
     "AgentInstantiationRequest": "bus/agent-instantiation-request.schema.json",
@@ -83,13 +85,19 @@ class Bench:
     agent_host: AgentHost
     lifecycle: Lifecycle
     requester: MemoryBus
+    runtimes: MemoryRuntimes
 
 
 async def bench_of(
-    w: World | None = None, broker: MemoryBroker | None = None, *, answered: bool = False
+    w: World | None = None,
+    broker: MemoryBroker | None = None,
+    *,
+    answered: bool = False,
+    runtimes: MemoryRuntimes | None = None,
 ) -> Bench:
     """The agent host started on the bus: over the same world and broker, an agent host started again; the
-    placements its feasibility answers fix where answered, else the reference agent's."""
+    placements its feasibility answers fix where answered, else the reference agent's; the runtimes the gate
+    runner reaches, each check passing where none are given."""
     w = w or world()
     broker = broker or MemoryBroker()
     endpoint: list[Lifecycle] = []
@@ -105,17 +113,21 @@ async def bench_of(
         bus, Answers(w.cluster, SITE.namespace), domain_id=DOMAIN, site_domain=SITE.domain, clock=lambda: NOW
     )
     w.host.reports = reports
-    agent_host = AgentHost(w.host, Copies(w.cluster, SITE.namespace, KEYS, reports, lambda: NOW), 0.2, 60.0)
+    copies = Copies(w.cluster, SITE.namespace, KEYS, reports, lambda: NOW)
+    agent_host = AgentHost(w.host, copies, 0.2, 60.0)
+    runtimes = runtimes or MemoryRuntimes(lambda: NOW)
     lifecycle = Lifecycle(
         agent_host,
         reports,
         MemoryDescriptors({REQUEST.descriptor_ref: DESCRIPTOR}),
         AnsweredPlacements(reports.answers) if answered else MemoryPlacements({(str(NAME), 4): PLACEMENT}),
         Facts(["edge", "regional", "central"], ["tfs"], w.host.links, 0.005, 0.05),
+        GateRunner(w.cluster, SITE.namespace, copies, runtimes, reports, lambda: NOW, 5.0),
     )
     endpoint.append(lifecycle)
     await lifecycle.start()
-    return Bench(w, broker, bus, agent_host, lifecycle, MemoryBus(broker, group="aiml-1", handler=ignore))
+    requester = MemoryBus(broker, group="aiml-1", handler=ignore)
+    return Bench(w, broker, bus, agent_host, lifecycle, requester, runtimes)
 
 
 async def stopped(b: Bench) -> None:
@@ -252,35 +264,48 @@ async def until(test: Callable[[], bool], what: str, within: float = 10.0) -> No
 # Start
 
 
-def test_a_request_from_the_bus_realizes_the_agent_and_reports_each_step() -> None:
+def test_a_request_from_the_bus_realizes_the_agent_reports_each_step_and_runs_the_gate() -> None:
     async def scenario() -> None:
         async with started() as b:
             asked = request()
             await b.requester.publish(DOWN, asked)
-            await until(lambda: len(answers_on(b, AGENT)) == len(STEPS) + 1, "the realization's reports")
+            await until(lambda: len(answers_on(b, AGENT)) >= len(STEPS) + 2, "the realization's reports")
             await quiet(b)
             reported = answers_on(b, AGENT)
             assert [summary(m) for m in reported] == [
                 *(("AgentInstantiationStatus", "inProgress", step) for step in STEPS),
                 ("AgentInstantiationStatus", "realized", ""),
+                ("ActivationGateResult",),
             ]
             causes = [message_id_of(asked)] + [message_id_of(m) for m in reported[:-1]]
             for message, cause in zip(reported, causes, strict=True):
                 envelope = envelope_of(message)
                 assert valid(message) == []
                 assert message.domain_id == DOMAIN and message.correlation_id == f"{NAME}/4"
-                assert (envelope["recipient"], envelope["idempotencyKey"]) == (AIML.model_dump(), KEY)
-                assert envelope["causationId"] == cause
+                assert envelope["recipient"] == AIML.model_dump() and envelope["causationId"] == cause
+            assert {envelope_of(m)["idempotencyKey"] for m in reported[:-1]} == {KEY}
+            realized_message, gated = reported[-2:]
             record = b.w.cluster.objects[("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g4")]
-            configuration = envelope_of(reported[-1])["payload"]["resolvedConfiguration"]
+            configuration = envelope_of(realized_message)["payload"]["resolvedConfiguration"]
             assert configuration == json.loads(record["data"]["record.json"])
             assert all(e["state"] == "open" for e in configuration["entries"])
             answer = await Answers(b.w.cluster, SITE.namespace).get(NAME, 4, "instantiate")
             assert answer is not None and answer.state == "answered" and answer.topic == AGENT
-            assert answer.message == reported[-1].model_dump()
+            assert answer.message == realized_message.model_dump()
             assert b.broker.messages(UP) == []
-            phase = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]["status"]["phase"]
-            assert phase == "Gating"
+            result = envelope_of(gated)["payload"]
+            assert envelope_of(gated)["idempotencyKey"] == f"{NAME}/4/{DOMAIN}/gate-{result['gate']}"
+            assert (result["outcome"], result["state"]) == ("full", "closedLoopFull")
+            assert [c["check"] for c in result["checks"]] == [
+                c.name for c in CHECKS for _ in (c.capabilities or ("",))
+            ]
+            body = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+            assert body["status"]["phase"] == "Gating"
+            assert body["status"]["gate"] == {
+                "outcome": "full",
+                "at": result["at"],
+                "evidence": result["gate"],
+            }
 
     asyncio.run(scenario())
 
@@ -389,14 +414,14 @@ def test_a_request_whose_envelope_does_not_hold_is_refused_and_one_for_another_d
 # Stop
 
 
-def realized_last(b: Bench) -> bool:
-    reported = answers_on(b, AGENT)
-    return reported != [] and summary(reported[-1])[:2] == ("AgentInstantiationStatus", "realized")
+def realized_once(b: Bench) -> bool:
+    return ("AgentInstantiationStatus", "realized", "") in [summary(m) for m in answers_on(b, AGENT)]
 
 
 async def realized(b: Bench) -> None:
+    """The reference agent realized from the bus, and its gate's result published."""
     await b.requester.publish(DOWN, request())
-    await until(lambda: len(answers_on(b, AGENT)) == len(STEPS) + 1, "the realization")
+    await until(lambda: len(answers_on(b, AGENT)) >= len(STEPS) + 2, "the realization and the gate")
     await quiet(b)
 
 
@@ -465,7 +490,7 @@ def test_a_termination_not_requested_over_the_bus_is_published_to_the_requester(
             body = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
             await b.agent_host.removed(body)
             await quiet(b)
-            change, confirmation = answers_on(b, AGENT)[len(STEPS) + 1 :]
+            change, confirmation = answers_on(b, AGENT)[len(STEPS) + 2 :]
             assert envelope_of(change)["causationId"] == last
             assert envelope_of(confirmation)["causationId"] == message_id_of(change)
             assert envelope_of(confirmation)["idempotencyKey"] == f"{NAME}/4/{DOMAIN}/terminate"
@@ -606,7 +631,7 @@ def test_19_1_a_repeated_request_is_answered_once(events: list[str]) -> None:
         b = await bench_of()
         asked = request()
         await b.requester.publish(DOWN, asked)
-        await until(lambda: len(answers_on(b, AGENT)) == len(STEPS) + 1, "the realization")
+        await until(lambda: len(answers_on(b, AGENT)) >= len(STEPS) + 2, "the realization and the gate")
         await quiet(b)
         repeats = 0
         for event in events:
@@ -621,9 +646,10 @@ def test_19_1_a_repeated_request_is_answered_once(events: list[str]) -> None:
         assert [summary(m) for m in reported[: len(STEPS)]] == [
             ("AgentInstantiationStatus", "inProgress", step) for step in STEPS
         ]
-        answers = reported[len(STEPS) :]
+        answers = [m for m in reported[len(STEPS) :] if m.message_type == "AgentInstantiationStatus"]
         assert len(answers) == 1 + repeats
         assert {message_id_of(m) for m in answers} == {message_id_of(reported[len(STEPS)])}
+        assert [m.message_type for m in reported].count("ActivationGateResult") == 1
         assert answers_on(b, UP) == []
         await stopped(b)
 
@@ -639,7 +665,7 @@ def test_a_request_under_another_key_is_refused_unless_the_earlier_ended_without
             await quiet(b)
             w.cluster.not_ready = set()
             await b.requester.publish(DOWN, request(key="k-second"))
-            await until(lambda: realized_last(b), "the second attempt")
+            await until(lambda: realized_once(b), "the second attempt")
             await quiet(b)
             await b.requester.publish(DOWN, request(key="k-third"))
             await until(lambda: len(answers_on(b, UP)) == 2, "the refusal")

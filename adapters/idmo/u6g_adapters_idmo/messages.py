@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ValidationError
+from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
@@ -33,6 +34,7 @@ SCHEMA_VERSION = "1.0.0"
 AGENT_PAYLOADS: dict[str, type[BaseModel]] = {
     model.__name__: model
     for model in (
+        ActivationGateResult,
         AgentFeasibilityRequest,
         AgentFeasibilityResponse,
         AgentInstantiationRequest,

@@ -251,6 +251,217 @@ pub struct ActionVerification {
     )]
     pub valid_when: ::std::option::Option<ActionValidity>,
 }
+///The payload of ActivationGateResult on the agent's topic (specification Sections 15.4, 17.6 and 19.2), from the DMO once the activation gate ran: each check run, in order, with its evidence and, where it failed, its reason code; the gate's outcome and the authority state it sets, which the admitting AI/ML domain's registry decides by a signed record (AuthorityRecord). The instance and the generation are the envelope's.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ActivationGateResult {
+    pub at: Timestamp,
+    ///Each check run, in the order of Section 15.4; a gate stops at its first failed check.
+    pub checks: ::std::vec::Vec<GateCheckResult>,
+    ///The check that failed; present where the outcome is failed.
+    #[serde(
+        rename = "failedCheck",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub failed_check: ::std::option::Option<GateCheckName>,
+    ///The gate's run, trc-…, which names its evidence and its trace.
+    pub gate: ActivationGateResultGate,
+    ///full, restricted, advisory or observationOnly, as the ceiling bounds the gate's outcome ([FW] 9.3.2); failed where a check failed.
+    pub outcome: ActivationGateResultOutcome,
+    ///The authority state the outcome sets: closedLoopFull, closedLoopReduced, advisory or monitoringOnly, and admittedNotActive where the gate failed.
+    pub state: ActivationGateResultState,
+}
+///The gate's run, trc-…, which names its evidence and its trace.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ActivationGateResultGate(::std::string::String);
+impl ::std::ops::Deref for ActivationGateResultGate {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ActivationGateResultGate> for ::std::string::String {
+    fn from(value: ActivationGateResultGate) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ActivationGateResultGate {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActivationGateResultGate {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^trc-[0-9a-f]{32}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^trc-[0-9a-f]{32}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActivationGateResultGate {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ActivationGateResultGate {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///full, restricted, advisory or observationOnly, as the ceiling bounds the gate's outcome ([FW] 9.3.2); failed where a check failed.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ActivationGateResultOutcome {
+    #[serde(rename = "full")]
+    Full,
+    #[serde(rename = "restricted")]
+    Restricted,
+    #[serde(rename = "advisory")]
+    Advisory,
+    #[serde(rename = "observationOnly")]
+    ObservationOnly,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl ::std::fmt::Display for ActivationGateResultOutcome {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Full => f.write_str("full"),
+            Self::Restricted => f.write_str("restricted"),
+            Self::Advisory => f.write_str("advisory"),
+            Self::ObservationOnly => f.write_str("observationOnly"),
+            Self::Failed => f.write_str("failed"),
+        }
+    }
+}
+impl ::std::str::FromStr for ActivationGateResultOutcome {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "full" => Ok(Self::Full),
+            "restricted" => Ok(Self::Restricted),
+            "advisory" => Ok(Self::Advisory),
+            "observationOnly" => Ok(Self::ObservationOnly),
+            "failed" => Ok(Self::Failed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActivationGateResultOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActivationGateResultOutcome {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The authority state the outcome sets: closedLoopFull, closedLoopReduced, advisory or monitoringOnly, and admittedNotActive where the gate failed.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ActivationGateResultState {
+    #[serde(rename = "admittedNotActive")]
+    AdmittedNotActive,
+    #[serde(rename = "monitoringOnly")]
+    MonitoringOnly,
+    #[serde(rename = "advisory")]
+    Advisory,
+    #[serde(rename = "closedLoopReduced")]
+    ClosedLoopReduced,
+    #[serde(rename = "closedLoopFull")]
+    ClosedLoopFull,
+}
+impl ::std::fmt::Display for ActivationGateResultState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AdmittedNotActive => f.write_str("admittedNotActive"),
+            Self::MonitoringOnly => f.write_str("monitoringOnly"),
+            Self::Advisory => f.write_str("advisory"),
+            Self::ClosedLoopReduced => f.write_str("closedLoopReduced"),
+            Self::ClosedLoopFull => f.write_str("closedLoopFull"),
+        }
+    }
+}
+impl ::std::str::FromStr for ActivationGateResultState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "admittedNotActive" => Ok(Self::AdmittedNotActive),
+            "monitoringOnly" => Ok(Self::MonitoringOnly),
+            "advisory" => Ok(Self::Advisory),
+            "closedLoopReduced" => Ok(Self::ClosedLoopReduced),
+            "closedLoopFull" => Ok(Self::ClosedLoopFull),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ActivationGateResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ActivationGateResultState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///The settings of an Actuator's transaction engine (specification Section 12), resolved by the agent host from the descriptor's actuation function, action space and failure policy and from the catalog's controller binding and action types.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3659,10 +3870,12 @@ impl ::std::convert::From<AgentHostInProcess> for AgentHostSystemsTopics {
         Self::InProcess(value)
     }
 }
-///The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination.
+///The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination, a runtime to answer one check of the activation gate.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHostTimeouts {
+    #[serde(rename = "gateCheck")]
+    pub gate_check: Duration,
     pub probe: Duration,
     pub ready: Duration,
     pub settle: Duration,
@@ -9007,6 +9220,229 @@ pub struct Functions {
     pub de: ::std::option::Option<DeFunction>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub ms: ::std::option::Option<MsFunction>,
+}
+///A check of the activation gate (Section 15.4).
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum GateCheckName {
+    #[serde(rename = "liveObservation")]
+    LiveObservation,
+    #[serde(rename = "model")]
+    Model,
+    #[serde(rename = "authority")]
+    Authority,
+    #[serde(rename = "controller")]
+    Controller,
+    #[serde(rename = "verification")]
+    Verification,
+    #[serde(rename = "rollback")]
+    Rollback,
+    #[serde(rename = "conflict")]
+    Conflict,
+    #[serde(rename = "feedback")]
+    Feedback,
+    #[serde(rename = "dryRun")]
+    DryRun,
+}
+impl ::std::fmt::Display for GateCheckName {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::LiveObservation => f.write_str("liveObservation"),
+            Self::Model => f.write_str("model"),
+            Self::Authority => f.write_str("authority"),
+            Self::Controller => f.write_str("controller"),
+            Self::Verification => f.write_str("verification"),
+            Self::Rollback => f.write_str("rollback"),
+            Self::Conflict => f.write_str("conflict"),
+            Self::Feedback => f.write_str("feedback"),
+            Self::DryRun => f.write_str("dryRun"),
+        }
+    }
+}
+impl ::std::str::FromStr for GateCheckName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "liveObservation" => Ok(Self::LiveObservation),
+            "model" => Ok(Self::Model),
+            "authority" => Ok(Self::Authority),
+            "controller" => Ok(Self::Controller),
+            "verification" => Ok(Self::Verification),
+            "rollback" => Ok(Self::Rollback),
+            "conflict" => Ok(Self::Conflict),
+            "feedback" => Ok(Self::Feedback),
+            "dryRun" => Ok(Self::DryRun),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GateCheckName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GateCheckName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///One check as it ran: in one capability's runtime, or in the agent host itself where no capability is named.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GateCheckResult {
+    pub at: Timestamp,
+    ///The capability whose runtime ran the check.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub capability: ::std::option::Option<GateCheckResultCapability>,
+    pub check: GateCheckName,
+    ///What the check found.
+    #[serde(default, skip_serializing_if = "::serde_json::Map::is_empty")]
+    pub evidence: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub passed: bool,
+    ///The check's reason code, where it failed.
+    #[serde(
+        rename = "reasonCode",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub reason_code: ::std::option::Option<GateCheckResultReasonCode>,
+}
+///The capability whose runtime ran the check.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum GateCheckResultCapability {
+    #[serde(rename = "ms")]
+    Ms,
+    #[serde(rename = "ae")]
+    Ae,
+    #[serde(rename = "de")]
+    De,
+    #[serde(rename = "act")]
+    Act,
+}
+impl ::std::fmt::Display for GateCheckResultCapability {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Ms => f.write_str("ms"),
+            Self::Ae => f.write_str("ae"),
+            Self::De => f.write_str("de"),
+            Self::Act => f.write_str("act"),
+        }
+    }
+}
+impl ::std::str::FromStr for GateCheckResultCapability {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "ms" => Ok(Self::Ms),
+            "ae" => Ok(Self::Ae),
+            "de" => Ok(Self::De),
+            "act" => Ok(Self::Act),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for GateCheckResultCapability {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GateCheckResultCapability {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The check's reason code, where it failed.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GateCheckResultReasonCode(::std::string::String);
+impl ::std::ops::Deref for GateCheckResultReasonCode {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GateCheckResultReasonCode> for ::std::string::String {
+    fn from(value: GateCheckResultReasonCode) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GateCheckResultReasonCode {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GateCheckResultReasonCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^GATE-[A-Z]+(-[A-Z]+)*$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^GATE-[A-Z]+(-[A-Z]+)*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GateCheckResultReasonCode {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GateCheckResultReasonCode {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///The thresholds of the pre-gate of a Decision Engine.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]

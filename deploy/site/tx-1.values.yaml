@@ -148,3 +148,4 @@ config:
     ready: PT120S
     probe: PT5S
     settle: PT30S
+    gateCheck: PT300S

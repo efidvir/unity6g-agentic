@@ -3,15 +3,16 @@
 isort:skip_file
 proto/u6g/binding/v1/binding.proto
 Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
-the Actuator's read-back (Section 9.6). The streams of the flows (Observations, Insights, Feedback) and the
-calls Intent and Probe follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a
-design note settles it.
+the Actuator's read-back (Section 9.6) and the call each runtime serves the gate runner of the agent host
+(Section 15.4). The streams of the flows (Observations, Insights, Feedback) and the calls Intent and Probe
+follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a design note settles it.
 """
 
 from collections import abc as _abc
 from google.protobuf import descriptor as _descriptor
 from google.protobuf import duration_pb2 as _duration_pb2
 from google.protobuf import message as _message
+from google.protobuf import struct_pb2 as _struct_pb2
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
 from google.protobuf.internal import containers as _containers
 from u6g.impl.v1 import semantic_pb2 as _semantic_pb2
@@ -105,3 +106,78 @@ class VerifyReadResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___VerifyReadResponse: _TypeAlias = VerifyReadResponse  # noqa: Y015
+
+@_typing.final
+class GateCheckRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INSTANCE_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    CHECK_FIELD_NUMBER: _builtins.int
+    DEADLINE_FIELD_NUMBER: _builtins.int
+    GATE_FIELD_NUMBER: _builtins.int
+    TRACEPARENT_FIELD_NUMBER: _builtins.int
+    instance: _builtins.str
+    generation: _builtins.int
+    check: _builtins.str
+    """liveObservation, model, controller, verification, rollback, conflict, feedback, dryRun"""
+    gate: _builtins.str
+    """the gate's run, trc-…, which names the evidence"""
+    traceparent: _builtins.str
+    """the gate's trace, which the correlated dry run carries"""
+    @_builtins.property
+    def deadline(self) -> _duration_pb2.Duration:
+        """within which the runtime answers"""
+
+    def __init__(
+        self,
+        *,
+        instance: _builtins.str = ...,
+        generation: _builtins.int = ...,
+        check: _builtins.str = ...,
+        deadline: _duration_pb2.Duration | None = ...,
+        gate: _builtins.str = ...,
+        traceparent: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["deadline", b"deadline"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["check", b"check", "deadline", b"deadline", "gate", b"gate", "generation", b"generation", "instance", b"instance", "traceparent", b"traceparent"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GateCheckRequest: _TypeAlias = GateCheckRequest  # noqa: Y015
+
+@_typing.final
+class GateCheckResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    PASSED_FIELD_NUMBER: _builtins.int
+    REASON_CODE_FIELD_NUMBER: _builtins.int
+    EVIDENCE_FIELD_NUMBER: _builtins.int
+    AT_FIELD_NUMBER: _builtins.int
+    passed: _builtins.bool
+    reason_code: _builtins.str
+    """the check's GATE-… code, where it failed"""
+    @_builtins.property
+    def evidence(self) -> _struct_pb2.Struct:
+        """what the runtime found"""
+
+    @_builtins.property
+    def at(self) -> _timestamp_pb2.Timestamp:
+        """when the check ended"""
+
+    def __init__(
+        self,
+        *,
+        passed: _builtins.bool = ...,
+        reason_code: _builtins.str = ...,
+        evidence: _struct_pb2.Struct | None = ...,
+        at: _timestamp_pb2.Timestamp | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["at", b"at", "evidence", b"evidence"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["at", b"at", "evidence", b"evidence", "passed", b"passed", "reason_code", b"reason_code"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___GateCheckResponse: _TypeAlias = GateCheckResponse  # noqa: Y015

@@ -33,3 +33,36 @@ pub struct VerifyReadResponse {
     #[prost(string, repeated, tag = "2")]
     pub missing: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct GateCheckRequest {
+    #[prost(string, tag = "1")]
+    pub instance: ::prost::alloc::string::String,
+    #[prost(uint64, tag = "2")]
+    pub generation: u64,
+    /// liveObservation, model, controller, verification, rollback, conflict, feedback, dryRun
+    #[prost(string, tag = "3")]
+    pub check: ::prost::alloc::string::String,
+    /// within which the runtime answers
+    #[prost(message, optional, tag = "4")]
+    pub deadline: ::core::option::Option<::prost_types::Duration>,
+    /// the gate's run, trc-…, which names the evidence
+    #[prost(string, tag = "5")]
+    pub gate: ::prost::alloc::string::String,
+    /// the gate's trace, which the correlated dry run carries
+    #[prost(string, tag = "6")]
+    pub traceparent: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct GateCheckResponse {
+    #[prost(bool, tag = "1")]
+    pub passed: bool,
+    /// the check's GATE-… code, where it failed
+    #[prost(string, tag = "2")]
+    pub reason_code: ::prost::alloc::string::String,
+    /// what the runtime found
+    #[prost(message, optional, tag = "3")]
+    pub evidence: ::core::option::Option<::prost_types::Struct>,
+    /// when the check ended
+    #[prost(message, optional, tag = "4")]
+    pub at: ::core::option::Option<::prost_types::Timestamp>,
+}

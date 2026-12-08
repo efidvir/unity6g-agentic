@@ -9,8 +9,9 @@
 - AgentInstantiationRequest, from the AI/ML domain that admitted the agent or from the IDMO, on the domain's
   down topic: the agent host realizes the generation (u6g_agenthost.realization) and reports each step as
   AgentInstantiationStatus on the agent's topic, the steps before the topic opened once it has, and the
-  resolved configuration on completion. An instantiation that ends without an instance has its topic closed
-  with everything else, and is answered on the domain's up topic with its diagnosis.
+  resolved configuration on completion; the activation gate then runs (u6g_agenthost.gate), and its result
+  is published as ActivationGateResult on the agent's topic. An instantiation that ends without an instance
+  has its topic closed with everything else, and is answered on the domain's up topic with its diagnosis.
 - AgentTermination, from the instantiation's requester or the agent's owning AI/ML domain, on the agent's
   topic: the agent host terminates the generation and answers with AgentTermination, the domain's
   confirmation of deactivation, the transactions left unresolved and whether every entry closed; the
@@ -43,6 +44,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
@@ -67,6 +69,7 @@ from u6g_adapters_idmo.messages import (
 from u6g_agenthost import feasibility, objects
 from u6g_agenthost.configuration import Placement
 from u6g_agenthost.copies import CopyRefused
+from u6g_agenthost.gate import GateRefused, GateRunner
 from u6g_agenthost.jws import SignatureRefused, claims_of
 from u6g_agenthost.operator import REALIZED, STOPPED, AgentHost, phase_of
 from u6g_agenthost.ports import Cluster, Descriptors, Placements
@@ -354,6 +357,11 @@ class BusReports:
         operation = f"authority-{change['version']}"
         await self.notify(InstanceName.parse(instance), generation, payload, operation, required=False)
 
+    async def gate_result(self, instance: str, generation: int, result: Mapping[str, Any]) -> None:
+        payload = ActivationGateResult.model_validate(dict(result))
+        operation = f"gate-{result['gate']}"
+        await self.notify(InstanceName.parse(instance), generation, payload, operation, required=True)
+
 
 class Lifecycle:
     """The agent host's endpoint on the bus for the requests to start and stop an agent, as the domain the
@@ -366,12 +374,14 @@ class Lifecycle:
         descriptors: Descriptors,
         placements: Placements,
         facts: feasibility.Facts,
+        gate: GateRunner,
     ) -> None:
         self.agent_host = agent_host
         self.reports = reports
         self.descriptors = descriptors
         self.placements = placements
         self.facts = facts
+        self.gate = gate
         self._running: set[tuple[str, int, str]] = set()
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -576,6 +586,19 @@ class Lifecycle:
             logger.exception(
                 "the realization of generation %d of %s stopped", request.generation, request.instance
             )
+            return
+        await self._gate(request.instance, request.generation)
+
+    async def _gate(self, instance: InstanceName, generation: int) -> None:
+        """Step 7 of sequence 19.2: once the realization answered, the activation gate runs and its result is
+        published on the agent's topic (u6g_agenthost.gate). A gate that cannot run, or whose result the bus
+        does not take, is logged, and runs again when the cause changes."""
+        try:
+            await self.gate.run(instance, generation)
+        except GateRefused as refused:
+            logger.warning("the gate of generation %d of %s did not run: %s", generation, instance, refused)
+        except BusUnavailable as err:
+            logger.warning("the gate's result of %s was not published: %s", instance, err)
 
     async def _termination(self, resource: str, message: BusMessage) -> None:
         try:

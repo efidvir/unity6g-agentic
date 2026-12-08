@@ -436,7 +436,7 @@ class AgentHostOperator(BaseModel):
 
 class AgentHostTimeouts(BaseModel):
     """
-    The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination.
+    The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination, a runtime to answer one check of the activation gate.
     """
 
     model_config = ConfigDict(
@@ -446,6 +446,7 @@ class AgentHostTimeouts(BaseModel):
     ready: defs_schema.Duration
     probe: defs_schema.Duration
     settle: defs_schema.Duration
+    gate_check: Annotated[defs_schema.Duration, Field(alias='gateCheck')]
 
 
 class AgentHostRegistry(BaseModel):

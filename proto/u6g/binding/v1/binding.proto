@@ -1,13 +1,14 @@
 // proto/u6g/binding/v1/binding.proto
 // Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
-// the Actuator's read-back (Section 9.6). The streams of the flows (Observations, Insights, Feedback) and the
-// calls Intent and Probe follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a
-// design note settles it.
+// the Actuator's read-back (Section 9.6) and the call each runtime serves the gate runner of the agent host
+// (Section 15.4). The streams of the flows (Observations, Insights, Feedback) and the calls Intent and Probe
+// follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a design note settles it.
 syntax = "proto3";
 
 package u6g.binding.v1;
 
 import "google/protobuf/duration.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 import "u6g/impl/v1/semantic.proto";
 
@@ -17,6 +18,11 @@ service FlowService {
   // verification by observation, its read-back and its preconditions. Each reading is published as an
   // observation, the evidence the Data Continuum keeps.
   rpc VerifyRead (VerifyReadRequest) returns (VerifyReadResponse);
+  // The gate runner of the agent host asks the runtime to run one check of the activation gate within the
+  // deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
+  // where it failed, the check's reason code. The Actuator stays inhibited while the copy is
+  // admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
+  rpc GateCheck (GateCheckRequest) returns (GateCheckResponse);
 }
 
 message VerifyReadRequest {
@@ -33,4 +39,20 @@ message VerifyReadRequest {
 message VerifyReadResponse {
   repeated u6g.impl.v1.Observation readings = 1;   // at most one per metric: the latest reading that qualifies
   repeated string missing = 2;                      // the metrics without a reading within the wait
+}
+
+message GateCheckRequest {
+  string instance = 1;
+  uint64 generation = 2;
+  string check = 3;                            // liveObservation, model, controller, verification, rollback, conflict, feedback, dryRun
+  google.protobuf.Duration deadline = 4;       // within which the runtime answers
+  string gate = 5;                             // the gate's run, trc-…, which names the evidence
+  string traceparent = 6;                      // the gate's trace, which the correlated dry run carries
+}
+
+message GateCheckResponse {
+  bool passed = 1;
+  string reason_code = 2;                      // the check's GATE-… code, where it failed
+  google.protobuf.Struct evidence = 3;         // what the runtime found
+  google.protobuf.Timestamp at = 4;            // when the check ended
 }

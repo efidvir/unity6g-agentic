@@ -1501,6 +1501,15 @@ class Flow(binding_pb2_grpc.FlowServiceServicer):
         assert isinstance(reading, semantic_pb2.Observation)
         return binding_pb2.VerifyReadResponse(readings=[reading], missing=["link-state"])
 
+    async def GateCheck(
+        self,
+        request: binding_pb2.GateCheckRequest,
+        context: grpc.aio.ServicerContext[binding_pb2.GateCheckRequest, binding_pb2.GateCheckResponse],
+    ) -> binding_pb2.GateCheckResponse:
+        await context.abort(
+            grpc.StatusCode.UNIMPLEMENTED, "this Monitoring System of the tests serves reads alone"
+        )
+
 
 def test_the_read_back_client_calls_verify_read_on_the_monitoring_system() -> None:
     async def main() -> None:

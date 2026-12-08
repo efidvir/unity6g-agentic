@@ -862,13 +862,14 @@
       }
     },
     "AgentHostTimeouts": {
-      "description": "The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination.",
+      "description": "The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination, a runtime to answer one check of the activation gate.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "ready",
         "probe",
-        "settle"
+        "settle",
+        "gateCheck"
       ],
       "properties": {
         "ready": {
@@ -878,6 +879,9 @@
           "$ref": "#/definitions/Duration"
         },
         "settle": {
+          "$ref": "#/definitions/Duration"
+        },
+        "gateCheck": {
           "$ref": "#/definitions/Duration"
         }
       }
