@@ -30,12 +30,14 @@ import aiokafka.admin
 import grpc
 import grpc.aio
 import pytest
+import rfc8785
 import yaml
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 from kube_standin import KubeStandin
+from oci_standin import OciRegistry, SyncAsgi
 from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
 from test_lifecycle import DOMAIN, GROUP, request, termination
@@ -44,7 +46,12 @@ from test_realization import ACHIEVABLE, KEYS, MEASURED, NOW, PLATFORM, REACH, R
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.common.v1 import common_pb2
-from u6g.generated.agenthost.agenthost_config_schema import AgentHostConfig, AgentHostTls
+from u6g.generated.agenthost.agenthost_config_schema import (
+    AgentHostBasicAuth,
+    AgentHostConfig,
+    AgentHostRegistry,
+    AgentHostTls,
+)
 from u6g.generated.bus.message_schema import BusMessage
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import BusUnavailable
@@ -56,8 +63,11 @@ from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements, FileR
 from u6g_agenthost.lifecycle import AnsweredPlacements
 from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
 from u6g_agenthost.process import ConfigRefused, Forward, build, catalog_of, load, materials_of, run, serve
+from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors
 from u6g_agenthost.service import AuthorityServicer, Events
 from u6g_agenthost.tls import ClientContext, ServerCredentials, TlsRefused, client_context
+from u6g_catalog.oci import DESCRIPTOR as DESCRIPTOR_TYPE
+from u6g_catalog.oci import EMPTY, Blob, Registry
 
 ROOT = Path(__file__).resolve().parents[1]
 DOWN, AGENT = topics.domain_down(DOMAIN), topics.agent(RESOURCE)
@@ -318,6 +328,61 @@ def test_the_descriptors_and_the_placements_are_read_from_their_files(tmp_path: 
             await placements.fixed(str(NAME), 7)
 
     asyncio.run(scenario())
+
+
+def test_the_descriptors_are_pulled_from_the_registry_by_their_reference(tmp_path: Path) -> None:
+    """Specification Section 3.2: oci://<registry>/<repository>@sha256:<hex>, from the registry the
+    configuration names and from no other, with credentials read from their files at each pull."""
+    standin = OciRegistry(credentials=("agenthost", "s3cret"))
+    publisher = Registry(
+        "http://registry",
+        "example/link-assurance",
+        username="agenthost",
+        password="s3cret",  # noqa: S106 - the stand-in's
+        transport=SyncAsgi(standin.app),
+    )
+    layer = Blob(DESCRIPTOR_TYPE, rfc8785.dumps(DESCRIPTOR))
+    digest = publisher.push_artifact(DESCRIPTOR_TYPE, [layer], "1.4.1")["digest"]
+    other = publisher.push_artifact("application/vnd.example.other+json", [Blob(EMPTY, b"{}")], "other")
+    reference = f"oci://registry/example/link-assurance@{digest}"
+    user, secret = tmp_path / "username", tmp_path / "password"
+    user.write_text("agenthost\n")
+    secret.write_text("s3cret\n")
+    auth = AgentHostBasicAuth(kind="basic", username=str(user), password=str(secret))
+    registry = AgentHostRegistry(kind="registry", url="http://registry", auth=auth)
+    descriptors = RegistryDescriptors(registry, transport=lambda: SyncAsgi(standin.app))
+
+    async def scenario() -> None:
+        assert await descriptors.fetch(reference) == DESCRIPTOR
+        refused = {
+            f"oci://elsewhere.example/example/link-assurance@{digest}": (
+                "is in the registry elsewhere.example; the agent host pulls from registry"
+            ),
+            "oci://registry/example/link-assurance@sha256:" + "0" * 64: "holds no manifest",
+            f"oci://registry/example/link-assurance@{other['digest']}": "is no descriptor artifact",
+            "sha256:" + "0" * 64: "is no artifact reference",
+        }
+        for wrong, expected in refused.items():
+            with pytest.raises(DescriptorRefused, match=expected):
+                await descriptors.fetch(wrong)
+        secret.write_text("stale\n")
+        with pytest.raises(DescriptorRefused, match="token service answered 401"):
+            await descriptors.fetch(reference)
+        secret.write_text("s3cret\n")  # renewed: read at the next pull
+        assert await descriptors.fetch(reference) == DESCRIPTOR
+        user.unlink()
+        with pytest.raises(DescriptorRefused, match="the registry's username"):
+            await descriptors.fetch(reference)
+
+    asyncio.run(scenario())
+    config = config_of(tmp_path)
+    config["systems"]["descriptors"] = registry.model_dump(by_alias=True)
+    with pytest.raises(ConfigRefused) as raised:
+        materials_of(load(written(tmp_path, config)))
+    assert [p for p in raised.value.problems if p.startswith("systems.descriptors")] == [
+        f"systems.descriptors.auth: the registry's username {user}: [Errno 2] No such file or directory: "
+        f"'{user}'"
+    ]
 
 
 # The agents' topics on the bus

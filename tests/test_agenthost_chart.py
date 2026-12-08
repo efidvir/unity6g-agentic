@@ -24,7 +24,11 @@ from typing import Any
 import jsonschema
 import pytest
 import yaml
-from u6g.generated.agenthost.agenthost_config_schema import AgentHostConfig, AgentHostDirectory
+from u6g.generated.agenthost.agenthost_config_schema import (
+    AgentHostBasicAuth,
+    AgentHostConfig,
+    AgentHostDirectory,
+)
 from u6g_agenthost import chart
 from u6g_agenthost.kube import RESOURCES, STREAM_KINDS, VERBS, WATCHED, rules
 from u6g_agenthost.process import Loader, load
@@ -133,7 +137,11 @@ def test_the_example_values_hold_a_configuration_the_agent_host_reads_from_its_m
     assert config.site.authority == "agenthost.u6g-system.svc:8443"
     assert config.systems.links.measured["local"] == 0.00005
     named = [found.key_set for found in config.aiml_domains.values()]
-    named += [config.systems.descriptors.path]
+    descriptors = config.systems.descriptors
+    if isinstance(descriptors, AgentHostDirectory):
+        named.append(descriptors.path)
+    elif isinstance(descriptors.auth, AgentHostBasicAuth):
+        named += [descriptors.auth.username, descriptors.auth.password]
     if isinstance(config.systems.placements, AgentHostDirectory):
         named.append(config.systems.placements.path)
     for tls in (config.bus.tls, config.authority.tls):

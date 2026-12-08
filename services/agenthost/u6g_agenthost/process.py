@@ -18,11 +18,11 @@ and SIGINT stop them in the reverse order, the endpoint's procedures first, the 
 have stopped: Kopf cancels, as it ends, every task of the event loop begun after its start.
 
 Each system the agent host acts on is the one the configuration names: the bus's administration for the
-agents' topics, files for the admitted descriptors (u6g_agenthost.files), the agent host's own feasibility
-answers or files for the placements, and the stand-ins of u6g_agenthost.memory for the systems whose site side
-follows, which keep what they hold in memory alone. The feasibility answers take the domain's facts from the
-configuration: the tiers the site offers, the controllers the domain reaches, the fabric's verdict latency and
-the runtimes' overhead."""
+agents' topics, the OCI registry (u6g_agenthost.registry) or files (u6g_agenthost.files) for the admitted
+descriptors, the agent host's own feasibility answers or files for the placements, and the stand-ins of
+u6g_agenthost.memory for the systems whose site side follows, which keep what they hold in memory alone. The
+feasibility answers take the domain's facts from the configuration: the tiers the site offers, the controllers
+the domain reaches, the fabric's verdict latency and the runtimes' overhead."""
 
 import asyncio
 import contextlib
@@ -46,9 +46,11 @@ from pydantic import ValidationError
 from u6g.authority.v1 import authority_pb2_grpc
 from u6g.fabric.token import KeySet
 from u6g.generated.agenthost.agenthost_config_schema import (
+    AgentHostBasicAuth,
     AgentHostCatalogSnapshot,
     AgentHostConfig,
     AgentHostDirectory,
+    AgentHostRegistry,
 )
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.runtime.config import duration_seconds
@@ -74,8 +76,9 @@ from u6g_agenthost.memory import (
 )
 from u6g_agenthost.objects import Platform
 from u6g_agenthost.operator import AgentHost
-from u6g_agenthost.ports import Achievable, Bus
+from u6g_agenthost.ports import Achievable, Bus, Descriptors
 from u6g_agenthost.realization import Host, Timeouts
+from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors, credentials
 from u6g_agenthost.service import AuthorityServicer, Events
 from u6g_agenthost.tls import ClientContext, ServerCredentials
 
@@ -298,6 +301,12 @@ def materials_of(config: AgentHostConfig) -> Materials:
             authority_tls = ServerCredentials(config.authority.tls).credentials()
         except (OSError, ValueError) as err:
             problems.append(f"authority.tls: {err}")
+    named = config.systems.descriptors
+    if isinstance(named, AgentHostRegistry) and isinstance(named.auth, AgentHostBasicAuth):
+        try:
+            credentials(named.auth)  # read again at each pull, so that renewed ones serve
+        except DescriptorRefused as err:
+            problems.append(f"systems.descriptors.auth: {err}")
     if problems or catalog is None:
         raise ConfigRefused(problems)
     return Materials(keys, catalog, bus_tls, authority_tls)
@@ -314,7 +323,8 @@ class Systems:
     secrets: MemorySecrets
     fabric: MemoryFabric
     transactions: MemoryTransactions
-    descriptors: DirectoryDescriptors
+    descriptors: Descriptors
+    """The OCI registry the descriptors are pulled from, or their files."""
     placements: DirectoryPlacements | None
     """The placements in files; None where the agent host's own feasibility answers fix them."""
 
@@ -341,7 +351,11 @@ def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
         secrets=MemorySecrets(faults, []),
         fabric=MemoryFabric(faults, []),
         transactions=MemoryTransactions(faults, []),
-        descriptors=DirectoryDescriptors(Path(named.descriptors.path)),
+        descriptors=(
+            RegistryDescriptors(named.descriptors)
+            if isinstance(named.descriptors, AgentHostRegistry)
+            else DirectoryDescriptors(Path(named.descriptors.path))
+        ),
         placements=(
             DirectoryPlacements(Path(named.placements.path))
             if isinstance(named.placements, AgentHostDirectory)

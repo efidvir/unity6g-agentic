@@ -22,9 +22,9 @@ mounts:
   - name: authority-tls
     secret: agenthost-authority-tls
     path: /etc/u6g/authority-tls
-  - name: descriptors
-    configMap: u6g-descriptors
-    path: /var/lib/u6g/descriptors
+  - name: registry
+    secret: agenthost-registry-pull
+    path: /etc/u6g/registry
 config:
   site:
     domain: tx-1
@@ -132,8 +132,12 @@ config:
     transactions:
       kind: inProcess
     descriptors:
-      kind: directory
-      path: /var/lib/u6g/descriptors
+      kind: registry
+      url: https://registry.example
+      auth:
+        kind: basic
+        username: /etc/u6g/registry/username
+        password: /etc/u6g/registry/password
     placements:
       kind: answers
   operator:

@@ -485,7 +485,15 @@
           "$ref": "#/$defs/AgentHostInProcess"
         },
         "descriptors": {
-          "$ref": "#/$defs/AgentHostDirectory"
+          "description": "The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostRegistry"
+            },
+            {
+              "$ref": "#/$defs/AgentHostDirectory"
+            }
+          ]
         },
         "placements": {
           "oneOf": [
@@ -687,6 +695,75 @@
       "properties": {
         "kind": {
           "const": "answers"
+        }
+      }
+    },
+    "AgentHostRegistry": {
+      "description": "The OCI registry the admitted descriptors are pulled from, each by the reference the request names: oci://<registry>/<repository>@sha256:<hex> (specification Section 3.2), the registry the host and port of the URL.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "url",
+        "auth"
+      ],
+      "properties": {
+        "kind": {
+          "const": "registry"
+        },
+        "url": {
+          "description": "The registry's base URL.",
+          "type": "string",
+          "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$"
+        },
+        "auth": {
+          "description": "How the agent host authenticates to the registry.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostAnonymous"
+            },
+            {
+              "$ref": "#/$defs/AgentHostBasicAuth"
+            }
+          ]
+        }
+      }
+    },
+    "AgentHostAnonymous": {
+      "description": "No credentials: the registry lets the agent host pull without them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "anonymous"
+        }
+      }
+    },
+    "AgentHostBasicAuth": {
+      "description": "A user and its secret, each read from its file at each pull, so that renewed credentials serve; a registry with a token service takes them there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "username",
+        "password"
+      ],
+      "properties": {
+        "kind": {
+          "const": "basic"
+        },
+        "username": {
+          "description": "The file holding the user's name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "password": {
+          "description": "The file holding the user's password or secret.",
+          "type": "string",
+          "minLength": 1
         }
       }
     }
