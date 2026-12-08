@@ -232,9 +232,28 @@ running the termination again closes them.
 
 The grant travels as `{registry, ref, signature}`: the admitting AI/ML domain, the grant's identity and a JSON
 Web Signature, EdDSA over Ed25519, whose payload is the grant: the AI/ML domain, the grant's identity, the
-instance and its generation, the descriptor's content hash, the ceiling, the band, the control scope and the
-narrowed bounds, when it was issued and until when it holds. The agent host verifies the signature against the
-AI/ML domain's keys, named by their thumbprints, and checks every claim against the request.
+instance and its generation, the descriptor's content hash, the ceiling, the band, the control scope, the
+narrowed bounds, the demotion thresholds, when it was issued and until when it holds. The agent host verifies
+the signature against the AI/ML domain's keys, named by their thumbprints, and checks every claim against the
+request.
+
+The demotion thresholds are the admitting AI/ML domain's decision (Section 15.5), as the owner approved on
+2026-12-08: `{"window": <ISO 8601 duration>, "thresholds": [{"trigger", "count", "state"}]}`. A threshold
+holds once the count of its trigger's events within the window reaches its count, and lowers the copy to its
+state:
+
+| Trigger | Counts | Cause |
+| --- | --- | --- |
+| `conformanceFaults` | the runtimes' events of the kind `CONFORMANCE_FAULT` | `DEM-FAULT-RATE` |
+| `deadlineOverruns` | the runtimes' events of the kind `DEADLINE_OVERRUN` | `DEM-LATENCY` |
+| `unverifiedOutcomes` | the Actuator's events whose reason code is `ACT-UNVERIFIED` | `DEM-UNVERIFIED` |
+
+The states a threshold lowers to are `closedLoopReduced`, `advisory`, `monitoringOnly` and `suspended`; an
+empty list of thresholds is the AI/ML domain's decision that no event lowers the copy. A grant without the
+claim, or with one that does not hold (a window of no fixed length, an unknown trigger, a count below one, a
+state outside the four), is refused with every reason. The reference agent's grant in the tests reduces the
+authority at 5 conformance faults within an hour and suspends the agent at 20, and reduces it at 10 deadline
+overruns or 3 unverified outcomes.
 
 ## The systems it acts on
 
@@ -329,8 +348,27 @@ reference, and the live grants carry their bounds in the form of the snapshot's 
 `u6g_agenthost.service.AuthorityServicer` serves the copies on `AuthorityService`: WatchAuthority sends the
 current snapshot and then each later version, and refuses an instance the agent host does not hold, or another
 generation, with FAILED_PRECONDITION and PRE-AUTHORITY-UNKNOWN; ReportEvent counts each runtime event by
-instance, generation and kind (`Events`), the input of the demotion engine, and acknowledges it with the copy's
-version.
+instance, generation and kind (`Events`), hands it to the demotion engine, and acknowledges it with the copy's
+version, that of the lowered copy where the event lowered it.
+
+`u6g_agenthost.demotion.DemotionEngine` lowers a copy at once where the thresholds its grant declares hold
+(Section 15.5; [FW] 9.4; the grant above). It reads the thresholds from the grant of the instance's
+generation, verified at realization, and counts each trigger's events by instance and generation over the
+window that ends with the latest of them, by the time each event names. Once thresholds hold together, the
+lowest of their states is taken: conformance faults beyond the rate reduce the authority, and then suspend
+the agent as their count grows. A copy at that state or below stays as it is, and the copy rises again only by
+a signed record, as a review decides it (Section 16.4). Divergence from the objectives is the evaluation's in
+the AI/ML domain, which lowers the copy by a record (`DEM-DIVERGENCE`); the loss of the fabric binding, the
+copy's stream or the state store stops decisions in the runtime itself and leaves the copy as it is
+(`DEM-FAIL-CLOSED`).
+
+The tests (`tests/test_demotion.py`): grants without their thresholds, or with ones that do not hold, refused
+with every reason, and an empty list accepted; conformance faults reducing the reference agent's authority at
+5 and suspending it at 20, each lowering reported; deadline overruns and unverified outcomes lowering with
+their codes, and other events counting for nothing; events outside the window left out; a copy lowered
+already staying; an event of another generation or instance lowering nothing; ReportEvent acknowledging with
+the lowered copy's version; and `test_15_5_the_copy_is_lowered_at_once_to_the_lowest_state_whose_threshold_holds`
+over generated sequences of events.
 
 The tests (`tests/test_copies.py`): the snapshot of the reference agent's copy; a signed record raising the
 copy and setting its live grants; ten records that do not hold, each refused and changing nothing; lowering at
@@ -627,5 +665,5 @@ placements tried before the class is lowered, and a global agent's portion of a 
 and DMO sides of the ports, and the agents' topics' access rules on the bus; the process that hosts a runtime in
 its container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
 policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
-rest of item 1.10: the holds' resources and their reach across the instances, the demotion engine on the events
-and its thresholds, the approval service and the gate's nine checks.
+rest of item 1.10: the holds' resources and their reach across the instances, the runtimes' events sent on
+ReportEvent by the process that hosts a runtime, the approval service and the gate's nine checks.

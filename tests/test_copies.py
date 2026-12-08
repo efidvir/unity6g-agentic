@@ -36,6 +36,7 @@ from u6g.errors import reason_of
 from u6g.fabric.token import KeySet, LocalSigner, Signer
 from u6g_agenthost import jws
 from u6g_agenthost.copies import RECORD, Copies, CopyRefused, rank, snapshot_of
+from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.memory import Injected, MemoryCluster
 from u6g_agenthost.realization import realize, terminate
 from u6g_agenthost.service import AuthorityServicer, Events
@@ -308,7 +309,10 @@ def test_watchers_read_their_copies_again_when_notified() -> None:
 
 async def serve(copies: Copies, events: Events) -> tuple[grpc.aio.Server, str]:
     server = grpc.aio.server()
-    authority_pb2_grpc.add_AuthorityServiceServicer_to_server(AuthorityServicer(copies, events), server)
+    demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
+    authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
+        AuthorityServicer(copies, events, demotion), server
+    )
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     return server, f"127.0.0.1:{port}"
