@@ -30,7 +30,7 @@ its placement. The gate, the demotion engine, the holds' reach and approvals fol
 | the feasibility answer: the pods, the bindings, the loop's latency, the class and the placement it fixes | `services/agenthost/u6g_agenthost/feasibility.py` |
 | the bus's topics, messages and clients | `adapters/idmo/u6g_adapters_idmo/` |
 | the bus's message schemas | `schemas/bus/` |
-| the process: its configuration, its systems and its parts served together | `services/agenthost/u6g_agenthost/process.py`, `files.py`, `tls.py`; `schemas/agenthost/` |
+| the process: its configuration, its systems and its parts served together | `services/agenthost/u6g_agenthost/process.py`, `registry.py`, `files.py`, `tls.py`; `schemas/agenthost/` |
 | the deployment: the chart, its access and the image | `deploy/charts/u6g-agenthost/`, its parts written by `services/agenthost/u6g_agenthost/chart.py`; `services/agenthost/Dockerfile`; `deploy/site/tx-1.values.yaml` |
 | the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_feasibility.py`, `tests/test_process.py`, `tests/test_agenthost_chart.py` |
 
@@ -493,22 +493,28 @@ their authorities a subject key identifier and key usage.
 Each system the realization acts on is named in the configuration with what serves it, and nothing is taken by
 default. The agents' topics go on the bus through its administration (`KafkaTopics`: one partition each, so that
 the instance's messages keep their order, with the site's replication; a topic that exists or is gone is no
-error), or to the stand-in. The admitted descriptors are read from files the pod mounts
-(`u6g_agenthost.files`), each as `sha256-<hex>.yaml` by the digest of its reference, standing for the OCI
-registry. The placements are the ones the agent host's own feasibility answers fixed (below), or, for
+error), or to the stand-in. The admitted descriptors are pulled from the OCI registry the configuration names
+(`u6g_agenthost.registry`), each by the reference the request names,
+`oci://<registry>/<repository>@sha256:<hex>`, and from no other registry: the descriptor artifact's manifest by
+its digest, then its one layer, each checked against its digest (`u6g_catalog.oci`); the credentials, where the
+registry asks for them, are read from their files at each pull, so that renewed ones serve. For development they
+are read from files the pod mounts (`u6g_agenthost.files`), each as `sha256-<hex>.yaml` by the digest of its
+reference. The placements are the ones the agent host's own feasibility answers fixed (below), or, for
 development, files as `<resource name>-g<generation>.yaml` in the form of
 `schemas/agenthost/placement.schema.json`; a file that cannot be read or does not hold refuses the request with
-its problem. SPIRE's entries, the DMO's services,
-the measurements of the bindings, OpenBao's leases, the fabric endpoint and the Actuator's transactions are the
-stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they hold in memory alone,
-inject no fault and keep no log.
+its problem. SPIRE's entries, the DMO's services, the measurements of the bindings, OpenBao's leases, the fabric
+endpoint and the Actuator's transactions are the stand-ins of `u6g_agenthost.memory` until their site sides are
+built: they keep what they hold in memory alone, inject no fault and keep no log.
 
 The tests (`tests/test_process.py`): a configuration that holds validates against its schema and is read; one
 that does not is refused with every problem, durations of no fixed length among them, and ends the process with
 status 2; a key set that cannot be read, a catalog snapshot that does not verify, TLS files that are missing and
 a key that is not its certificate's are refused together, and a signed snapshot gives the catalog; descriptors
-and placements read from their files, and refused where they cannot be read or do not hold; the agents' topics
-made and removed through stand-ins of aiokafka's admin client; the AuthorityService refusing a runtime without a
+and placements read from their files, and refused where they cannot be read or do not hold; the descriptors
+pulled from the OCI registry's stand-in with token authentication, and refused where the reference names another
+registry, a manifest the registry lacks, an artifact that is no descriptor or no reference at all, or where the
+credentials are stale or missing, renewed credentials serving at the next pull; the agents' topics made and
+removed through stand-ins of aiokafka's admin client; the AuthorityService refusing a runtime without a
 certificate, keeping its files while a renewal is half written and taking the renewed ones without a restart;
 the bus's clients presenting the renewed certificate at their next connection, against a TLS server that
 requires theirs, and the current one while a renewal is half written; the whole agent host against the API
@@ -612,9 +618,8 @@ of its capabilities does not allow, or none, refused before anything is created.
 
 The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
 placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
-and DMO sides of the ports, the OCI registry's among them, and the agents' topics' access rules on the bus; the
-process that hosts a runtime in its container, reading what the pod gives it; the publication of observations on
-the domain's topic in the pod's policies; the audit chain's records of each procedure; the check of a
-realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across the
-instances, the demotion engine on the events and its thresholds, the approval service and the gate's nine
-checks.
+and DMO sides of the ports, and the agents' topics' access rules on the bus; the process that hosts a runtime in
+its container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
+policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
+rest of item 1.10: the holds' resources and their reach across the instances, the demotion engine on the events
+and its thresholds, the approval service and the gate's nine checks.

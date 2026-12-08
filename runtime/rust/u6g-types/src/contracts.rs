@@ -1161,6 +1161,12 @@ for AgentHostAchievableDeliveriesItem {
         value.parse()
     }
 }
+///No credentials: the registry lets the agent host pull without them.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostAnonymous {
+    pub kind: ::serde_json::Value,
+}
 ///The placements the agent host's own feasibility answers fixed, kept with the answers.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1220,6 +1226,126 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentHostAuthorityListen
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentHostAuthorityListen {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A user and its secret, each read from its file at each pull, so that renewed credentials serve; a registry with a token service takes them there.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostBasicAuth {
+    pub kind: ::serde_json::Value,
+    ///The file holding the user's password or secret.
+    pub password: AgentHostBasicAuthPassword,
+    ///The file holding the user's name.
+    pub username: AgentHostBasicAuthUsername,
+}
+///The file holding the user's password or secret.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostBasicAuthPassword(::std::string::String);
+impl ::std::ops::Deref for AgentHostBasicAuthPassword {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostBasicAuthPassword> for ::std::string::String {
+    fn from(value: AgentHostBasicAuthPassword) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostBasicAuthPassword {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostBasicAuthPassword {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostBasicAuthPassword {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostBasicAuthPassword {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The file holding the user's name.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostBasicAuthUsername(::std::string::String);
+impl ::std::ops::Deref for AgentHostBasicAuthUsername {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostBasicAuthUsername> for ::std::string::String {
+    fn from(value: AgentHostBasicAuthUsername) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostBasicAuthUsername {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostBasicAuthUsername {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostBasicAuthUsername {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostBasicAuthUsername {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -2774,6 +2900,95 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostPlatformTierLabel {
             })
     }
 }
+///The OCI registry the admitted descriptors are pulled from, each by the reference the request names: oci://<registry>/<repository>@sha256:<hex> (specification Section 3.2), the registry the host and port of the URL.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostRegistry {
+    ///How the agent host authenticates to the registry.
+    pub auth: AgentHostRegistryAuth,
+    pub kind: ::serde_json::Value,
+    ///The registry's base URL.
+    pub url: AgentHostRegistryUrl,
+}
+///How the agent host authenticates to the registry.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AgentHostRegistryAuth {
+    Anonymous(AgentHostAnonymous),
+    BasicAuth(AgentHostBasicAuth),
+}
+impl ::std::convert::From<AgentHostAnonymous> for AgentHostRegistryAuth {
+    fn from(value: AgentHostAnonymous) -> Self {
+        Self::Anonymous(value)
+    }
+}
+impl ::std::convert::From<AgentHostBasicAuth> for AgentHostRegistryAuth {
+    fn from(value: AgentHostBasicAuth) -> Self {
+        Self::BasicAuth(value)
+    }
+}
+///The registry's base URL.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostRegistryUrl(::std::string::String);
+impl ::std::ops::Deref for AgentHostRegistryUrl {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostRegistryUrl> for ::std::string::String {
+    fn from(value: AgentHostRegistryUrl) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostRegistryUrl {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostRegistryUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostRegistryUrl {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostRegistryUrl {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///The DMO's services of the agents' trees, in the process: what each kind of service lets the runtime reach, as the egress rules of a NetworkPolicy.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3381,7 +3596,8 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostSiteTrustDomain {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHostSystems {
-    pub descriptors: AgentHostDirectory,
+    ///The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.
+    pub descriptors: AgentHostSystemsDescriptors,
     pub fabric: AgentHostInProcess,
     pub identities: AgentHostInProcess,
     pub links: AgentHostLinks,
@@ -3391,6 +3607,23 @@ pub struct AgentHostSystems {
     ///The agents' topics: on the bus, through its administration, or the stand-in.
     pub topics: AgentHostSystemsTopics,
     pub transactions: AgentHostInProcess,
+}
+///The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AgentHostSystemsDescriptors {
+    Registry(AgentHostRegistry),
+    Directory(AgentHostDirectory),
+}
+impl ::std::convert::From<AgentHostRegistry> for AgentHostSystemsDescriptors {
+    fn from(value: AgentHostRegistry) -> Self {
+        Self::Registry(value)
+    }
+}
+impl ::std::convert::From<AgentHostDirectory> for AgentHostSystemsDescriptors {
+    fn from(value: AgentHostDirectory) -> Self {
+        Self::Directory(value)
+    }
 }
 ///`AgentHostSystemsPlacements`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

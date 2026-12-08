@@ -184,6 +184,38 @@ class AgentHostAnswers(BaseModel):
     kind: Literal['answers']
 
 
+class AgentHostAnonymous(BaseModel):
+    """
+    No credentials: the registry lets the agent host pull without them.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['anonymous']
+
+
+class AgentHostBasicAuth(BaseModel):
+    """
+    A user and its secret, each read from its file at each pull, so that renewed credentials serve; a registry with a token service takes them there.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['basic']
+    username: Annotated[str, Field(min_length=1)]
+    """
+    The file holding the user's name.
+    """
+    password: Annotated[str, Field(min_length=1)]
+    """
+    The file holding the user's password or secret.
+    """
+
+
 class AgentHostSite(BaseModel):
     """
     What the agent host knows of its domain's site, and gives each runtime it configures.
@@ -416,6 +448,26 @@ class AgentHostTimeouts(BaseModel):
     settle: defs_schema.Duration
 
 
+class AgentHostRegistry(BaseModel):
+    """
+    The OCI registry the admitted descriptors are pulled from, each by the reference the request names: oci://<registry>/<repository>@sha256:<hex> (specification Section 3.2), the registry the host and port of the URL.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['registry']
+    url: Annotated[str, Field(pattern='^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$')]
+    """
+    The registry's base URL.
+    """
+    auth: AgentHostAnonymous | AgentHostBasicAuth
+    """
+    How the agent host authenticates to the registry.
+    """
+
+
 class AgentHostSystems(BaseModel):
     """
     What serves each system the agent host acts on: the site's own, or the stand-in in the process (u6g_agenthost.memory), which keeps what it holds in memory alone.
@@ -435,7 +487,10 @@ class AgentHostSystems(BaseModel):
     secrets: AgentHostInProcess
     fabric: AgentHostInProcess
     transactions: AgentHostInProcess
-    descriptors: AgentHostDirectory
+    descriptors: AgentHostRegistry | AgentHostDirectory
+    """
+    The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.
+    """
     placements: AgentHostDirectory | AgentHostAnswers
 
 
