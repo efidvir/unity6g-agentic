@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, ValidationError
+from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
+from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
@@ -29,7 +31,14 @@ SCHEMA_VERSION = "1.0.0"
 
 AGENT_PAYLOADS: dict[str, type[BaseModel]] = {
     model.__name__: model
-    for model in (AgentInstantiationRequest, AgentInstantiationStatus, AgentTermination, AuthorityStateChange)
+    for model in (
+        AgentFeasibilityRequest,
+        AgentFeasibilityResponse,
+        AgentInstantiationRequest,
+        AgentInstantiationStatus,
+        AgentTermination,
+        AuthorityStateChange,
+    )
 }
 """The message types of the agent families the adapters read and write, each with its payload's model."""
 

@@ -24,7 +24,7 @@ from typing import Any
 import jsonschema
 import pytest
 import yaml
-from u6g.generated.agenthost.agenthost_config_schema import AgentHostConfig
+from u6g.generated.agenthost.agenthost_config_schema import AgentHostConfig, AgentHostDirectory
 from u6g_agenthost import chart
 from u6g_agenthost.kube import RESOURCES, STREAM_KINDS, VERBS, WATCHED, rules
 from u6g_agenthost.process import Loader, load
@@ -109,6 +109,7 @@ def test_values_that_leave_out_what_a_site_names_are_refused() -> None:
     assert problems(values) == []
     del values["config"]["bus"]
     values["image"] = "u6g.local/agenthost"
+    both, long_name = len(values["mounts"]), len(values["mounts"]) + 1
     values["mounts"].append({"name": "both", "path": "/etc/u6g/both", "secret": "s", "configMap": "c"})
     values["mounts"].append({"name": "n" * 62, "path": "/etc/u6g/long", "secret": "s"})
     values["resources"]["limits"] = {"cpu": "1"}
@@ -117,8 +118,8 @@ def test_values_that_leave_out_what_a_site_names_are_refused() -> None:
     assert ": Additional properties are not allowed ('extra' was unexpected)" in found
     assert "config: 'bus' is a required property" in found
     assert any(p.startswith("image: 'u6g.local/agenthost' does not match") for p in found)
-    assert any(p.startswith("mounts/4: ") and "is valid under each of" in p for p in found)
-    assert any(p.startswith("mounts/5/name: ") for p in found)
+    assert any(p.startswith(f"mounts/{both}: ") and "is valid under each of" in p for p in found)
+    assert any(p.startswith(f"mounts/{long_name}/name: ") for p in found)
     assert "resources/limits: 'memory' is a required property" in found
     for image in ("u6g.local/agenthost:71539a4", "registry:5000/u6g/agenthost@sha256:" + "a" * 64):
         assert problems({**example(), "image": image}) == [], image
@@ -132,7 +133,9 @@ def test_the_example_values_hold_a_configuration_the_agent_host_reads_from_its_m
     assert config.site.authority == "agenthost.u6g-system.svc:8443"
     assert config.systems.links.measured["local"] == 0.00005
     named = [found.key_set for found in config.aiml_domains.values()]
-    named += [config.systems.descriptors.path, config.systems.placements.path]
+    named += [config.systems.descriptors.path]
+    if isinstance(config.systems.placements, AgentHostDirectory):
+        named.append(config.systems.placements.path)
     for tls in (config.bus.tls, config.authority.tls):
         if tls is not None:
             named += [tls.certificate, tls.key, tls.ca]

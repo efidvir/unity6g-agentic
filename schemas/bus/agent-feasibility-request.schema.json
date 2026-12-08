@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Section 17.6 of the specification names the content; its form stands in until the bus's schema subjects are published.",
+  "title": "AgentFeasibilityRequest",
+  "description": "The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the descriptor by digest and the values bound at instantiation, for the instance and the generation the envelope names.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "descriptorRef",
+    "values"
+  ],
+  "properties": {
+    "descriptorRef": {
+      "description": "The descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).",
+      "type": "string",
+      "pattern": "^oci://[^@\\s]+@sha256:[0-9a-f]{64}$"
+    },
+    "values": {
+      "description": "The values bound at instantiation, by the names the descriptor declares; the scope among them.",
+      "type": "object"
+    }
+  }
+}

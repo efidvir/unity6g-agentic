@@ -254,7 +254,7 @@ def test_the_reference_agent_realizes() -> None:
     assert [e.name for e in record.of_kind("policy")] == [
         f"{RESOURCE}-{p}" for p in ("baseline", "ms-ae-reach", "act-reach", "read-back-in", "read-back-out")
     ]
-    assert all(e.state == "open" for e in record.entries)
+    assert all(e.state == "open" for e in record.entries) and record.warnings == []
     instance = found(w, "AgentInstance", RESOURCE)
     assert instance["spec"]["grant"] == SIGNED and instance["spec"]["generation"] == 4
     assert instance["status"]["phase"] == "Gating"
@@ -610,6 +610,46 @@ def test_a_request_that_cannot_be_realized_is_refused_with_every_problem_before_
     assert raised.value.diagnosis[0] == "the descriptor's content hash is not the one it carries"
 
 
+def test_fw_3_8_a_lowered_class_is_a_warning_of_the_resolved_configuration() -> None:
+    """[FW] 3.8: an agent its class policy lets run in a lower class is realized with the lowering recorded as
+    a warning in the resolved configuration; one whose policy keeps the declared class is refused, and so is a
+    placement faster than the declared class."""
+    lowered = replace(PLACEMENT, budget="PT12S")
+    w = world()
+    record = asyncio.run(realize(w.host, replace(REQUEST, placement=lowered)))
+    assert record.warnings == [
+        "the agent is lowered to nonRealTime with the loop budget PT12S, declared nonRealTime with PT5S, as "
+        "its class policy accepts ([FW] 3.8)"
+    ]
+    kept = json.loads(found(w, "ConfigMap", record.id)["data"]["record.json"])
+    assert kept["warnings"] == record.warnings and w.reports.events[-1][3] == record.to_json()
+
+    descriptor = copy.deepcopy(DESCRIPTOR)
+    descriptor["operations"]["classPolicy"] = "requireDeclared"
+    descriptor["integrity"]["contentHash"] = content_hash(descriptor)
+    signed = asyncio.run(
+        sign_grant(replace(GRANT, descriptor=descriptor["integrity"]["contentHash"]), SIGNER)
+    )
+    for placement, expected in (
+        (
+            lowered,
+            "the placement lowers the agent to nonRealTime with the loop budget PT12S, which its class "
+            "policy requireDeclared does not accept ([FW] 3.8)",
+        ),
+        (
+            replace(PLACEMENT, latency_class="nearRealTime"),
+            "the placement's latency class nearRealTime is faster than the declared nonRealTime",
+        ),
+    ):
+        w = world()
+        with pytest.raises(RealizationFailed) as raised:
+            asyncio.run(
+                realize(w.host, replace(REQUEST, descriptor=descriptor, grant=signed, placement=placement))
+            )
+        assert raised.value.diagnosis == [expected]
+        assert w.faults.count == 0 and held(w) == NOTHING
+
+
 def test_an_instance_realized_already_is_not_realized_twice() -> None:
     w = world()
     asyncio.run(realize(w.host, REQUEST))
@@ -691,7 +731,13 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
     record = asyncio.run(terminate(w.host, NAME, 4))
     assert record.empty
     kept = json.loads(found(w, "ConfigMap", f"rc-{RESOURCE}-g4")["data"]["record.json"])
-    assert kept == {"id": f"rc-{RESOURCE}-g4", "instance": str(NAME), "generation": 4, "entries": []}
+    assert kept == {
+        "id": f"rc-{RESOURCE}-g4",
+        "instance": str(NAME),
+        "generation": 4,
+        "warnings": [],
+        "entries": [],
+    }
     assert held(w) == {**NOTHING, "objects": [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]}
     status = found(w, "AgentInstance", RESOURCE)["status"]
     assert (status["phase"], status["authorityState"]) == ("Terminated", "terminated")

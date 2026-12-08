@@ -25,9 +25,6 @@ mounts:
   - name: descriptors
     configMap: u6g-descriptors
     path: /var/lib/u6g/descriptors
-  - name: placements
-    configMap: u6g-placements
-    path: /var/lib/u6g/placements
 config:
   site:
     domain: tx-1
@@ -45,6 +42,9 @@ config:
       transport/source/radio-counters@1.3.0: radio-counters
     runtimePort: 8443
     keySets: /etc/u6g/keys
+    tiers: [edge, regional, central]
+    controllers: [tfs]
+    mediation: PT0.05S
   platform:
     runtimeImages:
       python: registry.example/u6g/runtime@sha256:1111111111111111111111111111111111111111111111111111111111111111
@@ -63,6 +63,7 @@ config:
     streamNamespace: u6g-aeros
     streamPartitions: 3
     streamRetention: "604800000"
+    overhead: PT0.005S
   aimlDomains:
     aiml-1:
       keySet: /etc/u6g/keys/aiml-1.jwks.json
@@ -134,8 +135,7 @@ config:
       kind: directory
       path: /var/lib/u6g/descriptors
     placements:
-      kind: directory
-      path: /var/lib/u6g/placements
+      kind: answers
   operator:
     retry: PT5S
     sweepInterval: PT60S

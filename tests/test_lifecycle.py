@@ -13,7 +13,10 @@ topics, in the bus in the process (u6g_adapters_idmo.memory), against the realiz
 - Section 19.1: however often a request is repeated, and the agent host restarted between, the agent is
   realized once and each repeat given the earlier answer (a property test); one under another key is
   refused, unless the earlier ended without an instance.
-- A procedure that stopped with the agent host is answered once it starts again."""
+- A procedure that stopped with the agent host is answered once it starts again.
+- AgentFeasibilityRequest on the domain's down topic is answered on the up topic, once per key, the answer
+  kept, and the instantiation of the generation takes the placement it fixed; a request from a domain that is
+  none of the domain's AI/ML domains, or for a descriptor the domain lacks, is refused."""
 
 import asyncio
 import contextlib
@@ -29,6 +32,7 @@ from hypothesis import strategies as st
 from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
 from test_realization import KEYS, NOTHING, NOW, REQUEST, RESOURCE, World, world
+from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_termination_schema import AgentTermination
 from u6g.generated.bus.message_schema import BusMessage
@@ -36,7 +40,8 @@ from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
 from u6g_adapters_idmo.messages import agent_message, domain_party, encode, message_id_of
 from u6g_agenthost.copies import Copies
-from u6g_agenthost.lifecycle import Answer, Answers, BusReports, Lifecycle
+from u6g_agenthost.feasibility import Facts
+from u6g_agenthost.lifecycle import FEASIBILITY, Answer, AnsweredPlacements, Answers, BusReports, Lifecycle
 from u6g_agenthost.memory import MemoryDescriptors, MemoryPlacements
 from u6g_agenthost.objects import INSTANCE
 from u6g_agenthost.operator import STOPPED, AgentHost
@@ -50,6 +55,8 @@ GROUP = f"u6g-agenthost.{DOMAIN}"
 MOMENT = datetime.fromtimestamp(NOW, UTC)
 KEY = f"{NAME}/4/{DOMAIN}/instantiate"
 SCHEMAS = {
+    "AgentFeasibilityRequest": "bus/agent-feasibility-request.schema.json",
+    "AgentFeasibilityResponse": "bus/agent-feasibility-response.schema.json",
     "AgentInstantiationRequest": "bus/agent-instantiation-request.schema.json",
     "AgentInstantiationStatus": "bus/agent-instantiation-status.schema.json",
     "AgentTermination": "bus/agent-termination.schema.json",
@@ -70,8 +77,11 @@ class Bench:
     requester: MemoryBus
 
 
-async def bench_of(w: World | None = None, broker: MemoryBroker | None = None) -> Bench:
-    """The agent host started on the bus: over the same world and broker, an agent host started again."""
+async def bench_of(
+    w: World | None = None, broker: MemoryBroker | None = None, *, answered: bool = False
+) -> Bench:
+    """The agent host started on the bus: over the same world and broker, an agent host started again; the
+    placements its feasibility answers fix where answered, else the reference agent's."""
     w = w or world()
     broker = broker or MemoryBroker()
     endpoint: list[Lifecycle] = []
@@ -92,7 +102,8 @@ async def bench_of(w: World | None = None, broker: MemoryBroker | None = None) -
         agent_host,
         reports,
         MemoryDescriptors({REQUEST.descriptor_ref: DESCRIPTOR}),
-        MemoryPlacements({(str(NAME), 4): PLACEMENT}),
+        AnsweredPlacements(reports.answers) if answered else MemoryPlacements({(str(NAME), 4): PLACEMENT}),
+        Facts(["edge", "regional", "central"], ["tfs"], w.host.links, 0.005, 0.05),
     )
     endpoint.append(lifecycle)
     await lifecycle.start()
@@ -147,6 +158,22 @@ def request(
         recipient=domain_party(recipient),
         instance=str(NAME),
         generation=generation,
+        key=key,
+        causation_id=None,
+        now=MOMENT,
+    )
+
+
+def feasibility(*, key: str = f"{NAME}/4/{DOMAIN}/feasibility", sender: str = "aiml-1") -> BusMessage:
+    return agent_message(
+        AgentFeasibilityRequest.model_validate(
+            {"descriptorRef": REQUEST.descriptor_ref, "values": dict(REQUEST.values)}
+        ),
+        domain_id=DOMAIN,
+        sender=domain_party(sender),
+        recipient=US,
+        instance=str(NAME),
+        generation=4,
         key=key,
         causation_id=None,
         now=MOMENT,
@@ -574,5 +601,75 @@ def test_an_instantiation_accepted_before_the_agent_host_stopped_is_answered_onc
         found = await answers.get(NAME, 4, "instantiate")
         assert found is not None and found.state == "answered"
         await stopped(b)
+
+    asyncio.run(scenario())
+
+
+# The feasibility request
+
+
+def test_a_feasibility_answer_fixes_the_placement_the_instantiation_takes() -> None:
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            asked = feasibility()
+            await b.requester.publish(DOWN, asked)
+            await quiet(b)
+            (answer,) = answers_on(b, UP)
+            found = envelope_of(answer)
+            assert answer.message_type == "AgentFeasibilityResponse"
+            assert (
+                found["causationId"] == message_id_of(asked)
+                and found["idempotencyKey"] == f"{NAME}/4/{DOMAIN}/feasibility"
+            )
+            payload = found["payload"]
+            for name, schema in (("payload", "bus/agent-feasibility-response.schema.json"),):
+                assert [e.message for e in validator(schema).iter_errors(payload)] == [], name
+            assert payload["feasible"] and payload["assignment"]["latencyClass"] == "nonRealTime"
+            kept = await b.lifecycle.answers.get(NAME, 4, FEASIBILITY)
+            assert kept is not None and kept.state == "answered"
+
+            await b.requester.publish(DOWN, asked)  # a repeat under its key: the same answer
+            await quiet(b)
+            assert [message_id_of(m) for m in answers_on(b, UP)] == [message_id_of(answer)] * 2
+
+            await b.requester.publish(DOWN, request())
+            await quiet(b)
+            assert ("AgentInstantiationStatus", "realized", "") in [summary(m) for m in answers_on(b, AGENT)]
+            record = b.w.cluster.objects[("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g4")]
+            kept = json.loads(record["data"]["record.json"])
+            assert kept["generation"] == 4
+            assert kept["warnings"] == [  # [FW] 3.8: the lowering, a warning of the resolved configuration
+                "the agent is lowered to nonRealTime with the loop budget "
+                f"{payload['assignment']['budget']}, declared nonRealTime with PT5S, as its class policy "
+                "accepts ([FW] 3.8)"
+            ]
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_feasibility_request_the_domain_cannot_answer_is_refused() -> None:
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await b.requester.publish(DOWN, feasibility(sender="aiml-9", key="k-other"))
+            await quiet(b)
+            (refused,) = answers_on(b, UP)
+            payload = envelope_of(refused)["payload"]
+            assert not payload["feasible"]
+            assert payload["diagnosis"] == [
+                "the domain aiml-9 is no AI/ML domain of this domain, nor the IDMO"
+            ]
+            assert await b.lifecycle.answers.get(NAME, 4, FEASIBILITY) is None
+
+            await b.requester.publish(DOWN, request())  # no feasibility answer fixed a placement
+            await quiet(b)
+            (failed,) = answers_on(b, UP)[1:]
+            diagnosis = envelope_of(failed)["payload"]["diagnosis"]
+            assert diagnosis == [f"no placement of generation 4 of {NAME} was fixed in this domain"]
+        finally:
+            await stopped(b)
 
     asyncio.run(scenario())

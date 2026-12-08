@@ -51,6 +51,7 @@ from u6g_adapters_idmo.memory import MemoryBroker
 from u6g_adapters_idmo.memory import MemoryBus as BusClient
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements, FileRefused
+from u6g_agenthost.lifecycle import AnsweredPlacements
 from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
 from u6g_agenthost.process import ConfigRefused, Forward, build, catalog_of, load, materials_of, run, serve
 from u6g_agenthost.service import AuthorityServicer, Events
@@ -77,6 +78,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
     (descriptors / f"{digest.replace(':', '-')}.yaml").write_text(yaml.safe_dump(DESCRIPTOR, sort_keys=False))
     placement = {
         "latencyClass": PLACEMENT.latency_class,
+        "budget": PLACEMENT.budget,
         "deadlines": dict(PLACEMENT.deadlines),
         "mediationDeadline": PLACEMENT.mediation_deadline,
         "transport": dict(PLACEMENT.transport),
@@ -97,6 +99,9 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "sources": dict(SITE.sources),
             "runtimePort": SITE.runtime_port,
             "keySets": SITE.key_sets,
+            "tiers": ["edge", "regional", "central"],
+            "controllers": ["tfs"],
+            "mediation": "PT0.05S",
         },
         "platform": {
             "runtimeImages": dict(PLATFORM.runtime_images),
@@ -112,6 +117,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "streamNamespace": PLATFORM.stream_namespace,
             "streamPartitions": PLATFORM.stream_partitions,
             "streamRetention": PLATFORM.stream_retention,
+            "overhead": "PT0.005S",
         },
         "aimlDomains": {"aiml-1": {"keySet": str(keys)}},
         "catalog": {"directory": str(ROOT / "catalog")},
@@ -543,12 +549,15 @@ def test_a_stop_before_the_operator_is_ready_ends_the_agent_host_without_an_erro
     async def scenario() -> None:
         api = KubeStandin(strimzi=True)
         await api.start()
-        config = AgentHostConfig.model_validate(config_of(tmp_path))
+        mapping = config_of(tmp_path)
+        mapping["systems"]["placements"] = {"kind": "answers"}
+        config = AgentHostConfig.model_validate(mapping)
         forward = Forward()
         bus = BusClient(MemoryBroker(), group=GROUP, handler=forward)
         process = await build(
             config, materials_of(config), login=login_of(api), bus=bus, forward=forward, topics=None
         )
+        assert isinstance(process.lifecycle.placements, AnsweredPlacements)  # the answers fix the placements
         stop = asyncio.Event()
         stop.set()
         try:

@@ -12,7 +12,7 @@ from ..common import defs_schema
 
 class AgentHostPlacement(BaseModel):
     """
-    The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class, each capability's deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.
+    The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class and loop budget, each capability's deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.
     """
 
     model_config = ConfigDict(
@@ -20,6 +20,10 @@ class AgentHostPlacement(BaseModel):
         populate_by_name=True,
     )
     latency_class: Annotated[defs_schema.LatencyClass, Field(alias='latencyClass')]
+    budget: defs_schema.Duration
+    """
+    The effective loop budget: the declared one, or the loop latency where the class was lowered.
+    """
     deadlines: dict[defs_schema.Capability, defs_schema.Duration]
     """
     Each capability's deadline, by the capability.

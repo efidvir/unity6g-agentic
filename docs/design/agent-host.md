@@ -9,8 +9,8 @@ holds withdraw scope and approvals reach the runtime.
 Five parts are built: the custom resources with the runtime configuration the agent host writes for each
 capability; realization all or nothing with the binding manager and termination, run against stand-ins of the
 site's systems; the enforced copy with its service; the operator, with Kopf, over the Kubernetes API; and the
-requests to start and stop an agent from the bus, on the IDMO's topics. The gate, the demotion engine, the
-holds' reach and approvals follow.
+requests to start and stop an agent from the bus, on the IDMO's topics, with the feasibility answer that fixes
+its placement. The gate, the demotion engine, the holds' reach and approvals follow.
 
 | Piece | Where |
 | --- | --- |
@@ -27,11 +27,12 @@ holds' reach and approvals follow.
 | the AuthorityService | `services/agenthost/u6g_agenthost/service.py` |
 | the operator | `services/agenthost/u6g_agenthost/operator.py` |
 | the requests from the bus and the reports on it | `services/agenthost/u6g_agenthost/lifecycle.py` |
+| the feasibility answer: the pods, the bindings, the loop's latency, the class and the placement it fixes | `services/agenthost/u6g_agenthost/feasibility.py` |
 | the bus's topics, messages and clients | `adapters/idmo/u6g_adapters_idmo/` |
 | the bus's message schemas | `schemas/bus/` |
 | the process: its configuration, its systems and its parts served together | `services/agenthost/u6g_agenthost/process.py`, `files.py`, `tls.py`; `schemas/agenthost/` |
 | the deployment: the chart, its access and the image | `deploy/charts/u6g-agenthost/`, its parts written by `services/agenthost/u6g_agenthost/chart.py`; `services/agenthost/Dockerfile`; `deploy/site/tx-1.values.yaml` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_process.py`, `tests/test_agenthost_chart.py` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_feasibility.py`, `tests/test_process.py`, `tests/test_agenthost_chart.py` |
 
 ## The custom resources
 
@@ -86,13 +87,13 @@ Each capability's own settings:
 | Decision Engine | `fabric` with the mediation deadline; `gates` from the function's coverage and confidence and the failure policy's responses and re-decision budget; `stability` per action (cooldown, reversal hold, largest step, rate per target); the reason codes; `decision`: the intent contract, the insight types consumed, the insight flow's freshness, the objectives' KPIs, each action with its parameters bounded as the action space bounds them, the constraints, the intent's validity, the urgency levels and the policy, whose safe intent takes the action's one parameter and the one declared reason code of the family `DEC-SAFE-` |
 | Actuator | `stability`, the rate per target; `actuation`: the controller binding with its adapter and accepted versions, the audience (the Actuator's SPIFFE identity), the domain's fabric issuer and its key set, the read-back at the agent's Monitoring System, and each action with its parameters, the operations the catalog lists for the binding, the preconditions, the verification (method, window, and the catalog's predicate with each metric by its name), idempotence and rollback; the failure policy |
 
-The deadlines come from the placement, which item 1.10 computes. The resolution keeps [FW] 3.7.3: each
-capability's deadline at least its declared latency (`operations.capabilityLatencyP99`), the four together
-within the loop budget. Anything that cannot be resolved (a source kind the domain has no source of, a metric
-no declared source serves, a bound the action type lacks, an entry the catalog lacks or of another kind, a
-deadline below its latency or beyond the budget, a safe intent without its one reason code, a logic without
-its image, a model hook the descriptor lacks, an input flow without its freshness) is a problem, and every
-problem is reported at once. The result validates against `schemas/runtime/runtime-config.schema.json`.
+The deadlines come from the placement, which the domain's feasibility answer fixes (below). The resolution keeps
+[FW] 3.7.3: each capability's deadline at least its declared latency (`operations.capabilityLatencyP99`), the
+four together within the loop budget. Anything that cannot be resolved (a source kind the domain has no source
+of, a metric no declared source serves, a bound the action type lacks, an entry the catalog lacks or of another
+kind, a deadline below its latency or beyond the budget, a safe intent without its one reason code, a logic
+without its image, a model hook the descriptor lacks, an input flow without its freshness) is a problem, and
+every problem is reported at once. The result validates against `schemas/runtime/runtime-config.schema.json`.
 
 ## The reference agent
 
@@ -121,9 +122,10 @@ latency class, each capability's deadline, the mediation deadline, and the laten
 
 Nothing is created before every check passes, and every problem is reported at once: the descriptor's content
 hash; the grant; the runtime configuration of every capability (above); the pods; the flows, each joining two
-capabilities the agent realizes and allotted its latency; no realization of the instance in place already; and
-no AgentInstance of the instance being removed (its deletion is under way, and the instance is realized again
-once it is gone). Then each step creates what it names and reports its progress (AgentInstantiationStatus):
+capabilities the agent realizes and allotted its latency; the placement's class and budget, the declared ones or
+a lower class the class policy accepts ([FW] 3.8); no realization of the instance in place already; and no
+AgentInstance of the instance being removed (its deletion is under way, and the instance is realized again once
+it is gone). Then each step creates what it names and reports its progress (AgentInstantiationStatus):
 
 | Step | What it creates |
 | --- | --- |
@@ -141,10 +143,11 @@ registry.
 ### The resolved configuration
 
 `u6g_agenthost.record` keeps the record of everything created for one generation of an instance ([FW] 3.5.1),
-entry by entry in the order of creation, as the ConfigMap `rc-<resource name>-g<generation>`. An entry is
-written before what it names is created, so that a realization stopped at any point leaves a record naming
-everything that may exist; closing what did not get created costs nothing, as every removal of something absent
-is no error.
+entry by entry in the order of creation, with the warnings of its admission, as the ConfigMap
+`rc-<resource name>-g<generation>`: an agent its class policy lets run in a lower class carries the lowering as
+a warning ([FW] 3.8). An entry is written before what it names is created, so that a realization stopped at any
+point leaves a record naming everything that may exist; closing what did not get created costs nothing, as every
+removal of something absent is no error.
 
 ### All or nothing
 
@@ -417,6 +420,7 @@ setting apart from the site's domain name):
 | Request | On | What the agent host does |
 | --- | --- | --- |
 | `AgentInstantiationRequest`, from the AI/ML domain whose registry signed the grant, or the IDMO | the domain's down topic | the descriptor fetched by its digest (`Descriptors`), the placement the feasibility answer fixed (`Placements`), then `AgentHost.realize`; each step reported as `AgentInstantiationStatus` on the agent's topic, the two before it opened once it has, then the resolved configuration; an instantiation that ends without an instance, its topic closed with everything else, answered on the domain's up topic with its diagnosis |
+| `AgentFeasibilityRequest`, from one of the domain's AI/ML domains or the IDMO | the domain's down topic | the descriptor fetched by its digest, then the answer `u6g_agenthost.feasibility` computes from it, the values, the catalog and the site's facts; `AgentFeasibilityResponse` on the domain's up topic, with the placement it fixes for the instance's generation where the agent is feasible |
 | `AgentTermination` with its cause, from the instantiation's requester or the agent's owning AI/ML domain | the agent's topic | `AgentHost.terminate`; the copy's suspension published as `AuthorityStateChange`; the answer `AgentTermination` with the domain's confirmation of deactivation, the transactions left unresolved and whether every entry closed; then the AgentInstance goes, and the operator finishes what the termination left |
 
 Each request is answered once (Section 19.1). From its acceptance, the answer it is owed is kept as the
@@ -483,11 +487,12 @@ theirs takes effect at the next start.
 Each system the realization acts on is named in the configuration with what serves it, and nothing is taken by
 default. The agents' topics go on the bus through its administration (`KafkaTopics`: one partition each, so that
 the instance's messages keep their order, with the site's replication; a topic that exists or is gone is no
-error), or to the stand-in. The admitted descriptors and the placements are read from files the pod mounts
-(`u6g_agenthost.files`): a descriptor as `sha256-<hex>.yaml` by the digest of its reference, standing for the
-OCI registry, and a placement as `<resource name>-g<generation>.yaml` in the form of
-`schemas/agenthost/placement.schema.json`, until the agent host answers the feasibility request itself; a file
-that cannot be read or does not hold refuses the request with its problem. SPIRE's entries, the DMO's services,
+error), or to the stand-in. The admitted descriptors are read from files the pod mounts
+(`u6g_agenthost.files`), each as `sha256-<hex>.yaml` by the digest of its reference, standing for the OCI
+registry. The placements are the ones the agent host's own feasibility answers fixed (below), or, for
+development, files as `<resource name>-g<generation>.yaml` in the form of
+`schemas/agenthost/placement.schema.json`; a file that cannot be read or does not hold refuses the request with
+its problem. SPIRE's entries, the DMO's services,
 the measurements of the bindings, OpenBao's leases, the fabric endpoint and the Actuator's transactions are the
 stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they hold in memory alone,
 inject no fault and keep no log.
@@ -548,14 +553,57 @@ calls; the image's locks. Where Helm is installed, and in the pipeline, which ha
 the example into its objects, the configuration unchanged, and refuses another authority's address, a mount over
 the configuration's file and values without what a site names.
 
+## The feasibility request (sequence 19.2, step 3)
+
+Admission asks the domain whether it can realize the agent before it derives the grant: AgentFeasibilityRequest,
+from one of the domain's AI/ML domains or the IDMO, on the domain's down topic, with the descriptor by digest
+and the values bound at instantiation, for the instance and generation its envelope names. The agent host
+answers with AgentFeasibilityResponse on the up topic, once per key (Section 19.1), and keeps the answer
+(`ans-<resource name>-g<generation>-feasibility`); a request under a new key is answered anew. Where the agent
+is feasible, the answer fixes the placement the instantiation of the generation takes (`AnsweredPlacements`),
+and the realization resolves each capability's runtime configuration with it.
+
+`u6g_agenthost.feasibility` computes the answer, as [FW] 3.8 gives the effective latency and the class
+assignment:
+
+| Part | What the agent host does |
+| --- | --- |
+| pods | each group the descriptor declares, then each capability alone, each at the first tier the site offers (`site.tiers`) among those every capability of the pod allows, in its first capability's order of preference |
+| affinities | to a source, one of the domain's sources; to a controller, one the domain reaches (`site.controllers`); to another capability, the same tier; any other is refused |
+| bindings | each declared flow on the first kind the descriptor permits that the site achieves at its rate, freshness and delivery, with the latency the site gives for the kind (`systems.links`) |
+| loop latency | the capabilities' declared latencies, the bindings on the loop's path (its observation, insight and intent flows), the runtimes' overhead per cycle (`platform.overhead`), and per action type its mediation (the fabric's verdict latency, `site.mediation`, where the action is mediated; none under an envelope or a policy) and its verification (the catalog's typical latency of the declared method within the transaction, the declared timeout where the catalog gives none, none where deferred); the largest over the action types |
+| class | the declared class and budget where the loop latency lies within the budget; else, where the class policy is `acceptLower`, the class whose range holds the latency with the latency as the budget, `lowered`; else a refusal. A real-time agent's every action type is authorized by an envelope or a policy and verified later |
+| fixed placement | the effective class and budget, and each term scaled by the budget over the loop latency: each capability's deadline at least its declared latency, the mediation deadline, and each flow's latency, the loop's terms filling the budget |
+
+The domain's facts that the resolution of the runtime configurations needs (each source kind's source, the
+catalog's entries) are checked at feasibility too, by resolving them with the fixed placement. Every problem is
+in the diagnosis with the reason code ADM-FEASIBILITY, and a refused agent gets no fixed placement. The
+placement carries the effective budget, against which the realization checks the deadlines, since a lowered
+class's budget lies beyond the declared one; the realization records the lowering as a warning in the resolved
+configuration, and refuses a placement faster than the declared class or lowered against the class policy.
+
+The reference agent's loop takes 12.87 s with its in-transaction verification by its Monitoring System (the
+catalog's typical latency, 10 s), beyond its declared budget of 5 s: its policy accepts a lower class, so it is
+admitted in the non-real-time class with a budget of 12.87 s, its deadlines its declared latencies.
+
+The tests (`tests/test_feasibility.py`): the reference agent's answer, which holds its schema; a loop within its
+budget keeps the declared class, its terms filling the budget;
+`test_fw_3_8_the_class_assignment_holds_the_loop_latency` over generated declarations and site figures; and the
+refusals, each with every problem. `tests/test_lifecycle.py`: the answer on the up topic, a repeat under its key
+given the same message, and the instantiation realized with the placement the answer fixed and the lowering as a
+warning; a request from a domain that is none of the domain's AI/ML domains refused, and an instantiation
+without a fixed placement refused. `tests/test_realization.py`:
+`test_fw_3_8_a_lowered_class_is_a_warning_of_the_resolved_configuration`, the lowering kept as a warning, and
+refused where the class policy keeps the declared class or the placement is faster than it.
+
 ## What follows
 
 The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the
-feasibility request (AgentFeasibilityRequest), which fixes the placement the instantiation takes; the SPIRE,
-OpenBao and DMO sides of the ports, the OCI registry's among them, the agents' topics' access rules on the bus,
-and the bus's clients reading renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process
-that hosts a runtime in its container, reading what the pod gives it; the publication of observations on the
-domain's topic in the pod's policies; the audit chain's records of each procedure; the check of a realization on
-the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across the instances, the
-demotion engine on the events and its thresholds, the approval service, the gate's nine checks, and the
-placement.
+realization pinning each pod to the tier the feasibility answer proposed, other placements tried before the
+class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao and DMO sides of the ports,
+the OCI registry's among them, the agents' topics' access rules on the bus, and the bus's clients reading
+renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process that hosts a runtime in its
+container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
+policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
+rest of item 1.10: the holds' resources and their reach across the instances, the demotion engine on the events
+and its thresholds, the approval service and the gate's nine checks.

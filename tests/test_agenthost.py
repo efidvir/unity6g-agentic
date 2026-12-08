@@ -70,6 +70,7 @@ PLACEMENT = Placement(
     {"ms": "PT0.2S", "ae": "PT0.4S", "de": "PT2S", "act": "PT2S"},
     "PT0.5S",
     {"obs-links": "PT0.05S", "ins-forecast": "PT0.1S", "int-actions": "PT0.1S", "out-feedback": "PT0.1S"},
+    "PT5S",
 )
 MS_SOURCES = {
     "transport/metric/modulation@1.0.0": ("sdn-device-state", "sdn-telemetry"),
@@ -478,7 +479,10 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
             "a deadline below its declared latency",
             "the deadline of ae, PT0.3S, is below its declared latency PT0.4S",
         ),
-        ("deadlines beyond the loop budget", "the deadlines add up to 5.6 s, beyond the loop budget PT5S"),
+        (
+            "deadlines beyond the loop budget",
+            "the deadlines add up to 5.6 s, beyond the effective loop budget PT5S",
+        ),
         ("a capability without its deadline", "the placement gives act no deadline"),
         ("two reason codes of a safe intent", "declares 2 reason codes of a safe intent"),
         ("a logic without its image", "the descriptor pins no image of ms's logic"),
@@ -530,7 +534,7 @@ def test_fw_3_7_3_the_deadlines_fit_the_loop_budget_each_at_least_its_declared_l
         }
     }
     problems = check_deadlines(
-        descriptor, {c: seconds(v) for c, v in given_.items()}, ["ms", "ae", "de", "act"]
+        descriptor, {c: seconds(v) for c, v in given_.items()}, ["ms", "ae", "de", "act"], seconds(budget)
     )
     fits = all(given_[c] >= v for c, v in declared.items()) and sum(given_.values()) <= budget
     assert (not problems) == fits, problems

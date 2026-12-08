@@ -15,8 +15,11 @@ and SIGINT stop them in the reverse order, the endpoint's procedures first, the 
 have stopped: Kopf cancels, as it ends, every task of the event loop begun after its start.
 
 Each system the agent host acts on is the one the configuration names: the bus's administration for the
-agents' topics, files for the admitted descriptors and the placements (u6g_agenthost.files), and the stand-ins
-of u6g_agenthost.memory for the systems whose site side follows, which keep what they hold in memory alone."""
+agents' topics, files for the admitted descriptors (u6g_agenthost.files), the agent host's own feasibility
+answers or files for the placements, and the stand-ins of u6g_agenthost.memory for the systems whose site side
+follows, which keep what they hold in memory alone. The feasibility answers take the domain's facts from the
+configuration: the tiers the site offers, the controllers the domain reaches, the fabric's verdict latency and
+the runtimes' overhead."""
 
 import asyncio
 import contextlib
@@ -39,7 +42,11 @@ import yaml
 from pydantic import ValidationError
 from u6g.authority.v1 import authority_pb2_grpc
 from u6g.fabric.token import KeySet
-from u6g.generated.agenthost.agenthost_config_schema import AgentHostCatalogSnapshot, AgentHostConfig
+from u6g.generated.agenthost.agenthost_config_schema import (
+    AgentHostCatalogSnapshot,
+    AgentHostConfig,
+    AgentHostDirectory,
+)
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.runtime.config import duration_seconds
 from u6g_adapters_idmo.bus import Handler, ManagementBus
@@ -48,9 +55,10 @@ from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 from u6g_agenthost import operator
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies
+from u6g_agenthost.feasibility import Facts
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces, connection
-from u6g_agenthost.lifecycle import Answers, BusReports, Lifecycle
+from u6g_agenthost.lifecycle import AnsweredPlacements, Answers, BusReports, Lifecycle
 from u6g_agenthost.memory import (
     Faults,
     MemoryBus,
@@ -145,6 +153,8 @@ def load(path: Path) -> AgentHostConfig:
     problems = []
     for name, value in (
         ("site.lease", config.site.lease),
+        ("site.mediation", config.site.mediation),
+        ("platform.overhead", config.platform.overhead),
         ("operator.retry", config.operator.retry),
         ("operator.sweepInterval", config.operator.sweep_interval),
         ("timeouts.ready", config.timeouts.ready),
@@ -302,7 +312,8 @@ class Systems:
     fabric: MemoryFabric
     transactions: MemoryTransactions
     descriptors: DirectoryDescriptors
-    placements: DirectoryPlacements
+    placements: DirectoryPlacements | None
+    """The placements in files; None where the agent host's own feasibility answers fix them."""
 
 
 def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
@@ -328,7 +339,11 @@ def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
         fabric=MemoryFabric(faults, []),
         transactions=MemoryTransactions(faults, []),
         descriptors=DirectoryDescriptors(Path(named.descriptors.path)),
-        placements=DirectoryPlacements(Path(named.placements.path)),
+        placements=(
+            DirectoryPlacements(Path(named.placements.path))
+            if isinstance(named.placements, AgentHostDirectory)
+            else None
+        ),
     )
 
 
@@ -395,7 +410,15 @@ async def build(
         retry=duration_seconds(config.operator.retry),
         sweep_interval=duration_seconds(config.operator.sweep_interval),
     )
-    lifecycle = Lifecycle(agent_host, reports, systems.descriptors, systems.placements)
+    facts = Facts(
+        tiers=list(config.site.tiers),
+        controllers=list(config.site.controllers),
+        links=systems.links,
+        overhead=duration_seconds(config.platform.overhead),
+        mediation=duration_seconds(config.site.mediation),
+    )
+    placements = systems.placements or AnsweredPlacements(reports.answers)
+    lifecycle = Lifecycle(agent_host, reports, systems.descriptors, placements, facts)
     forward.to = lifecycle.received
     server = grpc.aio.server()
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(AuthorityServicer(copies, Events()), server)

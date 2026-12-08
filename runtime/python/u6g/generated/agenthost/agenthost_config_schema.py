@@ -15,6 +15,9 @@ SourcesAdditionalProperty = TypeAliasType(
 )
 
 
+type Controller = Annotated[str, Field(min_length=1)]
+
+
 class RuntimeResources(BaseModel):
     """
     The runtime container's requests and limits.
@@ -169,6 +172,18 @@ class AgentHostDirectory(BaseModel):
     path: Annotated[str, Field(min_length=1)]
 
 
+class AgentHostAnswers(BaseModel):
+    """
+    The placements the agent host's own feasibility answers fixed, kept with the answers.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['answers']
+
+
 class AgentHostSite(BaseModel):
     """
     What the agent host knows of its domain's site, and gives each runtime it configures.
@@ -219,6 +234,18 @@ class AgentHostSite(BaseModel):
     key_sets: Annotated[str, Field(alias='keySets', min_length=1)]
     """
     The directory the runtimes read the fabric's key sets from.
+    """
+    tiers: Annotated[list[defs_schema.Name], Field(min_length=1)]
+    """
+    The tiers the site offers, which the feasibility answer places an agent's pods at.
+    """
+    controllers: list[Controller]
+    """
+    The controllers the domain reaches, by the names the descriptors' affinities use.
+    """
+    mediation: defs_schema.Duration
+    """
+    The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).
     """
 
 
@@ -285,6 +312,10 @@ class AgentHostPlatform(BaseModel):
     stream_retention: Annotated[str, Field(alias='streamRetention', pattern='^[0-9]+$')]
     """
     The retention of a flow's stream, in milliseconds.
+    """
+    overhead: defs_schema.Duration
+    """
+    The capability runtimes' overhead per cycle at the 99th percentile ([FW] 3.8).
     """
 
 
@@ -405,7 +436,7 @@ class AgentHostSystems(BaseModel):
     fabric: AgentHostInProcess
     transactions: AgentHostInProcess
     descriptors: AgentHostDirectory
-    placements: AgentHostDirectory
+    placements: AgentHostDirectory | AgentHostAnswers
 
 
 class AgentHostConfig(BaseModel):

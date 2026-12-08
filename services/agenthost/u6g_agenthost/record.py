@@ -1,12 +1,13 @@
 """The resolved configuration of an instance (specification Section 14.3; [FW] 3.5.1): the record of
-everything the agent host creates for one generation of an instance, entry by entry in the order of creation.
+everything the agent host creates for one generation of an instance, entry by entry in the order of creation,
+and the warnings of its admission: a lowered latency class among them ([FW] 3.8).
 
 An entry is written to the record before what it names is created, so that a realization stopped at any point
 leaves a record of everything that may exist. At termination, or when a realization fails, the entries close
 in the reverse order of their creation; an entry whose closing fails stays in the record with its error, and a
 later attempt closes it. A record with no entry left is empty: everything it named is gone."""
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -72,14 +73,17 @@ def record_id(instance: InstanceName, generation: int) -> str:
 class Record:
     """The resolved configuration of one generation of an instance."""
 
-    def __init__(self, instance: InstanceName, generation: int, entries: list[Entry]) -> None:
+    def __init__(
+        self, instance: InstanceName, generation: int, entries: list[Entry], warnings: list[str]
+    ) -> None:
         self.instance = instance
         self.generation = generation
         self.entries = entries
+        self.warnings = warnings
 
     @classmethod
-    def new(cls, instance: InstanceName, generation: int) -> "Record":
-        return cls(instance, generation, [])
+    def new(cls, instance: InstanceName, generation: int, warnings: Sequence[str]) -> "Record":
+        return cls(instance, generation, [], list(warnings))
 
     @property
     def id(self) -> str:
@@ -118,6 +122,7 @@ class Record:
             "id": self.id,
             "instance": str(self.instance),
             "generation": self.generation,
+            "warnings": list(self.warnings),
             "entries": [e.to_json() for e in self.entries],
         }
 
@@ -127,6 +132,7 @@ class Record:
             InstanceName.parse(data["instance"]),
             int(data["generation"]),
             [Entry.from_json(e) for e in data["entries"]],
+            [str(w) for w in data["warnings"]],
         )
         if record.id != data["id"]:
             raise ValueError(f"the record {data['id']} names another instance or generation")
