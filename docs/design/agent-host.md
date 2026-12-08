@@ -475,7 +475,7 @@ its key and the authorities).
 | --- | --- | --- |
 | the operator | first | Kopf over the agents' namespace (u6g_agenthost.operator), answering the liveness probe; a realization the agent host stopped during is reported by it |
 | the agents' topics | once the operator runs | the bus's administration, where the configuration puts them on the bus |
-| the bus | then | the client of `u6g_adapters_idmo.kafka`, with the agent host's mutual TLS where configured |
+| the bus | then | the client of `u6g_adapters_idmo.kafka`, with the agent host's mutual TLS where configured, renewed files read at the next connection |
 | the AuthorityService | then | gRPC on its address; with TLS files, it requires each runtime's certificate and reads renewed files at the next handshake |
 | the endpoint on the bus | last | `Lifecycle.start`: the down topic, the topics of the instances held, and the answers a stop left owed |
 
@@ -483,9 +483,12 @@ SIGTERM and SIGINT stop the parts in the reverse order, the endpoint's procedure
 is concluded at the next start (the operator's and the endpoint's conclusions, above); a part that does not stop
 cleanly is logged and the others still stop. The operator has a stop of its own, set once the others have
 stopped: Kopf cancels, as it ends, every task of the event loop begun after its start, the other parts' among
-them. The AuthorityService's renewed TLS files take effect at the next handshake once they hold together; until
-then the current ones serve. The bus's clients read their TLS files at the start, so a renewed certificate of
-theirs takes effect at the next start.
+them. Renewed TLS files take effect without a restart once they hold together, until then the current ones
+serving: the AuthorityService's at its next handshake, and the bus's clients' at their next connection
+(`u6g_agenthost.tls.ClientContext`, whose every new connection takes the context of the files as they are, so
+that connections made already keep theirs). The bus's context is Python's default one, which since Python 3.13
+verifies X.509 strictly: the bus's certificates and the agent host's carry the authority key identifier, and
+their authorities a subject key identifier and key usage.
 
 Each system the realization acts on is named in the configuration with what serves it, and nothing is taken by
 default. The agents' topics go on the bus through its administration (`KafkaTopics`: one partition each, so that
@@ -501,17 +504,19 @@ stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep 
 inject no fault and keep no log.
 
 The tests (`tests/test_process.py`): a configuration that holds validates against its schema and is read; one
-that does not is refused with every problem, durations of no fixed length among them, and ends the process
-with status 2; a key set that cannot be read, a catalog snapshot that does not verify, TLS files that are
-missing and a key that is not its certificate's are refused together, and a signed snapshot gives the catalog;
-descriptors and placements read from their files, and refused where they cannot be read or do not hold; the
-agents' topics made and removed through stand-ins of aiokafka's admin client; the AuthorityService refusing a
-runtime without a certificate, keeping its files while a renewal is half written and taking the renewed ones
-without a restart; the whole agent host against the API server's stand-in and the bus in the process: a
-request realizes the reference agent, the runtime's client watches its copy on the AuthorityService, Kopf
-answers the liveness probe, a termination is confirmed and the AgentInstance goes through the operator, and a
-stop ends the parts; a stop before the operator is ready, which ends it without an error; and the operator
-answering its liveness probe while a part takes its time to stop, that part's own task ending by its stop.
+that does not is refused with every problem, durations of no fixed length among them, and ends the process with
+status 2; a key set that cannot be read, a catalog snapshot that does not verify, TLS files that are missing and
+a key that is not its certificate's are refused together, and a signed snapshot gives the catalog; descriptors
+and placements read from their files, and refused where they cannot be read or do not hold; the agents' topics
+made and removed through stand-ins of aiokafka's admin client; the AuthorityService refusing a runtime without a
+certificate, keeping its files while a renewal is half written and taking the renewed ones without a restart;
+the bus's clients presenting the renewed certificate at their next connection, against a TLS server that
+requires theirs, and the current one while a renewal is half written; the whole agent host against the API
+server's stand-in and the bus in the process: a request realizes the reference agent, the runtime's client
+watches its copy on the AuthorityService, Kopf answers the liveness probe, a termination is confirmed and the
+AgentInstance goes through the operator, and a stop ends the parts; a stop before the operator is ready, which
+ends it without an error; and the operator answering its liveness probe while a part takes its time to stop,
+that part's own task ending by its stop.
 
 ## The deployment
 
@@ -607,9 +612,9 @@ of its capabilities does not allow, or none, refused before anything is created.
 
 The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
 placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
-and DMO sides of the ports, the OCI registry's among them, the agents' topics' access rules on the bus, and the
-bus's clients reading renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process that
-hosts a runtime in its container, reading what the pod gives it; the publication of observations on the domain's
-topic in the pod's policies; the audit chain's records of each procedure; the check of a realization on the
-lab's cluster; and the rest of item 1.10: the holds' resources and their reach across the instances, the
-demotion engine on the events and its thresholds, the approval service and the gate's nine checks.
+and DMO sides of the ports, the OCI registry's among them, and the agents' topics' access rules on the bus; the
+process that hosts a runtime in its container, reading what the pod gives it; the publication of observations on
+the domain's topic in the pod's policies; the audit chain's records of each procedure; the check of a
+realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across the
+instances, the demotion engine on the events and its thresholds, the approval service and the gate's nine
+checks.
