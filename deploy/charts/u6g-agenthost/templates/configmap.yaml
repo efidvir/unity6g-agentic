@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-config" .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agenthost.labels" . | nindent 4 }}
+data:
+  agenthost.yaml: |
+    {{- toYaml .Values.config | nindent 4 }}

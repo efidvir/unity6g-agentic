@@ -27,7 +27,7 @@ from test_agenthost import NAME, SITE
 from test_realization import KEYS, NOW, PLATFORM, REQUEST, RESOURCE, World, world
 from u6g.common.v1 import common_pb2
 from u6g_agenthost.copies import Copies
-from u6g_agenthost.kube import KubeCluster, Login
+from u6g_agenthost.kube import KubeCluster, Login, Namespaces
 from u6g_agenthost.memory import MemoryTransactions
 from u6g_agenthost.objects import INSTANCE
 from u6g_agenthost.operator import FINALIZER, STOPPED, AgentHost, run
@@ -35,7 +35,7 @@ from u6g_agenthost.ports import Conflict, NotReady
 from u6g_agenthost.realization import RealizationFailed, Timeouts, realize, terminate
 
 AGENTS = SITE.namespace
-NAMESPACES = [AGENTS, PLATFORM.stream_namespace]
+NAMESPACES = Namespaces(AGENTS, PLATFORM.stream_namespace)
 OF_INSTANCE = f"{INSTANCE}={RESOURCE}"
 
 
@@ -85,8 +85,16 @@ def test_the_cluster_over_the_api_applies_replaces_patches_lists_and_deletes() -
             "data": data,
         }
 
+    def topic_of(name: str, namespace: str) -> dict[str, Any]:
+        return {
+            "apiVersion": "kafka.strimzi.io/v1beta2",
+            "kind": "KafkaTopic",
+            "metadata": {"name": name, "namespace": namespace, "labels": {"part": "test"}},
+            "spec": {"partitions": 1},
+        }
+
     async def scenario() -> None:
-        server = KubeStandin()
+        server = KubeStandin(strimzi=True)
         await server.start()
         logins: list[str] = []
         cluster = await KubeCluster.connect(NAMESPACES, login_of(server, logins))
@@ -120,10 +128,12 @@ def test_the_cluster_over_the_api_applies_replaces_patches_lists_and_deletes() -
 
             await cluster.apply(map_of("b", PLATFORM.stream_namespace, {}))
             await cluster.apply(map_of("c", "elsewhere", {}))
+            await cluster.apply(topic_of("t", PLATFORM.stream_namespace))
+            await cluster.apply(topic_of("u", AGENTS))
             listed = await cluster.labelled({"part": "test"})
             assert sorted((o["kind"], o["metadata"]["name"]) for o in listed) == [
                 ("ConfigMap", "a"),
-                ("ConfigMap", "b"),
+                ("KafkaTopic", "t"),
             ]
 
             await cluster.delete("ConfigMap", AGENTS, "a")

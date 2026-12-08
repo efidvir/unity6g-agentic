@@ -1,0 +1,33 @@
+{{- /*
+The agent host's access in the agents' namespace and in the stream layer's (files/rules-*.yaml, written from
+u6g_agenthost.kube.rules), granted to the release's service account; nothing beyond the two namespaces.
+*/}}
+{{- $namespaces := dict "agents" .Values.config.site.namespace "stream" .Values.config.platform.streamNamespace }}
+{{- range $place := list "agents" "stream" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-%s" $.Release.Name $place }}
+  namespace: {{ get $namespaces $place }}
+  labels:
+    {{- include "agenthost.labels" $ | nindent 4 }}
+rules:
+  {{- $.Files.Get (printf "files/rules-%s.yaml" $place) | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ printf "%s-%s" $.Release.Name $place }}
+  namespace: {{ get $namespaces $place }}
+  labels:
+    {{- include "agenthost.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ printf "%s-%s" $.Release.Name $place }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $.Release.Name }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
