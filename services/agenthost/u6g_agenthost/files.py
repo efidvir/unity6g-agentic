@@ -68,4 +68,5 @@ class DirectoryPlacements:
             deadlines={str(capability): deadline for capability, deadline in found.deadlines.items()},
             mediation_deadline=found.mediation_deadline,
             transport=dict(found.transport),
+            budget=found.budget,
         )

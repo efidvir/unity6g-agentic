@@ -2,6 +2,10 @@
 14.1, 17.6 and 19), on the IDMO's topics and in the structure of its reference implementation
 (u6g_adapters_idmo):
 
+- AgentFeasibilityRequest, from one of the domain's AI/ML domains or from the IDMO, on the domain's down
+  topic: the agent host answers with AgentFeasibilityResponse on the domain's up topic
+  (u6g_agenthost.feasibility), and the placement a feasible answer fixes is the one the instantiation of the
+  generation takes (AnsweredPlacements). A feasibility request under a new key is answered anew.
 - AgentInstantiationRequest, from the AI/ML domain that admitted the agent or from the IDMO, on the domain's
   down topic: the agent host realizes the generation (u6g_agenthost.realization) and reports each step as
   AgentInstantiationStatus on the agent's topic, the steps before the topic opened once it has, and the
@@ -34,6 +38,8 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
+from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
@@ -52,15 +58,17 @@ from u6g_adapters_idmo.messages import (
     read_agent,
 )
 
-from u6g_agenthost import objects
+from u6g_agenthost import feasibility, objects
+from u6g_agenthost.configuration import Placement
 from u6g_agenthost.operator import REALIZED, STOPPED, AgentHost, phase_of
 from u6g_agenthost.ports import Cluster, Descriptors, Placements
 from u6g_agenthost.realization import RUNNING, STEPS, RealizationFailed, Request, TerminationIncomplete
 from u6g_agenthost.record import record_id
 
-type Operation = Literal["instantiate", "terminate"]
+type Operation = Literal["instantiate", "terminate", "feasibility"]
 INSTANTIATE: Operation = "instantiate"
 TERMINATE: Operation = "terminate"
+FEASIBILITY: Operation = "feasibility"
 ACCEPTED, ANSWERED = "accepted", "answered"
 ANSWER_OF = "agents.unity6g.io/answer-of"
 """The label of an answer's ConfigMap: the resource name of the instance it concerns."""
@@ -107,7 +115,7 @@ class Answer:
     @classmethod
     def from_json(cls, found: Mapping[str, Any]) -> "Answer":
         operation = found["operation"]
-        if operation not in (INSTANTIATE, TERMINATE):
+        if operation not in (INSTANTIATE, TERMINATE, FEASIBILITY):
             raise ValueError(f"an answer of the operation {operation!r}")
         return cls(
             instance=str(found["instance"]),
@@ -168,6 +176,22 @@ class Answers:
             for o in found
             if o["kind"] == "ConfigMap" and o["metadata"]["namespace"] == self.namespace
         ]
+
+
+class AnsweredPlacements:
+    """The placements the agent host's own feasibility answers fixed (u6g_agenthost.ports.Placements): a
+    generation's is the one its kept answer fixed, none where that answer refused the agent or none was
+    given."""
+
+    def __init__(self, answers: Answers) -> None:
+        self.answers = answers
+
+    async def fixed(self, instance: str, generation: int) -> Placement | None:
+        found = await self.answers.get(InstanceName.parse(instance), generation, FEASIBILITY)
+        if found is None or found.state != ANSWERED or found.message is None:
+            return None
+        payload = (found.message.get("payload") or {}).get("payload") or {}
+        return feasibility.placement_of(AgentFeasibilityResponse.model_validate(payload))
 
 
 class BusReports:
@@ -333,11 +357,13 @@ class Lifecycle:
         reports: BusReports,
         descriptors: Descriptors,
         placements: Placements,
+        facts: feasibility.Facts,
     ) -> None:
         self.agent_host = agent_host
         self.reports = reports
         self.descriptors = descriptors
         self.placements = placements
+        self.facts = facts
         self._running: set[tuple[str, int, str]] = set()
         self._tasks: set[asyncio.Task[None]] = set()
 
@@ -395,8 +421,11 @@ class Lifecycle:
 
     async def received(self, topic: str, message: BusMessage) -> None:
         """The handler of the bus's records: the requests the agent host answers, every other message left."""
-        if topic == self.down and message.message_type == AgentInstantiationRequest.__name__:
+        if topic == self.down and message.message_type == AgentFeasibilityRequest.__name__:
             if message.domain_id in (None, self.reports.domain_id):  # as the reference adapter
+                await self._feasibility(message)
+        elif topic == self.down and message.message_type == AgentInstantiationRequest.__name__:
+            if message.domain_id in (None, self.reports.domain_id):
                 await self._instantiation(message)
         elif message.message_type == AgentTermination.__name__:
             resource = topics.agent_resource(topic)
@@ -405,6 +434,58 @@ class Lifecycle:
 
     def _addressed(self, envelope: BusEnvelope) -> bool:
         return envelope.recipient == self.party and envelope.sender != self.party
+
+    async def _feasibility(self, message: BusMessage) -> None:
+        """AgentFeasibilityRequest: answered on the domain's up topic once per key, the answer kept, and the
+        placement it fixes the one the instantiation of the generation takes; a request under a new key is
+        answered anew."""
+        try:
+            received = read_agent(message, AgentFeasibilityRequest, self.reports.now())
+        except MessageRefused as refused:
+            if refused.envelope is not None and self._addressed(refused.envelope):
+                refusal = {"feasible": False, "diagnosis": refused.problems}
+                await self._refuse(
+                    refused.envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal)
+                )
+            return
+        envelope, request = received.envelope, received.payload
+        if not self._addressed(envelope):
+            return
+        instance, generation = (
+            InstanceName.parse(str(envelope.agent_instance_id)),
+            int(envelope.generation or 0),
+        )
+        known = await self.answers.get(instance, generation, FEASIBILITY)
+        if known is not None and known.key == envelope.idempotency_key:
+            await self._repeated(known, envelope)
+            return
+        problems = []
+        sender = envelope.sender
+        if not (
+            sender.kind == "idmo" or (sender.kind == "domain" and sender.id in self.agent_host.host.keys)
+        ):
+            problems.append(f"the {sender.kind} {sender.id} is no AI/ML domain of this domain, nor the IDMO")
+        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        if current is not None and int(current["spec"]["generation"]) > generation:
+            problems.append(
+                f"GEN-STALE: generation {generation} of {instance} is older than its generation "
+                f"{current['spec']['generation']}"
+            )
+        descriptor: dict[str, Any] = {}
+        try:
+            descriptor = await self.descriptors.fetch(request.descriptor_ref)
+        except LookupError as err:
+            problems.append(f"{feasibility.CODE}: the descriptor {request.descriptor_ref}: {err}")
+        if problems:
+            refusal = {"feasible": False, "diagnosis": problems}
+            await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
+            return
+        host = self.agent_host.host
+        response, _ = feasibility.answer(
+            descriptor, request.values, instance, generation, host.catalog, host.site, self.facts
+        )
+        answer = self._accepted(envelope, instance, generation, FEASIBILITY)
+        await self.reports.send(answer, topics.domain_up(self.reports.domain_id), response, final=True)
 
     async def _instantiation(self, message: BusMessage) -> None:
         try:
@@ -583,6 +664,8 @@ class Lifecycle:
                 AgentInstantiationStatus.model_validate({"state": "failed", "diagnosis": [problem]})
                 if known.operation == INSTANTIATE
                 else AgentTermination.model_validate({"diagnosis": [problem]})
+                if known.operation == TERMINATE
+                else AgentFeasibilityResponse.model_validate({"feasible": False, "diagnosis": [problem]})
             )
             await self._refuse(envelope, known.operation, payload)
         elif known.state == ANSWERED:
@@ -599,7 +682,9 @@ class Lifecycle:
         instance, generation = envelope.agent_instance_id, envelope.generation
         domain = self.reports.domain_id
         resource = InstanceName.parse(instance).resource_name
-        topic = topics.domain_up(domain) if operation == INSTANTIATE else topics.agent(resource)
+        topic = (
+            topics.domain_up(domain) if operation in (INSTANTIATE, FEASIBILITY) else topics.agent(resource)
+        )
         message = agent_message(
             payload,
             domain_id=domain,
@@ -621,8 +706,8 @@ class Lifecycle:
         instance = InstanceName.parse(answer.instance)
         async with self.agent_host.lock(instance):
             owed = await self.answers.get(instance, answer.generation, answer.operation)
-            if owed is None or owed.state != ACCEPTED:
-                return
+            if owed is None or owed.state != ACCEPTED or owed.operation == FEASIBILITY:
+                return  # a feasibility answer is kept when given, and owed at no time
             current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
             if current is not None and int(current["spec"]["generation"]) != owed.generation:
                 current = None

@@ -30,6 +30,7 @@ from typing import Any
 from u6g.fabric.token import KeySet
 from u6g.integrity import content_hash
 from u6g.names import InstanceName
+from u6g.runtime.config import duration_seconds
 
 from u6g_agenthost import objects
 from u6g_agenthost.bindings import BindingFailed, Flow, Layout, Manager, flows_of
@@ -330,6 +331,40 @@ async def sweep(host: Host, instance: InstanceName, generation: int) -> list[str
     return []
 
 
+CLASSES = ("realTime", "nearRealTime", "nonRealTime", "offline")
+"""The latency classes from the fastest loop to the slowest ([FW] 3.8)."""
+ACCEPT_LOWER = "acceptLower"
+
+
+def assignment(descriptor: Mapping[str, Any], placement: Placement) -> tuple[list[str], list[str]]:
+    """The placement's class and budget against the declaration ([FW] 3.8): the problems, and the warning a
+    lowering leaves in the resolved configuration. A lowered agent runs in a slower class than it declares,
+    or with a longer loop budget, which its class policy accepts; an offline agent has no loop budget to
+    exceed."""
+    operations = descriptor["operations"]
+    declared, budget = operations["latencyClass"], operations["loopBudget"]
+    effective = placement.latency_class
+    if effective not in CLASSES:
+        return [f"the placement's latency class {effective} is none of {', '.join(CLASSES)}"], []
+    slower = CLASSES.index(effective) - CLASSES.index(declared)
+    if slower < 0:
+        return [f"the placement's latency class {effective} is faster than the declared {declared}"], []
+    longer = duration_seconds(placement.budget) > duration_seconds(budget) + 1e-9
+    if declared == "offline" or not (slower or longer):
+        return [], []
+    policy = operations.get("classPolicy")
+    if policy != ACCEPT_LOWER:
+        held = f"its class policy {policy}" if policy else "a descriptor without a class policy"
+        return [
+            f"the placement lowers the agent to {effective} with the loop budget {placement.budget}, which "
+            f"{held} does not accept ([FW] 3.8)"
+        ], []
+    return [], [
+        f"the agent is lowered to {effective} with the loop budget {placement.budget}, declared {declared} "
+        f"with {budget}, as its class policy accepts ([FW] 3.8)"
+    ]
+
+
 async def realize(host: Host, request: Request) -> Record:
     """Realizes one generation of a local agent, all or nothing: its resolved configuration, every entry open;
     RealizationFailed with the diagnosis otherwise, having removed everything it created."""
@@ -367,6 +402,8 @@ async def realize(host: Host, request: Request) -> Record:
     pods, pod_problems = pods_of(descriptor, capabilities)
     flows = flows_of(descriptor)
     problems += pod_problems + flow_problems(flows, capabilities, request.placement)
+    class_problems, warnings = assignment(descriptor, request.placement)
+    problems += class_problems
     existing = await host.cluster.get("AgentInstance", namespace, instance.resource_name)
     if existing is not None and (existing.get("status") or {}).get("phase") in RUNNING:
         problems.append(f"{name} is realized already, at generation {existing['spec']['generation']}")
@@ -382,7 +419,7 @@ async def realize(host: Host, request: Request) -> Record:
             await host.reports.failed(name, generation, diagnosis)
             raise RealizationFailed(diagnosis, left)
     await host.reports.progress(name, generation, "grantVerified")
-    record = Record.new(instance, generation)
+    record = Record.new(instance, generation, warnings)
     procedure = _Procedure(host, instance, generation, record)
     step = "instanceCreated"
     try:

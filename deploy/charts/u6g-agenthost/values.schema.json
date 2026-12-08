@@ -231,6 +231,19 @@
         }
       }
     },
+    "AgentHostAnswers": {
+      "description": "The placements the agent host's own feasibility answers fixed, kept with the answers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "answers"
+        }
+      }
+    },
     "AgentHostAuthority": {
       "description": "The agent host's AuthorityService, which the runtimes watch their copies on.",
       "type": "object",
@@ -481,7 +494,8 @@
         "streamCluster",
         "streamNamespace",
         "streamPartitions",
-        "streamRetention"
+        "streamRetention",
+        "overhead"
       ],
       "properties": {
         "runtimeImages": {
@@ -576,6 +590,10 @@
           "description": "The retention of a flow's stream, in milliseconds.",
           "type": "string",
           "pattern": "^[0-9]+$"
+        },
+        "overhead": {
+          "description": "The capability runtimes' overhead per cycle at the 99th percentile ([FW] 3.8).",
+          "$ref": "#/definitions/Duration"
         }
       }
     },
@@ -618,7 +636,10 @@
         "sampling",
         "sources",
         "runtimePort",
-        "keySets"
+        "keySets",
+        "tiers",
+        "controllers",
+        "mediation"
       ],
       "properties": {
         "domain": {
@@ -680,6 +701,26 @@
           "description": "The directory the runtimes read the fabric's key sets from.",
           "type": "string",
           "minLength": 1
+        },
+        "tiers": {
+          "description": "The tiers the site offers, which the feasibility answer places an agent's pods at.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/Name"
+          }
+        },
+        "controllers": {
+          "description": "The controllers the domain reaches, by the names the descriptors' affinities use.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "mediation": {
+          "description": "The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).",
+          "$ref": "#/definitions/Duration"
         }
       }
     },
@@ -732,7 +773,14 @@
           "$ref": "#/definitions/AgentHostDirectory"
         },
         "placements": {
-          "$ref": "#/definitions/AgentHostDirectory"
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AgentHostDirectory"
+            },
+            {
+              "$ref": "#/definitions/AgentHostAnswers"
+            }
+          ]
         }
       }
     },
@@ -788,6 +836,11 @@
       "type": "string",
       "minLength": 3,
       "pattern": "^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\\.[0-9]+)?[HMS])+)?$"
+    },
+    "Name": {
+      "description": "A lower-case name made of words joined by hyphens: object classes, KPI names, flows, hooks and bindings.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
     },
     "Ratio": {
       "description": "A fraction between 0 and 1.",

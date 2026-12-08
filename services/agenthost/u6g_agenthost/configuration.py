@@ -113,6 +113,9 @@ class Placement:
     mediation_deadline: str
     transport: Mapping[str, str]
     """The latency each declared flow may take, as the placement allots it: the demand its binding meets."""
+    budget: str
+    """The effective loop budget: the declared one, or the loop latency where the class was lowered ([FW]
+    3.8)."""
 
 
 class ResolutionError(ValueError):
@@ -144,7 +147,7 @@ def realized(descriptor: Mapping[str, Any]) -> list[str]:
 
 
 def check_deadlines(
-    descriptor: Mapping[str, Any], deadlines: Mapping[str, str], capabilities: list[str]
+    descriptor: Mapping[str, Any], deadlines: Mapping[str, str], capabilities: list[str], budget: str
 ) -> list[str]:
     """[FW] 3.7.3: the deadlines of a loop add up to its effective budget, each at least its capability's
     declared latency."""
@@ -163,11 +166,9 @@ def check_deadlines(
                 f"the deadline of {capability}, {deadlines[capability]}, is below its declared latency "
                 f"{declared[capability]} ([FW] 3.7.3)"
             )
-    budget = duration_seconds(operations["loopBudget"])
-    if total > budget + 1e-9:
+    if total > duration_seconds(budget) + 1e-9:
         problems.append(
-            f"the deadlines add up to {total:g} s, beyond the loop budget {operations['loopBudget']} "
-            "([FW] 3.7.3)"
+            f"the deadlines add up to {total:g} s, beyond the effective loop budget {budget} ([FW] 3.7.3)"
         )
     return problems
 
@@ -633,7 +634,7 @@ def resolve(
     every problem otherwise."""
     capabilities = realized(descriptor)
     resolver = _Resolver(descriptor, catalog, instance, placement, site)
-    resolver.problems.extend(check_deadlines(descriptor, placement.deadlines, capabilities))
+    resolver.problems.extend(check_deadlines(descriptor, placement.deadlines, capabilities, placement.budget))
     found = {capability: resolver.resolve(capability) for capability in capabilities}
     if not resolver.problems:
         for capability, config in found.items():

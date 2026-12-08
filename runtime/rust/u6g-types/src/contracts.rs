@@ -939,6 +939,157 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentDescriptorKind {
         value.parse()
     }
 }
+///The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the descriptor by digest and the values bound at instantiation, for the instance and the generation the envelope names.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentFeasibilityRequest {
+    ///The descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
+    #[serde(rename = "descriptorRef")]
+    pub descriptor_ref: AgentFeasibilityRequestDescriptorRef,
+    ///The values bound at instantiation, by the names the descriptor declares; the scope among them.
+    pub values: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+///The descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentFeasibilityRequestDescriptorRef(::std::string::String);
+impl ::std::ops::Deref for AgentFeasibilityRequestDescriptorRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentFeasibilityRequestDescriptorRef>
+for ::std::string::String {
+    fn from(value: AgentFeasibilityRequestDescriptorRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentFeasibilityRequestDescriptorRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentFeasibilityRequestDescriptorRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^oci://[^@\\s]+@sha256:[0-9a-f]{64}$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^oci://[^@\\s]+@sha256:[0-9a-f]{64}$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentFeasibilityRequestDescriptorRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentFeasibilityRequestDescriptorRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The payload of AgentFeasibilityResponse (specification Sections 16.1, 17.6 and 19.2), from the DMO on the domain's up topic: whether the domain can realize the agent; the placement it proposes, each pod at a tier and each flow on a kind of binding with the latency the site measures for it; the terms of the effective loop latency for each action type, the largest of which is the loop's; the class and budget the declared class policy gives; and the placement fixed for the instantiation of this generation. A refusal carries ADM-FEASIBILITY with every problem found.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentFeasibilityResponse {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub assignment: ::std::option::Option<FeasibilityAssignment>,
+    ///The binding proposed for each declared flow, by the flow's identity.
+    #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+    pub bindings: ::std::collections::HashMap<Name, FeasibilityBinding>,
+    ///Every problem found, the first one ADM-FEASIBILITY's; empty where the agent is feasible.
+    pub diagnosis: ::std::vec::Vec<AgentFeasibilityResponseDiagnosisItem>,
+    pub feasible: bool,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub fixed: ::std::option::Option<FeasibilityFixed>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub latency: ::std::option::Option<FeasibilityLatency>,
+    ///The pods proposed, each with its capabilities and the tier it runs at.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub pods: ::std::vec::Vec<FeasibilityPod>,
+}
+///`AgentFeasibilityResponseDiagnosisItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentFeasibilityResponseDiagnosisItem(::std::string::String);
+impl ::std::ops::Deref for AgentFeasibilityResponseDiagnosisItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentFeasibilityResponseDiagnosisItem>
+for ::std::string::String {
+    fn from(value: AgentFeasibilityResponseDiagnosisItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentFeasibilityResponseDiagnosisItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentFeasibilityResponseDiagnosisItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentFeasibilityResponseDiagnosisItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentFeasibilityResponseDiagnosisItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`AgentHostAchievable`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1009,6 +1160,12 @@ for AgentHostAchievableDeliveriesItem {
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
     }
+}
+///The placements the agent host's own feasibility answers fixed, kept with the answers.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostAnswers {
+    pub kind: ::serde_json::Value,
 }
 ///The agent host's AuthorityService, which the runtimes watch their copies on.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1871,10 +2028,12 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostOperatorLiveness {
             })
     }
 }
-///The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class, each capability's deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.
+///The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class and loop budget, each capability's deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHostPlacement {
+    ///The effective loop budget: the declared one, or the loop latency where the class was lowered.
+    pub budget: Duration,
     ///Each capability's deadline, by the capability.
     pub deadlines: ::std::collections::HashMap<Capability, Duration>,
     #[serde(rename = "latencyClass")]
@@ -1896,6 +2055,8 @@ pub struct AgentHostPlatform {
     ///The localhost seccomp profile of the logic container.
     #[serde(rename = "logicSeccomp")]
     pub logic_seccomp: AgentHostPlatformLogicSeccomp,
+    ///The capability runtimes' overhead per cycle at the 99th percentile ([FW] 3.8).
+    pub overhead: Duration,
     #[serde(rename = "runtimeImages")]
     pub runtime_images: AgentHostPlatformRuntimeImages,
     #[serde(rename = "runtimeResources")]
@@ -2627,6 +2788,8 @@ pub struct AgentHostServices {
 pub struct AgentHostSite {
     ///The address the runtimes reach the AuthorityService at, host:port.
     pub authority: AgentHostSiteAuthority,
+    ///The controllers the domain reaches, by the names the descriptors' affinities use.
+    pub controllers: ::std::vec::Vec<AgentHostSiteControllersItem>,
     ///The domain's name, the first part of its instances' identities.
     pub domain: AgentHostSiteDomain,
     ///The address of the domain's fabric endpoint, host:port.
@@ -2635,6 +2798,8 @@ pub struct AgentHostSite {
     #[serde(rename = "keySets")]
     pub key_sets: AgentHostSiteKeySets,
     pub lease: Duration,
+    ///The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).
+    pub mediation: Duration,
     ///The agents' namespace.
     pub namespace: AgentHostSiteNamespace,
     ///The port each runtime container serves its flows on.
@@ -2650,6 +2815,8 @@ pub struct AgentHostSite {
     pub state: AgentHostSiteState,
     ///The endpoint the runtimes export their traces and metrics to.
     pub telemetry: AgentHostSiteTelemetry,
+    ///The tiers the site offers, which the feasibility answer places an agent's pods at.
+    pub tiers: ::std::vec::Vec<Name>,
     ///The SPIFFE trust domain of the domain's workloads.
     #[serde(rename = "trustDomain")]
     pub trust_domain: AgentHostSiteTrustDomain,
@@ -2697,6 +2864,61 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentHostSiteAuthority {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentHostSiteAuthority {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentHostSiteControllersItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostSiteControllersItem(::std::string::String);
+impl ::std::ops::Deref for AgentHostSiteControllersItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostSiteControllersItem> for ::std::string::String {
+    fn from(value: AgentHostSiteControllersItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostSiteControllersItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostSiteControllersItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostSiteControllersItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostSiteControllersItem {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -3161,12 +3383,29 @@ pub struct AgentHostSystems {
     pub fabric: AgentHostInProcess,
     pub identities: AgentHostInProcess,
     pub links: AgentHostLinks,
-    pub placements: AgentHostDirectory,
+    pub placements: AgentHostSystemsPlacements,
     pub secrets: AgentHostInProcess,
     pub services: AgentHostServices,
     ///The agents' topics: on the bus, through its administration, or the stand-in.
     pub topics: AgentHostSystemsTopics,
     pub transactions: AgentHostInProcess,
+}
+///`AgentHostSystemsPlacements`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AgentHostSystemsPlacements {
+    Directory(AgentHostDirectory),
+    Answers(AgentHostAnswers),
+}
+impl ::std::convert::From<AgentHostDirectory> for AgentHostSystemsPlacements {
+    fn from(value: AgentHostDirectory) -> Self {
+        Self::Directory(value)
+    }
+}
+impl ::std::convert::From<AgentHostAnswers> for AgentHostSystemsPlacements {
+    fn from(value: AgentHostAnswers) -> Self {
+        Self::Answers(value)
+    }
 }
 ///The agents' topics: on the bus, through its administration, or the stand-in.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -8171,6 +8410,126 @@ impl<'de> ::serde::Deserialize<'de> for FamilyRealizationValuesItem {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
     }
+}
+///`FeasibilityActionLatency`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeasibilityActionLatency {
+    #[serde(rename = "loop")]
+    pub loop_: Duration,
+    pub mediation: Duration,
+    pub verification: Duration,
+}
+///The effective latency class and budget: the declared ones where the loop latency lies within the declared budget, else the class whose range holds it with the loop latency as the budget where the class policy accepts a lower class.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeasibilityAssignment {
+    pub budget: Duration,
+    #[serde(rename = "latencyClass")]
+    pub latency_class: LatencyClass,
+    pub lowered: bool,
+}
+///`FeasibilityBinding`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeasibilityBinding {
+    ///The kind of binding (Annex A.4).
+    pub kind: FeasibilityBindingKind,
+    #[serde(rename = "latencyP99")]
+    pub latency_p99: Duration,
+}
+///The kind of binding (Annex A.4).
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum FeasibilityBindingKind {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "direct")]
+    Direct,
+    #[serde(rename = "dataContinuum")]
+    DataContinuum,
+}
+impl ::std::fmt::Display for FeasibilityBindingKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Direct => f.write_str("direct"),
+            Self::DataContinuum => f.write_str("dataContinuum"),
+        }
+    }
+}
+impl ::std::str::FromStr for FeasibilityBindingKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "direct" => Ok(Self::Direct),
+            "dataContinuum" => Ok(Self::DataContinuum),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for FeasibilityBindingKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FeasibilityBindingKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The placement the instantiation of this generation takes, in the form of schemas/agenthost/placement.schema.json.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeasibilityFixed {
+    pub budget: Duration,
+    pub deadlines: ::std::collections::HashMap<Capability, Duration>,
+    #[serde(rename = "latencyClass")]
+    pub latency_class: LatencyClass,
+    #[serde(rename = "mediationDeadline")]
+    pub mediation_deadline: Duration,
+    pub transport: ::std::collections::HashMap<Name, Duration>,
+}
+///The terms of the effective loop latency ([FW] 3.8): the capabilities' declared latencies, the transport of each binding on the loop's path, the runtimes' overhead per cycle, and the mediation and verification of each action type, with each action type's loop latency and the largest of them.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeasibilityLatency {
+    ///Each action type's terms, by the action type's catalog reference.
+    pub actions: ::std::collections::HashMap<
+        ::std::string::String,
+        FeasibilityActionLatency,
+    >,
+    pub capabilities: ::std::collections::HashMap<Capability, Duration>,
+    #[serde(rename = "loop")]
+    pub loop_: Duration,
+    pub overhead: Duration,
+    pub transport: ::std::collections::HashMap<Name, Duration>,
+}
+///`FeasibilityPod`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeasibilityPod {
+    pub capabilities: ::std::vec::Vec<Capability>,
+    pub tier: Name,
 }
 ///A feature service of the feature store and its version.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

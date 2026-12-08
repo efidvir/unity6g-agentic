@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Section 17.6 of the specification names the content; its form stands in until the bus's schema subjects are published.",
+  "title": "AgentFeasibilityResponse",
+  "description": "The payload of AgentFeasibilityResponse (specification Sections 16.1, 17.6 and 19.2), from the DMO on the domain's up topic: whether the domain can realize the agent; the placement it proposes, each pod at a tier and each flow on a kind of binding with the latency the site measures for it; the terms of the effective loop latency for each action type, the largest of which is the loop's; the class and budget the declared class policy gives; and the placement fixed for the instantiation of this generation. A refusal carries ADM-FEASIBILITY with every problem found.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "feasible",
+    "diagnosis"
+  ],
+  "properties": {
+    "feasible": {
+      "type": "boolean"
+    },
+    "pods": {
+      "description": "The pods proposed, each with its capabilities and the tier it runs at.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FeasibilityPod"
+      }
+    },
+    "bindings": {
+      "description": "The binding proposed for each declared flow, by the flow's identity.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../common/defs.schema.json#/$defs/Name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/FeasibilityBinding"
+      }
+    },
+    "latency": {
+      "$ref": "#/$defs/FeasibilityLatency"
+    },
+    "assignment": {
+      "$ref": "#/$defs/FeasibilityAssignment"
+    },
+    "fixed": {
+      "$ref": "#/$defs/FeasibilityFixed"
+    },
+    "diagnosis": {
+      "description": "Every problem found, the first one ADM-FEASIBILITY's; empty where the agent is feasible.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  },
+  "$defs": {
+    "FeasibilityPod": {
+      "title": "FeasibilityPod",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capabilities",
+        "tier"
+      ],
+      "properties": {
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "../common/defs.schema.json#/$defs/Capability"
+          }
+        },
+        "tier": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
+        }
+      }
+    },
+    "FeasibilityBinding": {
+      "title": "FeasibilityBinding",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "latencyP99"
+      ],
+      "properties": {
+        "kind": {
+          "description": "The kind of binding (Annex A.4).",
+          "enum": [
+            "local",
+            "direct",
+            "dataContinuum"
+          ]
+        },
+        "latencyP99": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "FeasibilityLatency": {
+      "title": "FeasibilityLatency",
+      "description": "The terms of the effective loop latency ([FW] 3.8): the capabilities' declared latencies, the transport of each binding on the loop's path, the runtimes' overhead per cycle, and the mediation and verification of each action type, with each action type's loop latency and the largest of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "capabilities",
+        "transport",
+        "overhead",
+        "actions",
+        "loop"
+      ],
+      "properties": {
+        "capabilities": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../common/defs.schema.json#/$defs/Capability"
+          },
+          "additionalProperties": {
+            "$ref": "../common/defs.schema.json#/$defs/Duration"
+          }
+        },
+        "transport": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../common/defs.schema.json#/$defs/Name"
+          },
+          "additionalProperties": {
+            "$ref": "../common/defs.schema.json#/$defs/Duration"
+          }
+        },
+        "overhead": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "actions": {
+          "description": "Each action type's terms, by the action type's catalog reference.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/FeasibilityActionLatency"
+          }
+        },
+        "loop": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "FeasibilityActionLatency": {
+      "title": "FeasibilityActionLatency",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mediation",
+        "verification",
+        "loop"
+      ],
+      "properties": {
+        "mediation": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "verification": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "loop": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "FeasibilityAssignment": {
+      "title": "FeasibilityAssignment",
+      "description": "The effective latency class and budget: the declared ones where the loop latency lies within the declared budget, else the class whose range holds it with the loop latency as the budget where the class policy accepts a lower class.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latencyClass",
+        "budget",
+        "lowered"
+      ],
+      "properties": {
+        "latencyClass": {
+          "$ref": "../common/defs.schema.json#/$defs/LatencyClass"
+        },
+        "budget": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "lowered": {
+          "type": "boolean"
+        }
+      }
+    },
+    "FeasibilityFixed": {
+      "title": "FeasibilityFixed",
+      "description": "The placement the instantiation of this generation takes, in the form of schemas/agenthost/placement.schema.json.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latencyClass",
+        "budget",
+        "deadlines",
+        "mediationDeadline",
+        "transport"
+      ],
+      "properties": {
+        "latencyClass": {
+          "$ref": "../common/defs.schema.json#/$defs/LatencyClass"
+        },
+        "budget": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "deadlines": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../common/defs.schema.json#/$defs/Capability"
+          },
+          "additionalProperties": {
+            "$ref": "../common/defs.schema.json#/$defs/Duration"
+          }
+        },
+        "mediationDeadline": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "transport": {
+          "type": "object",
+          "propertyNames": {
+            "$ref": "../common/defs.schema.json#/$defs/Name"
+          },
+          "additionalProperties": {
+            "$ref": "../common/defs.schema.json#/$defs/Duration"
+          }
+        }
+      }
+    }
+  }
+}
