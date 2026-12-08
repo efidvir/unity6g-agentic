@@ -840,17 +840,27 @@
   dry run) have no interface between the gate runner and the runtimes in the specification. Proposed: a call on
   each runtime's flow port that runs one check within its deadline and answers passed or failed with its evidence
   and reason code (GATE-...), the Actuator inhibited while the copy is admittedNotActive, and the correlated dry
-  run begun by the gate runner at the Monitoring System under one trace -> open
+  run begun by the gate runner at the Monitoring System under one trace -> approved as proposed by the owner's
+  word of 2026-12-08 (decision log)
 - 2026-12-08 Where the demotion thresholds are declared (Section 15.5, [FW] 9.4 "declared thresholds"): the
   descriptor, as the agent's own tolerances; the grant, as the admitting AI/ML domain's decision; or the domain's
-  configuration. Proposed: the grant -> open
+  configuration. Proposed: the grant -> approved as proposed by the owner's word of 2026-12-08 (decision log)
 - 2026-12-08 The message type of the signed authority records the registry's relay publishes on the agent's topic
   (Section 16.2), which Section 17.6's table does not list. Proposed: AuthorityRecord, its payload the record's
-  compact JWS, which the enforced copy applies (u6g_agenthost.copies.apply_record) -> open
+  compact JWS, which the enforced copy applies (u6g_agenthost.copies.apply_record) -> approved as proposed by the
+  owner's word of 2026-12-08 (decision log)
 - 2026-12-08 The approval service: the runtimes' side (ApprovalService, Recommend and WatchDecisions) and the
   approvers' side (GET /v1/recommendations, POST /v1/recommendations/{id}:approve and :decline, u6g approve),
   which Section 22 authenticates with OpenID Connect through Keycloak and authorizes with Rego policies. Whether
-  the agent host takes OpenID Connect and the Open Policy Agent now, and which Keycloak the lab has -> open
+  the agent host takes OpenID Connect and the Open Policy Agent now, and which Keycloak the lab has -> open: the
+  owner's go-ahead of 2026-12-08 takes the runtimes' side; which Keycloak the lab has, and the approvers' side,
+  wait
+- 2026-12-08 How a runtime learns the bindings the binding manager realized for it: the realization writes the
+  runtime configurations before it binds the flows (sequence 19.2, step 6), and a Binding's realization
+  (status.realized: the stream, the endpoint or the subscription, Annex A.4) reaches no runtime, which holds no
+  access to the cluster. Proposed: the AuthorityService gains WatchBindings, a stream of the capability's realized
+  bindings, each with its kind, its endpoint or stream and its peer's identity, versioned like the authority
+  snapshot, so that a binding re-realized reaches the runtime without a new generation -> open
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -1677,6 +1687,14 @@
   verifies no signature of its own. The credentials are explicit, anonymous or a user and its secret in files read
   at each pull, so that renewed ones serve; files of descriptors stay for development (source: implementation)
   [carries out: Sections 3.2, 15 and 19.2]
+- 2026-12-08 The owner approves the proposals of three questions of 2026-12-08: the gate runner reaches the
+  runtimes by a call on each runtime's flow port that runs one check within its deadline and answers with its
+  evidence and reason code (GATE-...), the Actuator inhibited while the copy is admittedNotActive and the
+  correlated dry run begun at the Monitoring System under one trace; the demotion thresholds are declared in the
+  grant; the registry's relay publishes AuthorityRecord on the agent's topic, its payload the record's compact
+  JWS. The specification takes every decision of this log since 1 December 2026, laid in the shared doc as
+  suggestions the owner accepts, and its date moves to 8 December. In chat at 22:59, "go on and update", and the
+  choice "Spec: all decisions since 1 Dec" (source: the owner's word)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
