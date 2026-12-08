@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: the fields and their requirements are those of the specification's Annex A.3; their forms stand in until the bus's schema subjects are published.",
+  "title": "BusEnvelope",
+  "description": "The envelope a message of the agent, activation, assurance, conflict and delegation families carries around its own payload, as the payload of the IDMO's base message (specification Annex A.3). The fields marked conditional there are checked against the message type by the parties to these families.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "messageId",
+    "correlationId",
+    "messageType",
+    "schemaSubject",
+    "schemaVersion",
+    "sender",
+    "recipient",
+    "timestamp",
+    "payload"
+  ],
+  "properties": {
+    "messageId": {
+      "description": "Unique per message, assigned by the sender; a retransmission keeps its idempotencyKey.",
+      "type": "string",
+      "minLength": 1
+    },
+    "correlationId": {
+      "description": "<instance>/<generation> for an agent exchange; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.",
+      "type": "string",
+      "minLength": 1
+    },
+    "causationId": {
+      "description": "The messageId that caused this one; required on every response and reaction.",
+      "type": "string",
+      "minLength": 1
+    },
+    "messageType": {
+      "description": "The message's name; consumers route and refuse on it without parsing the payload.",
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z]+$"
+    },
+    "schemaSubject": {
+      "description": "The payload's subject in the schema registry.",
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "$ref": "../common/defs.schema.json#/$defs/SemVer"
+    },
+    "sender": {
+      "$ref": "#/$defs/BusParty"
+    },
+    "recipient": {
+      "$ref": "#/$defs/BusParty"
+    },
+    "agentInstanceId": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "serviceId": {
+      "description": "The service the message concerns.",
+      "type": "string",
+      "minLength": 1
+    },
+    "operationId": {
+      "description": "The lifecycle operation the message concerns.",
+      "type": "string",
+      "minLength": 1
+    },
+    "generation": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "objectiveRef": {
+      "description": "The objective an intent submission serves.",
+      "type": "string",
+      "minLength": 1
+    },
+    "idempotencyKey": {
+      "description": "Assigned by the sender of the first message of an exchange and echoed by its answer; required on every message that requests a change of state.",
+      "type": "string",
+      "minLength": 1
+    },
+    "timestamp": {
+      "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+    },
+    "ttl": {
+      "$ref": "../common/defs.schema.json#/$defs/Duration"
+    },
+    "payload": {
+      "description": "The message's own payload, validated against its subject and version before any part of it is processed.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "BusParty": {
+      "title": "BusParty",
+      "description": "A sender or a recipient: a domain by the identifier the IDMO assigned it, the IDMO, or a capability by its instance identity.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "domain",
+            "idmo",
+            "capability"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

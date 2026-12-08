@@ -939,6 +939,299 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentDescriptorKind {
         value.parse()
     }
 }
+///The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentInstantiationRequest {
+    ///The admitted descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
+    #[serde(rename = "descriptorRef")]
+    pub descriptor_ref: AgentInstantiationRequestDescriptorRef,
+    pub grant: GrantReference,
+    ///The values bound at instantiation, by the names the descriptor declares; the scope among them.
+    pub values: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+///The admitted descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentInstantiationRequestDescriptorRef(::std::string::String);
+impl ::std::ops::Deref for AgentInstantiationRequestDescriptorRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentInstantiationRequestDescriptorRef>
+for ::std::string::String {
+    fn from(value: AgentInstantiationRequestDescriptorRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentInstantiationRequestDescriptorRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentInstantiationRequestDescriptorRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^oci://[^@\\s]+@sha256:[0-9a-f]{64}$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^oci://[^@\\s]+@sha256:[0-9a-f]{64}$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentInstantiationRequestDescriptorRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentInstantiationRequestDescriptorRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentInstantiationStatus {
+    ///Every problem found, or the step that failed and its cause; present where the state is failed.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub diagnosis: ::std::vec::Vec<AgentInstantiationStatusDiagnosisItem>,
+    ///The resolved configuration, every entry open ([FW] 3.5.1); present where the state is realized.
+    #[serde(
+        rename = "resolvedConfiguration",
+        default,
+        skip_serializing_if = "::serde_json::Map::is_empty"
+    )]
+    pub resolved_configuration: ::serde_json::Map<
+        ::std::string::String,
+        ::serde_json::Value,
+    >,
+    ///inProgress with the step completed, realized with the resolved configuration, failed with the diagnosis.
+    pub state: AgentInstantiationStatusState,
+    ///The step of Section 19.2's step 6 just completed; present where the state is inProgress.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub step: ::std::option::Option<AgentInstantiationStatusStep>,
+}
+///`AgentInstantiationStatusDiagnosisItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentInstantiationStatusDiagnosisItem(::std::string::String);
+impl ::std::ops::Deref for AgentInstantiationStatusDiagnosisItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentInstantiationStatusDiagnosisItem>
+for ::std::string::String {
+    fn from(value: AgentInstantiationStatusDiagnosisItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentInstantiationStatusDiagnosisItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentInstantiationStatusDiagnosisItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentInstantiationStatusDiagnosisItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentInstantiationStatusDiagnosisItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///inProgress with the step completed, realized with the resolved configuration, failed with the diagnosis.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AgentInstantiationStatusState {
+    #[serde(rename = "inProgress")]
+    InProgress,
+    #[serde(rename = "realized")]
+    Realized,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl ::std::fmt::Display for AgentInstantiationStatusState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::InProgress => f.write_str("inProgress"),
+            Self::Realized => f.write_str("realized"),
+            Self::Failed => f.write_str("failed"),
+        }
+    }
+}
+impl ::std::str::FromStr for AgentInstantiationStatusState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "inProgress" => Ok(Self::InProgress),
+            "realized" => Ok(Self::Realized),
+            "failed" => Ok(Self::Failed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentInstantiationStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentInstantiationStatusState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The step of Section 19.2's step 6 just completed; present where the state is inProgress.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AgentInstantiationStatusStep {
+    #[serde(rename = "grantVerified")]
+    GrantVerified,
+    #[serde(rename = "instanceCreated")]
+    InstanceCreated,
+    #[serde(rename = "topicOpened")]
+    TopicOpened,
+    #[serde(rename = "identitiesAssigned")]
+    IdentitiesAssigned,
+    #[serde(rename = "serviceTreeRealized")]
+    ServiceTreeRealized,
+    #[serde(rename = "capabilitiesDeployed")]
+    CapabilitiesDeployed,
+    #[serde(rename = "flowsBound")]
+    FlowsBound,
+    #[serde(rename = "copyCreated")]
+    CopyCreated,
+}
+impl ::std::fmt::Display for AgentInstantiationStatusStep {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::GrantVerified => f.write_str("grantVerified"),
+            Self::InstanceCreated => f.write_str("instanceCreated"),
+            Self::TopicOpened => f.write_str("topicOpened"),
+            Self::IdentitiesAssigned => f.write_str("identitiesAssigned"),
+            Self::ServiceTreeRealized => f.write_str("serviceTreeRealized"),
+            Self::CapabilitiesDeployed => f.write_str("capabilitiesDeployed"),
+            Self::FlowsBound => f.write_str("flowsBound"),
+            Self::CopyCreated => f.write_str("copyCreated"),
+        }
+    }
+}
+impl ::std::str::FromStr for AgentInstantiationStatusStep {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "grantVerified" => Ok(Self::GrantVerified),
+            "instanceCreated" => Ok(Self::InstanceCreated),
+            "topicOpened" => Ok(Self::TopicOpened),
+            "identitiesAssigned" => Ok(Self::IdentitiesAssigned),
+            "serviceTreeRealized" => Ok(Self::ServiceTreeRealized),
+            "capabilitiesDeployed" => Ok(Self::CapabilitiesDeployed),
+            "flowsBound" => Ok(Self::FlowsBound),
+            "copyCreated" => Ok(Self::CopyCreated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentInstantiationStatusStep {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentInstantiationStatusStep {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`AgentScope`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -954,6 +1247,245 @@ pub struct AgentScope {
     pub observation: ObservationScope,
     ///The scope tags that select the objects: region, site, technology; tenant and slice as pseudonyms.
     pub selectors: ::std::vec::Vec<Name>,
+}
+///The payload of AgentTermination on the agent's topic (specification Sections 17.6, 19.1 and 19.8): the termination its requester, or its owning function on an assurance recommendation, asks for, with the cause; and the DMO's answer, the confirmation of the domain's deactivation with the transactions left unresolved, or the diagnosis of a termination refused.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct AgentTermination {
+    ///Why the termination is asked for.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub cause: ::std::option::Option<AgentTerminationCause>,
+    ///Whether every entry of the resolved configuration closed.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub complete: ::std::option::Option<bool>,
+    ///Why a termination asked for was refused.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub diagnosis: ::std::vec::Vec<AgentTerminationDiagnosisItem>,
+    ///The confirmation of each participating domain, by the identifier the IDMO assigned it.
+    #[serde(default, skip_serializing_if = "::std::collections::HashMap::is_empty")]
+    pub domains: ::std::collections::HashMap<
+        ::std::string::String,
+        AgentTerminationDomainsValue,
+    >,
+    ///The transactions left unresolved at the termination.
+    #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
+    pub unresolved: ::std::vec::Vec<AgentTerminationUnresolvedItem>,
+}
+///Why the termination is asked for.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentTerminationCause(::std::string::String);
+impl ::std::ops::Deref for AgentTerminationCause {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentTerminationCause> for ::std::string::String {
+    fn from(value: AgentTerminationCause) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentTerminationCause {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentTerminationCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentTerminationCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentTerminationCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentTerminationDiagnosisItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentTerminationDiagnosisItem(::std::string::String);
+impl ::std::ops::Deref for AgentTerminationDiagnosisItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentTerminationDiagnosisItem> for ::std::string::String {
+    fn from(value: AgentTerminationDiagnosisItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentTerminationDiagnosisItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentTerminationDiagnosisItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentTerminationDiagnosisItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentTerminationDiagnosisItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AgentTerminationDomainsValue`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AgentTerminationDomainsValue {
+    #[serde(rename = "deactivated")]
+    Deactivated,
+}
+impl ::std::fmt::Display for AgentTerminationDomainsValue {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Deactivated => f.write_str("deactivated"),
+        }
+    }
+}
+impl ::std::str::FromStr for AgentTerminationDomainsValue {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "deactivated" => Ok(Self::Deactivated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentTerminationDomainsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentTerminationDomainsValue {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///`AgentTerminationUnresolvedItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentTerminationUnresolvedItem(::std::string::String);
+impl ::std::ops::Deref for AgentTerminationUnresolvedItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentTerminationUnresolvedItem> for ::std::string::String {
+    fn from(value: AgentTerminationUnresolvedItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentTerminationUnresolvedItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentTerminationUnresolvedItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentTerminationUnresolvedItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentTerminationUnresolvedItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///The settings of an Analytics Engine (guide Chapter 6), resolved by the agent host from the descriptor's analytics function, failure policy and model hooks, and from the catalog's insight types.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -1412,12 +1944,907 @@ impl<'de> ::serde::Deserialize<'de> for AuthorityEndpointAddress {
             })
     }
 }
+///An authority state, as an AgentInstance's status names it (Annex A.4).
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AuthorityState {
+    #[serde(rename = "admittedNotActive")]
+    AdmittedNotActive,
+    #[serde(rename = "monitoringOnly")]
+    MonitoringOnly,
+    #[serde(rename = "advisory")]
+    Advisory,
+    #[serde(rename = "closedLoopReduced")]
+    ClosedLoopReduced,
+    #[serde(rename = "closedLoopFull")]
+    ClosedLoopFull,
+    #[serde(rename = "suspended")]
+    Suspended,
+    #[serde(rename = "terminated")]
+    Terminated,
+}
+impl ::std::fmt::Display for AuthorityState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AdmittedNotActive => f.write_str("admittedNotActive"),
+            Self::MonitoringOnly => f.write_str("monitoringOnly"),
+            Self::Advisory => f.write_str("advisory"),
+            Self::ClosedLoopReduced => f.write_str("closedLoopReduced"),
+            Self::ClosedLoopFull => f.write_str("closedLoopFull"),
+            Self::Suspended => f.write_str("suspended"),
+            Self::Terminated => f.write_str("terminated"),
+        }
+    }
+}
+impl ::std::str::FromStr for AuthorityState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "admittedNotActive" => Ok(Self::AdmittedNotActive),
+            "monitoringOnly" => Ok(Self::MonitoringOnly),
+            "advisory" => Ok(Self::Advisory),
+            "closedLoopReduced" => Ok(Self::ClosedLoopReduced),
+            "closedLoopFull" => Ok(Self::ClosedLoopFull),
+            "suspended" => Ok(Self::Suspended),
+            "terminated" => Ok(Self::Terminated),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The payload of AuthorityStateChange on the agent's topic (specification Section 17.6), from the DMO at every change of the authority state of an instance's enforced copy: the states before and after, the cause, and the copy's version and time after the change. The generation is the envelope's.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorityStateChange {
+    pub at: Timestamp,
+    ///The reason code of a lowering, or the cause an authority record that raised the copy names.
+    pub cause: AuthorityStateChangeCause,
+    pub from: AuthorityState,
+    pub to: AuthorityState,
+    ///The enforced copy's version after the change.
+    pub version: ::std::num::NonZeroU64,
+}
+///The reason code of a lowering, or the cause an authority record that raised the copy names.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityStateChangeCause(::std::string::String);
+impl ::std::ops::Deref for AuthorityStateChangeCause {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityStateChangeCause> for ::std::string::String {
+    fn from(value: AuthorityStateChangeCause) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityStateChangeCause {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityStateChangeCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityStateChangeCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityStateChangeCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`Budget`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Budget {
     pub max: u64,
     pub window: Duration,
+}
+///The envelope a message of the agent, activation, assurance, conflict and delegation families carries around its own payload, as the payload of the IDMO's base message (specification Annex A.3). The fields marked conditional there are checked against the message type by the parties to these families.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BusEnvelope {
+    #[serde(
+        rename = "agentInstanceId",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub agent_instance_id: ::std::option::Option<InstanceId>,
+    ///The messageId that caused this one; required on every response and reaction.
+    #[serde(
+        rename = "causationId",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub causation_id: ::std::option::Option<BusEnvelopeCausationId>,
+    ///<instance>/<generation> for an agent exchange; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
+    #[serde(rename = "correlationId")]
+    pub correlation_id: BusEnvelopeCorrelationId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub generation: ::std::option::Option<Generation>,
+    ///Assigned by the sender of the first message of an exchange and echoed by its answer; required on every message that requests a change of state.
+    #[serde(
+        rename = "idempotencyKey",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub idempotency_key: ::std::option::Option<BusEnvelopeIdempotencyKey>,
+    ///Unique per message, assigned by the sender; a retransmission keeps its idempotencyKey.
+    #[serde(rename = "messageId")]
+    pub message_id: BusEnvelopeMessageId,
+    ///The message's name; consumers route and refuse on it without parsing the payload.
+    #[serde(rename = "messageType")]
+    pub message_type: BusEnvelopeMessageType,
+    ///The objective an intent submission serves.
+    #[serde(
+        rename = "objectiveRef",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub objective_ref: ::std::option::Option<BusEnvelopeObjectiveRef>,
+    ///The lifecycle operation the message concerns.
+    #[serde(
+        rename = "operationId",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub operation_id: ::std::option::Option<BusEnvelopeOperationId>,
+    ///The message's own payload, validated against its subject and version before any part of it is processed.
+    pub payload: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub recipient: BusParty,
+    ///The payload's subject in the schema registry.
+    #[serde(rename = "schemaSubject")]
+    pub schema_subject: BusEnvelopeSchemaSubject,
+    #[serde(rename = "schemaVersion")]
+    pub schema_version: SemVer,
+    pub sender: BusParty,
+    ///The service the message concerns.
+    #[serde(
+        rename = "serviceId",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub service_id: ::std::option::Option<BusEnvelopeServiceId>,
+    pub timestamp: Timestamp,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ttl: ::std::option::Option<Duration>,
+}
+///The messageId that caused this one; required on every response and reaction.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeCausationId(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeCausationId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeCausationId> for ::std::string::String {
+    fn from(value: BusEnvelopeCausationId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeCausationId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeCausationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeCausationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeCausationId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///<instance>/<generation> for an agent exchange; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeCorrelationId(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeCorrelationId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeCorrelationId> for ::std::string::String {
+    fn from(value: BusEnvelopeCorrelationId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeCorrelationId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeCorrelationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeCorrelationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeCorrelationId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Assigned by the sender of the first message of an exchange and echoed by its answer; required on every message that requests a change of state.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeIdempotencyKey(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeIdempotencyKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeIdempotencyKey> for ::std::string::String {
+    fn from(value: BusEnvelopeIdempotencyKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeIdempotencyKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeIdempotencyKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeIdempotencyKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeIdempotencyKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Unique per message, assigned by the sender; a retransmission keeps its idempotencyKey.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeMessageId(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeMessageId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeMessageId> for ::std::string::String {
+    fn from(value: BusEnvelopeMessageId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeMessageId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeMessageId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeMessageId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeMessageId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The message's name; consumers route and refuse on it without parsing the payload.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeMessageType(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeMessageType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeMessageType> for ::std::string::String {
+    fn from(value: BusEnvelopeMessageType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeMessageType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[A-Z][A-Za-z]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[A-Z][A-Za-z]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeMessageType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The objective an intent submission serves.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeObjectiveRef(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeObjectiveRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeObjectiveRef> for ::std::string::String {
+    fn from(value: BusEnvelopeObjectiveRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeObjectiveRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeObjectiveRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeObjectiveRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeObjectiveRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The lifecycle operation the message concerns.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeOperationId(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeOperationId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeOperationId> for ::std::string::String {
+    fn from(value: BusEnvelopeOperationId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeOperationId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeOperationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeOperationId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeOperationId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The payload's subject in the schema registry.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeSchemaSubject(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeSchemaSubject {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeSchemaSubject> for ::std::string::String {
+    fn from(value: BusEnvelopeSchemaSubject) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeSchemaSubject {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeSchemaSubject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeSchemaSubject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeSchemaSubject {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The service the message concerns.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusEnvelopeServiceId(::std::string::String);
+impl ::std::ops::Deref for BusEnvelopeServiceId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusEnvelopeServiceId> for ::std::string::String {
+    fn from(value: BusEnvelopeServiceId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusEnvelopeServiceId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusEnvelopeServiceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusEnvelopeServiceId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusEnvelopeServiceId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Every message on the service-based management bus, in the base structure the IDMO defines: its type, the domain on whose topic pair it travels, its correlation identifier, and its payload, null where its type carries none. A message of the agent, activation, assurance, conflict and delegation families carries its envelope (BusEnvelope) as the payload, its correlation identifier as correlation_id. The IDMO may carry further fields, which the framework neither requires nor reads.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub struct BusMessage {
+    ///The correlation identifier of the message's procedure; null where the IDMO defines none.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub correlation_id: ::std::option::Option<::std::string::String>,
+    ///The identifier the IDMO assigned to the domain at registration, from which the adapters derive the domain's topics; null where the message concerns no domain.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub domain_id: ::std::option::Option<::std::string::String>,
+    ///The message's name, the class name of an IDMO message or the name of a message of the agent families.
+    pub message_type: BusMessageMessageType,
+    ///The message's payload: the IDMO's for its own messages, the envelope for the agent families.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub payload: ::std::option::Option<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+}
+///The message's name, the class name of an IDMO message or the name of a message of the agent families.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusMessageMessageType(::std::string::String);
+impl ::std::ops::Deref for BusMessageMessageType {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusMessageMessageType> for ::std::string::String {
+    fn from(value: BusMessageMessageType) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusMessageMessageType {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusMessageMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusMessageMessageType {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusMessageMessageType {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A sender or a recipient: a domain by the identifier the IDMO assigned it, the IDMO, or a capability by its instance identity.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct BusParty {
+    pub id: BusPartyId,
+    pub kind: BusPartyKind,
+}
+///`BusPartyId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BusPartyId(::std::string::String);
+impl ::std::ops::Deref for BusPartyId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BusPartyId> for ::std::string::String {
+    fn from(value: BusPartyId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BusPartyId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusPartyId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusPartyId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BusPartyId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`BusPartyKind`
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum BusPartyKind {
+    #[serde(rename = "domain")]
+    Domain,
+    #[serde(rename = "idmo")]
+    Idmo,
+    #[serde(rename = "capability")]
+    Capability,
+}
+impl ::std::fmt::Display for BusPartyKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Domain => f.write_str("domain"),
+            Self::Idmo => f.write_str("idmo"),
+            Self::Capability => f.write_str("capability"),
+        }
+    }
+}
+impl ::std::str::FromStr for BusPartyKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "domain" => Ok(Self::Domain),
+            "idmo" => Ok(Self::Idmo),
+            "capability" => Ok(Self::Capability),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for BusPartyKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BusPartyKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
 }
 ///A value of an enumeration written in lower camel case; the catalog or [IMPL] lists the values.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -4531,6 +5958,125 @@ impl ::std::str::FromStr for Generation {
     type Err = <::std::num::NonZeroU64 as ::std::str::FromStr>::Err;
     fn from_str(value: &str) -> ::std::result::Result<Self, Self::Err> {
         Ok(Self(value.parse()?))
+    }
+}
+///The signed grant as admission wrote it: the AI/ML domain's registry, the grant's reference there, and its signature (Section 16).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GrantReference {
+    #[serde(rename = "ref")]
+    pub ref_: GrantReferenceRef,
+    pub registry: GrantReferenceRegistry,
+    pub signature: CompactJws,
+}
+///`GrantReferenceRef`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GrantReferenceRef(::std::string::String);
+impl ::std::ops::Deref for GrantReferenceRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GrantReferenceRef> for ::std::string::String {
+    fn from(value: GrantReferenceRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GrantReferenceRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GrantReferenceRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GrantReferenceRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GrantReferenceRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`GrantReferenceRegistry`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GrantReferenceRegistry(::std::string::String);
+impl ::std::ops::Deref for GrantReferenceRegistry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GrantReferenceRegistry> for ::std::string::String {
+    fn from(value: GrantReferenceRegistry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GrantReferenceRegistry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GrantReferenceRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GrantReferenceRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GrantReferenceRegistry {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 ///`Identity`

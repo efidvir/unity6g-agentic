@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-07, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-08, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -168,15 +168,30 @@
   Kopf's credentials. The copy's writers replace it at the version read, so that no change overwrites another,
   and a record raises it no more once the instance is Terminating. All of it runs against a stand-in of the API
   server (tests/kube_standin.py), Kopf included
-- Next: the agent host's process (its configuration, the operator and AuthorityService together, its access and
-  Deployment), the instantiation and termination requests from the bus, and the site's sides of the other
-  ports, then the rest of item 1.10; the reference
-  replay and the Monitoring System's example read each metric from the source the catalog names first; the
-  laptop session builds the image at pull request #20's commit and runs the three checks, once the owner gives it
-  the go-ahead; the base image's digest it reports is pinned; the reference agent's run on the lab, with
-  VerifyRead; work item 1.1 on the lab node; the model, feature and source gateways of the runtime. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
-  docs/lab
+- The requests to start and stop an agent from the bus are on branch item-1.9-bus (pull request #30, stacked on
+  #29), on the IDMO's topics and in the structure of its reference implementation, by the owner's word of
+  2026-12-08: u6g_adapters_idmo holds the topics, the base message as the reference implementation's domain
+  service adapter writes it, the envelope of Annex A.3 around the agent families' payloads, and the bus's
+  clients over Kafka and in the process; u6g_agenthost.lifecycle takes AgentInstantiationRequest on the
+  domain's down topic and AgentTermination on the agent's topic, reports each step, the resolved configuration,
+  the confirmation and each change of authority state on the agent's topic, answers an instantiation that ends
+  without an instance on the up topic, and answers each request once, across restarts too; schemas/bus holds the
+  six provisional schemas (docs/design/agent-host.md)
+- The three checks of pull request #20's commit cb57e41 passed on the lab on 2026-12-08 (the laptop session's
+  STATUS.md of 14:39 and the attachments checks-cb57e41, read by this session): the stream check 7 PASS, the
+  controller check 15 PASS, the monitoring component's check 10 PASS, each Job Complete, each teardown leaving
+  nothing, TeraFlowSDN's restart counts unchanged. The watch had stopped the node at 02:09 (/ at 369 MiB, probably
+  during Microsoft Defender's scan), and it runs again since 10:52 by the owner's word. The laptop session's
+  report to-cloud/0020, with four points for the code and the RAN's idle UE, is announced and was not in the
+  folder at 14:50
+- Next: the answer to to-cloud/0020 once it arrives, with the checks image's base pinned by the digest that
+  to-cloud/0019 reports (python:3.12-slim at the index sha256:5b5fe805...); the agent host's process (its
+  configuration, the operator, AuthorityService and the bus's endpoint together, its access and Deployment), the
+  feasibility request that fixes the placement, and the site's sides of the other ports, then the rest of item
+  1.10; the reference replay and the Monitoring System's example read each metric from the source the catalog
+  names first; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab node; the model,
+  feature and source gateways of the runtime. The lab's workarounds (one k3d cluster under efid while MicroK8s
+  is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -539,6 +554,21 @@
   passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.9-operator at 603c333 (run 47861388535) and
   on pull request #29 (run 47861472797)
+- 2026-12-08, branch item-1.9-bus (stacked on item-1.9-operator): make gen -> 24 schemas, the six of schemas/bus
+  new (typify takes no if/then, so the status's field of each state is in the field's description);
+  tests/test_bus.py -> 23 passed (the topics' names; a record byte for byte as the reference implementation's
+  producer writes it, its messages read with further fields left, its dispatcher leaving the agent families;
+  the envelope against its schemas and the refusals with every problem; the clients' start positions, commits,
+  a failed handler's record read again and a stopped client's record read by the next of its group, in the
+  process and over stand-ins of aiokafka); tests/test_lifecycle.py -> 12 passed (the reference agent realized
+  from a request, each report validated with its causation and key; a failure on the up topic; refusals with
+  every problem, GEN-STALE, an envelope that does not hold, another domain's requests left; a termination
+  confirmed and refused; one not asked over the bus published; a stopped realization answered at the start;
+  test_19_1_a_repeated_request_is_answered_once over 25 generated sequences, which fails where a repeat is
+  realized again or answered with a new message); tests/test_realization.py: the altered signature differs from
+  the signed one each time (it kept its last two characters where they were AA, about one run in 256). make
+  check -> pre-commit all hooks passed, mypy strict no issues in 188 source files, pytest 1521 passed, cargo test
+  passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -645,6 +675,11 @@
   a transaction in the state store, FlowService's VerifyRead, the new reason codes, and the rules each runtime
   settles where the specification leaves them open, for the owner's approval -> deferred by the owner on
   2026-12-02 to the specification's publication
+- 2026-12-08 The agent's topic is deleted once every domain confirmed its deactivation (Sections 17.6 and 19.1),
+  and the confirmation is published on that topic, so a requester that has not read it before the deletion loses
+  it. Choices: (a) the topic stays for a grace period after the confirmation, or until the requester
+  acknowledges it; (b) the confirmation goes on the domain's up topic as well; (c) as it stands -> open; the code
+  keeps (c)
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -1306,6 +1341,55 @@
   failed instance closes what the earlier attempt left and keeps the AgentInstance, and an AgentInstance being
   removed is not realized again until it is gone. An AgentInstance names its instance by its grant's subject,
   checked against its name (source: implementation) [carries out: Sections 15 and 19; [FW] 3.5.1 and 3.5.20]
+- 2026-12-08 The owner sets how the bus is used: the requests to start and stop an agent follow the structure of
+  the IDMO's reference implementation, its topics and its messages as its domain service adapter uses the bus,
+  with nothing of it made anew. By voice at 13:59: "you should only use the structure from the implementation
+  documents ... so we should be aligned with how to use the bus, not to reinvent" (source: the owner's word)
+- 2026-12-08 The bus as the adapters use it (Section 14.1; u6g_adapters_idmo): the topics of [IDMO-RI] by their
+  names, a domain's pair named from the identifier the IDMO assigns at registration, and the agent's topic
+  unity6g.agent.<resource name>; every message the reference implementation's base message {message_type,
+  domain_id, correlation_id, payload}, its record the message's compact JSON in UTF-8, with no key and no
+  headers; the agent families' types named as the classes of their payloads' models, beside the IDMO's own, each
+  with the envelope of Annex A.3 as the base message's payload and its own payload inside it, the base message's
+  correlation_id the envelope's correlationId. domain_id names the domain on whose pair the message travels and,
+  on an agent's topic, the sending domain. Beside the reference adapter, with the records unchanged: each
+  consumer is in the group <group>.<topic> and commits a record once handled, a handler that fails reads it
+  again, and the producer waits for every in-sync replica with idempotence, so that each request is answered
+  once (Section 19.1); the down topic is read from its latest record at the group's first start, as the
+  reference adapter reads it, and an agent's topic from its first. The domain's identifier at the IDMO is a
+  setting of the agent host apart from the site's domain name (source: implementation, on the owner's word
+  above) [carries out: Sections 14.1, 17.6 and 19.1; Annex A.3]
+- 2026-12-08 The payloads' schema subjects are unity6g.bus.<message type> at version 1.0.0 until the bus's schema
+  registry publishes them; a receiver refuses another subject or another major version (source:
+  implementation) [refines: Annex A.3]
+- 2026-12-08 An AgentInstantiationRequest is taken from the domain's down topic where it is addressed to the
+  domain, from the AI/ML domain whose registry signed the grant or from the IDMO: an AI/ML domain's identifier at
+  the IDMO is taken to be its registry's name, until the specification relates the two. The descriptor is
+  fetched by its digest, and the placement is the one the domain's feasibility answer fixed (the ports
+  Descriptors and Placements). Each step is reported on the agent's topic, the two before it opened once it has,
+  and the resolved configuration ends the exchange (source: implementation) [carries out: Sections 17.6 and
+  19.2]
+- 2026-12-08 Change request: an instantiation that ends without an instance is answered on the domain's up topic
+  with its diagnosis, since the realization closes the agent's topic with everything else before it answers;
+  Section 17.6 names the agent's topic for AgentInstantiationStatus (source: implementation; small, in force with
+  this record) [refines: Sections 17.6 and 19.2]
+- 2026-12-08 A termination is asked with AgentTermination on the agent's topic, with its cause, by the
+  instantiation's requester or the agent's owning AI/ML domain, and answered with AgentTermination: the domain's
+  confirmation of deactivation, the transactions left unresolved and whether every entry closed. The
+  AgentInstance then goes, so that the operator finishes what the termination left. A termination not asked over
+  the bus, and each change of authority state (AuthorityStateChange: from, to, cause, the copy's version and
+  time), are published to the instantiation's requester on the agent's topic (source: implementation) [carries
+  out: Sections 17.6, 19.1 and 19.8]
+- 2026-12-08 Each request is answered once (Section 19.1): the answer owed is kept from the request's acceptance
+  as the ConfigMap ans-<resource name>-g<generation>-<operation>, accepted and then answered with the message
+  given; a repeat under its key gets that message, or nothing while it is owed; another key for the same
+  instance, generation and operation is refused, unless the earlier instantiation ended without an instance.
+  Refusals carry their diagnosis, GEN-STALE for an older generation, and are not kept. Every message of an
+  exchange carries the request's key and, as causation, the message before it; a message the agent host begins
+  carries the key <instance>/<generation>/<domain>/<operation>. At its start the endpoint gives each answer still
+  owed by a procedure that stopped with it, a realization still Realizing and a termination still Terminating
+  being the operator's. The kept answers are pruned in a later step (source: implementation) [carries out:
+  Section 19.1]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1334,8 +1418,11 @@
   from Annex A.4's lists of fields, until the specification gives their schemas
 - The form of the grant (services/agenthost/u6g_agenthost/grant.py) and of the resolved configuration's record
   (services/agenthost/u6g_agenthost/record.py), until the specification gives them
-- The interfaces of the systems the agent host acts on (services/agenthost/u6g_agenthost/ports.py), with the
-  steps of AgentInstantiationStatus and the confirmation of AgentTermination, until the bus's message schemas
-  (schemas/bus) give their forms
+- The interfaces of the systems the agent host acts on (services/agenthost/u6g_agenthost/ports.py), until the
+  site's sides of them are built; the steps of AgentInstantiationStatus and the confirmation of AgentTermination
+  take their forms from schemas/bus
+- schemas/bus/*.schema.json: the base message of [IDMO-RI], the envelope of Annex A.3, and the payloads of
+  AgentInstantiationRequest, AgentInstantiationStatus, AgentTermination and AuthorityStateChange, with their
+  subjects unity6g.bus.<type> at 1.0.0, until the bus's schema registry publishes them
 - The form of the authority record (services/agenthost/u6g_agenthost/copies.py), until the specification gives
   it

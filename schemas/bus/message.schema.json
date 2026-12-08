@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: the structure is the one the domain service adapter of the IDMO's reference implementation defines (unity_shared/management_messages.py, BaseManagementMessage), the specification's [IDMO-RI], which Annex A.3 names the base structure; it stands until the IDMO publishes its schema.",
+  "title": "BusMessage",
+  "description": "Every message on the service-based management bus, in the base structure the IDMO defines: its type, the domain on whose topic pair it travels, its correlation identifier, and its payload, null where its type carries none. A message of the agent, activation, assurance, conflict and delegation families carries its envelope (BusEnvelope) as the payload, its correlation identifier as correlation_id. The IDMO may carry further fields, which the framework neither requires nor reads.",
+  "type": "object",
+  "required": [
+    "message_type",
+    "payload"
+  ],
+  "properties": {
+    "message_type": {
+      "description": "The message's name, the class name of an IDMO message or the name of a message of the agent families.",
+      "type": "string",
+      "minLength": 1
+    },
+    "domain_id": {
+      "description": "The identifier the IDMO assigned to the domain at registration, from which the adapters derive the domain's topics; null where the message concerns no domain.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "correlation_id": {
+      "description": "The correlation identifier of the message's procedure; null where the IDMO defines none.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "payload": {
+      "description": "The message's payload: the IDMO's for its own messages, the envelope for the agent families.",
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 17.6, 19.1 and 19.8 of the specification name the content; its form stands in until the bus's schema subjects are published.",
+  "title": "AgentTermination",
+  "description": "The payload of AgentTermination on the agent's topic (specification Sections 17.6, 19.1 and 19.8): the termination its requester, or its owning function on an assurance recommendation, asks for, with the cause; and the DMO's answer, the confirmation of the domain's deactivation with the transactions left unresolved, or the diagnosis of a termination refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "cause": {
+      "description": "Why the termination is asked for.",
+      "type": "string",
+      "minLength": 1
+    },
+    "domains": {
+      "description": "The confirmation of each participating domain, by the identifier the IDMO assigned it.",
+      "type": "object",
+      "additionalProperties": {
+        "enum": [
+          "deactivated"
+        ]
+      }
+    },
+    "unresolved": {
+      "description": "The transactions left unresolved at the termination.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "complete": {
+      "description": "Whether every entry of the resolved configuration closed.",
+      "type": "boolean"
+    },
+    "diagnosis": {
+      "description": "Why a termination asked for was refused.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

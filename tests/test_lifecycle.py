@@ -1,0 +1,578 @@
+"""Work item 1.9, requests to start and stop an agent over the bus (u6g_agenthost.lifecycle): on the IDMO's
+topics, in the bus in the process (u6g_adapters_idmo.memory), against the realization's stand-ins.
+
+- AgentInstantiationRequest on the domain's down topic realizes the reference agent: each step is reported as
+  AgentInstantiationStatus on the agent's topic, the first two once it opened, then the resolved
+  configuration; each message follows the one before it, echoes the key and validates against its schema.
+- An instantiation that ends without an instance is answered on the domain's up topic with its diagnosis; a
+  request whose envelope, payload, sender, generation, placement or descriptor does not hold is refused with
+  every problem, and one addressed to another domain is left.
+- AgentTermination on the agent's topic terminates the agent: the copy's suspension is published as
+  AuthorityStateChange, the answer is the domain's confirmation, and the AgentInstance goes; a termination
+  not requested over the bus is published to the instantiation's requester.
+- Section 19.1: however often a request is repeated, and the agent host restarted between, the agent is
+  realized once and each repeat given the earlier answer (a property test); one under another key is
+  refused, unless the earlier ended without an instance.
+- A procedure that stopped with the agent host is answered once it starts again."""
+
+import asyncio
+import contextlib
+import json
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from typing import Any
+
+import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
+from test_contracts import validator
+from test_realization import KEYS, NOTHING, NOW, REQUEST, RESOURCE, World, world
+from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
+from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.message_schema import BusMessage
+from u6g_adapters_idmo import topics
+from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
+from u6g_adapters_idmo.messages import agent_message, domain_party, encode, message_id_of
+from u6g_agenthost.copies import Copies
+from u6g_agenthost.lifecycle import Answer, Answers, BusReports, Lifecycle
+from u6g_agenthost.memory import MemoryDescriptors, MemoryPlacements
+from u6g_agenthost.objects import INSTANCE
+from u6g_agenthost.operator import STOPPED, AgentHost
+from u6g_agenthost.realization import STEPS
+
+DOMAIN = "tx_1-3f9a"
+"""The identifier the IDMO assigned the domain at registration."""
+US, AIML = domain_party(DOMAIN), domain_party("aiml-1")
+DOWN, UP, AGENT = topics.domain_down(DOMAIN), topics.domain_up(DOMAIN), topics.agent(RESOURCE)
+GROUP = f"u6g-agenthost.{DOMAIN}"
+MOMENT = datetime.fromtimestamp(NOW, UTC)
+KEY = f"{NAME}/4/{DOMAIN}/instantiate"
+SCHEMAS = {
+    "AgentInstantiationRequest": "bus/agent-instantiation-request.schema.json",
+    "AgentInstantiationStatus": "bus/agent-instantiation-status.schema.json",
+    "AgentTermination": "bus/agent-termination.schema.json",
+    "AuthorityStateChange": "bus/authority-state-change.schema.json",
+}
+
+
+@dataclass
+class Bench:
+    """The world of stand-ins, the bus, the agent host's endpoint and the client of the requesting AI/ML
+    domain."""
+
+    w: World
+    broker: MemoryBroker
+    bus: MemoryBus
+    agent_host: AgentHost
+    lifecycle: Lifecycle
+    requester: MemoryBus
+
+
+async def bench_of(w: World | None = None, broker: MemoryBroker | None = None) -> Bench:
+    """The agent host started on the bus: over the same world and broker, an agent host started again."""
+    w = w or world()
+    broker = broker or MemoryBroker()
+    endpoint: list[Lifecycle] = []
+
+    async def handler(topic: str, message: BusMessage) -> None:
+        await endpoint[0].received(topic, message)
+
+    async def ignore(topic: str, message: BusMessage) -> None:
+        return None
+
+    bus = MemoryBus(broker, group=GROUP, handler=handler)
+    reports = BusReports(
+        bus, Answers(w.cluster, SITE.namespace), domain_id=DOMAIN, site_domain=SITE.domain, clock=lambda: NOW
+    )
+    w.host.reports = reports
+    agent_host = AgentHost(w.host, Copies(w.cluster, SITE.namespace, KEYS, reports, lambda: NOW), 0.2, 60.0)
+    lifecycle = Lifecycle(
+        agent_host,
+        reports,
+        MemoryDescriptors({REQUEST.descriptor_ref: DESCRIPTOR}),
+        MemoryPlacements({(str(NAME), 4): PLACEMENT}),
+    )
+    endpoint.append(lifecycle)
+    await lifecycle.start()
+    return Bench(w, broker, bus, agent_host, lifecycle, MemoryBus(broker, group="aiml-1", handler=ignore))
+
+
+async def stopped(b: Bench) -> None:
+    """The agent host's end: its procedures stop, and its client with them."""
+    await b.lifecycle.stop()
+    await b.bus.stop()
+
+
+async def quiet(b: Bench, within: float = 10.0) -> None:
+    """Returns once the agent host read every record of the topics it reads and no procedure of it runs."""
+    for _ in range(int(within / 0.01)):
+        await b.lifecycle.settled()
+        reading = [(f"{GROUP}.{topic}", topic) for topic in b.bus.reading]
+        if all(b.broker.committed[key] >= len(b.broker.topics.get(key[1], [])) for key in reading):
+            await asyncio.sleep(0.01)
+            if not b.lifecycle.busy:
+                return
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"the agent host was still busy after {within:g} s")
+
+
+@contextlib.asynccontextmanager
+async def started(w: World | None = None) -> AsyncIterator[Bench]:
+    b = await bench_of(w)
+    try:
+        yield b
+    finally:
+        await stopped(b)
+
+
+def request(
+    *,
+    key: str = KEY,
+    sender: str = "aiml-1",
+    recipient: str = DOMAIN,
+    generation: int = 4,
+    payload: dict[str, Any] | None = None,
+) -> BusMessage:
+    found = payload or {
+        "descriptorRef": REQUEST.descriptor_ref,
+        "grant": dict(REQUEST.grant),
+        "values": dict(REQUEST.values),
+    }
+    return agent_message(
+        AgentInstantiationRequest.model_validate(found),
+        domain_id=DOMAIN,
+        sender=domain_party(sender),
+        recipient=domain_party(recipient),
+        instance=str(NAME),
+        generation=generation,
+        key=key,
+        causation_id=None,
+        now=MOMENT,
+    )
+
+
+def termination(
+    *, key: str = f"{NAME}/4/{DOMAIN}/terminate", sender: str = "aiml-1", generation: int = 4
+) -> BusMessage:
+    return agent_message(
+        AgentTermination.model_validate({"cause": "the objective is withdrawn"}),
+        domain_id="aiml-1",
+        sender=domain_party(sender),
+        recipient=US,
+        instance=str(NAME),
+        generation=generation,
+        key=key,
+        causation_id=None,
+        now=MOMENT,
+    )
+
+
+async def held(w: World) -> dict[str, list[str]]:
+    """What the instance holds anywhere (test_realization.held, within the running event loop)."""
+    objects_held = await w.cluster.labelled({INSTANCE: RESOURCE})
+    return {
+        "objects": sorted(f"{o['kind']}/{o['metadata']['name']}" for o in objects_held),
+        "identities": sorted(i for i in w.identities.entries if "link-assurance-i-0042" in i),
+        "topics": sorted(t for t in w.bus.topics if RESOURCE in t),
+        "services": sorted(s for s in w.services.services if s.startswith(RESOURCE)),
+    }
+
+
+def envelope_of(message: BusMessage) -> dict[str, Any]:
+    assert message.payload is not None
+    return message.payload
+
+
+def answers_on(b: Bench, topic: str) -> list[BusMessage]:
+    """The agent host's messages on the topic, in order."""
+    return [m for m in b.broker.messages(topic) if envelope_of(m)["sender"] == US.model_dump()]
+
+
+def summary(message: BusMessage) -> tuple[str, ...]:
+    payload = envelope_of(message)["payload"]
+    if message.message_type == "AgentInstantiationStatus":
+        return (message.message_type, payload["state"], payload.get("step", ""))
+    return (message.message_type,)
+
+
+def valid(message: BusMessage) -> list[str]:
+    """What does not hold of a message against the schemas of the base message, the envelope and its type."""
+    found = json.loads(encode(message))
+    errors = [e.message for e in validator("bus/message.schema.json").iter_errors(found)]
+    errors += [e.message for e in validator("bus/envelope.schema.json").iter_errors(found["payload"])]
+    schema = validator(SCHEMAS[message.message_type])
+    return errors + [e.message for e in schema.iter_errors(found["payload"]["payload"])]
+
+
+async def until(test: Callable[[], bool], what: str, within: float = 10.0) -> None:
+    for _ in range(int(within / 0.01)):
+        if test():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError(f"{what} did not happen within {within:g} s")
+
+
+# Start
+
+
+def test_a_request_from_the_bus_realizes_the_agent_and_reports_each_step() -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            asked = request()
+            await b.requester.publish(DOWN, asked)
+            await until(lambda: len(answers_on(b, AGENT)) == len(STEPS) + 1, "the realization's reports")
+            await quiet(b)
+            reported = answers_on(b, AGENT)
+            assert [summary(m) for m in reported] == [
+                *(("AgentInstantiationStatus", "inProgress", step) for step in STEPS),
+                ("AgentInstantiationStatus", "realized", ""),
+            ]
+            causes = [message_id_of(asked)] + [message_id_of(m) for m in reported[:-1]]
+            for message, cause in zip(reported, causes, strict=True):
+                envelope = envelope_of(message)
+                assert valid(message) == []
+                assert message.domain_id == DOMAIN and message.correlation_id == f"{NAME}/4"
+                assert (envelope["recipient"], envelope["idempotencyKey"]) == (AIML.model_dump(), KEY)
+                assert envelope["causationId"] == cause
+            record = b.w.cluster.objects[("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g4")]
+            configuration = envelope_of(reported[-1])["payload"]["resolvedConfiguration"]
+            assert configuration == json.loads(record["data"]["record.json"])
+            assert all(e["state"] == "open" for e in configuration["entries"])
+            answer = await Answers(b.w.cluster, SITE.namespace).get(NAME, 4, "instantiate")
+            assert answer is not None and answer.state == "answered" and answer.topic == AGENT
+            assert answer.message == reported[-1].model_dump()
+            assert b.broker.messages(UP) == []
+            phase = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]["status"]["phase"]
+            assert phase == "Gating"
+
+    asyncio.run(scenario())
+
+
+def test_an_instantiation_that_ends_without_an_instance_is_answered_on_the_up_topic() -> None:
+    async def scenario() -> None:
+        w = world(not_ready=[f"{RESOURCE}-de"])
+        async with started(w) as b:
+            asked = request()
+            await b.requester.publish(DOWN, asked)
+            await until(lambda: answers_on(b, UP) != [], "the failure's answer")
+            await quiet(b)
+            reported = answers_on(b, AGENT)
+            assert [summary(m) for m in reported] == [
+                ("AgentInstantiationStatus", "inProgress", step) for step in STEPS[:5]
+            ]
+            [failure] = answers_on(b, UP)
+            payload = envelope_of(failure)["payload"]
+            assert valid(failure) == [] and payload["state"] == "failed"
+            assert payload["diagnosis"] and "capabilitiesDeployed" in payload["diagnosis"][0]
+            assert envelope_of(failure)["causationId"] == message_id_of(reported[-1])
+            assert envelope_of(failure)["idempotencyKey"] == KEY
+            assert await held(w) == NOTHING
+            assert AGENT not in b.bus.reading
+
+    asyncio.run(scenario())
+
+
+def test_a_request_that_does_not_hold_is_refused_with_every_problem_and_nothing_is_created() -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            values = {"objectives": dict(REQUEST.values["objectives"])}
+            payload = {
+                "descriptorRef": "oci://harbor.u6g.lab/example/other@sha256:" + "b" * 64,
+                "grant": dict(REQUEST.grant),
+                "values": values,
+            }
+            asked = request(sender="aiml-2", generation=7, payload=payload)
+            await b.requester.publish(DOWN, asked)
+            await until(lambda: answers_on(b, UP) != [], "the refusal")
+            await quiet(b)
+            [refusal] = answers_on(b, UP)
+            diagnosis = envelope_of(refusal)["payload"]["diagnosis"]
+            assert valid(refusal) == [] and len(diagnosis) == 4
+            assert "the domain aiml-2 may not ask the instantiation" in diagnosis[0]
+            assert diagnosis[1] == "the values bound at instantiation hold no scope"
+            assert diagnosis[2] == f"no placement of generation 7 of {NAME} was fixed in this domain"
+            assert diagnosis[3].startswith("the descriptor oci://harbor.u6g.lab/example/other@")
+            envelope = envelope_of(refusal)
+            assert (envelope["recipient"], envelope["causationId"]) == (
+                {"kind": "domain", "id": "aiml-2"},
+                message_id_of(asked),
+            )
+            assert envelope["correlationId"] == f"{NAME}/7"
+            assert await held(b.w) == NOTHING
+            assert await Answers(b.w.cluster, SITE.namespace).get(NAME, 7, "instantiate") is None
+
+    asyncio.run(scenario())
+
+
+def test_a_request_of_an_older_generation_is_refused_as_stale() -> None:
+    async def scenario() -> None:
+        w = world()
+        w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)] = {
+            "apiVersion": "agents.unity6g.io/v1alpha1",
+            "kind": "AgentInstance",
+            "metadata": {"name": RESOURCE, "namespace": SITE.namespace, "resourceVersion": "1"},
+            "spec": {"generation": 5},
+        }
+        async with started(w) as b:
+            await b.requester.publish(DOWN, request())
+            await until(lambda: answers_on(b, UP) != [], "the refusal")
+            [refusal] = answers_on(b, UP)
+            assert envelope_of(refusal)["payload"]["diagnosis"] == [
+                f"GEN-STALE: generation 4 of {NAME} is older than its generation 5"
+            ]
+
+    asyncio.run(scenario())
+
+
+def test_a_request_whose_envelope_does_not_hold_is_refused_and_one_for_another_domain_left() -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            found = json.loads(encode(request()))
+            found["payload"]["correlationId"] = f"{NAME}/5"
+            found["correlation_id"] = f"{NAME}/5"
+            tampered = BusMessage.model_validate(found)
+            await b.requester.publish(DOWN, request(recipient="tx_2-77aa"))
+            other = BusMessage.model_validate({**json.loads(encode(request())), "domain_id": "tx_2-77aa"})
+            await b.requester.publish(DOWN, other)
+            await b.requester.publish(
+                DOWN, BusMessage(message_type="DomainServiceCommandRequest", payload={})
+            )
+            await b.requester.publish(DOWN, tampered)
+            await until(lambda: answers_on(b, UP) != [], "the refusal")
+            await quiet(b)
+            [refusal] = answers_on(b, UP)
+            assert envelope_of(refusal)["payload"]["diagnosis"] == [
+                f"the correlationId {NAME}/5 is not {NAME}/4"
+            ]
+            assert await held(b.w) == NOTHING
+
+    asyncio.run(scenario())
+
+
+# Stop
+
+
+def realized_last(b: Bench) -> bool:
+    reported = answers_on(b, AGENT)
+    return reported != [] and summary(reported[-1])[:2] == ("AgentInstantiationStatus", "realized")
+
+
+async def realized(b: Bench) -> None:
+    await b.requester.publish(DOWN, request())
+    await until(lambda: len(answers_on(b, AGENT)) == len(STEPS) + 1, "the realization")
+    await quiet(b)
+
+
+def test_a_termination_from_the_bus_terminates_the_agent_and_confirms_it() -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            await realized(b)
+            before = len(answers_on(b, AGENT))
+            asked = termination()
+            await b.requester.publish(AGENT, asked)
+            await until(
+                lambda: answers_on(b, AGENT)[-1].message_type == "AgentTermination", "the confirmation"
+            )
+            await quiet(b)
+            change, confirmation = answers_on(b, AGENT)[before:]
+            assert valid(change) == [] and valid(confirmation) == []
+            changed = envelope_of(change)["payload"]
+            assert (changed["to"], changed["cause"]) == ("suspended", "DEM-LIFECYCLE")
+            assert (
+                envelope_of(change)["idempotencyKey"] == f"{NAME}/4/{DOMAIN}/authority-{changed['version']}"
+            )
+            assert envelope_of(confirmation)["payload"] == {
+                "domains": {DOMAIN: "deactivated"},
+                "unresolved": [],
+                "complete": True,
+            }
+            envelope = envelope_of(confirmation)
+            assert (envelope["causationId"], envelope["idempotencyKey"]) == (
+                message_id_of(asked),
+                f"{NAME}/4/{DOMAIN}/terminate",
+            )
+            assert ("AgentInstance", SITE.namespace, RESOURCE) not in b.w.cluster.objects
+            assert await held(b.w) == {**NOTHING, "objects": [f"ConfigMap/rc-{RESOURCE}-g4"]}
+            assert AGENT not in b.bus.reading and DOWN in b.bus.reading
+            answer = await Answers(b.w.cluster, SITE.namespace).get(NAME, 4, "terminate")
+            assert answer is not None and answer.state == "answered" and answer.requester == AIML
+
+    asyncio.run(scenario())
+
+
+def test_a_termination_that_does_not_hold_is_refused_and_the_agent_kept() -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            await realized(b)
+            before = len(answers_on(b, AGENT))
+            await b.requester.publish(AGENT, termination(sender="aiml-2", generation=3, key="k-3"))
+            await until(lambda: len(answers_on(b, AGENT)) > before, "the refusal")
+            await quiet(b)
+            [refusal] = answers_on(b, AGENT)[before:]
+            assert valid(refusal) == []
+            assert envelope_of(refusal)["payload"]["diagnosis"] == [
+                f"GEN-STALE: generation 3 of {NAME} is older than its generation 4",
+                f"the domain aiml-2 may not ask the termination of {NAME}",
+            ]
+            phase = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]["status"]["phase"]
+            assert phase == "Gating"
+
+    asyncio.run(scenario())
+
+
+def test_a_termination_not_requested_over_the_bus_is_published_to_the_requester() -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            await realized(b)
+            last = message_id_of(answers_on(b, AGENT)[-1])
+            body = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+            await b.agent_host.removed(body)
+            await quiet(b)
+            change, confirmation = answers_on(b, AGENT)[len(STEPS) + 1 :]
+            assert envelope_of(change)["causationId"] == last
+            assert envelope_of(confirmation)["causationId"] == message_id_of(change)
+            assert envelope_of(confirmation)["idempotencyKey"] == f"{NAME}/4/{DOMAIN}/terminate"
+            assert envelope_of(confirmation)["recipient"] == AIML.model_dump()
+            assert envelope_of(confirmation)["payload"]["complete"] is True
+
+    asyncio.run(scenario())
+
+
+# Each request answered once (Section 19.1)
+
+
+@pytest.mark.property
+@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(st.lists(st.sampled_from(["repeat", "restart", "resend"]), max_size=5))
+def test_19_1_a_repeated_request_is_answered_once(events: list[str]) -> None:
+    """Section 19.1, each request answered once: however often the instantiation is asked again under its key,
+    as the same message or a new one, and the agent host restarted between, the agent is realized once, and
+    each repeat is given the earlier answer, with no step taken again."""
+
+    async def scenario() -> None:
+        b = await bench_of()
+        asked = request()
+        await b.requester.publish(DOWN, asked)
+        await until(lambda: len(answers_on(b, AGENT)) == len(STEPS) + 1, "the realization")
+        await quiet(b)
+        repeats = 0
+        for event in events:
+            if event == "restart":
+                await stopped(b)
+                b = await bench_of(b.w, b.broker)
+                continue
+            await b.requester.publish(DOWN, asked if event == "repeat" else request())
+            repeats += 1
+            await quiet(b)
+        reported = answers_on(b, AGENT)
+        assert [summary(m) for m in reported[: len(STEPS)]] == [
+            ("AgentInstantiationStatus", "inProgress", step) for step in STEPS
+        ]
+        answers = reported[len(STEPS) :]
+        assert len(answers) == 1 + repeats
+        assert {message_id_of(m) for m in answers} == {message_id_of(reported[len(STEPS)])}
+        assert answers_on(b, UP) == []
+        await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_request_under_another_key_is_refused_unless_the_earlier_ended_without_an_instance() -> None:
+    async def scenario() -> None:
+        w = world(not_ready=[f"{RESOURCE}-de"])
+        async with started(w) as b:
+            await b.requester.publish(DOWN, request())
+            await until(lambda: len(answers_on(b, UP)) == 1, "the failure")
+            await quiet(b)
+            w.cluster.not_ready = set()
+            await b.requester.publish(DOWN, request(key="k-second"))
+            await until(lambda: realized_last(b), "the second attempt")
+            await quiet(b)
+            await b.requester.publish(DOWN, request(key="k-third"))
+            await until(lambda: len(answers_on(b, UP)) == 2, "the refusal")
+            refusal = answers_on(b, UP)[-1]
+            assert envelope_of(refusal)["payload"]["diagnosis"] == [
+                f"generation 4 of {NAME} is asked to instantiate under the key k-second"
+            ]
+            assert envelope_of(refusal)["idempotencyKey"] == "k-third"
+
+    asyncio.run(scenario())
+
+
+# A procedure that stopped with the agent host
+
+
+def test_a_realization_stopped_with_the_agent_host_is_answered_once_it_starts_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def scenario() -> None:
+        w = world()
+        ready = w.cluster.ready
+        gate: list[asyncio.Event] = []
+
+        async def held_ready(kind: str, namespace: str, name: str, within: float) -> None:
+            if gate:
+                await gate[0].wait()
+            await ready(kind, namespace, name, within)
+
+        monkeypatch.setattr(w.cluster, "ready", held_ready)
+        gate.append(asyncio.Event())
+        b = await bench_of(w)
+        await b.requester.publish(DOWN, request())
+        await until(lambda: len(answers_on(b, AGENT)) == 5, "the realization's first steps")
+        await stopped(b)
+        gate.clear()
+        b = await bench_of(w, b.broker)
+        await quiet(b)
+        assert answers_on(b, UP) == []
+        body = w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+        assert body["status"]["phase"] == "Realizing"
+        await b.agent_host.found(body)
+        await quiet(b)
+        [failure] = answers_on(b, UP)
+        assert envelope_of(failure)["payload"]["diagnosis"] == [
+            f"{STOPPED}: the agent host stopped during the realization of generation 4"
+        ]
+        assert envelope_of(failure)["causationId"] == message_id_of(answers_on(b, AGENT)[-1])
+        await b.requester.publish(DOWN, request())
+        await until(lambda: len(answers_on(b, UP)) == 2, "the earlier answer")
+        assert message_id_of(answers_on(b, UP)[1]) == message_id_of(failure)
+        assert await held(w) == NOTHING
+        await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_an_instantiation_accepted_before_the_agent_host_stopped_is_answered_once_it_starts_again() -> None:
+    async def scenario() -> None:
+        w = world()
+        asked = request()
+        answers = Answers(w.cluster, SITE.namespace)
+        await answers.put(
+            Answer(
+                instance=str(NAME),
+                generation=4,
+                operation="instantiate",
+                key=KEY,
+                request=message_id_of(asked),
+                requester=AIML,
+                state="accepted",
+                last=message_id_of(asked),
+                message=None,
+                topic=None,
+            )
+        )
+        b = await bench_of(w)
+        await quiet(b)
+        [failure] = answers_on(b, UP)
+        assert envelope_of(failure)["payload"]["diagnosis"] == [
+            f"{STOPPED}: the instantiation of generation 4 ended without an instance before it was answered"
+        ]
+        assert envelope_of(failure)["causationId"] == message_id_of(asked)
+        found = await answers.get(NAME, 4, "instantiate")
+        assert found is not None and found.state == "answered"
+        await stopped(b)
+
+    asyncio.run(scenario())

@@ -6,10 +6,11 @@ authority copy, demotes it on evidence and applies every lifecycle operation (sp
 configuration empty; item 1.10 when the nine checks of the gate run with evidence, demotion applies at once,
 holds withdraw scope and approvals reach the runtime.
 
-Four parts are built: the custom resources with the runtime configuration the agent host writes for each
+Five parts are built: the custom resources with the runtime configuration the agent host writes for each
 capability; realization all or nothing with the binding manager and termination, run against stand-ins of the
-site's systems; the enforced copy with its service; and the operator, with Kopf, over the Kubernetes API. The
-gate, the demotion engine, the holds' reach and approvals follow.
+site's systems; the enforced copy with its service; the operator, with Kopf, over the Kubernetes API; and the
+requests to start and stop an agent from the bus, on the IDMO's topics. The gate, the demotion engine, the
+holds' reach and approvals follow.
 
 | Piece | Where |
 | --- | --- |
@@ -25,7 +26,10 @@ gate, the demotion engine, the holds' reach and approvals follow.
 | the enforced copies and the authority records | `services/agenthost/u6g_agenthost/copies.py`, `jws.py` |
 | the AuthorityService | `services/agenthost/u6g_agenthost/service.py` |
 | the operator | `services/agenthost/u6g_agenthost/operator.py` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`) |
+| the requests from the bus and the reports on it | `services/agenthost/u6g_agenthost/lifecycle.py` |
+| the bus's topics, messages and clients | `adapters/idmo/u6g_adapters_idmo/` |
+| the bus's message schemas | `schemas/bus/` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py` |
 
 ## The custom resources
 
@@ -373,12 +377,84 @@ refused once the instance is `Terminating`; a change made meanwhile by another w
 their copies again when notified; and `test_fw_3_4_7_a_record_racing_a_termination_leaves_its_copy_suspended`,
 over generated interleavings of a record and a termination.
 
+## Requests from the bus (Sections 14.1, 17.6 and 19)
+
+The agent host takes the requests to start and stop an agent from the service-based management bus, on the
+topics of the IDMO and in the structure of its reference implementation, [IDMO-RI], whose domain service
+adapter defines how a domain uses the bus. Nothing of that structure is changed; the agent families are added
+beside the IDMO's own messages, as Section 14.1 has them.
+
+| Of the reference implementation | As the adapters use it (`u6g_adapters_idmo`) |
+| --- | --- |
+| the topics: the registration pair; `unity6g.domain.up.<domain>` and `unity6g.domain.down.<domain>`, named from the identifier the IDMO assigns at registration; `unity6g.service.<service>` | `topics.py`, the same names; and `unity6g.agent.<resource name>`, the agent's topic of Section 14.1 |
+| the base message `{message_type, domain_id, correlation_id, payload}`, each type the class of its payload's model | `schemas/bus/message.schema.json` (`BusMessage`); the agent families' types the classes of their payloads' models |
+| a record's value the message's compact JSON in UTF-8 (`model_dump_json`), no key, no headers; read with `json.loads` | `messages.encode` and `decode`, byte for byte the same |
+| a consumer for each topic with aiokafka, from the latest record | `kafka.KafkaBus`, a consumer for each topic subscribed |
+| a dispatcher that leaves a type it does not handle | the agent host's handler leaves every type but the two requests; the reference adapter's dispatcher leaves the agent families |
+
+A message of the agent families carries the envelope of Annex A.3 as its payload (`schemas/bus/envelope.schema.json`),
+with its own payload inside it: `AgentInstantiationRequest`, `AgentInstantiationStatus`, `AgentTermination`
+and `AuthorityStateChange` (`schemas/bus/`). The envelope names its correlation `<instance>/<generation>`, the
+base message carrying the same, the message before it as causation, the idempotency key of its exchange, the
+schema subject `unity6g.bus.<type>` with its version, the sender and the recipient (a domain by its identifier
+at the IDMO, the IDMO, or a capability), and its time in UTC with microseconds. `messages.read_agent` checks
+the envelope and the agent families' conditional fields, the payload against its type and the time to live,
+and refuses with every problem found.
+
+Beside the reference adapter, two things a receiver needs to answer each request once: each consumer belongs
+to the consumer group `<group>.<topic>` and commits a record once its handler returned, so that a record whose
+handling a stop or a failure interrupted is read again; and the producer waits for every in-sync replica, with
+idempotence. The down topic is read from its latest record at the group's first start, as the reference
+adapter reads it; an agent's topic from its first, since the agent host opened it. Every connection uses TLS
+where a context is given, mutual TLS at the inter-domain site. `memory.MemoryBroker` and `MemoryBus` stand in
+for the bus in the process, with the same groups, commits and redelivery.
+
+`u6g_agenthost.lifecycle.Lifecycle` is the endpoint, as the domain the IDMO registered (its bus identifier, a
+setting apart from the site's domain name):
+
+| Request | On | What the agent host does |
+| --- | --- | --- |
+| `AgentInstantiationRequest`, from the AI/ML domain whose registry signed the grant, or the IDMO | the domain's down topic | the descriptor fetched by its digest (`Descriptors`), the placement the feasibility answer fixed (`Placements`), then `AgentHost.realize`; each step reported as `AgentInstantiationStatus` on the agent's topic, the two before it opened once it has, then the resolved configuration; an instantiation that ends without an instance, its topic closed with everything else, answered on the domain's up topic with its diagnosis |
+| `AgentTermination` with its cause, from the instantiation's requester or the agent's owning AI/ML domain | the agent's topic | `AgentHost.terminate`; the copy's suspension published as `AuthorityStateChange`; the answer `AgentTermination` with the domain's confirmation of deactivation, the transactions left unresolved and whether every entry closed; then the AgentInstance goes, and the operator finishes what the termination left |
+
+Each request is answered once (Section 19.1). From its acceptance, the answer it is owed is kept as the
+ConfigMap `ans-<resource name>-g<generation>-<operation>`: the request's identity, key and sender, the last
+message of the exchange, and the answer once given. A request repeating the key gets the earlier answer, the
+same message, or nothing while the answer is owed; one for the same instance, generation and operation under
+another key is refused, unless the earlier instantiation ended without an instance, which a new one may
+attempt. A request is refused with every problem where its envelope or payload does not hold, where its
+sender may not ask it, where its generation is not the instance's (GEN-STALE for an older one), or where its
+placement or descriptor is missing; a refusal is not kept, so a repeat is examined again, and nothing is
+created either way. A request addressed to another domain is left.
+
+`BusReports` is the `Reports` port on the bus: the reports of a procedure asked over the bus answer its
+request; a termination not asked over the bus, by the AgentInstance's deletion, and every change of authority
+state are published to the instantiation's requester on the agent's topic (Section 19.8). A progress report or
+an authority change that the bus does not take is left out; an answer it does not take stays owed. At its
+start, the endpoint reads the down topic and the topics of the instances it holds, and gives each answer still
+owed by a procedure that stopped with the agent host: an instantiation that left no AgentInstance is
+answered failed (`agentHostStopped`), a Failed one with its reason, a realized one with its record; one still
+`Realizing` is the operator's, which reports it failed when it starts. An accepted termination that had not
+begun runs; one still `Terminating` is the operator's.
+
+The tests (`tests/test_bus.py`): the topics' names; a record byte for byte as the reference implementation's
+producer writes it, its messages read with their further fields left, and its dispatcher leaving the agent
+families; the envelope against its schemas, and the refusals with every problem; the clients' start
+positions, commits, a handler's failure read again, and a stop's record read by the next client of the group,
+in the process and over stand-ins of aiokafka. `tests/test_lifecycle.py`: the reference agent realized from a
+request and each report validated against its schema, with its causation and key; an instantiation that fails
+answered on the up topic; refusals with every problem, GEN-STALE, an envelope that does not hold, and requests
+for another domain left; a termination confirmed, the copy's suspension published and the AgentInstance gone;
+a termination refused; one not asked over the bus published to the requester; a realization stopped with the
+agent host answered when it starts; and `test_19_1_a_repeated_request_is_answered_once`, over generated
+sequences of repeats, new messages under the same key and restarts.
+
 ## What follows
 
-The agent host's process: its configuration, the operator and the AuthorityService served together, its
-role-based access and its Deployment; the instantiation and termination requests from the bus
-(AgentInstantiationRequest, AgentTermination) through `AgentHost.realize` and `AgentHost.terminate`; the
-SPIRE, bus, OpenBao and DMO sides of the ports; the process that hosts a runtime in its container, reading
+The agent host's process: its configuration, the operator, the AuthorityService and the bus's endpoint served
+together, its role-based access and its Deployment; the feasibility request (AgentFeasibilityRequest), which
+fixes the placement the instantiation takes; the SPIRE, bus, OpenBao and DMO sides of the ports, the OCI
+registry's among them; the process that hosts a runtime in its container, reading
 what the pod gives it; the publication of observations on the domain's topic in the pod's policies; the audit
 chain's records of each procedure; the check of a realization on the lab's cluster; and the rest of item 1.10:
 the holds' resources and their reach across the instances, the demotion engine on the events and its

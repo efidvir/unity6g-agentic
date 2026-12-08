@@ -7,10 +7,12 @@ dependencies = [
     "aiohttp>=3.14",
     "kopf>=1.45",
     "u6g",
+    "u6g-adapters-idmo",
 ]
 
 [tool.uv.sources]
 u6g = { workspace = true }
+u6g-adapters-idmo = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.27"]
