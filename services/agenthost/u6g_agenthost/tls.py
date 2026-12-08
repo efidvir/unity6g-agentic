@@ -1,14 +1,17 @@
 """The agent host's mutual TLS from files (specification Section 22): the certificate chain, the private key
 and the trust bundle a SPIFFE helper or the site's issuer writes into the pod and renews.
 
-- The bus: an SSL context for the Kafka clients, built from the files at the start.
+- The bus: an SSL context for the Kafka clients that reads the files again at the next connection once one of
+  them has changed.
 - The AuthorityService: gRPC credentials that require each runtime's certificate, and read the files again
-  at the next handshake once one of them has changed, so that a renewed certificate takes effect without a
-  restart. Files that do not hold a chain, its key and the authorities, as while they are being replaced,
-  leave the current ones serving.
+  at the next handshake once one of them has changed.
+
+Either way a renewed certificate takes effect without a restart, and files that do not hold a chain, its key
+and the authorities, as while they are being replaced, leave the current ones serving.
 
 Files that cannot be read or do not hold what they should are refused with each problem (TlsRefused)."""
 
+import socket
 import ssl
 from collections.abc import Callable
 from pathlib import Path
@@ -65,6 +68,74 @@ def client_context(tls: AgentHostTls) -> ssl.SSLContext:
     return context
 
 
+def _stamps(files: tuple[Path, ...]) -> tuple[int, ...]:
+    return tuple(path.stat().st_mtime_ns for path in files)
+
+
+class ClientContext(ssl.SSLContext):
+    """The bus's clients' SSL context: each new connection takes the context of the files as they are, read
+    again once one of them has changed, so that a renewed certificate serves from the next connection on;
+    connections made already keep theirs. Files that do not hold together, as while they are being replaced,
+    leave the current context serving."""
+
+    def __new__(cls, tls: AgentHostTls) -> "ClientContext":
+        return super().__new__(cls, ssl.PROTOCOL_TLS_CLIENT)
+
+    def __init__(self, tls: AgentHostTls) -> None:
+        self.tls = tls
+        self.files = (Path(tls.certificate), Path(tls.key), Path(tls.ca))
+        try:
+            stamp = _stamps(self.files)  # before the files are read, so that a change while reading is taken
+        except OSError:
+            stamp = ()
+        self.current = client_context(tls)
+        self._stamp = stamp
+
+    def renewed(self) -> ssl.SSLContext:
+        """The context of the files again where one of them changed and they hold together; the current
+        one otherwise."""
+        try:
+            stamp = _stamps(self.files)
+            if stamp != self._stamp:
+                self.current = client_context(self.tls)
+                self._stamp = stamp
+        except (OSError, ValueError):  # files being replaced: the current ones serve until they hold together
+            pass
+        return self.current
+
+    def wrap_bio(
+        self,
+        incoming: ssl.MemoryBIO,
+        outgoing: ssl.MemoryBIO,
+        server_side: bool = False,
+        server_hostname: str | bytes | None = None,
+        session: ssl.SSLSession | None = None,
+    ) -> ssl.SSLObject:
+        """asyncio's TLS for each new connection, from the renewed context."""
+        return self.renewed().wrap_bio(
+            incoming, outgoing, server_side=server_side, server_hostname=server_hostname, session=session
+        )
+
+    def wrap_socket(
+        self,
+        sock: socket.socket,
+        server_side: bool = False,
+        do_handshake_on_connect: bool = True,
+        suppress_ragged_eofs: bool = True,
+        server_hostname: str | bytes | None = None,
+        session: ssl.SSLSession | None = None,
+    ) -> ssl.SSLSocket:
+        """A socket's TLS for each new connection, from the renewed context."""
+        return self.renewed().wrap_socket(
+            sock,
+            server_side=server_side,
+            do_handshake_on_connect=do_handshake_on_connect,
+            suppress_ragged_eofs=suppress_ragged_eofs,
+            server_hostname=server_hostname,
+            session=session,
+        )
+
+
 class ServerCredentials:
     """The AuthorityService's credentials, the files read again once they change."""
 
@@ -74,7 +145,7 @@ class ServerCredentials:
         self._stamp: tuple[int, ...] = ()
 
     def _stamps(self) -> tuple[int, ...]:
-        return tuple(path.stat().st_mtime_ns for path in self.files)
+        return _stamps(self.files)
 
     def _configuration(self) -> grpc.ServerCertificateConfiguration:
         certificate, key, ca = read(self.tls)

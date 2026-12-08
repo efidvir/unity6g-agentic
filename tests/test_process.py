@@ -15,10 +15,12 @@ and the operator, the AuthorityService and the endpoint on the bus served togeth
   and a stop ends the four parts."""
 
 import asyncio
+import contextlib
 import datetime
 import json
 import os
 import socket
+import ssl
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, ClassVar
@@ -55,7 +57,7 @@ from u6g_agenthost.lifecycle import AnsweredPlacements
 from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
 from u6g_agenthost.process import ConfigRefused, Forward, build, catalog_of, load, materials_of, run, serve
 from u6g_agenthost.service import AuthorityServicer, Events
-from u6g_agenthost.tls import ServerCredentials, TlsRefused, client_context
+from u6g_agenthost.tls import ClientContext, ServerCredentials, TlsRefused, client_context
 
 ROOT = Path(__file__).resolve().parents[1]
 DOWN, AGENT = topics.domain_down(DOMAIN), topics.agent(RESOURCE)
@@ -404,7 +406,28 @@ def certificate(
         .not_valid_before(now - datetime.timedelta(minutes=1))
         .not_valid_after(now + datetime.timedelta(hours=1))
         .add_extension(x509.BasicConstraints(ca=issuer is None, path_length=None), critical=True)
+        .add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), critical=False)
     )
+    if issuer is None:
+        usage = dict.fromkeys(
+            (
+                "digital_signature",
+                "content_commitment",
+                "key_encipherment",
+                "data_encipherment",
+                "key_agreement",
+                "encipher_only",
+                "decipher_only",
+            ),
+            False,
+        )
+        builder = builder.add_extension(
+            x509.KeyUsage(key_cert_sign=True, crl_sign=True, **usage), critical=True
+        )
+    else:
+        builder = builder.add_extension(
+            x509.AuthorityKeyIdentifier.from_issuer_public_key(issuer[1].public_key()), critical=False
+        )
     if server:
         builder = builder.add_extension(
             x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False
@@ -477,6 +500,62 @@ def test_the_authority_service_requires_the_runtimes_certificate_and_takes_renew
             assert await report(second.runtime(), port) == held
         finally:
             await server.stop(0)
+
+    asyncio.run(scenario())
+
+
+def test_the_bus_clients_take_renewed_files_at_their_next_connection(tmp_path: Path) -> None:
+    """The bus's clients' mutual TLS (Section 22.2): each new connection presents the certificate the files
+    hold, read again once one of them changed; files being replaced leave the current one presenting."""
+    ca_key, server_key = (ec.generate_private_key(ec.SECP256R1()) for _ in range(2))
+    ca = certificate("bus", ca_key, None, server=False)
+    (tmp_path / "server.crt").write_bytes(certificate("localhost", server_key, ("bus", ca_key), server=True))
+    (tmp_path / "server.key").write_bytes(pem(server_key))
+    broker = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH, cadata=ca.decode())
+    broker.load_cert_chain(tmp_path / "server.crt", tmp_path / "server.key")
+    broker.verify_mode = ssl.CERT_REQUIRED
+
+    def files(name: str, stamp: float) -> AgentHostTls:
+        key = ec.generate_private_key(ec.SECP256R1())
+        issued = certificate(name, key, ("bus", ca_key), server=False)
+        found = {"certificate": issued, "key": pem(key), "ca": ca}
+        for file, content in found.items():
+            (tmp_path / file).write_bytes(content)
+            os.utime(tmp_path / file, (stamp, stamp))
+        return AgentHostTls(**{file: str(tmp_path / file) for file in found})
+
+    async def scenario() -> None:
+        async def answer(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            subject = dict(pair for rdn in writer.get_extra_info("peercert")["subject"] for pair in rdn)
+            writer.write(f"{subject['commonName']}\n".encode())
+            await writer.drain()
+            writer.close()
+
+        server = await asyncio.start_server(answer, "127.0.0.1", 0, ssl=broker)
+        port = server.sockets[0].getsockname()[1]
+        context = ClientContext(files("agenthost-1", 1_000_000))
+
+        async def presented() -> str:
+            reader, writer = await asyncio.open_connection(
+                "127.0.0.1", port, ssl=context, server_hostname="localhost"
+            )
+            try:
+                return (await reader.readline()).decode().strip()
+            finally:
+                writer.close()
+                with contextlib.suppress(ConnectionError, ssl.SSLError):
+                    await writer.wait_closed()
+
+        try:
+            assert await presented() == "agenthost-1"
+            (tmp_path / "certificate").write_text("-----BEGIN CERTIFICATE-----\n")  # being replaced
+            os.utime(tmp_path / "certificate", (1_500_000, 1_500_000))
+            assert await presented() == "agenthost-1"
+            files("agenthost-2", 2_000_000)
+            assert await presented() == "agenthost-2"
+        finally:
+            server.close()
+            await server.wait_closed()
 
     asyncio.run(scenario())
 

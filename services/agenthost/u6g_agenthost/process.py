@@ -5,10 +5,13 @@ the domain's systems and serves, in one event loop:
 - the operator (u6g_agenthost.operator), Kopf over the agents' namespace, with its liveness endpoint;
 - the AuthorityService (u6g_agenthost.service) on its address, with mutual TLS where the configuration gives
   the files;
-- the endpoint on the bus (u6g_agenthost.lifecycle): the requests to start and stop an agent, and the reports.
+- the endpoint on the bus (u6g_agenthost.lifecycle): the feasibility request, the requests to start and stop
+  an agent, and the reports.
 
 The files the configuration names (the AI/ML domains' key sets, the catalog, the TLS files) are read before
 anything connects, and every problem found in them refuses the configuration with the problems of its form.
+Renewed TLS files are read again once they hold together: the AuthorityService's at its next handshake, the
+bus's clients' at their next connection (u6g_agenthost.tls).
 The operator starts first, so that a realization the agent host stopped during is reported by it; then the
 agents' topics, the bus, the service and the bus's endpoint, which gives the answers a stop left owed. SIGTERM
 and SIGINT stop them in the reverse order, the endpoint's procedures first, the operator last, once the others
@@ -74,7 +77,7 @@ from u6g_agenthost.operator import AgentHost
 from u6g_agenthost.ports import Achievable, Bus
 from u6g_agenthost.realization import Host, Timeouts
 from u6g_agenthost.service import AuthorityServicer, Events
-from u6g_agenthost.tls import ServerCredentials, client_context
+from u6g_agenthost.tls import ClientContext, ServerCredentials
 
 GRACE = 5.0
 """The seconds the AuthorityService gives its open calls at a stop."""
@@ -287,7 +290,7 @@ def materials_of(config: AgentHostConfig) -> Materials:
         problems += err.problems
     if config.bus.tls is not None:
         try:
-            bus_tls = client_context(config.bus.tls)
+            bus_tls = ClientContext(config.bus.tls)
         except (OSError, ValueError) as err:  # ssl.SSLError is an OSError
             problems.append(f"bus.tls: {err}")
     if config.authority.tls is not None:
