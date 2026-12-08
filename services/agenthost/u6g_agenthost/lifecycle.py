@@ -15,6 +15,11 @@
   topic: the agent host terminates the generation and answers with AgentTermination, the domain's
   confirmation of deactivation, the transactions left unresolved and whether every entry closed; the
   AgentInstance then goes, and the operator finishes what the termination left (u6g_agenthost.operator).
+- AuthorityRecord, from the registry of the AI/ML domain that admitted the agent, on the agent's topic: the
+  signed authority record its relay publishes once (Sections 15.2 and 16.2), which the enforced copy applies
+  (u6g_agenthost.copies). Nothing answers it: a change it makes is published as AuthorityStateChange, the
+  same record again changes nothing, and a record that does not hold changes nothing and is logged with every
+  reason.
 - Every termination, requested over the bus or not, and every change of an instance's authority state are
   published on the agent's topic (AgentTermination, AuthorityStateChange; Section 19.8).
 
@@ -43,6 +48,7 @@ from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibility
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.authority_record_schema import AuthorityRecord
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.envelope_schema import BusEnvelope, BusParty
 from u6g.generated.bus.message_schema import BusMessage
@@ -60,6 +66,8 @@ from u6g_adapters_idmo.messages import (
 
 from u6g_agenthost import feasibility, objects
 from u6g_agenthost.configuration import Placement
+from u6g_agenthost.copies import CopyRefused
+from u6g_agenthost.jws import SignatureRefused, claims_of
 from u6g_agenthost.operator import REALIZED, STOPPED, AgentHost, phase_of
 from u6g_agenthost.ports import Cluster, Descriptors, Placements
 from u6g_agenthost.realization import RUNNING, STEPS, RealizationFailed, Request, TerminationIncomplete
@@ -431,6 +439,10 @@ class Lifecycle:
             resource = topics.agent_resource(topic)
             if resource is not None:
                 await self._termination(resource, message)
+        elif message.message_type == AuthorityRecord.__name__:
+            resource = topics.agent_resource(topic)
+            if resource is not None:
+                await self._record(resource, message)
 
     def _addressed(self, envelope: BusEnvelope) -> bool:
         return envelope.recipient == self.party and envelope.sender != self.party
@@ -628,6 +640,73 @@ class Lifecycle:
             await self.cluster.delete("AgentInstance", self.namespace, instance.resource_name)
         except Exception:  # the answer stays owed; the termination's repeat or the host's start concludes it
             logger.exception("the AgentInstance of %s was not deleted", instance)
+
+    async def _record(self, resource: str, message: BusMessage) -> None:
+        """AuthorityRecord: the enforced copy applies the record, which raises the copy or changes what it
+        bounds; the copy checks its signature, issuer, seq and state (u6g_agenthost.copies), and the change is
+        published as AuthorityStateChange. A record comes from the AI/ML domain that admitted the instance,
+        for the instance and generation its envelope names, on that instance's topic. The relay publishes each
+        record once and nothing answers it: the same record again, as a redelivery brings it, changes nothing,
+        and a record that does not hold changes nothing and is logged with every reason."""
+        try:
+            received = read_agent(message, AuthorityRecord, self.reports.now())
+        except MessageRefused as refused:
+            if refused.envelope is not None and self._addressed(refused.envelope):
+                logger.warning("an authority record on the topic of %s is refused: %s", resource, refused)
+            return
+        envelope, token = received.envelope, received.payload.record
+        if not self._addressed(envelope):
+            return
+        instance, generation = str(envelope.agent_instance_id), int(envelope.generation or 0)
+        problems = await self._record_problems(resource, envelope, instance, generation, token)
+        if problems:
+            logger.warning("an authority record of %s is refused: %s", instance, "; ".join(problems))
+            return
+        try:
+            version = await self.agent_host.copies.apply_record(token)
+        except CopyRefused as refused:
+            if not await self._applied(instance, generation, token):
+                logger.warning("an authority record of %s is refused: %s", instance, refused)
+            return
+        logger.info("the authority record of %s applied, the copy at version %d", instance, version)
+
+    async def _record_problems(
+        self, resource: str, envelope: BusEnvelope, instance: str, generation: int, token: str
+    ) -> list[str]:
+        """What does not hold of a record's envelope against the instance and the record it carries."""
+        problems = []
+        try:
+            name = InstanceName.parse(instance)
+        except ValueError as err:
+            return [str(err)]
+        if name.resource_name != resource:
+            problems.append(f"the record of {instance} arrived on the topic of {resource}")
+        current = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
+        if current is None:
+            problems.append(f"the domain holds no instance {instance}")
+        else:
+            registry = str(current["spec"]["grant"]["registry"])
+            if envelope.sender != domain_party(registry):
+                sender = f"the {envelope.sender.kind} {envelope.sender.id}"
+                problems.append(f"{sender} sent a record of {instance}, which {registry} admitted")
+        try:
+            claims = claims_of(token)
+        except SignatureRefused as refused:
+            return [*problems, *refused.reasons]
+        if (claims.get("sub"), claims.get("gen")) != (instance, generation):
+            problems.append(
+                f"the record is of {claims.get('sub')!r}, generation {claims.get('gen')!r}, and its envelope "
+                f"of {instance}, generation {generation}"
+            )
+        return problems
+
+    async def _applied(self, instance: str, generation: int, token: str) -> bool:
+        """Whether the copy applied this very record last: a redelivery, which changes nothing."""
+        try:
+            copy = await self.agent_host.copies.copy(instance, generation)
+        except CopyRefused:
+            return False
+        return bool((copy["spec"].get("lastRaise") or {}).get("signature") == token)
 
     def _failed(self, answer: Answer) -> bool:
         """An instantiation that ended without an instance, which a request under a new key may attempt

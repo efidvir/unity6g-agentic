@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 15.2, 16.2 and 17.6 of the specification name the content; its form stands in until the bus's schema subjects are published.",
+  "title": "AuthorityRecord",
+  "description": "The payload of AuthorityRecord on the agent's topic (specification Sections 16.2 and 17.6), from the registry of the AI/ML domain that admitted the instance, whose relay publishes each record of its outbox once: the signed authority record, which the DMO's enforced copy applies (Section 15.2). The instance and the generation are the envelope's, and the record names them again.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "record"
+  ],
+  "properties": {
+    "record": {
+      "description": "The authority record as a JSON Web Signature in its compact form, of the type u6g-authority-record+jwt, signed with a key of the admitting AI/ML domain: three parts in base64url, separated by dots.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+    }
+  }
+}
