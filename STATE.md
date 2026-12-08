@@ -247,6 +247,13 @@
   the copy at once where thresholds hold, to the lowest of their states, with DEM-FAULT-RATE, DEM-LATENCY or
   DEM-UNVERIFIED. The runtimes keep their faults in their own logs until the process that hosts a runtime sends
   them on ReportEvent (docs/design/agent-host.md)
+- The activation gate's runner is on branch item-1.10-gate (pull request #40, stacked on #39), by the owner's
+  approval of 2026-12-08: u6g_agenthost.gate runs the nine checks of Section 15.4 in order once a realization
+  answered, the runtimes' checks by FlowService.GateCheck on their flow ports, the authority check its own,
+  stops at the first that fails, records the outcome in the AgentInstance and publishes ActivationGateResult on
+  the agent's topic; the ceiling bounds the outcome of a gate that passes. The runtimes' sides of the checks
+  follow: the Monitoring System answers GateCheck with UNIMPLEMENTED meanwhile, so a gate on a site fails at
+  its first check and the agent stays admitted but not active (docs/design/agent-host.md)
 - Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop session
   the go-ahead; the agent host's image built and its chart installed on the lab with the laptop session, once the
   owner gives the go-ahead for it; the agent host's own network policy, and the site's sides of the other ports,
@@ -759,6 +766,21 @@
   read for any generation, changes nothing, since the copy refuses another generation itself. make check ->
   pre-commit all hooks passed, mypy strict no issues in 199 source files, pytest 1585 passed and 2 skipped (the
   chart's rendering, which needs Helm), cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.10-demotion at fce1f0d (run 48170500596) and
+  on pull request #39 (run 48170562046), 1587 passed there, the chart's two rendering tests among them with Helm
+- 2026-12-09, branch item-1.10-gate (stacked on item-1.10-demotion): make gen -> 30 schemas, the gate's result
+  and the configuration's timeouts.gateCheck, and FlowService.GateCheck; tests/test_gate.py -> 10 passed (the
+  nine checks in order, the runtimes asked with one gate identity, one trace and the deadline, the outcome full
+  recorded and reported; the ceiling bounding the outcome; a failed check stopping the gate; a silent runtime and
+  an answer with another code failing their checks with the checks' codes; the authority check failing where a
+  hold withdrew part of the scope; the refusals of a generation not held or not Gating;
+  test_fw_9_3_decisions_are_enabled_only_where_every_check_passed over generated failing and silent checks; the
+  flow port over gRPC answering, answering too late and unreachable); tests/test_lifecycle.py -> 20 passed, the
+  gate's result published after the realization and validated against its schema. Six mutations each fail their
+  tests: the gate continuing past a failed check, every gate passing, holds ignored, timeouts left uncaught, a
+  foreign code kept, and one trace per check. make check -> pre-commit all hooks passed, mypy strict no issues
+  in 201 source files, pytest 1596 passed and 2 skipped (the chart's rendering, which needs Helm), cargo test
+  passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -895,6 +917,14 @@
   the agent host takes OpenID Connect and the Open Policy Agent now, and which Keycloak the lab has -> open: the
   owner's go-ahead of 2026-12-08 takes the runtimes' side; which Keycloak the lab has, and the approvers' side,
   wait
+- 2026-12-09 The gate's outcomes between full and failed: [FW] 9.3.2 maps full, restricted, advisory and
+  observation only to the first authority states, and check 5 caps the authority of an action that fails the
+  verification path where it is declared unverifiable, but neither says which results lead to restricted,
+  advisory or observation only, nor whether an experimental or extension agent enters at advisory by the gate
+  (Section 22.11) when the descriptor names no conformance level. The gate runner gives a gate that passes the
+  outcome its ceiling bounds and a gate with a failed check failed. Choices: (a) as it stands; (b) a failed
+  verification path, where every failing action type is declared unverifiable, gives restricted; (c) a failed
+  controller, verification or rollback check gives observation only, the observation having passed -> open
 - 2026-12-08 How a runtime learns the bindings the binding manager realized for it: the realization writes the
   runtime configurations before it binds the flows (sequence 19.2, step 6), and a Binding's realization
   (status.realized: the stream, the endpoint or the subscription, Annex A.4) reaches no runtime, which holds no
@@ -1764,6 +1794,21 @@
   window that ends with the trigger's latest event, by the time each event names, and takes the lowest state of
   the thresholds that hold together; divergence stays the evaluation's, lowering the copy by a record (source:
   implementation) [carries out: the owner's approval of 2026-12-08, Section 15.5 and [FW] 9.4]
+- 2026-12-09 The gate runner's call is FlowService.GateCheck: the request names the instance, the generation,
+  the check (liveObservation, model, controller, verification, rollback, conflict, feedback, dryRun), the
+  deadline (the configuration's timeouts.gateCheck), the gate's run trc-<32 hex> and the gate's trace, whose
+  trace identity is the run's; the answer is passed or failed, the runtime's evidence, the check's code where it
+  failed and its time. The runner asks the Monitoring System for live observation and the dry run, each
+  capability's runtime for the model, the Actuator for the controller, the verification path, the rollback and
+  the feedback route, and the Decision Engine for the conflict binding; it runs the authority check itself (the
+  copy admitted but not active, its control scope the grant's with no held parameter inside, a ceiling at or
+  above monitoring only), stops at the first check that fails, and gives a check failed by a silent or
+  unreachable runtime, or answered with a code of another family, the check's code. A gate that passes takes the
+  outcome its ceiling bounds ([FW] 9.3.2); a failed one leaves the copy admitted but not active. The outcome goes
+  into the AgentInstance's status gate and onto the agent's topic as ActivationGateResult, under the idempotency
+  key <instance>/<generation>/<domain>/gate-<run>; the endpoint on the bus runs the gate once a realization it
+  answered completes (source: implementation) [carries out: the owner's approval of 2026-12-08, Sections 15.4
+  and 19.2]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1797,9 +1842,11 @@
   site's sides of them are built; the steps of AgentInstantiationStatus and the confirmation of AgentTermination
   take their forms from schemas/bus
 - schemas/bus/*.schema.json: the base message of [IDMO-RI], the envelope of Annex A.3, and the payloads of
-  AgentInstantiationRequest, AgentInstantiationStatus, AgentTermination, AuthorityRecord and
-  AuthorityStateChange, with their subjects unity6g.bus.<type> at 1.0.0, until the bus's schema registry
+  ActivationGateResult, AgentInstantiationRequest, AgentInstantiationStatus, AgentTermination, AuthorityRecord
+  and AuthorityStateChange, with their subjects unity6g.bus.<type> at 1.0.0, until the bus's schema registry
   publishes them
+- FlowService.GateCheck (proto/u6g/binding/v1/binding.proto) and its request and answer, until the
+  specification gives the gate runner's call its form
 - The form of the authority record (services/agenthost/u6g_agenthost/copies.py), until the specification gives
   it
 - schemas/agenthost/agenthost-config.schema.json and schemas/agenthost/placement.schema.json: the agent host's

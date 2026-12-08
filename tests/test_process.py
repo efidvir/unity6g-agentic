@@ -166,7 +166,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "sweepInterval": "PT60S",
             "liveness": f"http://127.0.0.1:{free_port()}/healthz",
         },
-        "timeouts": {"ready": "PT60S", "probe": "PT5S", "settle": "PT30S"},
+        "timeouts": {"ready": "PT60S", "probe": "PT5S", "settle": "PT30S", "gateCheck": "PT120S"},
     }
 
 

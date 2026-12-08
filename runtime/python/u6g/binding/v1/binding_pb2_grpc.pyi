@@ -3,9 +3,9 @@
 isort:skip_file
 proto/u6g/binding/v1/binding.proto
 Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
-the Actuator's read-back (Section 9.6). The streams of the flows (Observations, Insights, Feedback) and the
-calls Intent and Probe follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a
-design note settles it.
+the Actuator's read-back (Section 9.6) and the call each runtime serves the gate runner of the agent host
+(Section 15.4). The streams of the flows (Observations, Insights, Feedback) and the calls Intent and Probe
+follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a design note settles it.
 """
 
 from collections import abc as _abc
@@ -43,6 +43,12 @@ class FlowServiceStub:
     verification by observation, its read-back and its preconditions. Each reading is published as an
     observation, the evidence the Data Continuum keeps.
     """
+    GateCheck: _grpc.UnaryUnaryMultiCallable[_binding_pb2.GateCheckRequest, _binding_pb2.GateCheckResponse]
+    """The gate runner of the agent host asks the runtime to run one check of the activation gate within the
+    deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
+    where it failed, the check's reason code. The Actuator stays inhibited while the copy is
+    admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
+    """
 
 @_typing.type_check_only
 class FlowServiceAsyncStub(FlowServiceStub):
@@ -53,6 +59,12 @@ class FlowServiceAsyncStub(FlowServiceStub):
     """The Monitoring System reads metrics of one managed object through its sources, for the Actuator's
     verification by observation, its read-back and its preconditions. Each reading is published as an
     observation, the evidence the Data Continuum keeps.
+    """
+    GateCheck: _aio.UnaryUnaryMultiCallable[_binding_pb2.GateCheckRequest, _binding_pb2.GateCheckResponse]  # type: ignore[assignment]
+    """The gate runner of the agent host asks the runtime to run one check of the activation gate within the
+    deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
+    where it failed, the check's reason code. The Actuator stays inhibited while the copy is
+    admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
     """
 
 class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -67,6 +79,18 @@ class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
         """The Monitoring System reads metrics of one managed object through its sources, for the Actuator's
         verification by observation, its read-back and its preconditions. Each reading is published as an
         observation, the evidence the Data Continuum keeps.
+        """
+
+    @_abc_1.abstractmethod
+    def GateCheck(
+        self,
+        request: _binding_pb2.GateCheckRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_binding_pb2.GateCheckResponse, _abc.Awaitable[_binding_pb2.GateCheckResponse]]:
+        """The gate runner of the agent host asks the runtime to run one check of the activation gate within the
+        deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
+        where it failed, the check's reason code. The Actuator stays inhibited while the copy is
+        admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
         """
 
 def add_FlowServiceServicer_to_server(servicer: FlowServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

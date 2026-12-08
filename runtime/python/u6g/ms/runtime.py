@@ -631,7 +631,8 @@ class MonitoringRuntime:
 
 class FlowServicer(binding_pb2_grpc.FlowServiceServicer):
     """The FlowService of a Monitoring System: VerifyRead for the Actuator of its own instance and
-    generation."""
+    generation. GateCheck answers UNIMPLEMENTED until the runtime runs its checks of the activation gate
+    (Section 15.4): the gate runner then fails the check, and the agent stays admitted but not active."""
 
     def __init__(self, runtime: MonitoringRuntime) -> None:
         self._runtime = runtime
@@ -666,6 +667,14 @@ class FlowServicer(binding_pb2_grpc.FlowServiceServicer):
             if isinstance(reading, semantic_pb2.Observation):
                 readings.append(reading)
         return binding_pb2.VerifyReadResponse(readings=readings, missing=missing)
+
+    async def GateCheck(
+        self,
+        request: binding_pb2.GateCheckRequest,
+        context: grpc.aio.ServicerContext[binding_pb2.GateCheckRequest, binding_pb2.GateCheckResponse],
+    ) -> binding_pb2.GateCheckResponse:
+        message = f"the Monitoring System runs no check {request.check!r} of the activation gate yet"
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, message)
 
 
 __all__ = [

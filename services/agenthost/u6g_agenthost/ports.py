@@ -12,6 +12,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from u6g.binding.v1 import binding_pb2
+from u6g.names import InstanceName
+
 from u6g_agenthost.configuration import Placement
 
 
@@ -159,6 +162,23 @@ class Reports(Protocol):
     async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
         """AuthorityStateChange on the agent's topic, and the authority record to the registry (Section
         19)."""
+        ...
+
+    async def gate_result(self, instance: str, generation: int, result: Mapping[str, Any]) -> None:
+        """ActivationGateResult on the agent's topic, to the instantiation's requester (Section 19.2, step
+        7)."""
+        ...
+
+
+class Runtimes(Protocol):
+    """The capability runtimes of the instances the agent host holds, as the gate runner reaches them: a call
+    on each runtime's flow port, FlowService.GateCheck (Section 15.4)."""
+
+    async def gate_check(
+        self, instance: InstanceName, capability: str, request: binding_pb2.GateCheckRequest, within: float
+    ) -> binding_pb2.GateCheckResponse:
+        """The runtime's answer to one check; TimeoutError where it gives none within the time given, and
+        ConnectionError where it cannot be reached."""
         ...
 
 

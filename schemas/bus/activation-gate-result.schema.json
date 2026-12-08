@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 15.4 and 17.6 of the specification name the content; its form stands in until the bus's schema subjects are published.",
+  "title": "ActivationGateResult",
+  "description": "The payload of ActivationGateResult on the agent's topic (specification Sections 15.4, 17.6 and 19.2), from the DMO once the activation gate ran: each check run, in order, with its evidence and, where it failed, its reason code; the gate's outcome and the authority state it sets, which the admitting AI/ML domain's registry decides by a signed record (AuthorityRecord). The instance and the generation are the envelope's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "gate",
+    "checks",
+    "outcome",
+    "state",
+    "at"
+  ],
+  "properties": {
+    "gate": {
+      "description": "The gate's run, trc-…, which names its evidence and its trace.",
+      "type": "string",
+      "pattern": "^trc-[0-9a-f]{32}$"
+    },
+    "checks": {
+      "description": "Each check run, in the order of Section 15.4; a gate stops at its first failed check.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/GateCheckResult"
+      }
+    },
+    "outcome": {
+      "description": "full, restricted, advisory or observationOnly, as the ceiling bounds the gate's outcome ([FW] 9.3.2); failed where a check failed.",
+      "enum": [
+        "full",
+        "restricted",
+        "advisory",
+        "observationOnly",
+        "failed"
+      ]
+    },
+    "state": {
+      "description": "The authority state the outcome sets: closedLoopFull, closedLoopReduced, advisory or monitoringOnly, and admittedNotActive where the gate failed.",
+      "enum": [
+        "admittedNotActive",
+        "monitoringOnly",
+        "advisory",
+        "closedLoopReduced",
+        "closedLoopFull"
+      ]
+    },
+    "failedCheck": {
+      "description": "The check that failed; present where the outcome is failed.",
+      "$ref": "#/$defs/GateCheckName"
+    },
+    "at": {
+      "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+    }
+  },
+  "$defs": {
+    "GateCheckName": {
+      "description": "A check of the activation gate (Section 15.4).",
+      "enum": [
+        "liveObservation",
+        "model",
+        "authority",
+        "controller",
+        "verification",
+        "rollback",
+        "conflict",
+        "feedback",
+        "dryRun"
+      ]
+    },
+    "GateCheckResult": {
+      "description": "One check as it ran: in one capability's runtime, or in the agent host itself where no capability is named.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "check",
+        "passed",
+        "at"
+      ],
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/GateCheckName"
+        },
+        "capability": {
+          "description": "The capability whose runtime ran the check.",
+          "enum": [
+            "ms",
+            "ae",
+            "de",
+            "act"
+          ]
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "reasonCode": {
+          "description": "The check's reason code, where it failed.",
+          "type": "string",
+          "pattern": "^GATE-[A-Z]+(-[A-Z]+)*$"
+        },
+        "evidence": {
+          "description": "What the check found.",
+          "type": "object"
+        },
+        "at": {
+          "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+        }
+      }
+    }
+  }
+}

@@ -4,8 +4,11 @@ instance left behind can be listed, and each change it makes passes a shared pla
 change can be made to fail."""
 
 import copy
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
+
+from u6g.binding.v1 import binding_pb2
+from u6g.names import InstanceName
 
 from u6g_agenthost.configuration import Placement
 from u6g_agenthost.ports import Achievable, Conflict, NotReady
@@ -231,6 +234,38 @@ class MemoryReports:
 
     async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
         self.events.append(("authorityChanged", instance, generation, dict(change)))
+
+    async def gate_result(self, instance: str, generation: int, result: Mapping[str, Any]) -> None:
+        self.events.append(("gateResult", instance, generation, copy.deepcopy(dict(result))))
+
+
+class MemoryRuntimes:
+    """The capability runtimes as the gate runner reaches them: each check passes with the evidence of the
+    stand-in, unless the check of a capability is set to fail with its reason code, or to stay silent; every
+    request is kept, in order."""
+
+    def __init__(
+        self,
+        clock: Callable[[], float],
+        failing: Mapping[tuple[str, str], str] | None = None,
+        silent: set[tuple[str, str]] | None = None,
+    ) -> None:
+        self.clock = clock
+        self.failing = dict(failing or {})
+        self.silent = set(silent or ())
+        self.asked: list[tuple[str, str, binding_pb2.GateCheckRequest]] = []
+
+    async def gate_check(
+        self, instance: InstanceName, capability: str, request: binding_pb2.GateCheckRequest, within: float
+    ) -> binding_pb2.GateCheckResponse:
+        self.asked.append((str(instance), capability, request))
+        if (capability, request.check) in self.silent:
+            raise TimeoutError(f"the {capability} runtime of {instance} gave no answer within {within:g} s")
+        failure = self.failing.get((capability, request.check))
+        response = binding_pb2.GateCheckResponse(passed=failure is None, reason_code=failure or "")
+        response.evidence.update({"runtime": capability, "check": request.check, "standIn": True})
+        response.at.FromNanoseconds(round(self.clock() * 1e9))
+        return response
 
 
 class MemoryDescriptors:

@@ -63,6 +63,7 @@ from u6g_agenthost.copies import Copies
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.feasibility import Facts
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
+from u6g_agenthost.gate import FlowRuntimes, GateRunner, service_address
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces, connection
 from u6g_agenthost.lifecycle import AnsweredPlacements, Answers, BusReports, Lifecycle
 from u6g_agenthost.memory import (
@@ -75,7 +76,7 @@ from u6g_agenthost.memory import (
     MemoryServices,
     MemoryTransactions,
 )
-from u6g_agenthost.objects import Platform
+from u6g_agenthost.objects import RUNTIME_PORT, Platform
 from u6g_agenthost.operator import AgentHost
 from u6g_agenthost.ports import Achievable, Bus, Descriptors
 from u6g_agenthost.realization import Host, Timeouts
@@ -436,7 +437,17 @@ async def build(
         mediation=duration_seconds(config.site.mediation),
     )
     placements = systems.placements or AnsweredPlacements(reports.answers)
-    lifecycle = Lifecycle(agent_host, reports, systems.descriptors, placements, facts)
+    runtimes = FlowRuntimes(service_address(site.namespace, RUNTIME_PORT), config.authority.tls)
+    gate = GateRunner(
+        cluster,
+        site.namespace,
+        copies,
+        runtimes,
+        reports,
+        clock,
+        duration_seconds(config.timeouts.gate_check),
+    )
+    lifecycle = Lifecycle(agent_host, reports, systems.descriptors, placements, facts, gate)
     forward.to = lifecycle.received
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, cluster, site.namespace, clock)

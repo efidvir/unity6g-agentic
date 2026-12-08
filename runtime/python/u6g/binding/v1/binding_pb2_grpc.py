@@ -40,6 +40,11 @@ class FlowServiceStub:
                 request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadRequest.SerializeToString,
                 response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadResponse.FromString,
                 _registered_method=True)
+        self.GateCheck = channel.unary_unary(
+                '/u6g.binding.v1.FlowService/GateCheck',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckResponse.FromString,
+                _registered_method=True)
 
 
 class FlowServiceServicer:
@@ -55,6 +60,16 @@ class FlowServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GateCheck(self, request, context):
+        """The gate runner of the agent host asks the runtime to run one check of the activation gate within the
+        deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
+        where it failed, the check's reason code. The Actuator stays inhibited while the copy is
+        admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_FlowServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -62,6 +77,11 @@ def add_FlowServiceServicer_to_server(servicer, server):
                     servicer.VerifyRead,
                     request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadRequest.FromString,
                     response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadResponse.SerializeToString,
+            ),
+            'GateCheck': grpc.unary_unary_rpc_method_handler(
+                    servicer.GateCheck,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -92,6 +112,33 @@ class FlowService:
             '/u6g.binding.v1.FlowService/VerifyRead',
             u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadRequest.SerializeToString,
             u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GateCheck(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/GateCheck',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckResponse.FromString,
             options,
             channel_credentials,
             insecure,

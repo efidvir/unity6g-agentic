@@ -23,21 +23,26 @@ _sym_db = _symbol_database.Default()
 
 
 from google.protobuf import duration_pb2 as google_dot_protobuf_dot_duration__pb2
+from google.protobuf import struct_pb2 as google_dot_protobuf_dot_struct__pb2
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
 from u6g.impl.v1 import semantic_pb2 as u6g_dot_impl_dot_v1_dot_semantic__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1cu6g/binding/v1/binding.proto\x12\x0eu6g.binding.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1au6g/impl/v1/semantic.proto\"\xda\x01\n\x11VerifyReadRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0e\n\x06target\x18\x03 \x01(\t\x12\x0f\n\x07metrics\x18\x04 \x03(\t\x12)\n\x05since\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12)\n\x06within\x18\x06 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x13\n\x0btransaction\x18\x07 \x01(\t\x12\x13\n\x0btraceparent\x18\x08 \x01(\t\"Q\n\x12VerifyReadResponse\x12*\n\x08readings\x18\x01 \x03(\x0b\x32\x18.u6g.impl.v1.Observation\x12\x0f\n\x07missing\x18\x02 \x03(\t2b\n\x0b\x46lowService\x12S\n\nVerifyRead\x12!.u6g.binding.v1.VerifyReadRequest\x1a\".u6g.binding.v1.VerifyReadResponseb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1cu6g/binding/v1/binding.proto\x12\x0eu6g.binding.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1au6g/impl/v1/semantic.proto\"\xda\x01\n\x11VerifyReadRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0e\n\x06target\x18\x03 \x01(\t\x12\x0f\n\x07metrics\x18\x04 \x03(\t\x12)\n\x05since\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12)\n\x06within\x18\x06 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x13\n\x0btransaction\x18\x07 \x01(\t\x12\x13\n\x0btraceparent\x18\x08 \x01(\t\"Q\n\x12VerifyReadResponse\x12*\n\x08readings\x18\x01 \x03(\x0b\x32\x18.u6g.impl.v1.Observation\x12\x0f\n\x07missing\x18\x02 \x03(\t\"\x97\x01\n\x10GateCheckRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\r\n\x05\x63heck\x18\x03 \x01(\t\x12+\n\x08\x64\x65\x61\x64line\x18\x04 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0c\n\x04gate\x18\x05 \x01(\t\x12\x13\n\x0btraceparent\x18\x06 \x01(\t\"\x8b\x01\n\x11GateCheckResponse\x12\x0e\n\x06passed\x18\x01 \x01(\x08\x12\x13\n\x0breason_code\x18\x02 \x01(\t\x12)\n\x08\x65vidence\x18\x03 \x01(\x0b\x32\x17.google.protobuf.Struct\x12&\n\x02\x61t\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp2\xb4\x01\n\x0b\x46lowService\x12S\n\nVerifyRead\x12!.u6g.binding.v1.VerifyReadRequest\x1a\".u6g.binding.v1.VerifyReadResponse\x12P\n\tGateCheck\x12 .u6g.binding.v1.GateCheckRequest\x1a!.u6g.binding.v1.GateCheckResponseb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'u6g.binding.v1.binding_pb2', _globals)
 if not _descriptor._USE_C_DESCRIPTORS:
   DESCRIPTOR._loaded_options = None
-  _globals['_VERIFYREADREQUEST']._serialized_start=142
-  _globals['_VERIFYREADREQUEST']._serialized_end=360
-  _globals['_VERIFYREADRESPONSE']._serialized_start=362
-  _globals['_VERIFYREADRESPONSE']._serialized_end=443
-  _globals['_FLOWSERVICE']._serialized_start=445
-  _globals['_FLOWSERVICE']._serialized_end=543
+  _globals['_VERIFYREADREQUEST']._serialized_start=172
+  _globals['_VERIFYREADREQUEST']._serialized_end=390
+  _globals['_VERIFYREADRESPONSE']._serialized_start=392
+  _globals['_VERIFYREADRESPONSE']._serialized_end=473
+  _globals['_GATECHECKREQUEST']._serialized_start=476
+  _globals['_GATECHECKREQUEST']._serialized_end=627
+  _globals['_GATECHECKRESPONSE']._serialized_start=630
+  _globals['_GATECHECKRESPONSE']._serialized_end=769
+  _globals['_FLOWSERVICE']._serialized_start=772
+  _globals['_FLOWSERVICE']._serialized_end=952
 # @@protoc_insertion_point(module_scope)

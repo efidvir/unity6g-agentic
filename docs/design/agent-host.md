@@ -424,6 +424,54 @@ refused once the instance is `Terminating`; a change made meanwhile by another w
 their copies again when notified; and `test_fw_3_4_7_a_record_racing_a_termination_leaves_its_copy_suspended`,
 over generated interleavings of a record and a termination.
 
+## The activation gate (Section 15.4, sequence 19.2 step 7)
+
+`u6g_agenthost.gate.GateRunner` runs the gate of a generation that is `Gating` once its realization has
+answered, from the endpoint on the bus. It runs the nine checks of Section 15.4 in their order, each within the
+time the configuration gives (`timeouts.gateCheck`), and stops at the first that fails:
+
+| Check | Run by | Reason code of its failure |
+| --- | --- | --- |
+| `liveObservation` | the Monitoring System | `GATE-LIVE-OBSERVATION` |
+| `model` | each capability's runtime | `GATE-MODEL` |
+| `authority` | the agent host itself | `GATE-AUTHORITY` |
+| `controller` | the Actuator | `GATE-CONTROLLER` |
+| `verification` | the Actuator | `GATE-VERIFICATION` |
+| `rollback` | the Actuator | `GATE-ROLLBACK` |
+| `conflict` | the Decision Engine | `GATE-CONFLICT` |
+| `feedback` | the Actuator | `GATE-FEEDBACK` |
+| `dryRun` | the Monitoring System | `GATE-DRY-RUN` |
+
+A runtime's check is a call on its flow port, `FlowService.GateCheck` (`proto/u6g/binding/v1/binding.proto`), as
+the owner approved on 2026-12-08. The request names the instance, the generation, the check, the deadline, the
+gate's run `trc-<32 hex>` and the gate's trace, whose trace identity is the run's, so that the correlated dry
+run, begun at the Monitoring System, carries one trace. The answer is passed or failed, with the runtime's
+evidence and, where it failed, the check's code; a code of another family takes the check's, and a runtime
+that gives no answer in time, or cannot be reached, fails the check with its code. The runtimes are reached at
+the address their Services give them, `<resource name>-<capability>.<namespace>.svc:8443` (Annex B.3), over
+mutual TLS with the agent host's files, read at each call (`FlowRuntimes`). The authority check is the agent
+host's own: the copy admitted but not active, its control scope the grant's with no held parameter inside, and
+a ceiling at which the agent may take decisions.
+
+A gate whose checks all pass takes the outcome its ceiling bounds ([FW] 9.3.2): `full` at the closed loop with
+full authority, `restricted` at reduced authority, `advisory`, or `observationOnly` at monitoring only. A failed
+gate leaves the copy admitted but not active, with nothing partly enabled. The outcome is written into the
+AgentInstance's status (`gate`: outcome, time, evidence, failed check) and published as `ActivationGateResult`
+on the agent's topic, to the instantiation's requester (`schemas/bus/activation-gate-result.schema.json`):
+each check as it ran, the outcome, the authority state it sets and the failed check. The admitting AI/ML
+domain's registry then decides the first authority state, by a signed record (`AuthorityRecord`). The
+Monitoring System's flow port answers `GateCheck` with UNIMPLEMENTED until the runtimes run their checks, so a
+gate on a site fails at its first check, and the agent stays admitted but not active.
+
+The tests (`tests/test_gate.py`): the nine checks in order, the runtimes asked with one gate identity, one trace
+and the deadline, and the outcome full recorded and reported; the ceiling bounding the outcome; a failed check
+stopping the gate; a runtime silent past the deadline, or answering with another code, failing its check with
+the check's code; the authority check failing where a hold withdrew part of the scope; the refusals of a
+generation not held or not `Gating`; `test_fw_9_3_decisions_are_enabled_only_where_every_check_passed` over
+generated sets of failing and silent checks; and the flow port reached over gRPC, answering, answering too late
+and unreachable. `tests/test_lifecycle.py`: the reference agent realized from the bus, then its gate's result
+published on the agent's topic and validated against its schema.
+
 ## Requests from the bus (Sections 14.1, 17.6 and 19)
 
 The agent host takes the requests to start and stop an agent from the service-based management bus, on the
@@ -462,7 +510,7 @@ setting apart from the site's domain name):
 
 | Request | On | What the agent host does |
 | --- | --- | --- |
-| `AgentInstantiationRequest`, from the AI/ML domain whose registry signed the grant, or the IDMO | the domain's down topic | the descriptor fetched by its digest (`Descriptors`), the placement the feasibility answer fixed (`Placements`), then `AgentHost.realize`; each step reported as `AgentInstantiationStatus` on the agent's topic, the two before it opened once it has, then the resolved configuration; an instantiation that ends without an instance, its topic closed with everything else, answered on the domain's up topic with its diagnosis |
+| `AgentInstantiationRequest`, from the AI/ML domain whose registry signed the grant, or the IDMO | the domain's down topic | the descriptor fetched by its digest (`Descriptors`), the placement the feasibility answer fixed (`Placements`), then `AgentHost.realize`; each step reported as `AgentInstantiationStatus` on the agent's topic, the two before it opened once it has, then the resolved configuration; then the activation gate, its result published as `ActivationGateResult` (The activation gate, below); an instantiation that ends without an instance, its topic closed with everything else, answered on the domain's up topic with its diagnosis |
 | `AgentFeasibilityRequest`, from one of the domain's AI/ML domains or the IDMO | the domain's down topic | the descriptor fetched by its digest, then the answer `u6g_agenthost.feasibility` computes from it, the values, the catalog and the site's facts; `AgentFeasibilityResponse` on the domain's up topic, with the placement it fixes for the instance's generation where the agent is feasible |
 | `AgentTermination` with its cause, from the instantiation's requester or the agent's owning AI/ML domain | the agent's topic | `AgentHost.terminate`; the copy's suspension published as `AuthorityStateChange`; the answer `AgentTermination` with the domain's confirmation of deactivation, the transactions left unresolved and whether every entry closed; then the AgentInstance goes, and the operator finishes what the termination left |
 | `AuthorityRecord`, from the registry of the AI/ML domain that admitted the instance (its grant's registry, by its identifier at the IDMO), its payload `{record}`, the record's compact JWS | the agent's topic | `Copies.apply_record` (Sections 15.2 and 16.2): the record's instance and generation those of the envelope and of the topic, then its signature, issuer, `seq` and state checked by the copy; a change published as `AuthorityStateChange`. Nothing answers a record: the same record again, as a redelivery brings it, changes nothing, and a record that does not hold changes nothing and is logged with every reason, the registry reading the copy's state from its changes |
@@ -666,4 +714,5 @@ and DMO sides of the ports, and the agents' topics' access rules on the bus; the
 its container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
 policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
 rest of item 1.10: the holds' resources and their reach across the instances, the runtimes' events sent on
-ReportEvent by the process that hosts a runtime, the approval service and the gate's nine checks.
+ReportEvent by the process that hosts a runtime, the approval service, the runtimes' sides of the gate's checks,
+and the gate run again when its cause changes.
