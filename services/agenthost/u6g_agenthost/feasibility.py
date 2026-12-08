@@ -20,10 +20,10 @@ domain's facts, and the placement it fixes for the instantiation of the generati
   where the class policy accepts a lower class, the class whose range holds the latency, with the latency as
   the budget; else the agent is refused. A real-time agent's every action type is authorized by an envelope or
   a policy and verified later.
-- The fixed placement: each term scaled by the effective budget over the loop's latency, so that each
-  capability's deadline is at least its declared latency and the loop's terms fill the budget. The runtime
-  configuration of each capability is resolved with it, so that a domain fact the realization needs (a source,
-  a catalog entry) refuses the agent here, at feasibility.
+- The fixed placement: each pod's tier, and each term scaled by the effective budget over the loop's latency,
+  so that each capability's deadline is at least its declared latency and the loop's terms fill the budget.
+  The runtime configuration of each capability is resolved with it, so that a domain fact the realization
+  needs (a source, a catalog entry) refuses the agent here, at feasibility.
 
 Every problem found is in the diagnosis, each with the reason code ADM-FEASIBILITY."""
 
@@ -258,6 +258,7 @@ def answer(
         mediation_deadline=seconds(facts.mediation * scale),
         transport={flow: seconds(binding["latencyP99"] * scale) for flow, binding in bindings.items()},
         budget=seconds(effective_budget),
+        tiers={capability: pod["tier"] for pod in pods for capability in pod["capabilities"]},
     )
     if "scope" not in values:
         found.problem("the values bound at instantiation hold no scope")
@@ -298,6 +299,7 @@ def answer(
             fixed={
                 "latencyClass": fixed.latency_class,
                 "budget": fixed.budget,
+                "tiers": dict(fixed.tiers),
                 "deadlines": dict(fixed.deadlines),
                 "mediationDeadline": fixed.mediation_deadline,
                 "transport": dict(fixed.transport),
@@ -319,4 +321,5 @@ def placement_of(response: AgentFeasibilityResponse) -> Placement | None:
         mediation_deadline=str(fixed.mediation_deadline),
         transport={str(f): str(d) for f, d in fixed.transport.items()},
         budget=str(fixed.budget),
+        tiers={str(c): str(t) for c, t in fixed.tiers.items()},
     )

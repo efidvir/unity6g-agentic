@@ -68,6 +68,10 @@ class FeasibilityFixed(BaseModel):
     )
     latency_class: Annotated[defs_schema.LatencyClass, Field(alias='latencyClass')]
     budget: defs_schema.Duration
+    tiers: dict[defs_schema.Capability, defs_schema.Name]
+    """
+    Each capability's tier, by the capability: the tier the pod that holds it runs at.
+    """
     deadlines: dict[defs_schema.Capability, defs_schema.Duration]
     mediation_deadline: Annotated[
         defs_schema.Duration, Field(alias='mediationDeadline')

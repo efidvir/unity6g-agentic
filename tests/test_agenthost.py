@@ -71,6 +71,7 @@ PLACEMENT = Placement(
     "PT0.5S",
     {"obs-links": "PT0.05S", "ins-forecast": "PT0.1S", "int-actions": "PT0.1S", "out-feedback": "PT0.1S"},
     "PT5S",
+    {"ms": "edge", "ae": "edge", "de": "regional", "act": "regional"},
 )
 MS_SOURCES = {
     "transport/metric/modulation@1.0.0": ("sdn-device-state", "sdn-telemetry"),

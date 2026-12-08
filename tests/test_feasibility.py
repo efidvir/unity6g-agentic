@@ -78,6 +78,7 @@ def test_the_reference_agent_is_feasible_at_a_lowered_budget_of_its_class() -> N
         assert terms["mediation"] == "PT0.05S" and terms["verification"] == "PT10S"
     assert found["assignment"] == {"latencyClass": "nonRealTime", "budget": seconds(loop), "lowered": True}
     assert found["fixed"]["deadlines"] == {"ms": "PT0.2S", "ae": "PT0.4S", "de": "PT0.2S", "act": "PT2S"}
+    assert found["fixed"]["tiers"] == {"ms": "edge", "ae": "edge", "de": "regional", "act": "regional"}
     AgentHostPlacement.model_validate(found["fixed"])
     assert fixed == placement_of(response) and fixed is not None and fixed.latency_class == "nonRealTime"
 

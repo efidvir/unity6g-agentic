@@ -79,6 +79,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
     placement = {
         "latencyClass": PLACEMENT.latency_class,
         "budget": PLACEMENT.budget,
+        "tiers": dict(PLACEMENT.tiers),
         "deadlines": dict(PLACEMENT.deadlines),
         "mediationDeadline": PLACEMENT.mediation_deadline,
         "transport": dict(PLACEMENT.transport),

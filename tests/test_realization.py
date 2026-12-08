@@ -358,8 +358,12 @@ def test_the_pods_hold_what_section_22_and_annex_b3_ask() -> None:
         assert service["ports"] == [{"name": "flows", "port": 8443, "targetPort": port, "protocol": "TCP"}]
     alone = by_kind(w, "Deployment")[f"{RESOURCE}-de"]["spec"]["template"]["spec"]
     assert all(v["name"] != "flows" for v in alone["volumes"])
-    tiers = pod["affinity"]["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]
-    assert tiers["nodeSelectorTerms"][0]["matchExpressions"][0]["values"] == ["edge", "regional"]
+    for name, tier in (("ms-ae", "edge"), ("de", "regional"), ("act", "regional")):
+        pinned = by_kind(w, "Deployment")[f"{RESOURCE}-{name}"]["spec"]["template"]["spec"]["affinity"]
+        terms = pinned["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
+        assert terms == [
+            {"matchExpressions": [{"key": PLATFORM.tier_label, "operator": "In", "values": [tier]}]}
+        ]
     capability = found(w, "Capability", f"{RESOURCE}-de")["spec"]
     assert capability["logicState"] == "retained" and capability["deadline"] == "PT2S"
     assert capability["images"]["logic"] == CONFIGS["de"]["logic"]["image"]
@@ -647,6 +651,30 @@ def test_fw_3_8_a_lowered_class_is_a_warning_of_the_resolved_configuration() -> 
                 realize(w.host, replace(REQUEST, descriptor=descriptor, grant=signed, placement=placement))
             )
         assert raised.value.diagnosis == [expected]
+        assert w.faults.count == 0 and held(w) == NOTHING
+
+
+def test_each_pod_runs_at_the_tier_its_placement_gives_it_or_nothing_is_created() -> None:
+    """The pods run where the feasibility answer found the latencies the placement allots: the one tier the
+    placement gives a pod's capabilities, a tier each of them allows."""
+    for tiers, expected in (
+        (
+            {"ms": "edge", "ae": "regional", "de": "regional", "act": "regional"},
+            ["the placement puts the pod ms-ae at edge and regional"],
+        ),
+        (
+            {"ms": "edge", "ae": "edge", "de": "edge", "act": "regional", "twin": "central"},
+            [
+                "the placement gives a tier to twin, which the agent does not realize",
+                "the placement puts the pod de at edge, which de does not allow",
+            ],
+        ),
+        ({"ms": "edge", "ae": "edge", "de": "regional"}, ["the placement gives act no tier"]),
+    ):
+        w = world()
+        with pytest.raises(RealizationFailed) as raised:
+            asyncio.run(realize(w.host, replace(REQUEST, placement=replace(PLACEMENT, tiers=tiers))))
+        assert raised.value.diagnosis == expected
         assert w.faults.count == 0 and held(w) == NOTHING
 
 

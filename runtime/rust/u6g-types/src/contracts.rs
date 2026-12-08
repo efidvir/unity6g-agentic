@@ -2028,7 +2028,7 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostOperatorLiveness {
             })
     }
 }
-///The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class and loop budget, each capability's deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.
+///The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class and loop budget, each capability's tier and deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHostPlacement {
@@ -2040,6 +2040,8 @@ pub struct AgentHostPlacement {
     pub latency_class: LatencyClass,
     #[serde(rename = "mediationDeadline")]
     pub mediation_deadline: Duration,
+    ///Each capability's tier, by the capability: the tier the pod that holds it runs at.
+    pub tiers: ::std::collections::HashMap<Capability, Name>,
     ///The latency each declared flow may take, by the flow's identity.
     pub transport: ::std::collections::HashMap<Name, Duration>,
 }
@@ -8507,6 +8509,8 @@ pub struct FeasibilityFixed {
     pub latency_class: LatencyClass,
     #[serde(rename = "mediationDeadline")]
     pub mediation_deadline: Duration,
+    ///Each capability's tier, by the capability: the tier the pod that holds it runs at.
+    pub tiers: ::std::collections::HashMap<Capability, Name>,
     pub transport: ::std::collections::HashMap<Name, Duration>,
 }
 ///The terms of the effective loop latency ([FW] 3.8): the capabilities' declared latencies, the transport of each binding on the loop's path, the runtimes' overhead per cycle, and the mediation and verification of each action type, with each action type's loop latency and the largest of them.

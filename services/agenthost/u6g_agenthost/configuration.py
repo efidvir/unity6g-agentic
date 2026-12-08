@@ -116,6 +116,9 @@ class Placement:
     budget: str
     """The effective loop budget: the declared one, or the loop latency where the class was lowered ([FW]
     3.8)."""
+    tiers: Mapping[str, str]
+    """Each capability's tier, by the capability: the tier the pod that holds it runs at, where the latencies
+    the placement allots were found."""
 
 
 class ResolutionError(ValueError):

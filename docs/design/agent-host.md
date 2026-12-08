@@ -117,15 +117,16 @@ them until the replay records each metric under the source the catalog names.
 `u6g_agenthost.realization.realize(host, request)` realizes one generation of a local agent. The request is
 AgentInstantiationRequest as the agent host acts on it: the admitted descriptor by digest, the grant and the
 values bound at instantiation, with the placement the domain's feasibility answer fixed: the grant's effective
-latency class, each capability's deadline, the mediation deadline, and the latency each declared flow may take
-(`Placement.transport`), the demand its binding meets.
+latency class, each capability's tier and deadline, the mediation deadline, and the latency each declared flow
+may take (`Placement.transport`), the demand its binding meets.
 
 Nothing is created before every check passes, and every problem is reported at once: the descriptor's content
 hash; the grant; the runtime configuration of every capability (above); the pods; the flows, each joining two
-capabilities the agent realizes and allotted its latency; the placement's class and budget, the declared ones or
-a lower class the class policy accepts ([FW] 3.8); no realization of the instance in place already; and no
-AgentInstance of the instance being removed (its deletion is under way, and the instance is realized again once
-it is gone). Then each step creates what it names and reports its progress (AgentInstantiationStatus):
+capabilities the agent realizes and allotted its latency; each pod at the one tier the placement gives its
+capabilities, a tier each of them allows; the placement's class and budget, the declared ones or a lower class
+the class policy accepts ([FW] 3.8); no realization of the instance in place already; and no AgentInstance of
+the instance being removed (its deletion is under way, and the instance is realized again once it is gone). Then
+each step creates what it names and reports its progress (AgentInstantiationStatus):
 
 | Step | What it creates |
 | --- | --- |
@@ -172,7 +173,9 @@ for each of its capabilities, a runtime container and a logic container (Section
   path; a read-only root file system, every Linux capability dropped, a non-root user, and the site's seccomp
   profile refusing sockets of the Internet families;
 - the pod: no service account token mounted, the restricted profile's security context, the gVisor runtime
-  class where the trust domain asks for it, and the nodes of the tiers its capabilities share.
+  class where the trust domain asks for it, and the nodes of the one tier the placement gives its capabilities
+  (by the node label the configuration's `platform.tierLabel` names), where the feasibility answer found the
+  latencies the placement allots.
 
 The runtimes of one pod share a volume for the local bindings between them. Each serves its flows on a port of
 its own, 8443 and the next ones, given as `U6G_PORT` (a change request to Annex B.3), and its Service maps
@@ -573,14 +576,16 @@ assignment:
 | bindings | each declared flow on the first kind the descriptor permits that the site achieves at its rate, freshness and delivery, with the latency the site gives for the kind (`systems.links`) |
 | loop latency | the capabilities' declared latencies, the bindings on the loop's path (its observation, insight and intent flows), the runtimes' overhead per cycle (`platform.overhead`), and per action type its mediation (the fabric's verdict latency, `site.mediation`, where the action is mediated; none under an envelope or a policy) and its verification (the catalog's typical latency of the declared method within the transaction, the declared timeout where the catalog gives none, none where deferred); the largest over the action types |
 | class | the declared class and budget where the loop latency lies within the budget; else, where the class policy is `acceptLower`, the class whose range holds the latency with the latency as the budget, `lowered`; else a refusal. A real-time agent's every action type is authorized by an envelope or a policy and verified later |
-| fixed placement | the effective class and budget, and each term scaled by the budget over the loop latency: each capability's deadline at least its declared latency, the mediation deadline, and each flow's latency, the loop's terms filling the budget |
+| fixed placement | the effective class and budget, each pod's tier, and each term scaled by the budget over the loop latency: each capability's deadline at least its declared latency, the mediation deadline, and each flow's latency, the loop's terms filling the budget |
 
 The domain's facts that the resolution of the runtime configurations needs (each source kind's source, the
 catalog's entries) are checked at feasibility too, by resolving them with the fixed placement. Every problem is
 in the diagnosis with the reason code ADM-FEASIBILITY, and a refused agent gets no fixed placement. The
 placement carries the effective budget, against which the realization checks the deadlines, since a lowered
 class's budget lies beyond the declared one; the realization records the lowering as a warning in the resolved
-configuration, and refuses a placement faster than the declared class or lowered against the class policy.
+configuration, and refuses a placement faster than the declared class or lowered against the class policy. Each
+pod runs at the tier the answer proposed for it, where the latencies the placement allots were found: its
+Deployment's node affinity names that tier alone.
 
 The reference agent's loop takes 12.87 s with its in-transaction verification by its Monitoring System (the
 catalog's typical latency, 10 s), beyond its declared budget of 5 s: its policy accepts a lower class, so it is
@@ -594,16 +599,17 @@ given the same message, and the instantiation realized with the placement the an
 warning; a request from a domain that is none of the domain's AI/ML domains refused, and an instantiation
 without a fixed placement refused. `tests/test_realization.py`:
 `test_fw_3_8_a_lowered_class_is_a_warning_of_the_resolved_configuration`, the lowering kept as a warning, and
-refused where the class policy keeps the declared class or the placement is faster than it.
+refused where the class policy keeps the declared class or the placement is faster than it;
+`test_each_pod_runs_at_the_tier_its_placement_gives_it_or_nothing_is_created`, a pod given two tiers, a tier one
+of its capabilities does not allow, or none, refused before anything is created.
 
 ## What follows
 
-The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the
-realization pinning each pod to the tier the feasibility answer proposed, other placements tried before the
-class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao and DMO sides of the ports,
-the OCI registry's among them, the agents' topics' access rules on the bus, and the bus's clients reading
-renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process that hosts a runtime in its
-container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
-policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
-rest of item 1.10: the holds' resources and their reach across the instances, the demotion engine on the events
-and its thresholds, the approval service and the gate's nine checks.
+The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
+placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
+and DMO sides of the ports, the OCI registry's among them, the agents' topics' access rules on the bus, and the
+bus's clients reading renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process that
+hosts a runtime in its container, reading what the pod gives it; the publication of observations on the domain's
+topic in the pod's policies; the audit chain's records of each procedure; the check of a realization on the
+lab's cluster; and the rest of item 1.10: the holds' resources and their reach across the instances, the
+demotion engine on the events and its thresholds, the approval service and the gate's nine checks.
