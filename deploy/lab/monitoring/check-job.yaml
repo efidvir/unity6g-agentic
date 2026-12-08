@@ -6,7 +6,9 @@
 # The setup, the removals and the last look on the northbound interface take up to 60 s each, the other requests
 # up to --timeout; the waits add up to about 620 s where every request takes its whole time, within the deadline.
 # At the deadline Kubernetes sends SIGTERM: the check ends its checks and removes its objects and KPIs within the
-# grace period, about 100 s at the longest, before SIGKILL.
+# grace period, before SIGKILL. Its teardown takes about 400 s at the longest: three removals and two lists of up
+# to 60 s each, two sampling periods, then the KPIs' list, the deletion of each of the check's KPIs (eight where
+# the first session's four stayed) and the list again, each of up to --timeout.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -20,7 +22,7 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 150
+      terminationGracePeriodSeconds: 420
       containers:
         - name: check
           image: u6g.local/faultproxy:IMAGE_TAG

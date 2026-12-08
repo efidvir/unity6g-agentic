@@ -1,7 +1,9 @@
 # The lab check of the Monitoring System's publisher on the Data Continuum (stream_check.py), run once from
 # u6g-lab in the image of the fault proxy. IMAGE_TAG is replaced before applying; the log of the Job's pod holds
 # one line per check and a summary. Its waits: 30 s for the stream layer's port, 40 s for the topic, 30 s for each
-# start and stop of a Kafka client and 30 s for the records, within the deadline.
+# start and stop of a Kafka client and 30 s for the records, within the deadline. At the deadline Kubernetes sends
+# SIGTERM: the check ends its checks, stops its two clients within the grace period, 60 s at the longest, and
+# prints its summary before SIGKILL.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -15,6 +17,7 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 90
       containers:
         - name: check
           image: u6g.local/faultproxy:IMAGE_TAG
