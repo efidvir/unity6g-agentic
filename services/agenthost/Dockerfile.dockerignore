@@ -1,0 +1,10 @@
+# The build context of services/agenthost/Dockerfile: only what it copies (BuildKit reads this file for that
+# Dockerfile alone).
+*
+!services/agenthost
+!runtime/python
+!adapters/idmo
+!services/catalog
+!catalog
+**/__pycache__
+**/*.pyc

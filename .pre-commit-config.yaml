@@ -17,6 +17,7 @@ repos:
         args: [--maxkb=500]
       - id: check-yaml
         args: [--allow-multiple-documents]
+        exclude: ^deploy/charts/[^/]+/templates/  # Helm's templates, which the chart's test renders
       - id: check-toml
       - id: check-merge-conflict
       - id: pretty-format-json

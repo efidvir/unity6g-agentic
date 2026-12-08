@@ -1,0 +1,101 @@
+{{- /*
+One pod: Kopf runs standalone, with no peering, so a second replica would handle the same events. Recreate
+stops the old pod before the new one starts, and the configuration's checksum starts a new pod when it
+changes.
+*/}}
+{{- include "agenthost.checks" . }}
+{{- $liveness := urlParse .Values.config.operator.liveness }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agenthost.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "agenthost.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "agenthost.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ toYaml .Values.config | sha256sum | quote }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if hasKey .Values "nodeSelector" }}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: agenthost
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["run", "--config", {{ include "agenthost.configFile" . | quote }}]
+          ports:
+            - name: authority
+              containerPort: {{ include "agenthost.port" .Values.config.authority.listen }}
+              protocol: TCP
+            - name: liveness
+              containerPort: {{ include "agenthost.port" $liveness.host }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: {{ $liveness.path | quote }}
+              port: liveness
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            tcpSocket:
+              port: authority
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: {{ include "agenthost.configFile" . }}
+              subPath: agenthost.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- range .Values.mounts }}
+            - name: {{ printf "m-%s" .name }}
+              mountPath: {{ .path | quote }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ printf "%s-config" .Release.Name }}
+        - name: tmp
+          emptyDir: {}
+        {{- range .Values.mounts }}
+        - name: {{ printf "m-%s" .name }}
+          {{- if hasKey . "secret" }}
+          secret:
+            secretName: {{ .secret }}
+          {{- else }}
+          configMap:
+            name: {{ .configMap }}
+          {{- end }}
+        {{- end }}

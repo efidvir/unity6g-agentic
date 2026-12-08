@@ -196,14 +196,23 @@
   begun after its start. The admitted descriptors and the placements come from files the pod mounts
   (u6g_agenthost.files), and the systems whose site side follows are the stand-ins, named so in the
   configuration (docs/design/agent-host.md)
+- The agent host's deployment is on branch item-1.9-deploy (pull request #33, stacked on #32): the chart
+  deploy/charts/u6g-agenthost, which the specification's steps for a new domain install (helm install agenthost
+  deploy/charts/u6g-agenthost -f <the site's values>), with its custom resources, a Role and a RoleBinding in
+  the agents' namespace and in the stream layer's that grant the cluster's calls and the operator's watches and
+  nothing beyond, the configuration in a ConfigMap, one pod that Recreate replaces and the AuthorityService's
+  Service; the values have no defaults, their schema holds the configuration's, and deploy/site/tx-1.values.yaml
+  is an example; the image services/agenthost/Dockerfile, built as the fault proxy's. Helm is not installed in
+  this container, so the pipeline, which has it, renders the chart; here a stand-in of its rendering from Go's
+  standard library rendered it before the push (docs/design/agent-host.md)
 - Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop
-  session the go-ahead; the agent host's role-based access, its Deployment and its image, the feasibility
-  request that fixes the placement, and the site's sides of the other ports, the bus's clients reading renewed
-  TLS files among them, then the rest of item 1.10; the reference replay and the Monitoring System's example
-  read each metric from the source the catalog names first; the reference agent's run on the lab, with
-  VerifyRead; work item 1.1 on the lab node; the model, feature and source gateways of the runtime. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
-  docs/lab
+  session the go-ahead; the agent host's image built and its chart installed on the lab with the laptop
+  session, once the owner gives the go-ahead for it; the feasibility request that fixes the placement, and the
+  site's sides of the other ports, the bus's clients reading renewed TLS files among them, then the rest of
+  item 1.10; the reference replay and the Monitoring System's example read each metric from the source the
+  catalog names first; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab node;
+  the model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster under efid
+  while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -224,7 +233,7 @@
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
 | 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The loop time waits for the intent to carry the event time of its earliest observation; logs, the fabric's, platform's and holds' dashboards follow | 2026-12-07 |
 | 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success. The reference agent's Collect on the monitoring component's samples (pull request #18): the near end of each link, scaled as the catalog says, its Monitoring System observing three links of the stand-ins through the source adapter; 2 tests | 2026-12-02 |
-| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator (pull request #29): u6g_agenthost.operator, Kopf's handlers over the AgentInstances and AuthorityCopies under a lock per instance (a deletion terminated or swept, a stopped realization reported failed and swept, a Failed instance swept at an interval, the copies' watchers woken at every change), and u6g_agenthost.kube, the Cluster port over the Kubernetes API; 7 tests against a stand-in of the API server with Kopf running, the reference agent realized over the API object for object as in memory; pipeline runs 47861388535 (push) and 47861472797 (pull request #29), both success. The requests from the bus (pull request #30): u6g_adapters_idmo, the topics and base message of the IDMO's reference implementation with the envelope of Annex A.3 around the agent families' payloads, and its clients over Kafka and in the process; u6g_agenthost.lifecycle, AgentInstantiationRequest on the domain's down topic and AgentTermination on the agent's topic, each step reported and each request answered once, across restarts too; 35 tests, a property test naming Section 19.1; pipeline runs 48067330545 (push) and 48067354968 (pull request #30), both success. The process (pull request #32): python -m u6g_agenthost run, its configuration and the files it names refused with every problem, the operator, the agents' topics, the bus, the AuthorityService with mutual TLS and the endpoint on the bus in one event loop, the operator stopped last; 11 tests, the whole agent host among them against the API server's stand-in and the bus in the process; pipeline runs 48082748801 (push) and 48082777061 (pull request #32), both success. The agent host's access, Deployment and image and the site's other sides of the ports follow | 2026-12-08 |
+| 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator (pull request #29): u6g_agenthost.operator, Kopf's handlers over the AgentInstances and AuthorityCopies under a lock per instance (a deletion terminated or swept, a stopped realization reported failed and swept, a Failed instance swept at an interval, the copies' watchers woken at every change), and u6g_agenthost.kube, the Cluster port over the Kubernetes API; 7 tests against a stand-in of the API server with Kopf running, the reference agent realized over the API object for object as in memory; pipeline runs 47861388535 (push) and 47861472797 (pull request #29), both success. The requests from the bus (pull request #30): u6g_adapters_idmo, the topics and base message of the IDMO's reference implementation with the envelope of Annex A.3 around the agent families' payloads, and its clients over Kafka and in the process; u6g_agenthost.lifecycle, AgentInstantiationRequest on the domain's down topic and AgentTermination on the agent's topic, each step reported and each request answered once, across restarts too; 35 tests, a property test naming Section 19.1; pipeline runs 48067330545 (push) and 48067354968 (pull request #30), both success. The process (pull request #32): python -m u6g_agenthost run, its configuration and the files it names refused with every problem, the operator, the agents' topics, the bus, the AuthorityService with mutual TLS and the endpoint on the bus in one event loop, the operator stopped last; 11 tests, the whole agent host among them against the API server's stand-in and the bus in the process; pipeline runs 48082748801 (push) and 48082777061 (pull request #32), both success. The deployment (pull request #33): the chart deploy/charts/u6g-agenthost with its custom resources, its access in the agents' namespace and the stream layer's, the configuration's ConfigMap, the Deployment and the AuthorityService's Service, its values without defaults and their schema with the configuration's; the image services/agenthost/Dockerfile; 10 tests, two of them rendering the chart where Helm is installed; pipeline runs PUSH_RUN (push) and PR_RUN (pull request #33). The install on the lab and the site's other sides of the ports follow | 2026-12-08 |
 | 1.10 | in progress | the enforced copy and its service (pull request #28): u6g_agenthost.copies, the copy lowered at once and raised only by a signed authority record of the admitting AI/ML domain (u6g_agenthost.jws), holds withdrawing parameters and objects from its control scope, grants ending, every change versioned and reported; u6g_agenthost.service, AuthorityService's WatchAuthority and ReportEvent, the runtime's own client watching the copy over gRPC; 19 tests, a property test naming [FW] 3.4.7; pipeline runs 47839192701 (push) and 47839216668 (pull request #28), both success. With the operator (pull request #29), the copy's writers replace it at the version read and a record is refused once the instance is Terminating; 4 more tests, a property test naming [FW] 3.4.7 over interleavings of a record and a termination. The holds' reach across instances, the demotion engine, the approval service, the gate's nine checks and the placement follow | 2026-12-07 |
 
 ## Checks of the last session
@@ -611,6 +620,18 @@
   strict no issues in 192 source files, pytest 1541 passed, cargo test passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.9-process at 71539a4 (run 48082748801) and on
   pull request #32 (run 48082777061)
+- 2026-12-08, branch item-1.9-deploy (stacked on item-1.9-process): python -m u6g_agenthost chart -> the
+  chart's crds/, values.schema.json and files/ written; tests/test_agenthost_chart.py -> 8 passed and 2
+  skipped here, where Helm is not installed (the chart's written parts against the code; the values' schema in
+  draft 7 with patterns Go reads; values that leave out what a site names refused with each problem; the
+  example's configuration read by the agent host, each file it names under a mount or in the image; numbers as
+  Helm's toYaml writes them; the access rules against the cluster's kinds and calls; the image's locks). The
+  two that render the chart passed against a stand-in of Helm's rendering built from Go's standard library
+  (text/template with the Sprig functions the chart uses, missing keys as errors) and of its values' check
+  (the schema in draft 7), in the scratchpad and outside the repository; the pipeline runs them with Helm.
+  tests/test_operator.py -> 7 passed, the cluster listing each kind in the namespace it creates that kind in.
+  make check -> pre-commit all hooks passed, mypy strict no issues in 194 source files, pytest 1549 passed and
+  2 skipped (the chart's rendering, which needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -722,6 +743,10 @@
   it. Choices: (a) the topic stays for a grace period after the confirmation, or until the requester
   acknowledges it; (b) the confirmation goes on the domain's up topic as well; (c) as it stands -> open; the code
   keeps (c)
+- 2026-12-08 Helm in this container: the chart's two rendering tests run in the pipeline, whose runners have
+  Helm 3.21; here they skip, and a stand-in of Helm's rendering built from Go's standard library rendered the
+  chart before the push. Choices: (a) Helm built here from its source through the Go module proxy, a download
+  that waits for the owner's word with its size; (b) as it stands -> open
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -1466,6 +1491,28 @@
   changed, the current ones serving until the new ones hold together; the bus's clients read theirs at the
   start, their renewal following with SPIRE's side of the ports (source: implementation) [carries out: Section
   22.2]
+- 2026-12-08 The agent host's chart (deploy/charts/u6g-agenthost), which the specification's steps for a new
+  domain install: its values are the image, the resources, the time to stop, the Secrets and ConfigMaps
+  mounted for the files the configuration names, and the configuration, none with a default, so that Helm
+  refuses values that lack one with each problem (values.schema.json, draft 7, the configuration's schema in
+  it). It makes the custom resources (crds/, installed with the first release, which Helm neither upgrades nor
+  deletes), a service account with a Role and a RoleBinding in the agents' namespace and in the stream
+  layer's, the configuration's ConfigMap, one pod that Recreate replaces, as Kopf runs standalone, and the
+  AuthorityService's Service, named after config.site.authority, which must name a Service of the release's
+  namespace on the port the service listens on. crds/, values.schema.json and files/ are written from the code
+  by python -m u6g_agenthost chart (source: implementation) [carries out: Sections 15 and 28.1]
+- 2026-12-08 The agent host's access is the cluster's calls and the operator's watches
+  (u6g_agenthost.kube.rules): in the agents' namespace, the kinds it creates there to get, list, create,
+  patch, update and delete, the status of its custom resources, the watches of the AgentInstances and the
+  AuthorityCopies, and Kopf's events; in the stream layer's, its KafkaTopics and KafkaUsers; nothing
+  cluster-wide, Kopf's scanning being off. The cluster lists each kind by label in the namespace it creates
+  that kind in, where it listed every kind in both namespaces (source: implementation) [carries out: Sections
+  15 and 22]
+- 2026-12-08 The agent host reads its configuration's numbers as YAML 1.2 does: Helm's toYaml writes the small
+  ones as 5e-05, which YAML 1.1 reads as a string (source: implementation)
+- 2026-12-08 The chart is rendered in the pipeline, whose runners have Helm; the development container has
+  none, so its two tests that render the chart skip here and fail in the pipeline where Helm is missing
+  (source: implementation)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1505,3 +1552,5 @@
 - schemas/agenthost/agenthost-config.schema.json and schemas/agenthost/placement.schema.json: the agent host's
   configuration, and the placement a feasibility answer fixed as a file, until the specification gives the
   agent host's configuration and the agent host answers AgentFeasibilityRequest
+- The values of the agent host's chart (deploy/charts/u6g-agenthost/values.schema.json, from
+  services/agenthost/u6g_agenthost/chart.py), until the specification gives the chart's values

@@ -1,0 +1,13 @@
+# Written by python -m u6g_agenthost chart from u6g_agenthost.kube.rules; change that and write again.
+- apiGroups:
+  - kafka.strimzi.io
+  resources:
+  - kafkatopics
+  - kafkausers
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+  - update
+  - delete

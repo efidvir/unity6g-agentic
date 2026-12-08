@@ -1,0 +1,76 @@
+# Written by python -m u6g_agenthost chart from u6g_agenthost.kube.rules; change that and write again.
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  - serviceaccounts
+  - services
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+  - update
+  - delete
+- apiGroups:
+  - agents.unity6g.io
+  resources:
+  - agentinstances
+  - authoritycopies
+  - bindings
+  - capabilities
+  - delegations
+  - holds
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+  - update
+  - delete
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+  - update
+  - delete
+- apiGroups:
+  - networking.k8s.io
+  resources:
+  - networkpolicies
+  verbs:
+  - get
+  - list
+  - create
+  - patch
+  - update
+  - delete
+- apiGroups:
+  - agents.unity6g.io
+  resources:
+  - agentinstances/status
+  - authoritycopies/status
+  - bindings/status
+  - capabilities/status
+  - delegations/status
+  - holds/status
+  verbs:
+  - patch
+- apiGroups:
+  - agents.unity6g.io
+  resources:
+  - agentinstances
+  - authoritycopies
+  verbs:
+  - watch
+- apiGroups:
+  - ''
+  resources:
+  - events
+  verbs:
+  - create

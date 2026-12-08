@@ -1,0 +1,4 @@
+# The build backend of the platform's four packages in the agent host's image (pyproject.toml:
+# hatchling>=1.27), installed from a lock with hashes in the build stage; pip then builds them without an
+# isolated environment.
+hatchling>=1.27

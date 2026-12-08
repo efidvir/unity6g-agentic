@@ -30,7 +30,8 @@ holds' reach and approvals follow.
 | the bus's topics, messages and clients | `adapters/idmo/u6g_adapters_idmo/` |
 | the bus's message schemas | `schemas/bus/` |
 | the process: its configuration, its systems and its parts served together | `services/agenthost/u6g_agenthost/process.py`, `files.py`, `tls.py`; `schemas/agenthost/` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_process.py` |
+| the deployment: the chart, its access and the image | `deploy/charts/u6g-agenthost/`, its parts written by `services/agenthost/u6g_agenthost/chart.py`; `services/agenthost/Dockerfile`; `deploy/site/tx-1.values.yaml` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_process.py`, `tests/test_agenthost_chart.py` |
 
 ## The custom resources
 
@@ -480,14 +481,14 @@ then the current ones serve. The bus's clients read their TLS files at the start
 theirs takes effect at the next start.
 
 Each system the realization acts on is named in the configuration with what serves it, and nothing is taken by
-default. The agents' topics go on the bus through its administration (`KafkaTopics`: one partition each, so
-that the instance's messages keep their order, with the site's replication; a topic that exists or is gone is no
+default. The agents' topics go on the bus through its administration (`KafkaTopics`: one partition each, so that
+the instance's messages keep their order, with the site's replication; a topic that exists or is gone is no
 error), or to the stand-in. The admitted descriptors and the placements are read from files the pod mounts
 (`u6g_agenthost.files`): a descriptor as `sha256-<hex>.yaml` by the digest of its reference, standing for the
 OCI registry, and a placement as `<resource name>-g<generation>.yaml` in the form of
 `schemas/agenthost/placement.schema.json`, until the agent host answers the feasibility request itself; a file
-that cannot be read or does not hold refuses the request with its problem. SPIRE's entries, the DMO's services, the
-measurements of the bindings, OpenBao's leases, the fabric endpoint and the Actuator's transactions are the
+that cannot be read or does not hold refuses the request with its problem. SPIRE's entries, the DMO's services,
+the measurements of the bindings, OpenBao's leases, the fabric endpoint and the Actuator's transactions are the
 stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they hold in memory alone,
 inject no fault and keep no log.
 
@@ -504,13 +505,57 @@ answers the liveness probe, a termination is confirmed and the AgentInstance goe
 stop ends the parts; a stop before the operator is ready, which ends it without an error; and the operator
 answering its liveness probe while a part takes its time to stop, that part's own task ending by its stop.
 
+## The deployment
+
+A site installs the agent host from its chart, as the steps of onboarding a domain say (Section 28.1): `helm
+install agenthost deploy/charts/u6g-agenthost -n u6g-system -f <the site's values>`. The values are the agent
+host's image, its resources, its time to stop, the Secrets and ConfigMaps that hold the files its configuration
+names, and that configuration; nothing has a default, and Helm refuses values that lack one with each problem
+(`values.schema.json`, draft 7, with the configuration's schema in it). `deploy/site/tx-1.values.yaml` is an
+example, its addresses placeholders.
+
+| Object | What it holds |
+| --- | --- |
+| the custom resources | the six definitions of `crds/`, which Helm installs with the first release |
+| the service account and its access | a Role and a RoleBinding in the agents' namespace and in the stream layer's |
+| the configuration | a ConfigMap, read by the agent host at `/etc/u6g/agenthost.yaml` |
+| the Deployment | one pod, which Recreate replaces, since Kopf runs standalone and a second pod would handle the same events; the liveness probe asks Kopf's endpoint and the readiness probe the AuthorityService's port; the configuration's checksum starts a new pod when it changes; the pod runs as a user of its own, with a read-only root and no capability |
+| the AuthorityService's Service | named after the address the runtimes reach it at, `config.site.authority`, which must be `<service>.<release namespace>.svc:<port>` on the port the service listens on |
+
+The access is the cluster's calls and the operator's watches, nothing more (`u6g_agenthost.kube.rules`, written
+to `files/rules-agents.yaml` and `files/rules-stream.yaml`): in the agents' namespace, the kinds the agent host
+creates there (ConfigMaps, service accounts, Services, Deployments, network policies and its custom resources)
+to read, list, apply, replace and delete, the status of its custom resources, the watches of the
+AgentInstances and the AuthorityCopies, and the events Kopf posts; in the stream layer's, its KafkaTopics and
+KafkaUsers. The cluster lists each kind in the namespace it creates that kind in, so the access to list stops
+at those namespaces too, and Kopf, with its scanning off, asks nothing of the cluster beyond them.
+
+`crds/`, `values.schema.json` and `files/` follow the code: `python -m u6g_agenthost chart` writes them, and a
+test compares them. The templates check what the schema cannot: the authority's address, Kopf's liveness URL,
+and mounts over the configuration's file or `/tmp`. Helm's `toYaml` writes small numbers as `5e-05`, which YAML
+1.1 reads as a string, so the agent host reads its configuration with the numbers of YAML 1.2.
+
+The image (`services/agenthost/Dockerfile`) builds as the fault proxy's does: its base by digest, the
+third-party packages of `uv.lock` with their hashes (`requirements.lock`), the platform's four packages built in
+a stage of their own with a locked build backend, the catalog as code at `/opt/u6g/catalog` for development,
+and a user of its own.
+
+The tests (`tests/test_agenthost_chart.py`): the chart's written parts against the code; the values' schema in
+draft 7 with patterns Go's regular expressions read; values that leave out what a site names refused with each
+problem; the example's configuration read by the agent host, each file it names under a mount or in the image;
+a configuration with numbers as Helm's `toYaml` writes them; the access rules against the cluster's kinds and
+calls; the image's locks. Where Helm is installed, and in the pipeline, which has it: the chart lints and renders
+the example into its objects, the configuration unchanged, and refuses another authority's address, a mount over
+the configuration's file and values without what a site names.
+
 ## What follows
 
-The agent host's role-based access, its Deployment and its image; the feasibility request
-(AgentFeasibilityRequest), which fixes the placement the instantiation takes; the SPIRE, OpenBao and DMO sides
-of the ports, the OCI registry's among them, the agents' topics' access rules on the bus, and the bus's clients
-reading renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process that hosts a runtime in
-its container, reading what the pod gives it; the publication of observations on the domain's topic in the
-pod's policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster;
-and the rest of item 1.10: the holds' resources and their reach across the instances, the demotion engine on
-the events and its thresholds, the approval service, the gate's nine checks, and the placement.
+The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the
+feasibility request (AgentFeasibilityRequest), which fixes the placement the instantiation takes; the SPIRE,
+OpenBao and DMO sides of the ports, the OCI registry's among them, the agents' topics' access rules on the bus,
+and the bus's clients reading renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process
+that hosts a runtime in its container, reading what the pod gives it; the publication of observations on the
+domain's topic in the pod's policies; the audit chain's records of each procedure; the check of a realization on
+the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across the instances, the
+demotion engine on the events and its thresholds, the approval service, the gate's nine checks, and the
+placement.

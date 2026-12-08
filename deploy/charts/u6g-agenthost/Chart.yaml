@@ -1,0 +1,9 @@
+# The agent host of a DMO's domain (specification Section 15): the operator, the AuthorityService and the
+# endpoint on the bus in one pod, with its custom resources and its access in the agents' namespace and the
+# stream layer's. helm install agenthost deploy/charts/u6g-agenthost -n <namespace> -f <the site's values>.
+apiVersion: v2
+name: u6g-agenthost
+description: The agent host of a DMO's domain in the UNITY-6G agentic framework
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

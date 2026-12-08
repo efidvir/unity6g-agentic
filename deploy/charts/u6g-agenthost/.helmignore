@@ -1,0 +1,7 @@
+# What the chart's package leaves out.
+.DS_Store
+*.swp
+*.bak
+*.tmp
+*.orig
+*~

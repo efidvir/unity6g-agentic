@@ -23,6 +23,7 @@ import contextlib
 import io
 import json
 import logging
+import re
 import signal
 import ssl
 import tarfile
@@ -48,7 +49,7 @@ from u6g_agenthost import operator
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
-from u6g_agenthost.kube import KubeCluster, Login, connection
+from u6g_agenthost.kube import KubeCluster, Login, Namespaces, connection
 from u6g_agenthost.lifecycle import Answers, BusReports, Lifecycle
 from u6g_agenthost.memory import (
     Faults,
@@ -71,6 +72,18 @@ GRACE = 5.0
 """The seconds the AuthorityService gives its open calls at a stop."""
 
 logger = logging.getLogger(__name__)
+
+
+class Loader(yaml.SafeLoader):
+    """YAML's safe loader, reading the numbers of YAML 1.2's core schema: 5e-05 is a number, as Helm's toYaml
+    writes the small ones (the agent host's chart), where YAML 1.1 reads a string."""
+
+
+Loader.add_implicit_resolver(
+    "tag:yaml.org,2002:float",
+    re.compile(r"^[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?$"),
+    list("-+.0123456789"),
+)
 
 
 class ConfigRefused(ValueError):
@@ -120,7 +133,7 @@ class SiteFaults(Faults):
 def load(path: Path) -> AgentHostConfig:
     """The configuration at path; ConfigRefused with every problem found otherwise."""
     try:
-        raw = yaml.safe_load(path.read_text())
+        raw = yaml.load(path.read_text(), Loader=Loader)  # noqa: S506 - a safe loader
     except (OSError, yaml.YAMLError) as err:
         raise ConfigRefused([f"{path}: {err}"]) from err
     try:
@@ -350,7 +363,7 @@ async def build(
     site, platform = site_of(config), platform_of(config)
     keys, catalog = materials.keys, materials.catalog
     systems = systems_of(config, topics)
-    cluster = await KubeCluster.connect([site.namespace, platform.stream_namespace], login)
+    cluster = await KubeCluster.connect(Namespaces(site.namespace, platform.stream_namespace), login)
     reports = BusReports(
         bus,
         Answers(cluster, site.namespace),

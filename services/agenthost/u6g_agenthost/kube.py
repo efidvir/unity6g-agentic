@@ -10,16 +10,17 @@ with aiohttp, which Kopf brings:
   changed since (Conflict);
 - status: a merge patch of the status subresource;
 - delete: in the background, an absent object being no error;
-- labelled: one list per kind it manages and per namespace it acts in, by label selector, a kind the cluster
-  does not serve being skipped;
+- labelled: one list per kind it manages, in the namespace it creates that kind in, by label selector, a kind
+  the cluster does not serve being skipped;
 - ready: the Deployment's status read until every replica of its current generation is available.
 
 An answer 401 logs in again, once, and repeats the request: a projected service account token is renewed
-while the agent host runs."""
+while the agent host runs. rules() is the role-based access these calls and the operator's watches need in
+each of the two namespaces, which the agent host's chart grants (deploy/charts/u6g-agenthost)."""
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
@@ -73,6 +74,16 @@ RESOURCES = {
 }
 """The kinds the agent host creates or reads."""
 
+STREAM_KINDS = frozenset({"KafkaTopic", "KafkaUser"})
+"""The kinds the agent host creates in the stream layer's namespace; it creates the others in the agents'."""
+
+WATCHED = ("AgentInstance", "AuthorityCopy")
+"""The kinds the operator watches (u6g_agenthost.operator)."""
+
+VERBS = ("get", "list", "create", "patch", "update", "delete")
+"""What the agent host does to each kind it manages: reads it, lists it by label, applies it (a server-side
+apply creates or patches), replaces it at the version read, and deletes it."""
+
 
 class ApiError(Exception):
     """An answer of the API server the agent host did not expect: its status and its message."""
@@ -86,6 +97,51 @@ def resource_of(kind: str) -> Resource:
     found = RESOURCES.get(kind)
     if found is None:
         raise ValueError(f"the agent host manages no kind {kind!r}")
+    return found
+
+
+@dataclass(frozen=True)
+class Namespaces:
+    """The namespaces the agent host acts in: the agents' and the stream layer's, which may be one."""
+
+    agents: str
+    stream: str
+
+    def of(self, kind: str) -> str:
+        """The namespace the agent host creates the kind in."""
+        resource_of(kind)
+        return self.stream if kind in STREAM_KINDS else self.agents
+
+
+def rules(place: str) -> list[dict[str, Any]]:
+    """The role-based access the agent host needs in the agents' namespace (place "agents") or the stream
+    layer's (place "stream"), as the rules of a Role: its calls on the kinds it creates there, the status of
+    its custom resources, the operator's watches and the events Kopf posts."""
+    if place not in ("agents", "stream"):
+        raise ValueError(f"{place!r} is neither the agents' namespace nor the stream layer's")
+    kinds = [k for k in RESOURCES if (k in STREAM_KINDS) == (place == "stream")]
+    groups: dict[str, list[str]] = {}
+    for kind in kinds:
+        groups.setdefault(RESOURCES[kind].group, []).append(RESOURCES[kind].plural)
+    found = [
+        {"apiGroups": [group], "resources": sorted(plurals), "verbs": list(VERBS)}
+        for group, plurals in sorted(groups.items())
+    ]
+    if place == "agents":
+        custom = sorted(RESOURCES[k].plural for k in kinds if RESOURCES[k].group == "agents.unity6g.io")
+        found += [
+            {
+                "apiGroups": ["agents.unity6g.io"],
+                "resources": [f"{plural}/status" for plural in custom],
+                "verbs": ["patch"],
+            },
+            {
+                "apiGroups": ["agents.unity6g.io"],
+                "resources": sorted(RESOURCES[k].plural for k in WATCHED),
+                "verbs": ["watch"],
+            },
+            {"apiGroups": [""], "resources": ["events"], "verbs": ["create"]},
+        ]
     return found
 
 
@@ -123,14 +179,14 @@ class KubeCluster:
     """The domain's cluster through its API server: the namespaces the agent host acts in, the agents' and
     the stream layer's."""
 
-    def __init__(self, info: kopf.ConnectionInfo, namespaces: Sequence[str], login: Login | None) -> None:
+    def __init__(self, info: kopf.ConnectionInfo, namespaces: Namespaces, login: Login | None) -> None:
         self.server = info.server.rstrip("/")
         self.session = session_of(info)
-        self.namespaces = list(namespaces)
+        self.namespaces = namespaces
         self._login = login
 
     @classmethod
-    async def connect(cls, namespaces: Sequence[str], login: Login = connection) -> "KubeCluster":
+    async def connect(cls, namespaces: Namespaces, login: Login = connection) -> "KubeCluster":
         """Logs in, and logs in again with the same function when the API server answers 401."""
         return cls(await login(), namespaces, login)
 
@@ -234,14 +290,13 @@ class KubeCluster:
         found = []
         query = ",".join(f"{k}={v}" for k, v in sorted(selector.items()))
         for kind, resource in RESOURCES.items():
-            for namespace in self.namespaces:
-                listed = await self._call(
-                    "GET", resource.path(namespace), params={"labelSelector": query}, absent=True
-                )
-                for item in (listed or {}).get("items", []):
-                    item.setdefault("kind", kind)
-                    item.setdefault("apiVersion", resource.api_version)
-                    found.append(item)
+            listed = await self._call(
+                "GET", resource.path(self.namespaces.of(kind)), params={"labelSelector": query}, absent=True
+            )
+            for item in (listed or {}).get("items", []):
+                item.setdefault("kind", kind)
+                item.setdefault("apiVersion", resource.api_version)
+                found.append(item)
         return found
 
     async def ready(self, kind: str, namespace: str, name: str, within: float) -> None:
