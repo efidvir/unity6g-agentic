@@ -30,6 +30,8 @@ connections until it knows the pod's address, and the Kafka client tries each ad
 subscribes to the topic, so its start waits for the topic's partitions; a topic that does not exist fails `the
 topic`. The summary follows on every path. It writes three records of the object `u6g-check-object`, which no
 agent's scope holds, to the topic: about 3 KB within the topic's retention.
+`kubectl -n u6g-lab delete job u6g-continuum-check` stops a running check: SIGTERM ends its checks as a failed
+run, its two clients stop within the pod's grace period, and the summary comes.
 
 | Check | Passes when |
 | --- | --- |

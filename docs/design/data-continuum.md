@@ -51,7 +51,8 @@ NetworkPolicy admits the pods of `u6g-lab` and `u6g-aeros`.
   least once it raises; settings it cannot keep are refused.
 - The Monitoring System's windows reach the Data Continuum: the runtime of item 1.4 with `Fanout` of its binding and
   the publisher, each observation one record.
-- The Kafka client reports a broker it cannot reach; the lab check passes against a stream layer in memory.
+- The Kafka client reports a broker it cannot reach; the lab check passes against a stream layer in memory; SIGTERM
+  or SIGINT ends its checks as a failed run, its clients stop and its summary comes.
 
 No Kafka broker runs in the development container, so the records on a real broker are the lab check's to show:
 three observations of `u6g-check-object` published and read back from the end offsets taken before, on one
@@ -59,7 +60,8 @@ partition and in order. The check's consumer subscribes to the topic: aiokafka's
 topic (since 0.13.0), so a consumer started without one knows no partition, and the start of a subscribed one waits
 for its topic's. The stand-in of the tests behaves alike, and the check waits for the stream layer's port first,
 since the node's policy controller can refuse a new pod's first connections and the client tries each address
-once.
+once. The check handles SIGTERM, which process 1 of a container ignores without a handler, and holds SIGTERM and
+SIGINT while its two clients stop, each within --timeout; the Job's grace period, 90 s, holds the two stops.
 
 ## What is left for later items
 

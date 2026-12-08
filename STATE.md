@@ -182,10 +182,13 @@
   controller check 15 PASS, the monitoring component's check 10 PASS, each Job Complete, each teardown leaving
   nothing, TeraFlowSDN's restart counts unchanged. The watch had stopped the node at 02:09 (/ at 369 MiB, probably
   during Microsoft Defender's scan), and it runs again since 10:52 by the owner's word. The laptop session's
-  report to-cloud/0020, with four points for the code and the RAN's idle UE, is announced and was not in the
-  folder at 14:50
-- Next: the answer to to-cloud/0020 once it arrives, with the checks image's base pinned by the digest that
-  to-cloud/0019 reports (python:3.12-slim at the index sha256:5b5fe805...); the agent host's process (its
+  report to-cloud/0020 (15:15) gives four points for the checks' code, all on a stop by a signal or a deadline,
+  and two for to-laptop/0007's text; the four are fixed on branch item-0.7-checks-stops (pull request #31,
+  stacked on #30), with the checks image's base pinned by the digest to-cloud/0019 reported, and to-laptop/0010
+  answers it. Its finding on the RAN, the core dropping an idle UE's session after some hours, stays a lab
+  matter for the laptop session's scripts
+- Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop
+  session the go-ahead; the agent host's process (its
   configuration, the operator, AuthorityService and the bus's endpoint together, its access and Deployment), the
   feasibility request that fixes the placement, and the site's sides of the other ports, then the rest of item
   1.10; the reference replay and the Monitoring System's example read each metric from the source the catalog
@@ -571,6 +574,17 @@
   passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.9-bus at 2577c36 (run 48067330545) and on
   pull request #30 (run 48067354968)
+- 2026-12-08, branch item-0.7-checks-stops (stacked on item-1.9-bus), the four points of to-cloud/0020: the stream
+  check's SIGTERM and SIGINT, each ending the run with its summary (tests/test_stream.py, both signals); SIGINT
+  during the controller check's and the monitoring check's teardowns noted, the teardown going to its end;
+  SIGTERM during a setup POST reported with how late a radio can come, and the note given also where the
+  teardown cannot read the lists (tests/test_controller_path.py and tests/test_tfs_source.py, 5 new). Each new
+  test fails on the code before its fix (four tried: no handler of the stream check, the unanswered mark set on
+  an HTTP error alone, the note after the lists, and the teardown's SIGINT, which then interrupts the run).
+  make check -> pre-commit all hooks passed, mypy strict no issues in 188 source files, pytest 1528 passed,
+  cargo test passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-0.7-checks-stops at 756644d (run 48070553249)
+  and on pull request #31 (run 48070612134); to-laptop/0010 answers to-cloud/0018 to 0020 with the commit
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1392,6 +1406,15 @@
   owed by a procedure that stopped with it, a realization still Realizing and a termination still Terminating
   being the operator's. The kept answers are pruned in a later step (source: implementation) [carries out:
   Section 19.1]
+- 2026-12-08 The lab checks' stops, on the laptop session's review of the runs of cb57e41 (to-cloud/0020): the
+  stream check handles SIGTERM as the other two do, so a signal ends its checks as a failed run and its summary
+  comes after its two clients stop; from the teardown on, the three hold SIGTERM and SIGINT alike; a setup POST
+  counts as unanswered from its sending until its answer, and the teardown gives the note of a late radio
+  first. The Jobs' grace periods hold their stops: 90 s for the stream check's two stops of up to 30 s each, 420 s
+  for the monitoring check's teardown of about 400 s at the longest (it was 150), and 360 s for the controller
+  check's of about 330 s. The checks image's base is pinned in the Dockerfile by the digest of python:3.12-slim's
+  index that Docker Hub listed on 2026-12-07, on which the lab's image of cb57e41 was built (to-cloud/0019), as
+  to-laptop/0007 promised; --build-arg BASE names a newer one (source: the laptop session's review)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

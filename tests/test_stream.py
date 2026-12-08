@@ -368,6 +368,44 @@ def test_the_lab_check_of_the_continuum_passes_against_a_stream_layer_in_memory(
     assert json.loads(printed[-1]) == {"checks": 7, "failed": []}
 
 
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGINT"])
+def test_a_signal_ends_the_lab_checks_and_the_summary_follows(
+    name: str, listening: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """SIGTERM at the Job's deadline, or SIGINT, while the publisher sends: the run fails, the clients stop,
+    and the summary comes."""
+    import os
+    import signal
+
+    sig = signal.Signals[name]
+    lab_check = load_lab_check()
+    broker = Broker()
+    in_memory(lab_check, broker, listening)
+    producer = lab_check.KafkaProducer
+    stopped: list[str] = []
+
+    class Interrupted(producer):  # type: ignore[misc, valid-type]
+        async def send(self, topic: str, record: StreamRecord) -> None:
+            os.kill(os.getpid(), sig)
+            await asyncio.sleep(1)
+            await super().send(topic, record)
+
+        async def stop(self) -> None:
+            stopped.append("producer")
+
+    lab_check.KafkaProducer = Interrupted
+    before = signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGINT)
+    try:
+        code = lab_check.main(["--bootstrap", listening, "--topic", TOPIC, "--wait", "2"])
+    finally:
+        signal.signal(signal.SIGTERM, before[0])
+    printed = capsys.readouterr().out.splitlines()
+    assert code == 1 and stopped == ["producer"], printed
+    assert "FAIL the run: stopped by a signal before its end; the clients stop" in printed
+    assert json.loads(printed[-1])["failed"][-1] == "the run"
+    assert signal.getsignal(signal.SIGINT) is before[1]
+
+
 def test_the_lab_check_reports_a_missing_topic_and_its_summary(
     listening: str, capsys: pytest.CaptureFixture[str]
 ) -> None:

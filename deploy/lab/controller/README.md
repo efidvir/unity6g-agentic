@@ -16,12 +16,14 @@ that no registry serves, and the manifests take it from the node's store alone (
 
 ## Steps
 
-1. Build the image from the repository's root at the commit to test, where Docker can reach PyPI. The base image
-   is named by its digest, which `docker pull python:3.12-slim` and then
+1. Build the image from the repository's root at the commit to test, where Docker can reach PyPI. The Dockerfile
+   pins the base image by its digest, the index of python:3.12-slim that Docker Hub listed on 2026-12-07, on
+   which the image of cb57e41 was built; `--build-arg BASE=python:3.12-slim@sha256:<digest>` names a newer one,
+   whose digest `docker pull python:3.12-slim` and then
    `docker inspect --format '{{index .RepoDigests 0}}' python:3.12-slim` print:
 
    ```text
-   docker build -f services/faultproxy/Dockerfile --build-arg BASE=python:3.12-slim@sha256:<digest> \
+   docker build -f services/faultproxy/Dockerfile \
        --build-arg REVISION=$(git rev-parse HEAD) -t u6g.local/faultproxy:$(git rev-parse --short=7 HEAD) .
    ```
 

@@ -4,8 +4,9 @@
 # The check goes through the proxy for the adapter's requests, each within --timeout, and straight to the
 # northbound interface for its setup, its removals and its last look, each within 60 s. Its waits add up to about
 # 1,900 s where every request takes its whole time, within the deadline. At the deadline Kubernetes sends SIGTERM:
-# the check ends its checks and removes its objects within the grace period, about 310 s at the longest, before
-# SIGKILL.
+# the check ends its checks and removes its objects within the grace period, before SIGKILL: about 330 s at the
+# longest, three removals and two lists of up to 60 s each and up to three releases of the proxy's faults of up
+# to 10 s each.
 apiVersion: batch/v1
 kind: Job
 metadata:

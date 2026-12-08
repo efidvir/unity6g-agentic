@@ -121,8 +121,9 @@ async def reachable(address: str, wait_s: float) -> None:
 class Signals:
     """SIGTERM cancels the running task, as SIGINT does under asyncio.run, so the Job's deadline and kubectl
     delete end the checks and the teardown runs: process 1 of a container ignores a signal it has no handler
-    for. From the teardown on, a signal is noted and the teardown goes to its end; SIGKILL, after the pod's
-    grace period, is the one that ends it."""
+    for. From the teardown on, SIGTERM and SIGINT are noted and the teardown goes to its end; SIGKILL, after
+    the pod's grace period, is the one that ends it. SIGINT's earlier handler, asyncio.run's, is restored
+    after the teardown."""
 
     def __init__(self) -> None:
         self.loop = asyncio.get_running_loop()
@@ -130,13 +131,18 @@ class Signals:
         if task is None:
             raise RuntimeError("the signals are handled from within the task they cancel")
         self.loop.add_signal_handler(signal.SIGTERM, task.cancel)
+        self.interrupt = signal.getsignal(signal.SIGINT)
 
     def hold(self) -> None:
-        note = functools.partial(print, "SIGTERM during the teardown, which goes on", flush=True)
-        self.loop.add_signal_handler(signal.SIGTERM, note)
+        self.interrupt = signal.getsignal(signal.SIGINT)
+        for held in (signal.SIGTERM, signal.SIGINT):
+            note = functools.partial(print, f"{held.name} during the teardown, which goes on", flush=True)
+            self.loop.add_signal_handler(held, note)
 
     def close(self) -> None:
         self.loop.remove_signal_handler(signal.SIGTERM)
+        if self.loop.remove_signal_handler(signal.SIGINT):
+            signal.signal(signal.SIGINT, self.interrupt)
 
 
 class Check:
@@ -244,11 +250,12 @@ class Check:
             ("/tfs-api/links", {"links": [link()]}),
         ):
             self.posted = True
+            self.unanswered = True  # until its answer comes: a POST cut short may still reach TeraFlowSDN
             try:
                 answer = await self.nbi.post(path, json=body)
             except httpx.HTTPError as err:
-                self.unanswered = True
                 return self.report("setup", False, f"POST {path}: {type(err).__name__}: {err}")
+            self.unanswered = False
             answers.append(answer)
             if answer.status_code != 200:
                 break
@@ -353,6 +360,12 @@ class Check:
     async def teardown(self) -> bool:
         """Removes the check's objects by their identities, the link first, each removal on its own, then
         reads the interface's lists: passes when none of them is left."""
+        if self.unanswered:
+            print(
+                "a POST of the setup went without an answer: TeraFlowSDN can still add a radio up to "
+                f"{LATE_S} s later; GET /tfs-api/device_ids and /tfs-api/link_ids show it",
+                flush=True,
+            )
         answers: dict[str, int | str] = {}
         for name, (kind, identity) in OBJECTS.items():
             try:
@@ -364,12 +377,6 @@ class Check:
         except Exception as err:  # a list that cannot be read leaves the outcome open
             return self.report(
                 "teardown", False, f"removals {answers}, the lists: {type(err).__name__}: {err}"
-            )
-        if self.unanswered:
-            print(
-                "a POST of the setup went without an answer: TeraFlowSDN can still add a radio up to "
-                f"{LATE_S} s later; GET /tfs-api/device_ids and /tfs-api/link_ids show it",
-                flush=True,
             )
         return self.report("teardown", not left, f"removals {answers}, left {left}")
 
