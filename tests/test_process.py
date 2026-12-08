@@ -59,6 +59,7 @@ from u6g_adapters_idmo.kafka import KafkaTopics
 from u6g_adapters_idmo.memory import MemoryBroker
 from u6g_adapters_idmo.memory import MemoryBus as BusClient
 from u6g_agenthost.copies import Copies
+from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements, FileRefused
 from u6g_agenthost.lifecycle import AnsweredPlacements
 from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
@@ -549,8 +550,12 @@ def test_the_authority_service_requires_the_runtimes_certificate_and_takes_renew
 
     async def scenario() -> None:
         server = grpc.aio.server()
-        copies = Copies(MemoryCluster(Faults()), SITE.namespace, KEYS, MemoryReports(), lambda: NOW)
-        authority_pb2_grpc.add_AuthorityServiceServicer_to_server(AuthorityServicer(copies, Events()), server)
+        cluster = MemoryCluster(Faults())
+        copies = Copies(cluster, SITE.namespace, KEYS, MemoryReports(), lambda: NOW)
+        demotion = DemotionEngine(copies, cluster, SITE.namespace, lambda: NOW)
+        authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
+            AuthorityServicer(copies, Events(), demotion), server
+        )
         port = server.add_secure_port("127.0.0.1:0", ServerCredentials(tls).credentials())
         await server.start()
         held = grpc.StatusCode.FAILED_PRECONDITION  # the service answers: it holds no copy of the instance

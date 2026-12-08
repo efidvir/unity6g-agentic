@@ -1,7 +1,9 @@
 """The agent host's AuthorityService (specification Section 15.3, Annex A): each runtime watches its
 instance's enforced copy on WatchAuthority, the current snapshot first and then every change, and reports its
 events on ReportEvent: binding faults, overruns, suppressions, budgets, conformance faults and the rest of
-Annex A, which the demotion engine counts against their thresholds (Section 15.5).
+Annex A, which the demotion engine counts against the thresholds of the instance's grant, lowering the copy at
+once where one holds (Section 15.5; u6g_agenthost.demotion). The acknowledgement names the copy's version once
+the event is counted, that of the lowered copy where the event lowered it.
 
 A watch of an instance the agent host does not hold, or of another generation, is refused with
 FAILED_PRECONDITION and the reason code PRE-AUTHORITY-UNKNOWN, and the runtime's copy stays unknown."""
@@ -17,6 +19,7 @@ from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.errors import ServiceError, abort
 
 from u6g_agenthost.copies import Copies, CopyRefused
+from u6g_agenthost.demotion import DemotionEngine
 
 DOMAIN = "agenthost.unity6g.io"
 """The domain of the agent host's refusals, as ErrorInfo names it."""
@@ -43,9 +46,10 @@ class Events:
 class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
     """WatchAuthority and ReportEvent over the agent host's enforced copies."""
 
-    def __init__(self, copies: Copies, events: Events) -> None:
+    def __init__(self, copies: Copies, events: Events, demotion: DemotionEngine) -> None:
         self.copies = copies
         self.events = events
+        self.demotion = demotion
 
     async def WatchAuthority(
         self, request: authority_pb2.WatchRequest, context: "grpc.aio.ServicerContext[Any, Any]"
@@ -67,7 +71,8 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
             await _refuse(context, err)
             return authority_pb2.Ack()
         self.events.record(request)
-        return authority_pb2.Ack(version=copy["spec"]["version"])
+        lowered = await self.demotion.event(request)
+        return authority_pb2.Ack(version=copy["spec"]["version"] if lowered is None else lowered)
 
 
 async def _refuse(context: "grpc.aio.ServicerContext[Any, Any]", err: CopyRefused) -> None:

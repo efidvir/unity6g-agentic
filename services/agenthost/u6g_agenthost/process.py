@@ -60,6 +60,7 @@ from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 from u6g_agenthost import operator
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies
+from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.feasibility import Facts
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces, connection
@@ -438,7 +439,10 @@ async def build(
     lifecycle = Lifecycle(agent_host, reports, systems.descriptors, placements, facts)
     forward.to = lifecycle.received
     server = grpc.aio.server()
-    authority_pb2_grpc.add_AuthorityServiceServicer_to_server(AuthorityServicer(copies, Events()), server)
+    demotion = DemotionEngine(copies, cluster, site.namespace, clock)
+    authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
+        AuthorityServicer(copies, Events(), demotion), server
+    )
     tls = materials.authority_tls
     port = (
         server.add_insecure_port(config.authority.listen)

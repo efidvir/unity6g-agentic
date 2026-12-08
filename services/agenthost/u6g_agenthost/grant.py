@@ -11,7 +11,15 @@ Signature in its compact form, EdDSA over Ed25519 (RFC 7515, RFC 8037), whose pa
     ceiling     the highest authority state         band        the priority band, {name, rank}
     controlScope    the scope view bound to identities the agent may act on
     narrowedBounds  the bounds narrowed below the action space
+    demotion    the thresholds that lower the enforced copy at once (Section 15.5; [FW] 9.4)
     iat, exp    when it was issued and until when it holds
+
+The demotion thresholds are the admitting AI/ML domain's decision, as the owner approved on 2026-12-08:
+{"window": <ISO 8601 duration>, "thresholds": [{"trigger", "count", "state"}]}, each threshold holding once
+the count of its trigger's events within the window reaches its count, and lowering the copy to its state
+(u6g_agenthost.demotion). The triggers are conformanceFaults, deadlineOverruns and unverifiedOutcomes; the
+states a threshold lowers to are closedLoopReduced, advisory, monitoringOnly and suspended. An empty list of
+thresholds is the AI/ML domain's decision that no event lowers the copy.
 
 The agent host verifies the signature against the AI/ML domain's key set, named by the key's thumbprint
 (RFC 7638), and checks every claim against the instance it is about to realize."""
@@ -21,6 +29,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from u6g.fabric.token import KeySet, Signer
+from u6g.runtime.config import duration_seconds
 
 from u6g_agenthost import jws
 from u6g_agenthost.crds import AUTHORITY_STATES
@@ -28,6 +37,69 @@ from u6g_agenthost.crds import AUTHORITY_STATES
 SKEW = 5.0
 """The seconds by which the clocks of the AI/ML domain and the agent host may differ."""
 GRANT = "u6g-grant+jwt"
+TRIGGERS = ("conformanceFaults", "deadlineOverruns", "unverifiedOutcomes")
+"""What a demotion threshold counts: the runtimes' conformance faults, their deadline overruns, and the
+Actuator's outcomes it could not verify (Section 15.5)."""
+DEMOTED = ("closedLoopReduced", "advisory", "monitoringOnly", "suspended")
+"""The states a demotion threshold may lower the copy to."""
+
+
+@dataclass(frozen=True)
+class Threshold:
+    """A demotion threshold: once the count of its trigger's events within the window reaches its count, the
+    copy is lowered to its state."""
+
+    trigger: str
+    count: int
+    state: str
+
+
+@dataclass(frozen=True)
+class Demotion:
+    """The demotion thresholds a grant declares, over one window."""
+
+    window: float
+    thresholds: tuple[Threshold, ...]
+
+
+def demotion_problems(claim: Any) -> list[str]:
+    """What does not hold of a grant's demotion claim, every problem."""
+    if not isinstance(claim, dict):
+        return ["the grant's demotion is an object with its window and its thresholds"]
+    problems = []
+    window = claim.get("window")
+    try:
+        seconds = duration_seconds(window) if isinstance(window, str) else 0.0
+    except ValueError:
+        seconds = 0.0
+    if seconds <= 0:
+        problems.append(
+            f"the grant's demotion window {window!r} is not a duration of fixed length above zero"
+        )
+    thresholds = claim.get("thresholds")
+    if not isinstance(thresholds, list):
+        return [*problems, "the grant's demotion thresholds are a list"]
+    for i, threshold in enumerate(thresholds):
+        if not isinstance(threshold, dict):
+            problems.append(f"the grant's demotion threshold {i} is an object")
+            continue
+        named = f"the grant's demotion threshold {i}"
+        if threshold.get("trigger") not in TRIGGERS:
+            problems.append(f"{named} counts {threshold.get('trigger')!r}, none of {', '.join(TRIGGERS)}")
+        count = threshold.get("count")
+        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+            problems.append(f"{named} has the count {count!r}; a whole number above 0 is due")
+        if threshold.get("state") not in DEMOTED:
+            problems.append(f"{named} lowers to {threshold.get('state')!r}, none of {', '.join(DEMOTED)}")
+    return problems
+
+
+def demotion_of(claim: Mapping[str, Any]) -> Demotion:
+    """The demotion thresholds of a claim that holds (demotion_problems)."""
+    return Demotion(
+        window=duration_seconds(claim["window"]),
+        thresholds=tuple(Threshold(t["trigger"], t["count"], t["state"]) for t in claim["thresholds"]),
+    )
 
 
 class GrantRefused(Exception):
@@ -51,6 +123,7 @@ class Grant:
     band: Mapping[str, Any]
     control_scope: Mapping[str, Any]
     narrowed_bounds: list[Mapping[str, Any]]
+    demotion: Mapping[str, Any]
     issued: int
     expires: int
 
@@ -65,6 +138,10 @@ class Grant:
             "band": dict(self.band),
             "controlScope": dict(self.control_scope),
             "narrowedBounds": [dict(b) for b in self.narrowed_bounds],
+            "demotion": {
+                "window": self.demotion["window"],
+                "thresholds": [dict(t) for t in self.demotion["thresholds"]],
+            },
             "iat": self.issued,
             "exp": self.expires,
         }
@@ -113,6 +190,7 @@ def verify_grant(
         reasons.append("the grant's control scope is an object")
     if not isinstance(payload.get("narrowedBounds"), list):
         reasons.append("the grant's narrowed bounds are a list")
+    reasons += demotion_problems(payload.get("demotion"))
     issued, expires = payload.get("iat"), payload.get("exp")
     if not isinstance(issued, int) or not isinstance(expires, int):
         reasons.append("the grant states when it was issued and until when it holds")
@@ -133,6 +211,7 @@ def verify_grant(
         band=payload["band"],
         control_scope=payload["controlScope"],
         narrowed_bounds=list(payload["narrowedBounds"]),
+        demotion=payload["demotion"],
         issued=payload["iat"],
         expires=payload["exp"],
     )

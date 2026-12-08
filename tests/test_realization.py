@@ -133,6 +133,15 @@ GRANT = Grant(
             "cause": "the site's licence",
         }
     ],
+    demotion={
+        "window": "PT1H",
+        "thresholds": [
+            {"trigger": "conformanceFaults", "count": 5, "state": "closedLoopReduced"},
+            {"trigger": "conformanceFaults", "count": 20, "state": "suspended"},
+            {"trigger": "deadlineOverruns", "count": 10, "state": "closedLoopReduced"},
+            {"trigger": "unverifiedOutcomes", "count": 3, "state": "closedLoopReduced"},
+        ],
+    },
     issued=NOW - 60,
     expires=NOW + 86400,
 )

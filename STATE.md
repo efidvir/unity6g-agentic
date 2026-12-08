@@ -240,6 +240,13 @@
   agent host's endpoint on the bus applies it to the copy (u6g_agenthost.copies.apply_record), the change
   published as AuthorityStateChange; the same record again changes nothing, and a record that does not hold
   changes nothing and is logged with every reason (docs/design/agent-host.md)
+- The demotion engine is on branch item-1.10-demotion (pull request #39, stacked on #38), by the owner's approval
+  of 2026-12-08 that the grant declares the thresholds: the grant's claim demotion, {window, thresholds}, each
+  threshold a trigger (conformance faults, deadline overruns, unverified outcomes), a count within the window and
+  the state it lowers the copy to; u6g_agenthost.demotion counts the runtimes' events from ReportEvent and lowers
+  the copy at once where thresholds hold, to the lowest of their states, with DEM-FAULT-RATE, DEM-LATENCY or
+  DEM-UNVERIFIED. The runtimes keep their faults in their own logs until the process that hosts a runtime sends
+  them on ReportEvent (docs/design/agent-host.md)
 - Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop session
   the go-ahead; the agent host's image built and its chart installed on the lab with the laptop session, once the
   owner gives the go-ahead for it; the agent host's own network policy, and the site's sides of the other ports,
@@ -737,6 +744,21 @@
   redelivery logged as a refusal. make check -> pre-commit all hooks passed, mypy strict no issues in 197 source
   files, pytest 1568 passed and 2 skipped (the chart's rendering, which needs Helm), cargo test passed, make gen
   with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.10-record at 22d6302 (run 48168749084) and on
+  pull request #38 (run 48168812405), 1570 passed there, the chart's two rendering tests among them with Helm
+- 2026-12-08, branch item-1.10-demotion (stacked on item-1.10-record): tests/test_demotion.py -> 17 passed (grants
+  without their thresholds, or with a window of no fixed length, an unknown trigger, a count below one or a state
+  outside the four, refused with every reason, and an empty list accepted; conformance faults reducing the
+  reference agent's authority at 5 and suspending it at 20, each lowering reported; deadline overruns and
+  unverified outcomes lowering with DEM-LATENCY and DEM-UNVERIFIED, other events counting for nothing; events
+  outside the window left out; a copy lowered already staying; another generation or instance lowering nothing;
+  ReportEvent acknowledging with the lowered copy's version; and
+  test_15_5_the_copy_is_lowered_at_once_to_the_lowest_state_whose_threshold_holds over generated sequences).
+  Five mutations each fail their tests: the window left unpruned, the highest state taken, unverified outcomes
+  left uncounted, a stale acknowledgement, and the grant's thresholds left unchecked; a sixth, the thresholds
+  read for any generation, changes nothing, since the copy refuses another generation itself. make check ->
+  pre-commit all hooks passed, mypy strict no issues in 199 source files, pytest 1585 passed and 2 skipped (the
+  chart's rendering, which needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1732,6 +1754,16 @@
   the bus's redelivery brings it, changes nothing, and a record that does not hold changes nothing and is logged
   with every reason, the registry reading the copy's state from AuthorityStateChange (source: implementation)
   [carries out: the owner's approval of 2026-12-08, Sections 15.2 and 16.2]
+- 2026-12-08 The grant declares the demotion thresholds as its claim demotion, {"window": <ISO 8601 duration>,
+  "thresholds": [{"trigger", "count", "state"}]}: a threshold holds once the count of its trigger's events within
+  the window reaches its count, and lowers the copy to its state. The triggers are conformanceFaults (the
+  runtimes' events of the kind CONFORMANCE_FAULT, DEM-FAULT-RATE), deadlineOverruns (DEADLINE_OVERRUN,
+  DEM-LATENCY) and unverifiedOutcomes (the events whose reason code is ACT-UNVERIFIED, DEM-UNVERIFIED); the
+  states are closedLoopReduced, advisory, monitoringOnly and suspended; an empty list is the AI/ML domain's
+  decision that no event lowers the copy, and a grant without the claim is refused. The engine counts over the
+  window that ends with the trigger's latest event, by the time each event names, and takes the lowest state of
+  the thresholds that hold together; divergence stays the evaluation's, lowering the copy by a record (source:
+  implementation) [carries out: the owner's approval of 2026-12-08, Section 15.5 and [FW] 9.4]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1758,8 +1790,9 @@
   (cli/u6g_cli/descriptor/workbook.py), until the specification settles the template of [FW] 3.4
 - The schemas of the agent host's custom resources in crds/ (services/agenthost/u6g_agenthost/crds.py), drawn
   from Annex A.4's lists of fields, until the specification gives their schemas
-- The form of the grant (services/agenthost/u6g_agenthost/grant.py) and of the resolved configuration's record
-  (services/agenthost/u6g_agenthost/record.py), until the specification gives them
+- The form of the grant (services/agenthost/u6g_agenthost/grant.py), its demotion thresholds among its claims,
+  and of the resolved configuration's record (services/agenthost/u6g_agenthost/record.py), until the
+  specification gives them
 - The interfaces of the systems the agent host acts on (services/agenthost/u6g_agenthost/ports.py), until the
   site's sides of them are built; the steps of AgentInstantiationStatus and the confirmation of AgentTermination
   take their forms from schemas/bus
