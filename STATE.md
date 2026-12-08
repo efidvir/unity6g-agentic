@@ -781,6 +781,8 @@
   foreign code kept, and one trace per check. make check -> pre-commit all hooks passed, mypy strict no issues
   in 201 source files, pytest 1596 passed and 2 skipped (the chart's rendering, which needs Helm), cargo test
   passed, make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.10-gate at f34a7fc (run 48173020164) and on
+  pull request #40 (run 48173046208), 1598 passed there, the chart's two rendering tests among them with Helm
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
