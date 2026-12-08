@@ -231,8 +231,10 @@ async def run(
     *,
     stop_flag: asyncio.Event,
     ready_flag: asyncio.Event | None = None,
+    liveness: str | None = None,
 ) -> None:
-    """Runs the operator in the agents' namespace until the stop flag is set."""
+    """Runs the operator in the agents' namespace until the stop flag is set, answering the liveness probe on
+    the URL given."""
     await kopf.operator(
         registry=registry_of(agent_host, login),
         settings=settings_of(),
@@ -240,4 +242,5 @@ async def run(
         standalone=True,
         stop_flag=stop_flag,
         ready_flag=ready_flag,
+        liveness_endpoint=liveness,
     )

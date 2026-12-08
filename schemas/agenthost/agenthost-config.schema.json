@@ -1,0 +1,646 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: the settings the specification's Sections 14.1, 15 and 22 and the domain's onboarding name (the domain's identity, its trust domain, its bus credentials); their form stands in until the specification gives the agent host's values.",
+  "title": "AgentHostConfig",
+  "description": "The configuration of a domain's agent host, read once at its start: its site, the platform's values it puts into every pod, the AI/ML domains whose grants and records it verifies, the catalog it resolves against, the bus, its AuthorityService, the systems it acts on, its operator and the times its procedures allow. Every system is named with what serves it, the site's own or the stand-in in the process.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "site",
+    "platform",
+    "aimlDomains",
+    "catalog",
+    "bus",
+    "authority",
+    "systems",
+    "operator",
+    "timeouts"
+  ],
+  "properties": {
+    "site": {
+      "$ref": "#/$defs/AgentHostSite"
+    },
+    "platform": {
+      "$ref": "#/$defs/AgentHostPlatform"
+    },
+    "aimlDomains": {
+      "description": "The AI/ML domains whose grants and authority records the agent host verifies, by their registry's name: the file of each one's public keys, a JWK set.",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "$ref": "#/$defs/AgentHostKeyFile"
+      }
+    },
+    "catalog": {
+      "description": "The catalog the agent host resolves against: a signed snapshot, verified at the start, or the catalog as code, for development.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AgentHostCatalogSnapshot"
+        },
+        {
+          "$ref": "#/$defs/AgentHostCatalogDirectory"
+        }
+      ]
+    },
+    "bus": {
+      "$ref": "#/$defs/AgentHostBus"
+    },
+    "authority": {
+      "$ref": "#/$defs/AgentHostAuthority"
+    },
+    "systems": {
+      "$ref": "#/$defs/AgentHostSystems"
+    },
+    "operator": {
+      "$ref": "#/$defs/AgentHostOperator"
+    },
+    "timeouts": {
+      "$ref": "#/$defs/AgentHostTimeouts"
+    }
+  },
+  "$defs": {
+    "AgentHostSite": {
+      "description": "What the agent host knows of its domain's site, and gives each runtime it configures.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "trustDomain",
+        "namespace",
+        "authority",
+        "lease",
+        "fabric",
+        "state",
+        "telemetry",
+        "sampling",
+        "sources",
+        "runtimePort",
+        "keySets"
+      ],
+      "properties": {
+        "domain": {
+          "description": "The domain's name, the first part of its instances' identities.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "trustDomain": {
+          "description": "The SPIFFE trust domain of the domain's workloads.",
+          "type": "string",
+          "pattern": "^[a-z0-9.-]+$"
+        },
+        "namespace": {
+          "description": "The agents' namespace.",
+          "type": "string",
+          "minLength": 1
+        },
+        "authority": {
+          "description": "The address the runtimes reach the AuthorityService at, host:port.",
+          "type": "string",
+          "minLength": 1
+        },
+        "lease": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "fabric": {
+          "description": "The address of the domain's fabric endpoint, host:port.",
+          "type": "string",
+          "minLength": 1
+        },
+        "state": {
+          "description": "The URL of the domain's state store.",
+          "type": "string",
+          "minLength": 1
+        },
+        "telemetry": {
+          "description": "The endpoint the runtimes export their traces and metrics to.",
+          "type": "string",
+          "minLength": 1
+        },
+        "sampling": {
+          "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        },
+        "sources": {
+          "description": "The domain's source of each source kind, by the kind's catalog reference.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "runtimePort": {
+          "description": "The port each runtime container serves its flows on.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "keySets": {
+          "description": "The directory the runtimes read the fabric's key sets from.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostPlatform": {
+      "description": "What the agent host puts into every pod and policy it creates (Annex B.3, Section 22).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runtimeImages",
+        "runtimeResources",
+        "spiffeSocket",
+        "collector",
+        "logLevel",
+        "logicSeccomp",
+        "isolation",
+        "tierLabel",
+        "systemNamespace",
+        "streamCluster",
+        "streamNamespace",
+        "streamPartitions",
+        "streamRetention"
+      ],
+      "properties": {
+        "runtimeImages": {
+          "description": "The runtime's image of each kind, by digest.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "python",
+            "rt"
+          ],
+          "properties": {
+            "python": {
+              "$ref": "#/$defs/AgentHostImage"
+            },
+            "rt": {
+              "$ref": "#/$defs/AgentHostImage"
+            }
+          }
+        },
+        "runtimeResources": {
+          "description": "The runtime container's requests and limits.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "minLength": 1
+            },
+            "memory": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "spiffeSocket": {
+          "description": "The SPIFFE Workload API's socket, as the runtime reaches it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "collector": {
+          "description": "The node's Collector, OTEL_EXPORTER_OTLP_ENDPOINT.",
+          "type": "string",
+          "minLength": 1
+        },
+        "logLevel": {
+          "enum": [
+            "debug",
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "logicSeccomp": {
+          "description": "The localhost seccomp profile of the logic container.",
+          "type": "string",
+          "minLength": 1
+        },
+        "isolation": {
+          "enum": [
+            "runc",
+            "gvisor"
+          ]
+        },
+        "tierLabel": {
+          "description": "The node label that names a node's tier.",
+          "type": "string",
+          "minLength": 1
+        },
+        "systemNamespace": {
+          "description": "The namespace of the platform's services the runtimes reach.",
+          "type": "string",
+          "minLength": 1
+        },
+        "streamCluster": {
+          "description": "The Strimzi cluster of the domain's stream layer.",
+          "type": "string",
+          "minLength": 1
+        },
+        "streamNamespace": {
+          "type": "string",
+          "minLength": 1
+        },
+        "streamPartitions": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "streamRetention": {
+          "description": "The retention of a flow's stream, in milliseconds.",
+          "type": "string",
+          "pattern": "^[0-9]+$"
+        }
+      }
+    },
+    "AgentHostImage": {
+      "description": "An image by digest: <repository>@sha256:<hex>.",
+      "type": "string",
+      "pattern": "^[^@\\s]+@sha256:[0-9a-f]{64}$"
+    },
+    "AgentHostKeyFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keySet"
+      ],
+      "properties": {
+        "keySet": {
+          "description": "The file of the domain's public keys, a JWK set (RFC 7517).",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostCatalogSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot",
+        "signature",
+        "key"
+      ],
+      "properties": {
+        "snapshot": {
+          "description": "The catalog's snapshot, catalog-snapshot.tar.gz.",
+          "type": "string",
+          "minLength": 1
+        },
+        "signature": {
+          "description": "Its signature, catalog-snapshot.tar.gz.sig.json.",
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "description": "The PEM file of the public key the signature verifies with.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostCatalogDirectory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory"
+      ],
+      "properties": {
+        "directory": {
+          "description": "The catalog as code, which builds without findings; for development.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostBus": {
+      "description": "The service-based management bus at the inter-domain site (Section 14.1).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domainId",
+        "bootstrap",
+        "group",
+        "clientId",
+        "tls"
+      ],
+      "properties": {
+        "domainId": {
+          "description": "The identifier the IDMO assigned the domain at registration, which names its topics.",
+          "type": "string",
+          "minLength": 1
+        },
+        "bootstrap": {
+          "description": "The bus's brokers, host:port[,host:port...].",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The prefix of the agent host's consumer groups, one per topic: <group>.<topic>.",
+          "type": "string",
+          "minLength": 1
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tls": {
+          "description": "The files of the agent host's mutual TLS with the bus; null where the bus takes plain connections, in a lab.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostTls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AgentHostAuthority": {
+      "description": "The agent host's AuthorityService, which the runtimes watch their copies on.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "listen",
+        "tls"
+      ],
+      "properties": {
+        "listen": {
+          "description": "The address the service listens on, host:port.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tls": {
+          "description": "The files of the service's mutual TLS, read again as they change; null where the runtimes connect in plain text, in a lab.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostTls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AgentHostTls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "certificate",
+        "key",
+        "ca"
+      ],
+      "properties": {
+        "certificate": {
+          "description": "The PEM file of the certificate chain.",
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "description": "The PEM file of the private key.",
+          "type": "string",
+          "minLength": 1
+        },
+        "ca": {
+          "description": "The PEM file of the trust bundle the peers' certificates verify against.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostSystems": {
+      "description": "What serves each system the agent host acts on: the site's own, or the stand-in in the process (u6g_agenthost.memory), which keeps what it holds in memory alone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topics",
+        "identities",
+        "services",
+        "links",
+        "secrets",
+        "fabric",
+        "transactions",
+        "descriptors",
+        "placements"
+      ],
+      "properties": {
+        "topics": {
+          "description": "The agents' topics: on the bus, through its administration, or the stand-in.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostBusTopics"
+            },
+            {
+              "$ref": "#/$defs/AgentHostInProcess"
+            }
+          ]
+        },
+        "identities": {
+          "$ref": "#/$defs/AgentHostInProcess"
+        },
+        "services": {
+          "$ref": "#/$defs/AgentHostServices"
+        },
+        "links": {
+          "$ref": "#/$defs/AgentHostLinks"
+        },
+        "secrets": {
+          "$ref": "#/$defs/AgentHostInProcess"
+        },
+        "fabric": {
+          "$ref": "#/$defs/AgentHostInProcess"
+        },
+        "transactions": {
+          "$ref": "#/$defs/AgentHostInProcess"
+        },
+        "descriptors": {
+          "$ref": "#/$defs/AgentHostDirectory"
+        },
+        "placements": {
+          "$ref": "#/$defs/AgentHostDirectory"
+        }
+      }
+    },
+    "AgentHostInProcess": {
+      "description": "The stand-in in the process.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        }
+      }
+    },
+    "AgentHostBusTopics": {
+      "description": "The agents' topics on the bus, created and deleted through its administration with the bus's credentials.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "replication"
+      ],
+      "properties": {
+        "kind": {
+          "const": "bus"
+        },
+        "replication": {
+          "description": "The replication factor of each agent's topic.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "AgentHostServices": {
+      "description": "The DMO's services of the agents' trees, in the process: what each kind of service lets the runtime reach, as the egress rules of a NetworkPolicy.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "reach"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        },
+        "reach": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "AgentHostLinks": {
+      "description": "What each kind of binding achieves at the site, and the latency a probe of each kind measures, in the process.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "achievable",
+        "measured"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        },
+        "achievable": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AgentHostAchievable"
+          }
+        },
+        "measured": {
+          "description": "Seconds, by the kind of binding.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "AgentHostAchievable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rate",
+        "latencyP99",
+        "deliveries"
+      ],
+      "properties": {
+        "rate": {
+          "description": "Messages a second.",
+          "type": "number",
+          "minimum": 0
+        },
+        "latencyP99": {
+          "description": "Seconds.",
+          "type": "number",
+          "minimum": 0
+        },
+        "deliveries": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "atMostOnce",
+              "atLeastOnce",
+              "exactlyOnce"
+            ]
+          }
+        }
+      }
+    },
+    "AgentHostDirectory": {
+      "description": "Files in a directory the agent host's pod mounts: the admitted descriptors as sha256-<hex>.yaml by the digest of their reference, or the placements the feasibility answers fixed as <resource name>-g<generation>.yaml.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "path"
+      ],
+      "properties": {
+        "kind": {
+          "const": "directory"
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostOperator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "retry",
+        "sweepInterval",
+        "liveness"
+      ],
+      "properties": {
+        "retry": {
+          "description": "The time before a handler that left something runs again.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "sweepInterval": {
+          "description": "The time between two sweeps of a Failed instance.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "liveness": {
+          "description": "The URL Kopf answers the liveness probe on, http://<host>:<port>/<path>.",
+          "type": "string",
+          "pattern": "^http://[^/\\s]+/\\S*$"
+        }
+      }
+    },
+    "AgentHostTimeouts": {
+      "description": "The times the procedures allow: a workload to become ready, a probe to arrive, open transactions to settle at termination.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ready",
+        "probe",
+        "settle"
+      ],
+      "properties": {
+        "ready": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "probe": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "settle": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: what the domain's feasibility answer fixes for an instantiation (Section 19.2), as the agent host reads it from a file until it answers AgentFeasibilityRequest itself.",
+  "title": "AgentHostPlacement",
+  "description": "The placement of one generation of an agent that the domain's feasibility answer fixed: the effective latency class, each capability's deadline, the mediation deadline, and the latency each declared flow may take, which its binding meets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "latencyClass",
+    "deadlines",
+    "mediationDeadline",
+    "transport"
+  ],
+  "properties": {
+    "latencyClass": {
+      "$ref": "../common/defs.schema.json#/$defs/LatencyClass"
+    },
+    "deadlines": {
+      "description": "Each capability's deadline, by the capability.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../common/defs.schema.json#/$defs/Capability"
+      },
+      "additionalProperties": {
+        "$ref": "../common/defs.schema.json#/$defs/Duration"
+      }
+    },
+    "mediationDeadline": {
+      "$ref": "../common/defs.schema.json#/$defs/Duration"
+    },
+    "transport": {
+      "description": "The latency each declared flow may take, by the flow's identity.",
+      "type": "object",
+      "propertyNames": {
+        "$ref": "../common/defs.schema.json#/$defs/Name"
+      },
+      "additionalProperties": {
+        "$ref": "../common/defs.schema.json#/$defs/Duration"
+      }
+    }
+  }
+}
