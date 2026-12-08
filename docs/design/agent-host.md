@@ -318,7 +318,8 @@ AI/ML domain that admitted the instance (its grant's registry). Its claims name 
 instance and its generation (`sub`, `gen`), the record's place among the instance's records (`seq`, which must
 follow the last applied), the state it decides and its cause; it may also set the ceiling, the band, the
 narrowed bounds and the live grants. A record that decides a state above the ceiling it leaves, or the
-terminated state, is refused. The last record applied stays in the copy (`lastRaise`).
+terminated state, is refused. The last record applied stays in the copy (`lastRaise`). The records reach the
+copy on the agent's topic, as `AuthorityRecord` (Requests from the bus, below).
 
 The copy holds its control scope as `{"objects": {<class>: [<id>]}, "held": [...]}`: the snapshot's scope view
 leaves out the objects a hold took whole, and its `held` list names the withdrawn parameters as the runtimes read
@@ -398,11 +399,12 @@ beside the IDMO's own messages, as Section 14.1 has them.
 | the base message `{message_type, domain_id, correlation_id, payload}`, each type the class of its payload's model | `schemas/bus/message.schema.json` (`BusMessage`); the agent families' types the classes of their payloads' models |
 | a record's value the message's compact JSON in UTF-8 (`model_dump_json`), no key, no headers; read with `json.loads` | `messages.encode` and `decode`, byte for byte the same |
 | a consumer for each topic with aiokafka, from the latest record | `kafka.KafkaBus`, a consumer for each topic subscribed |
-| a dispatcher that leaves a type it does not handle | the agent host's handler leaves every type but the two requests; the reference adapter's dispatcher leaves the agent families |
+| a dispatcher that leaves a type it does not handle | the agent host's handler leaves every type but the requests and the authority records; the reference adapter's dispatcher leaves the agent families |
 
 A message of the agent families carries the envelope of Annex A.3 as its payload (`schemas/bus/envelope.schema.json`),
-with its own payload inside it: `AgentInstantiationRequest`, `AgentInstantiationStatus`, `AgentTermination`
-and `AuthorityStateChange` (`schemas/bus/`). The envelope names its correlation `<instance>/<generation>`, the
+with its own payload inside it: `AgentFeasibilityRequest`, `AgentFeasibilityResponse`,
+`AgentInstantiationRequest`, `AgentInstantiationStatus`, `AgentTermination`, `AuthorityRecord` and
+`AuthorityStateChange` (`schemas/bus/`). The envelope names its correlation `<instance>/<generation>`, the
 base message carrying the same, the message before it as causation, the idempotency key of its exchange, the
 schema subject `unity6g.bus.<type>` with its version, the sender and the recipient (a domain by its identifier
 at the IDMO, the IDMO, or a capability), and its time in UTC with microseconds. `messages.read_agent` checks
@@ -425,6 +427,7 @@ setting apart from the site's domain name):
 | `AgentInstantiationRequest`, from the AI/ML domain whose registry signed the grant, or the IDMO | the domain's down topic | the descriptor fetched by its digest (`Descriptors`), the placement the feasibility answer fixed (`Placements`), then `AgentHost.realize`; each step reported as `AgentInstantiationStatus` on the agent's topic, the two before it opened once it has, then the resolved configuration; an instantiation that ends without an instance, its topic closed with everything else, answered on the domain's up topic with its diagnosis |
 | `AgentFeasibilityRequest`, from one of the domain's AI/ML domains or the IDMO | the domain's down topic | the descriptor fetched by its digest, then the answer `u6g_agenthost.feasibility` computes from it, the values, the catalog and the site's facts; `AgentFeasibilityResponse` on the domain's up topic, with the placement it fixes for the instance's generation where the agent is feasible |
 | `AgentTermination` with its cause, from the instantiation's requester or the agent's owning AI/ML domain | the agent's topic | `AgentHost.terminate`; the copy's suspension published as `AuthorityStateChange`; the answer `AgentTermination` with the domain's confirmation of deactivation, the transactions left unresolved and whether every entry closed; then the AgentInstance goes, and the operator finishes what the termination left |
+| `AuthorityRecord`, from the registry of the AI/ML domain that admitted the instance (its grant's registry, by its identifier at the IDMO), its payload `{record}`, the record's compact JWS | the agent's topic | `Copies.apply_record` (Sections 15.2 and 16.2): the record's instance and generation those of the envelope and of the topic, then its signature, issuer, `seq` and state checked by the copy; a change published as `AuthorityStateChange`. Nothing answers a record: the same record again, as a redelivery brings it, changes nothing, and a record that does not hold changes nothing and is logged with every reason, the registry reading the copy's state from its changes |
 
 Each request is answered once (Section 19.1). From its acceptance, the answer it is owed is kept as the
 ConfigMap `ans-<resource name>-g<generation>-<operation>`: the request's identity, key and sender, the last
@@ -454,9 +457,12 @@ in the process and over stand-ins of aiokafka. `tests/test_lifecycle.py`: the re
 request and each report validated against its schema, with its causation and key; an instantiation that fails
 answered on the up topic; refusals with every problem, GEN-STALE, an envelope that does not hold, and requests
 for another domain left; a termination confirmed, the copy's suspension published and the AgentInstance gone;
-a termination refused; one not asked over the bus published to the requester; a realization stopped with the
-agent host answered when it starts; and `test_19_1_a_repeated_request_is_answered_once`, over generated
-sequences of repeats, new messages under the same key and restarts.
+a termination refused; one not asked over the bus published to the requester; an authority record raising the
+copy, its change published and the same record again changing nothing; five records that do not hold
+(another sender, key, generation or instance, a `seq` that does not follow), each changing nothing and logged
+with its reason; a realization stopped with the agent host answered when it starts; and
+`test_19_1_a_repeated_request_is_answered_once`, over generated sequences of repeats, new messages under the
+same key and restarts.
 
 ## The process (Section 15)
 

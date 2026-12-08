@@ -10,6 +10,10 @@ topics, in the bus in the process (u6g_adapters_idmo.memory), against the realiz
 - AgentTermination on the agent's topic terminates the agent: the copy's suspension is published as
   AuthorityStateChange, the answer is the domain's confirmation, and the AgentInstance goes; a termination
   not requested over the bus is published to the instantiation's requester.
+- Sections 15.2 and 16.2: AuthorityRecord on the agent's topic, from the registry of the AI/ML domain that
+  admitted the agent, raises the enforced copy, the change published as AuthorityStateChange, and the same
+  record again changes nothing; a record that does not hold (another sender, key, generation or instance, a
+  seq that does not follow) changes nothing and is logged with every reason.
 - Section 19.1: however often a request is repeated, and the agent host restarted between, the agent is
   realized once and each repeat given the earlier answer (a property test); one under another key is
   refused, unless the earlier ended without an instance.
@@ -31,10 +35,13 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
+from test_copies import record
 from test_realization import KEYS, NOTHING, NOW, REQUEST, RESOURCE, World, world
+from u6g.fabric.token import LocalSigner
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.authority_record_schema import AuthorityRecord
 from u6g.generated.bus.message_schema import BusMessage
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
@@ -60,6 +67,7 @@ SCHEMAS = {
     "AgentInstantiationRequest": "bus/agent-instantiation-request.schema.json",
     "AgentInstantiationStatus": "bus/agent-instantiation-status.schema.json",
     "AgentTermination": "bus/agent-termination.schema.json",
+    "AuthorityRecord": "bus/authority-record.schema.json",
     "AuthorityStateChange": "bus/authority-state-change.schema.json",
 }
 
@@ -465,6 +473,122 @@ def test_a_termination_not_requested_over_the_bus_is_published_to_the_requester(
             assert envelope_of(confirmation)["payload"]["complete"] is True
 
     asyncio.run(scenario())
+
+
+# Authority records (Sections 15.2 and 16.2)
+
+
+def authority_record(
+    token: str, *, sender: str = "aiml-1", instance: str = str(NAME), generation: int = 4, seq: int = 1
+) -> BusMessage:
+    """The record as the relay of the admitting AI/ML domain's registry publishes it on the agent's topic."""
+    return agent_message(
+        AuthorityRecord.model_validate({"record": token}),
+        domain_id=sender,
+        sender=domain_party(sender),
+        recipient=US,
+        instance=instance,
+        generation=generation,
+        key=f"{instance}/{generation}/{DOMAIN}/record-{seq}",
+        causation_id=None,
+        now=MOMENT,
+    )
+
+
+def copy_of(b: Bench) -> dict[str, Any]:
+    found: dict[str, Any] = b.w.cluster.objects[("AuthorityCopy", SITE.namespace, RESOURCE)]["spec"]
+    return found
+
+
+def test_an_authority_record_on_the_agents_topic_raises_the_copy_and_the_same_again_changes_nothing(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            await realized(b)
+            before = len(answers_on(b, AGENT))
+            token = await record(1, "advisory")
+            sent = authority_record(token)
+            assert valid(sent) == []
+            await b.requester.publish(AGENT, sent)
+            await until(lambda: len(answers_on(b, AGENT)) > before, "the authority change")
+            await quiet(b)
+            [change] = answers_on(b, AGENT)[before:]
+            assert valid(change) == []
+            changed = envelope_of(change)["payload"]
+            assert (changed["from"], changed["to"], changed["cause"], changed["version"]) == (
+                "admittedNotActive",
+                "advisory",
+                "evaluation ev-0042-1",
+                2,
+            )
+            copy = copy_of(b)
+            assert (copy["state"], copy["version"], copy["lastRaise"]["record"]) == (
+                "advisory",
+                2,
+                "rec-0042-1",
+            )
+            caplog.clear()
+            await b.requester.publish(AGENT, authority_record(token))  # the same record, redelivered
+            await quiet(b)
+            assert len(answers_on(b, AGENT)) == before + 1 and copy_of(b)["version"] == 2
+            refused = [r for r in caplog.records if r.levelname == "WARNING" and "refused" in r.getMessage()]
+            assert refused == []
+
+    with caplog.at_level("WARNING", logger="u6g_agenthost.lifecycle"):
+        asyncio.run(scenario())
+
+
+OTHER = LocalSigner.generate()
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("another sender", f"the domain aiml-2 sent a record of {NAME}, which aiml-1 admitted"),
+        ("another key", "the key"),
+        (
+            "another generation",
+            f"the record is of '{NAME}', generation 5, and its envelope of {NAME}, generation 4",
+        ),
+        ("another instance", "the record of tx-1/example.link-assurance/i-0043 arrived on the topic of"),
+        ("a seq that does not follow", "the record's seq 1 does not follow the last applied, 1"),
+    ],
+)
+def test_an_authority_record_that_does_not_hold_changes_nothing_and_is_logged(
+    case: str, expected: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    async def scenario() -> None:
+        async with started() as b:
+            await realized(b)
+            await b.requester.publish(AGENT, authority_record(await record(1, "advisory")))
+            await until(lambda: copy_of(b)["version"] == 2, "the first record")
+            await quiet(b)
+            before, reported = dict(copy_of(b)), len(answers_on(b, AGENT))
+            other = "tx-1/example.link-assurance/i-0043"
+            messages = {
+                "another sender": lambda t: authority_record(t, sender="aiml-2", seq=2),
+                "another key": lambda t: authority_record(t, seq=2),
+                "another generation": lambda t: authority_record(t, seq=2),
+                "another instance": lambda t: authority_record(t, instance=other, seq=2),
+                "a seq that does not follow": lambda t: authority_record(t, seq=1),
+            }
+            tokens = {
+                "another sender": lambda: record(2, "closedLoopReduced"),
+                "another key": lambda: record(2, "closedLoopReduced", signer=OTHER),
+                "another generation": lambda: record(2, "closedLoopReduced", gen=5),
+                "another instance": lambda: record(2, "closedLoopReduced", sub=other),
+                "a seq that does not follow": lambda: record(1, "closedLoopReduced"),
+            }
+            caplog.clear()
+            await b.requester.publish(AGENT, messages[case](await tokens[case]()))
+            await quiet(b)
+            assert copy_of(b) == before and len(answers_on(b, AGENT)) == reported
+            logged = [r.getMessage() for r in caplog.records if r.name == "u6g_agenthost.lifecycle"]
+            assert any(expected in line for line in logged), logged
+
+    with caplog.at_level("WARNING", logger="u6g_agenthost.lifecycle"):
+        asyncio.run(scenario())
 
 
 # Each request answered once (Section 19.1)

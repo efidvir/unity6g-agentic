@@ -234,6 +234,12 @@
   (docs/design/agent-host.md)
 - The specification's update of 8 December waits for the owner in the shared doc: 120 suggestions, each a card
   he accepts or rejects, covering every decision of 2 to 8 December (decision log)
+- The authority records reach the enforced copy on branch item-1.10-record (pull request #38, stacked on #37),
+  by the owner's approval of 2026-12-08: the registry's relay of the admitting AI/ML domain publishes each as
+  AuthorityRecord on the agent's topic, its payload the record's compact JWS (schemas/bus, provisional), and the
+  agent host's endpoint on the bus applies it to the copy (u6g_agenthost.copies.apply_record), the change
+  published as AuthorityStateChange; the same record again changes nothing, and a record that does not hold
+  changes nothing and is logged with every reason (docs/design/agent-host.md)
 - Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop session
   the go-ahead; the agent host's image built and its chart installed on the lab with the laptop session, once the
   owner gives the go-ahead for it; the agent host's own network policy, and the site's sides of the other ports,
@@ -722,6 +728,15 @@
 - Pipeline, workflow ci, job check -> success on the push of item-1.9-registry at 08f143f (run 48105054516) and on
   pull request #37 (run 48105065509), 1563 passed there, the chart's two rendering tests among them with Helm and
   the example's registry
+- 2026-12-08, branch item-1.10-record (stacked on item-1.9-registry): make gen -> 29 schemas, AuthorityRecord's
+  payload; tests/test_lifecycle.py -k authority_record -> 6 passed (a record raising the copy, its change
+  published as AuthorityStateChange and the same record again changing nothing and logging nothing; records from
+  another sender, signed with another key, of another generation or instance, or with a seq that does not
+  follow, each changing nothing and logged with its reason). Five mutations each fail their test: the record
+  left unrouted, the sender, the record's instance and generation, and the topic left unchecked, and a
+  redelivery logged as a refusal. make check -> pre-commit all hooks passed, mypy strict no issues in 197 source
+  files, pytest 1568 passed and 2 skipped (the chart's rendering, which needs Helm), cargo test passed, make gen
+  with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1710,6 +1725,13 @@
   change requests recorded on 2026-12-01 (the runtimes' settings, the approval reference, the transaction's record,
   VerifyRead, and the codes MS-, POST-, PRE- and ACT- the catalog holds since then) predate the update and wait
   (source: implementation, on the owner's word above)
+- 2026-12-08 AuthorityRecord carries {record}, the record's compact JWS, from the admitting AI/ML domain by its
+  identifier at the IDMO, its registry's name, to the domain, on the agent's topic, under the idempotency key
+  <instance>/<generation>/<domain>/record-<seq>. The agent host applies a record whose instance and generation
+  are those of its envelope and of the topic it arrived on; nothing answers a record: the same record again, as
+  the bus's redelivery brings it, changes nothing, and a record that does not hold changes nothing and is logged
+  with every reason, the registry reading the copy's state from AuthorityStateChange (source: implementation)
+  [carries out: the owner's approval of 2026-12-08, Sections 15.2 and 16.2]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
@@ -1742,8 +1764,9 @@
   site's sides of them are built; the steps of AgentInstantiationStatus and the confirmation of AgentTermination
   take their forms from schemas/bus
 - schemas/bus/*.schema.json: the base message of [IDMO-RI], the envelope of Annex A.3, and the payloads of
-  AgentInstantiationRequest, AgentInstantiationStatus, AgentTermination and AuthorityStateChange, with their
-  subjects unity6g.bus.<type> at 1.0.0, until the bus's schema registry publishes them
+  AgentInstantiationRequest, AgentInstantiationStatus, AgentTermination, AuthorityRecord and
+  AuthorityStateChange, with their subjects unity6g.bus.<type> at 1.0.0, until the bus's schema registry
+  publishes them
 - The form of the authority record (services/agenthost/u6g_agenthost/copies.py), until the specification gives
   it
 - schemas/agenthost/agenthost-config.schema.json and schemas/agenthost/placement.schema.json: the agent host's

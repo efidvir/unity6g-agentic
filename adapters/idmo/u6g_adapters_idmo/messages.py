@@ -21,6 +21,7 @@ from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibility
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.authority_record_schema import AuthorityRecord
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.envelope_schema import BusEnvelope, BusParty
 from u6g.generated.bus.message_schema import BusMessage
@@ -37,6 +38,7 @@ AGENT_PAYLOADS: dict[str, type[BaseModel]] = {
         AgentInstantiationRequest,
         AgentInstantiationStatus,
         AgentTermination,
+        AuthorityRecord,
         AuthorityStateChange,
     )
 }

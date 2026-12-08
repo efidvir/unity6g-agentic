@@ -4848,6 +4848,79 @@ impl<'de> ::serde::Deserialize<'de> for AuthorityEndpointAddress {
             })
     }
 }
+///The payload of AuthorityRecord on the agent's topic (specification Sections 16.2 and 17.6), from the registry of the AI/ML domain that admitted the instance, whose relay publishes each record of its outbox once: the signed authority record, which the DMO's enforced copy applies (Section 15.2). The instance and the generation are the envelope's, and the record names them again.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorityRecord {
+    ///The authority record as a JSON Web Signature in its compact form, of the type u6g-authority-record+jwt, signed with a key of the admitting AI/ML domain: three parts in base64url, separated by dots.
+    pub record: AuthorityRecordRecord,
+}
+///The authority record as a JSON Web Signature in its compact form, of the type u6g-authority-record+jwt, signed with a key of the admitting AI/ML domain: three parts in base64url, separated by dots.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityRecordRecord(::std::string::String);
+impl ::std::ops::Deref for AuthorityRecordRecord {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityRecordRecord> for ::std::string::String {
+    fn from(value: AuthorityRecordRecord) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityRecordRecord {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityRecordRecord {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityRecordRecord {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityRecordRecord {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///An authority state, as an AgentInstance's status names it (Annex A.4).
 #[derive(
     ::serde::Deserialize,
