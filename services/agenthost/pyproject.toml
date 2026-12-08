@@ -8,11 +8,13 @@ dependencies = [
     "kopf>=1.45",
     "u6g",
     "u6g-adapters-idmo",
+    "u6g-catalog",
 ]
 
 [tool.uv.sources]
 u6g = { workspace = true }
 u6g-adapters-idmo = { workspace = true }
+u6g-catalog = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.27"]

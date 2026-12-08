@@ -2522,6 +2522,7 @@ dependencies = [
     { name = "kopf" },
     { name = "u6g" },
     { name = "u6g-adapters-idmo" },
+    { name = "u6g-catalog" },
 ]
 
 [package.metadata]
@@ -2530,6 +2531,7 @@ requires-dist = [
     { name = "kopf", specifier = ">=1.45" },
     { name = "u6g", editable = "runtime/python" },
     { name = "u6g-adapters-idmo", editable = "adapters/idmo" },
+    { name = "u6g-catalog", editable = "services/catalog" },
 ]
 
 [[package]]

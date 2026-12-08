@@ -29,7 +29,8 @@ holds' reach and approvals follow.
 | the requests from the bus and the reports on it | `services/agenthost/u6g_agenthost/lifecycle.py` |
 | the bus's topics, messages and clients | `adapters/idmo/u6g_adapters_idmo/` |
 | the bus's message schemas | `schemas/bus/` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py` |
+| the process: its configuration, its systems and its parts served together | `services/agenthost/u6g_agenthost/process.py`, `files.py`, `tls.py`; `schemas/agenthost/` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_process.py` |
 
 ## The custom resources
 
@@ -449,13 +450,67 @@ a termination refused; one not asked over the bus published to the requester; a 
 agent host answered when it starts; and `test_19_1_a_repeated_request_is_answered_once`, over generated
 sequences of repeats, new messages under the same key and restarts.
 
+## The process (Section 15)
+
+`python -m u6g_agenthost run --config /etc/u6g/agenthost.yaml` runs the agent host. Its configuration
+(`schemas/agenthost/agenthost-config.schema.json`, provisional) holds the site and the platform's values the
+realization puts into every pod; the AI/ML domains whose grants and records it verifies, each by the file of its
+key set; the catalog, a signed snapshot verified at the start or the catalog as code for development; the bus,
+with the domain's identifier at the IDMO and its TLS files; the AuthorityService's address and TLS files; the
+systems it acts on; the operator's retry, sweep interval and liveness endpoint; and the procedures' times. A
+configuration that does not hold is refused with every problem found, and the process ends with status 2: the
+problems of its form first, then, read together before anything connects, those of the files it names (a key
+set that cannot be read, a snapshot that does not verify, TLS files that are missing or do not hold a chain,
+its key and the authorities).
+
+| Part | Starts | What it is |
+| --- | --- | --- |
+| the operator | first | Kopf over the agents' namespace (u6g_agenthost.operator), answering the liveness probe; a realization the agent host stopped during is reported by it |
+| the agents' topics | once the operator runs | the bus's administration, where the configuration puts them on the bus |
+| the bus | then | the client of `u6g_adapters_idmo.kafka`, with the agent host's mutual TLS where configured |
+| the AuthorityService | then | gRPC on its address; with TLS files, it requires each runtime's certificate and reads renewed files at the next handshake |
+| the endpoint on the bus | last | `Lifecycle.start`: the down topic, the topics of the instances held, and the answers a stop left owed |
+
+SIGTERM and SIGINT stop the parts in the reverse order, the endpoint's procedures first, so that what they leave
+is concluded at the next start (the operator's and the endpoint's conclusions, above); a part that does not stop
+cleanly is logged and the others still stop. The operator has a stop of its own, set once the others have
+stopped: Kopf cancels, as it ends, every task of the event loop begun after its start, the other parts' among
+them. The AuthorityService's renewed TLS files take effect at the next handshake once they hold together; until
+then the current ones serve. The bus's clients read their TLS files at the start, so a renewed certificate of
+theirs takes effect at the next start.
+
+Each system the realization acts on is named in the configuration with what serves it, and nothing is taken by
+default. The agents' topics go on the bus through its administration (`KafkaTopics`: one partition each, so
+that the instance's messages keep their order, with the site's replication; a topic that exists or is gone is no
+error), or to the stand-in. The admitted descriptors and the placements are read from files the pod mounts
+(`u6g_agenthost.files`): a descriptor as `sha256-<hex>.yaml` by the digest of its reference, standing for the
+OCI registry, and a placement as `<resource name>-g<generation>.yaml` in the form of
+`schemas/agenthost/placement.schema.json`, until the agent host answers the feasibility request itself; a file
+that cannot be read or does not hold refuses the request with its problem. SPIRE's entries, the DMO's services, the
+measurements of the bindings, OpenBao's leases, the fabric endpoint and the Actuator's transactions are the
+stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they hold in memory alone,
+inject no fault and keep no log.
+
+The tests (`tests/test_process.py`): a configuration that holds validates against its schema and is read; one
+that does not is refused with every problem, durations of no fixed length among them, and ends the process
+with status 2; a key set that cannot be read, a catalog snapshot that does not verify, TLS files that are
+missing and a key that is not its certificate's are refused together, and a signed snapshot gives the catalog;
+descriptors and placements read from their files, and refused where they cannot be read or do not hold; the
+agents' topics made and removed through stand-ins of aiokafka's admin client; the AuthorityService refusing a
+runtime without a certificate, keeping its files while a renewal is half written and taking the renewed ones
+without a restart; the whole agent host against the API server's stand-in and the bus in the process: a
+request realizes the reference agent, the runtime's client watches its copy on the AuthorityService, Kopf
+answers the liveness probe, a termination is confirmed and the AgentInstance goes through the operator, and a
+stop ends the parts; a stop before the operator is ready, which ends it without an error; and the operator
+answering its liveness probe while a part takes its time to stop, that part's own task ending by its stop.
+
 ## What follows
 
-The agent host's process: its configuration, the operator, the AuthorityService and the bus's endpoint served
-together, its role-based access and its Deployment; the feasibility request (AgentFeasibilityRequest), which
-fixes the placement the instantiation takes; the SPIRE, bus, OpenBao and DMO sides of the ports, the OCI
-registry's among them; the process that hosts a runtime in its container, reading
-what the pod gives it; the publication of observations on the domain's topic in the pod's policies; the audit
-chain's records of each procedure; the check of a realization on the lab's cluster; and the rest of item 1.10:
-the holds' resources and their reach across the instances, the demotion engine on the events and its
-thresholds, the approval service, the gate's nine checks, and the placement.
+The agent host's role-based access, its Deployment and its image; the feasibility request
+(AgentFeasibilityRequest), which fixes the placement the instantiation takes; the SPIRE, OpenBao and DMO sides
+of the ports, the OCI registry's among them, the agents' topics' access rules on the bus, and the bus's clients
+reading renewed TLS files (an X.509 SVID of SPIRE lasts an hour by default); the process that hosts a runtime in
+its container, reading what the pod gives it; the publication of observations on the domain's topic in the
+pod's policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster;
+and the rest of item 1.10: the holds' resources and their reach across the instances, the demotion engine on
+the events and its thresholds, the approval service, the gate's nine checks, and the placement.

@@ -6,12 +6,14 @@ Beside the reference adapter: the producer waits for every in-sync replica, with
 belongs to the consumer group <group>.<topic> and commits a record's offset once its handler returned, and a
 handler that fails has its record read again after a pause, so that no record is lost to a stop or a failure
 (u6g_adapters_idmo.bus). Every connection is authenticated by TLS where a context is given: mutual TLS at the
-inter-domain site (specification Section 14.1)."""
+inter-domain site (specification Section 14.1). KafkaTopics creates and deletes the agents' topics through the
+bus's administration."""
 
 import asyncio
 import contextlib
 import logging
 import ssl
+from collections.abc import Awaitable, Mapping
 from typing import Any
 
 from u6g.generated.bus.message_schema import BusMessage
@@ -145,3 +147,78 @@ class KafkaBus:
                 await consumer.commit({partition: record.offset + 1})
             except KafkaError as err:  # the record may be read again, and is answered once (Section 19.1)
                 logger.warning("the offset of a record of %s was not committed: %s", topic, err)
+
+
+class KafkaTopics:
+    """The agents' topics on the bus (the agent host's Bus port), created and deleted through the bus's
+    administration (aiokafka's admin client) with the agent host's credentials. Each topic has one partition,
+    so that its messages keep their order, as the topic's policy keys them by the instance, and the
+    replication the site sets. A topic that exists already is no error, and neither is one that is gone. The
+    policy's producers and consumers become the bus's access rules once the bus authenticates its parties by
+    their certificates."""
+
+    def __init__(
+        self,
+        bootstrap: str,
+        *,
+        client_id: str,
+        replication: int,
+        ssl_context: ssl.SSLContext | None = None,
+        request_timeout_s: float = 10.0,
+    ) -> None:
+        from aiokafka.admin import AIOKafkaAdminClient
+
+        security: dict[str, Any] = (
+            {"security_protocol": "PLAINTEXT"}
+            if ssl_context is None
+            else {"security_protocol": "SSL", "ssl_context": ssl_context}
+        )
+        self._replication = replication
+        self._admin = AIOKafkaAdminClient(
+            bootstrap_servers=bootstrap,
+            client_id=client_id,
+            request_timeout_ms=int(request_timeout_s * 1000),
+            **security,
+        )
+
+    async def start(self) -> None:
+        from aiokafka.errors import KafkaError
+
+        try:
+            await self._admin.start()
+        except KafkaError as err:
+            raise BusUnavailable(f"the bus's administration: {type(err).__name__}: {err}") from err
+
+    async def stop(self) -> None:
+        await self._admin.close()
+
+    async def open_topic(self, name: str, policy: Mapping[str, Any]) -> None:
+        from aiokafka.admin import NewTopic
+
+        response = await self._call(self._admin.create_topics([NewTopic(name, 1, self._replication)]), name)
+        _check(name, [(e[0], e[1]) for e in response.topic_errors], TOPIC_EXISTS)
+
+    async def delete_topic(self, name: str) -> None:
+        response = await self._call(self._admin.delete_topics([name]), name)
+        _check(name, [(e[0], e[1]) for e in response.topic_error_codes], UNKNOWN_TOPIC)
+
+    async def _call(self, request: Awaitable[Any], name: str) -> Any:
+        from aiokafka.errors import KafkaError
+
+        try:
+            return await request
+        except KafkaError as err:
+            raise BusUnavailable(f"{name}: {type(err).__name__}: {err}") from err
+
+
+TOPIC_EXISTS = 36
+UNKNOWN_TOPIC = 3
+
+
+def _check(name: str, errors: list[tuple[str, int]], allowed: int) -> None:
+    """Raises BusUnavailable for the topic's error code, where it is neither 0 nor the one allowed."""
+    from aiokafka.errors import for_code
+
+    for topic, code in errors:
+        if topic == name and code not in (0, allowed):
+            raise BusUnavailable(f"{name}: {for_code(code).__name__} ({code})")

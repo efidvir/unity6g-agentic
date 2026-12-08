@@ -1,0 +1,502 @@
+"""The agent host's process (specification Section 15): python -m u6g_agenthost run --config <file> reads its
+configuration (schemas/agenthost/agenthost-config.schema.json), refusing it with every problem found, builds
+the domain's systems and serves, in one event loop:
+
+- the operator (u6g_agenthost.operator), Kopf over the agents' namespace, with its liveness endpoint;
+- the AuthorityService (u6g_agenthost.service) on its address, with mutual TLS where the configuration gives
+  the files;
+- the endpoint on the bus (u6g_agenthost.lifecycle): the requests to start and stop an agent, and the reports.
+
+The files the configuration names (the AI/ML domains' key sets, the catalog, the TLS files) are read before
+anything connects, and every problem found in them refuses the configuration with the problems of its form.
+The operator starts first, so that a realization the agent host stopped during is reported by it; then the
+agents' topics, the bus, the service and the bus's endpoint, which gives the answers a stop left owed. SIGTERM
+and SIGINT stop them in the reverse order, the endpoint's procedures first, the operator last, once the others
+have stopped: Kopf cancels, as it ends, every task of the event loop begun after its start.
+
+Each system the agent host acts on is the one the configuration names: the bus's administration for the
+agents' topics, files for the admitted descriptors and the placements (u6g_agenthost.files), and the stand-ins
+of u6g_agenthost.memory for the systems whose site side follows, which keep what they hold in memory alone."""
+
+import asyncio
+import contextlib
+import io
+import json
+import logging
+import signal
+import ssl
+import tarfile
+import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Protocol
+
+import grpc
+import grpc.aio
+import yaml
+from pydantic import ValidationError
+from u6g.authority.v1 import authority_pb2_grpc
+from u6g.fabric.token import KeySet
+from u6g.generated.agenthost.agenthost_config_schema import AgentHostCatalogSnapshot, AgentHostConfig
+from u6g.generated.bus.message_schema import BusMessage
+from u6g.runtime.config import duration_seconds
+from u6g_adapters_idmo.bus import Handler, ManagementBus
+from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
+
+from u6g_agenthost import operator
+from u6g_agenthost.configuration import IndexCatalog, Site
+from u6g_agenthost.copies import Copies
+from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
+from u6g_agenthost.kube import KubeCluster, Login, connection
+from u6g_agenthost.lifecycle import Answers, BusReports, Lifecycle
+from u6g_agenthost.memory import (
+    Faults,
+    MemoryBus,
+    MemoryFabric,
+    MemoryIdentities,
+    MemoryLinks,
+    MemorySecrets,
+    MemoryServices,
+    MemoryTransactions,
+)
+from u6g_agenthost.objects import Platform
+from u6g_agenthost.operator import AgentHost
+from u6g_agenthost.ports import Achievable, Bus
+from u6g_agenthost.realization import Host, Timeouts
+from u6g_agenthost.service import AuthorityServicer, Events
+from u6g_agenthost.tls import ServerCredentials, client_context
+
+GRACE = 5.0
+"""The seconds the AuthorityService gives its open calls at a stop."""
+
+logger = logging.getLogger(__name__)
+
+
+class ConfigRefused(ValueError):
+    """A configuration the agent host cannot start with: every problem found."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+class Client(ManagementBus, Protocol):
+    """The bus's client the process starts and stops."""
+
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+
+class Topics(Bus, Protocol):
+    """The agents' topics on the bus, with the administration the process starts and stops."""
+
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+
+class Forward:
+    """The bus's handler, which gives each message to the endpoint once it is built; a message read before
+    that is read again."""
+
+    def __init__(self) -> None:
+        self.to: Handler | None = None
+
+    async def __call__(self, topic: str, message: BusMessage) -> None:
+        if self.to is None:
+            raise RuntimeError("the endpoint on the bus is not built yet")
+        await self.to(topic, message)
+
+
+class SiteFaults(Faults):
+    """The stand-ins of a site: no fault injected, and no log kept of their changes."""
+
+    def check(self, change: str) -> None:
+        return None
+
+
+def load(path: Path) -> AgentHostConfig:
+    """The configuration at path; ConfigRefused with every problem found otherwise."""
+    try:
+        raw = yaml.safe_load(path.read_text())
+    except (OSError, yaml.YAMLError) as err:
+        raise ConfigRefused([f"{path}: {err}"]) from err
+    try:
+        config = AgentHostConfig.model_validate(raw)
+    except ValidationError as err:
+        raise ConfigRefused(
+            [f"{'.'.join(str(p) for p in e['loc']) or 'the whole'}: {e['msg']}" for e in err.errors()]
+        ) from err
+    problems = []
+    for name, value in (
+        ("site.lease", config.site.lease),
+        ("operator.retry", config.operator.retry),
+        ("operator.sweepInterval", config.operator.sweep_interval),
+        ("timeouts.ready", config.timeouts.ready),
+        ("timeouts.probe", config.timeouts.probe),
+        ("timeouts.settle", config.timeouts.settle),
+    ):
+        try:
+            duration_seconds(value)
+        except ValueError as err:
+            problems.append(f"{name}: {err}")
+    if problems:
+        raise ConfigRefused(problems)
+    return config
+
+
+def site_of(config: AgentHostConfig) -> Site:
+    found = config.site
+    return Site(
+        domain=found.domain,
+        trust_domain=found.trust_domain,
+        namespace=found.namespace,
+        authority=found.authority,
+        lease=found.lease,
+        fabric=found.fabric,
+        state=found.state,
+        telemetry=found.telemetry,
+        sampling=found.sampling,
+        sources=dict(found.sources),
+        runtime_port=found.runtime_port,
+        key_sets=found.key_sets,
+    )
+
+
+def platform_of(config: AgentHostConfig) -> Platform:
+    found = config.platform
+    return Platform(
+        runtime_images={"python": found.runtime_images.python, "rt": found.runtime_images.rt},
+        runtime_resources={"cpu": found.runtime_resources.cpu, "memory": found.runtime_resources.memory},
+        spiffe_socket=found.spiffe_socket,
+        collector=found.collector,
+        log_level=found.log_level,
+        logic_seccomp=found.logic_seccomp,
+        isolation=found.isolation,
+        tier_label=found.tier_label,
+        system_namespace=found.system_namespace,
+        stream_cluster=found.stream_cluster,
+        stream_namespace=found.stream_namespace,
+        stream_partitions=found.stream_partitions,
+        stream_retention=found.stream_retention,
+    )
+
+
+def timeouts_of(config: AgentHostConfig) -> Timeouts:
+    found = config.timeouts
+    return Timeouts(
+        ready=duration_seconds(found.ready),
+        probe=duration_seconds(found.probe),
+        settle=duration_seconds(found.settle),
+    )
+
+
+def keys_of(config: AgentHostConfig) -> dict[str, KeySet]:
+    """Each AI/ML domain's key set, from its file; ConfigRefused with every file that cannot be read."""
+    keys, problems = {}, []
+    for registry, found in config.aiml_domains.items():
+        try:
+            keys[registry] = KeySet.from_jwks(json.loads(Path(found.key_set).read_text()))
+        except (OSError, ValueError, KeyError, TypeError) as err:
+            problems.append(f"aimlDomains.{registry}.keySet {found.key_set}: {type(err).__name__}: {err}")
+    if problems:
+        raise ConfigRefused(problems)
+    return keys
+
+
+def catalog_of(config: AgentHostConfig) -> IndexCatalog:
+    """The catalog: the signed snapshot once its signature verifies, or the catalog as code once it builds
+    without findings."""
+    from u6g_catalog.build import load as load_catalog
+    from u6g_catalog.snapshot import verify
+
+    source = config.catalog
+    if isinstance(source, AgentHostCatalogSnapshot):
+        try:
+            snapshot = Path(source.snapshot).read_bytes()
+            signature = json.loads(Path(source.signature).read_text())
+            verify(snapshot, signature, Path(source.key).read_bytes())
+            with tarfile.open(fileobj=io.BytesIO(snapshot), mode="r:gz") as tar:
+                member = tar.extractfile("index.json")
+                if member is None:
+                    raise ValueError("the snapshot holds no index.json")
+                index = json.loads(member.read())
+        except (OSError, ValueError, tarfile.TarError) as err:
+            raise ConfigRefused([f"catalog: {err}"]) from err
+        return IndexCatalog({ref: record["entry"] for ref, record in index["entries"].items()})
+    catalog = load_catalog(Path(source.directory))
+    if catalog.findings:
+        first = catalog.findings[0]
+        problem = f"the catalog at {source.directory} has {len(catalog.findings)} findings: {first.message}"
+        raise ConfigRefused([f"catalog: {problem} ({first.path})"])
+    return IndexCatalog(catalog.entries)
+
+
+@dataclass
+class Materials:
+    """What the files the configuration names give, read before anything connects."""
+
+    keys: dict[str, KeySet]
+    """Each AI/ML domain's key set, by its registry."""
+    catalog: IndexCatalog
+    bus_tls: ssl.SSLContext | None
+    """The TLS of the bus's clients, where the configuration gives its files."""
+    authority_tls: grpc.ServerCredentials | None
+    """The AuthorityService's mutual TLS, where the configuration gives its files."""
+
+
+def materials_of(config: AgentHostConfig) -> Materials:
+    """The key sets, the catalog and the TLS files; ConfigRefused with every problem found otherwise."""
+    problems: list[str] = []
+    keys: dict[str, KeySet] = {}
+    catalog: IndexCatalog | None = None
+    bus_tls: ssl.SSLContext | None = None
+    authority_tls: grpc.ServerCredentials | None = None
+    try:
+        keys = keys_of(config)
+    except ConfigRefused as err:
+        problems += err.problems
+    try:
+        catalog = catalog_of(config)
+    except ConfigRefused as err:
+        problems += err.problems
+    if config.bus.tls is not None:
+        try:
+            bus_tls = client_context(config.bus.tls)
+        except (OSError, ValueError) as err:  # ssl.SSLError is an OSError
+            problems.append(f"bus.tls: {err}")
+    if config.authority.tls is not None:
+        try:
+            authority_tls = ServerCredentials(config.authority.tls).credentials()
+        except (OSError, ValueError) as err:
+            problems.append(f"authority.tls: {err}")
+    if problems or catalog is None:
+        raise ConfigRefused(problems)
+    return Materials(keys, catalog, bus_tls, authority_tls)
+
+
+@dataclass
+class Systems:
+    """The systems the agent host acts on, as the configuration names them."""
+
+    topics: Bus
+    identities: MemoryIdentities
+    services: MemoryServices
+    links: MemoryLinks
+    secrets: MemorySecrets
+    fabric: MemoryFabric
+    transactions: MemoryTransactions
+    descriptors: DirectoryDescriptors
+    placements: DirectoryPlacements
+
+
+def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
+    """The systems; the agents' topics are the ones given where the configuration puts them on the bus."""
+    named = config.systems
+    faults = SiteFaults()
+    if named.topics.kind == "bus":
+        if topics is None:
+            raise ConfigRefused(["systems.topics: the bus's administration is not given"])
+        on_bus: Bus = topics
+    else:
+        on_bus = MemoryBus(faults)
+    achievable = {
+        kind: Achievable(found.rate, found.latency_p99, frozenset(found.deliveries))
+        for kind, found in named.links.achievable.items()
+    }
+    return Systems(
+        topics=on_bus,
+        identities=MemoryIdentities(faults),
+        services=MemoryServices(faults, named.services.reach),
+        links=MemoryLinks(faults, achievable, dict(named.links.measured)),
+        secrets=MemorySecrets(faults, []),
+        fabric=MemoryFabric(faults, []),
+        transactions=MemoryTransactions(faults, []),
+        descriptors=DirectoryDescriptors(Path(named.descriptors.path)),
+        placements=DirectoryPlacements(Path(named.placements.path)),
+    )
+
+
+@dataclass
+class Process:
+    """The agent host's parts, built and not yet started."""
+
+    config: AgentHostConfig
+    agent_host: AgentHost
+    lifecycle: Lifecycle
+    bus: Client
+    topics: Topics | None
+    cluster: KubeCluster
+    login: Login
+    server: grpc.aio.Server
+    port: int
+    """The port the AuthorityService is bound to."""
+
+
+async def build(
+    config: AgentHostConfig,
+    materials: Materials,
+    *,
+    login: Login,
+    bus: Client,
+    forward: Forward,
+    topics: Topics | None,
+    clock: Callable[[], float] = time.time,
+) -> Process:
+    """The agent host's parts from its configuration and its files, the bus's client handing its messages to
+    forward."""
+    site, platform = site_of(config), platform_of(config)
+    keys, catalog = materials.keys, materials.catalog
+    systems = systems_of(config, topics)
+    cluster = await KubeCluster.connect([site.namespace, platform.stream_namespace], login)
+    reports = BusReports(
+        bus,
+        Answers(cluster, site.namespace),
+        domain_id=config.bus.domain_id,
+        site_domain=site.domain,
+        clock=clock,
+    )
+    host = Host(
+        site=site,
+        platform=platform,
+        catalog=catalog,
+        keys=keys,
+        cluster=cluster,
+        identities=systems.identities,
+        bus=systems.topics,
+        services=systems.services,
+        links=systems.links,
+        secrets=systems.secrets,
+        fabric=systems.fabric,
+        transactions=systems.transactions,
+        reports=reports,
+        timeouts=timeouts_of(config),
+        clock=clock,
+    )
+    copies = Copies(cluster, site.namespace, keys, reports, clock)
+    agent_host = AgentHost(
+        host,
+        copies,
+        retry=duration_seconds(config.operator.retry),
+        sweep_interval=duration_seconds(config.operator.sweep_interval),
+    )
+    lifecycle = Lifecycle(agent_host, reports, systems.descriptors, systems.placements)
+    forward.to = lifecycle.received
+    server = grpc.aio.server()
+    authority_pb2_grpc.add_AuthorityServiceServicer_to_server(AuthorityServicer(copies, Events()), server)
+    tls = materials.authority_tls
+    port = (
+        server.add_insecure_port(config.authority.listen)
+        if tls is None
+        else server.add_secure_port(config.authority.listen, tls)
+    )
+    return Process(config, agent_host, lifecycle, bus, topics, cluster, login, server, port)
+
+
+async def serve(process: Process, *, stop: asyncio.Event, ready: asyncio.Event | None = None) -> None:
+    """Serves until stop is set, or the operator ends by itself, which stops the rest. The operator has a stop
+    of its own, set once the other parts have stopped: Kopf cancels, as it ends, every task of the event loop
+    begun after its start, theirs among them."""
+    started, halt = asyncio.Event(), asyncio.Event()
+    running = asyncio.create_task(
+        operator.run(
+            process.agent_host,
+            process.login,
+            stop_flag=halt,
+            ready_flag=started,
+            liveness=process.config.operator.liveness,
+        ),
+        name="operator",
+    )
+    waiting, stopping = asyncio.create_task(started.wait()), asyncio.create_task(stop.wait())
+    stops: list[Callable[[], Awaitable[None]]] = []
+    try:
+        await asyncio.wait({running, waiting, stopping}, return_when=asyncio.FIRST_COMPLETED)
+        if running.done():
+            raise RuntimeError("the operator ended before it was ready") from running.exception()
+        if not stop.is_set():
+            if process.topics is not None:
+                await process.topics.start()
+                stops.append(process.topics.stop)
+            await process.bus.start()
+            stops.append(process.bus.stop)
+            await process.server.start()
+            stops.append(lambda: process.server.stop(GRACE))
+            stops.append(process.lifecycle.stop)
+            await process.lifecycle.start()
+            logger.info("the agent host serves the domain %s", process.config.site.domain)
+            if ready is not None:
+                ready.set()
+            await asyncio.wait({running, stopping}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        waiting.cancel()
+        stopping.cancel()
+        for stopping_one in reversed(stops):
+            try:
+                await stopping_one()
+            except Exception:  # each part stops whatever another's stop met
+                logger.exception("a part of the agent host did not stop cleanly")
+        halt.set()
+        with contextlib.suppress(Exception):  # an operator that ended by itself is reported below
+            await running
+        await process.cluster.close()
+    if running.done() and not running.cancelled() and running.exception() is not None:
+        raise RuntimeError("the operator ended") from running.exception()
+
+
+def clients_of(
+    config: AgentHostConfig, materials: Materials, forward: Forward
+) -> tuple[KafkaBus, KafkaTopics | None]:
+    """The bus's client and, where the agents' topics are on the bus, its administration."""
+    context = materials.bus_tls
+    bus = KafkaBus(
+        config.bus.bootstrap,
+        group=config.bus.group,
+        client_id=config.bus.client_id,
+        handler=forward,
+        ssl_context=context,
+    )
+    named = config.systems.topics
+    topics = (
+        KafkaTopics(
+            config.bus.bootstrap,
+            client_id=config.bus.client_id,
+            replication=named.replication,
+            ssl_context=context,
+        )
+        if named.kind == "bus"
+        else None
+    )
+    return bus, topics
+
+
+def run(path: Path, *, out: Callable[[str], None] = print) -> int:
+    """Runs the agent host until SIGTERM or SIGINT: 0 after a stop, 2 where the configuration is refused."""
+    try:
+        config = load(path)
+        materials = materials_of(config)
+    except ConfigRefused as err:
+        for problem in err.problems:
+            out(f"the configuration {path}: {problem}")
+        return 2
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    async def main() -> None:
+        forward = Forward()
+        bus, topics = clients_of(config, materials, forward)
+        process = await build(config, materials, login=connection, bus=bus, forward=forward, topics=topics)
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, stop.set)
+        await serve(process, stop=stop)
+
+    try:
+        asyncio.run(main())
+    except ConfigRefused as err:
+        for problem in err.problems:
+            out(f"the configuration {path}: {problem}")
+        return 2
+    return 0

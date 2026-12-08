@@ -442,9 +442,16 @@ class Lifecycle:
                 f"GEN-STALE: generation {generation} of {instance} is older than its generation "
                 f"{current['spec']['generation']}"
             )
-        placement = await self.placements.fixed(str(instance), generation)
-        if placement is None:
-            problems.append(f"no placement of generation {generation} of {instance} was fixed in this domain")
+        placement = None
+        try:
+            placement = await self.placements.fixed(str(instance), generation)
+        except LookupError as err:
+            problems.append(f"the placement of generation {generation} of {instance}: {err}")
+        else:
+            if placement is None:
+                problems.append(
+                    f"no placement of generation {generation} of {instance} was fixed in this domain"
+                )
         descriptor: dict[str, Any] = {}
         try:
             descriptor = await self.descriptors.fetch(request.descriptor_ref)
