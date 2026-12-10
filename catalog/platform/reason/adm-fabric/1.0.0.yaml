@@ -1,0 +1,17 @@
+kind: ReasonCode
+id: platform/reason/adm-fabric
+version: 1.0.0
+owner: framework
+description: The fabric's domain endpoint refused the agent's registration
+deprecated: false
+code: ADM-FABRIC
+category: lifecycle
+meaning: The fabric's domain endpoint refused the agent's registration
+raisedBy: The admission service of an AI/ML domain, at step 9 of Section 16.1
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 16.1, step 9
+- source: specification
+  ref: 'Decision of 2026-12-10: a reason code of the family ADM- for each step of admission that refuses'
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 16.1 and 19.2 of the specification name the content; its form stands in until the specification gives it.",
+  "title": "InstantiationRecord",
+  "description": "The record of an instantiation request (GET /v1/instantiations/{id}; specification Section 16.1): each step of admission as it ran, the classification and the ceiling found, the digest of every catalog entry the descriptor uses, the grant issued, and the diagnosis with every violation where a step refused the request.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "instance",
+    "generation",
+    "state",
+    "steps",
+    "diagnosis"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instance": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "generation": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "state": {
+      "description": "inProgress while the steps run, admitted once the instantiation went to the DMO, refused where a step refused the request.",
+      "enum": [
+        "inProgress",
+        "admitted",
+        "refused"
+      ]
+    },
+    "steps": {
+      "description": "The steps run, in the order of Section 16.1; admission stops at the first step that refuses.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AdmissionStep"
+      }
+    },
+    "classification": {
+      "$ref": "../registry/registry-entry.schema.json#/$defs/Classification"
+    },
+    "catalogEntries": {
+      "description": "The digest of every catalog entry the descriptor uses, by its reference, as the semantics step resolved it.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^catalog://"
+      },
+      "additionalProperties": {
+        "$ref": "../common/defs.schema.json#/$defs/Digest"
+      }
+    },
+    "ceiling": {
+      "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+    },
+    "grant": {
+      "$ref": "../bus/agent-instantiation-request.schema.json#/$defs/GrantReference"
+    },
+    "diagnosis": {
+      "description": "Every violation the refusing step found; empty where none refused.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Violation"
+      }
+    }
+  },
+  "$defs": {
+    "AdmissionStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "passed",
+        "at"
+      ],
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/StepName"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "at": {
+          "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+        }
+      }
+    },
+    "Violation": {
+      "description": "A violation the refusing step found.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step",
+        "code",
+        "message"
+      ],
+      "properties": {
+        "step": {
+          "$ref": "#/$defs/StepName"
+        },
+        "code": {
+          "description": "The reason code of the step that refused (Annex C, the family ADM-): ADM-SIGNATURE for the fetch and verification, ADM-STRUCTURE, ADM-RULE, ADM-TRUST, ADM-CLASS, ADM-FEASIBILITY, ADM-GRANT, ADM-FABRIC and ADM-RECORD.",
+          "enum": [
+            "ADM-SIGNATURE",
+            "ADM-STRUCTURE",
+            "ADM-RULE",
+            "ADM-TRUST",
+            "ADM-CLASS",
+            "ADM-FEASIBILITY",
+            "ADM-GRANT",
+            "ADM-FABRIC",
+            "ADM-RECORD"
+          ]
+        },
+        "rule": {
+          "description": "The descriptor rule that does not hold, for a violation of the structure or the semantics: SCH-01 for the descriptor schema, else a validity rule of the toolchain's lint.",
+          "type": "string",
+          "pattern": "^[A-Z]{3}-[0-9]{2}$"
+        },
+        "at": {
+          "description": "Where the violation lies, as a JSON Pointer into the descriptor or the request.",
+          "type": "string"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "StepName": {
+      "description": "A step of admission, in the order of Section 16.1.",
+      "enum": [
+        "fetch",
+        "structure",
+        "semantics",
+        "trust",
+        "classification",
+        "feasibility",
+        "ceiling",
+        "grant",
+        "register",
+        "record"
+      ]
+    }
+  }
+}

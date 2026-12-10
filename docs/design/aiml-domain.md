@@ -1,4 +1,4 @@
-# The minimal AI/ML domain, and the registry
+# The minimal AI/ML domain, admission and the registry
 
 ## The AI/ML domain and the framework's parts in it
 
@@ -34,12 +34,84 @@ What stands in, where the domain's owners have given nothing yet: Kubeflow kept 
 deployment mode, the Model Registry and their object store; thin stand-ins for the orchestrator with its service
 adapter, the trust check and the conflict link. Each stand-in sits behind the interface the real component will
 serve, so that the real one replaces it by a change of settings. Every assumption this rests on, and every
-requirement the framework places on the domain, is an entry of STATE.md's register (A-1 to A-12, R-1 and R-2),
-to settle with the domain's owners.
+requirement the framework places on the domain, is an entry of STATE.md's register (A-1 to A-12 and A-38, R-1
+and R-2, and A-37 for the trust check), to settle with the domain's owners.
 
 The order of the work: the registry (1.12), admission with its feasibility exchange (1.11), the first evaluation
 (1.13); the Kubeflow adapters and the Analytics Engine's model gateway; then the charts, and the install on the
 lab once the lab's capacity and the downloads are known and approved.
+
+## Admission (Section 16.1; [FW] 3.4 and 3.5)
+
+`u6g_admission` runs an instantiation request through the ten steps of Section 16.1 in their order. The first
+step that refuses ends the request with a diagnosis of every violation it found, each under the step's reason
+code of the family ADM- and, where the descriptor breaks one of its rules, with that rule.
+
+| Step | What it checks | Its reason code |
+| --- | --- | --- |
+| fetch | the descriptor artifact by its digest; its content hash and its publisher's signature against the trust store; its signature, and a bill of materials of each artifact it lists, among its referrers | ADM-SIGNATURE |
+| structure | the descriptor schema and the structure rules of the toolchain's lint; its dependencies, each platform service it requires run at the version required or a later one | ADM-STRUCTURE, with the rule (SCH-01 or STR-) where the lint's |
+| semantics | every other rule of the lint, against the catalog; the digest of every catalog entry the descriptor uses is recorded | ADM-RULE, with the rule |
+| trust | the trust service's assessment of the publisher and the artifacts, and a limit that lets the agent at least monitor | ADM-TRUST |
+| classification | the composition, scope and conformance classes ([FW] 3.3.6 and 3.4.1), as the lint finds the composition class, and the declared latency class | ADM-CLASS |
+| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) | ADM-FEASIBILITY |
+| ceiling | the lowest of the composition class's, the authority mode's, that of a Decision Engine not declared interpretable, that of an extension agent, and the trust limit ([FW] 3.4.7) | none: it refuses nothing |
+| grant | the identities the values bind of the control scope's object classes, at least one for an agent with an Actuator and none for one without; the band of the service tier; the domain's narrowed bounds and demotion thresholds; signed as a compact JWS with the AI/ML domain's key | ADM-GRANT |
+| register | the agent registered with the fabric's domain endpoint, which reads the requested envelopes from the descriptor | ADM-FABRIC |
+| record | the registry's entry with the classification, then AgentInstantiationRequest to the DMO | ADM-RECORD |
+
+Annex C reserves the first six codes. ADM-GRANT, ADM-FABRIC and ADM-RECORD join the family by the decision of
+2026-12-10, so that every step that refuses has its code; the catalog holds the nine
+(`catalog/platform/reason/adm-*`). What an AI/ML domain grants beyond the descriptor, the band of each service
+tier, the bounds each domain narrows, the demotion thresholds and how long a grant holds, is the service's
+policy, set in its configuration with the platform services its sites run and their versions.
+
+### The record of a request
+
+The record (`schemas/admission/instantiation-record.schema.json`, what `GET /v1/instantiations/{id}` answers)
+holds each step as it ran, the classification, the digest of every catalog entry used, the ceiling, the grant
+and the diagnosis. A request's identity makes it idempotent:
+
+- the same identity again is answered with the request's record, and while the request runs, with the steps
+  run so far; the same identity with other content is refused;
+- a run stopped by an error of what admission reaches, a bus that did not take the instantiation or a store,
+  leaves its record in progress, and the request again runs it once more, each step repeated as the same one:
+  the DMO answers the feasibility request under its key as before, the grant is signed again over the same
+  claims, issued when the request was first taken, so that its signature is the same, the fabric and the
+  registry take the registration and the entry they hold, and the DMO answers the instantiation once under its
+  key.
+
+### What it reaches
+
+| Port (`u6g_admission.ports`) | Stand-in (`u6g_admission.memory`) | Adapter |
+| --- | --- | --- |
+| The descriptor and its referrers | `MemoryDescriptors`, with the referrers `u6g publish` attaches | `OciDescriptors` (`u6g_admission.oci`): the platform's registries named when admission starts alone, over the OCI distribution API; the descriptor by its manifest's digest, in its publisher's repository, and the referrers that name it |
+| The trust service's assessment | `MemoryTrust`, by publisher | the trust layer's interface, to settle with its owners (STATE.md's register) |
+| The fabric's registration | `MemoryFabric`, once per generation and grant | the fabric's domain endpoint, `Register` (Section 18.3), with the mediator's client |
+| The DMOs | the tests' answering DMO | `BusDomains` (`u6g_admission.exchange`): AgentFeasibilityRequest on the domain's down topic and its answer read on the up topic, in the consumer group `u6g-admission.<AI/ML domain>`, by its idempotency key and its recipient; AgentInstantiationRequest on the down topic |
+
+### What this version leaves for later
+
+- A global agent is refused at classification: it takes its identity and generation from the IDMO through the
+  agent-support module (Section 17) and runs in the AI/ML domain's own agent host (Section 16.6), which
+  admission reaches once they are built.
+- The attestations of the images: admission checks the descriptor's signature and bills of materials among its
+  referrers; each image's own signature in its repository follows with the next version of the OCI adapter.
+- Section 16.1 runs each request as an Argo Workflow behind `POST /v1/instantiations`; this version runs the
+  steps in the service's process, and the HTTP interface, the workflow and the service's chart follow. The
+  records are kept in the process until the store that keeps them across restarts.
+
+### The tests
+
+`tests/test_admission.py`, with the registry of `tests/test_registry.py` and the agent host of
+`tests/test_lifecycle.py` as the DMO that answers the feasibility request and hosts the reference agent:
+sequence 19.2 end to end, from the request to the copy the registry's record raises, with the grant the agent
+host verifies; each class of violation refused at its step under its code, with every violation; an analytics
+agent admitted monitoring only with no object to act on; the exchange leaving answers for another AI/ML domain
+or another request; the identity of a request, a request made again while it runs, and a run the bus stopped
+run again to its end; the catalog holding the nine codes; the OCI adapter against a registry in the process,
+with descriptors `u6g publish` published; and `test_fw_3_4_7_the_ceiling_is_the_lowest_of_its_ceilings` over
+generated capability modes, authority modes, interpretability, conformance and trust limits.
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 
@@ -52,8 +124,9 @@ admitting AI/ML domain is the only writer of its entries.
 - **The entry** (`schemas/registry/registry-entry.schema.json`): the instance and its generation, the writer
   (the admitting AI/ML domain, by its identifier at the IDMO), the domain that hosts it, local or global, the
   descriptor's reference and content hash, the authority state, the ceiling, the band, the control scope, the
-  grant of the generation as the request carries it, the seq of the last record, and when it was admitted. The
-  classification of Section 16.1 joins with admission.
+  grant of the generation as the request carries it, the seq of the last record, when it was admitted, and the
+  classification admission found: the composition, scope and conformance classes, the declared latency class
+  and the effective one.
 - **The history** (`schemas/registry/authority-transition.schema.json`): each transition with its states before
   and after, its cause, its evidence, its decider, the seq of the record it issued where it issued one, and its
   time. A transition is written once and kept as written.
@@ -75,7 +148,10 @@ domain that hosts the instance and names the generation held; any other is logge
 | AuthorityStateChange | the hosting DMO, at each change of the enforced copy | a lowering the copy made at once, a demotion or a hold, is recorded as the DMO reported it, its decider the DMO, with no record; the change a record of the registry caused is left |
 | AgentTermination | the hosting DMO, its confirmation that the domain deactivated the instance | the instance is recorded as terminated, and the registry stops reading its topic |
 
-`Registry.decide` is how evaluation and the operators change the state: a record raises or lowers it, for the
+`Registry.admit` writes the entry admission hands over, admittedNotActive before any record, and reads the
+agent's topic; the same entry again under the same grant is the same admission, answered with the transition
+recorded, as admission repeats a step it did not finish, and an entry of the generation under another grant is
+refused. `Registry.decide` is how evaluation and the operators change the state: a record raises or lowers it, for the
 generation held and within the ceiling; a terminated instance, another generation, the state terminated and a
 state above the ceiling are refused with every reason, and nothing is written.
 

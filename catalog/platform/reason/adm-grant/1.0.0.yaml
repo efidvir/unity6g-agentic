@@ -1,0 +1,18 @@
+kind: ReasonCode
+id: platform/reason/adm-grant
+version: 1.0.0
+owner: framework
+description: 'No grant can be derived: the values bind no object of the control scope, or the service tier has no
+  band'
+deprecated: false
+code: ADM-GRANT
+category: lifecycle
+meaning: 'No grant can be derived: the values bind no object of the control scope, or the service tier has no band'
+raisedBy: The admission service of an AI/ML domain, at step 8 of Section 16.1
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 16.1, step 8
+- source: specification
+  ref: 'Decision of 2026-12-10: a reason code of the family ADM- for each step of admission that refuses'
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

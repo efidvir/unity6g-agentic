@@ -78,7 +78,15 @@ class Registry:
 
     async def admit(self, entry: RegistryEntry) -> AuthorityTransition:
         """Records the entry of a generation admission admitted, and reads the agent's topic; RegistryRefused
-        with every reason where the entry is not one this registry writes."""
+        with every reason where the entry is not one this registry writes. The entry of a generation held
+        under the same grant is the same admission: it is answered with the transition recorded, and the
+        agent's topic read, as admission repeats a step it did not finish."""
+        held = await self.store.entry(entry.instance)
+        if held is not None and (held.generation, held.grant) == (entry.generation, entry.grant):
+            await self.bus.subscribe(record_topic(entry.instance), start="earliest")
+            history = await self.store.history(entry.instance)
+            admitted = [t for t in history if t.generation == entry.generation and t.decider == ADMISSION]
+            return admitted[0]
         reasons = []
         if entry.writer != self.issuer or entry.grant.registry != self.issuer:
             reasons.append(f"the entry is written and granted by {self.issuer}, its registry")

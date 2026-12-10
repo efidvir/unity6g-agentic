@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..bus import authority_state_change_schema
+from ..bus import agent_instantiation_request_schema, authority_state_change_schema
 from ..common import defs_schema
 
 
@@ -27,22 +27,6 @@ class Descriptor(BaseModel):
     content_hash: Annotated[defs_schema.Digest, Field(alias='contentHash')]
 
 
-class Grant(BaseModel):
-    """
-    The grant of the generation, as the instantiation request carries it.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    registry: Annotated[str, Field(min_length=1)]
-    ref: Annotated[str, Field(min_length=1)]
-    signature: Annotated[
-        str, Field(pattern='^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$')
-    ]
-
-
 class Band(BaseModel):
     """
     The priority band the grant assigns, by its name and rank.
@@ -56,9 +40,29 @@ class Band(BaseModel):
     rank: Annotated[int, Field(ge=0)]
 
 
+class Classification(BaseModel):
+    """
+    The classes admission found ([FW] 3.4.1; Section 16.1): the composition class from the capability modes, the scope class from the kind of descriptor, the conformance class, the latency class the descriptor declares and the effective one the domain's feasibility answer gives ([FW] 3.8).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    composition: Literal[
+        'closedLoop', 'openLoop', 'analytics', 'observation', 'actuationService'
+    ]
+    scope: Literal['local', 'global']
+    conformance: Literal['normative', 'extension']
+    latency: defs_schema.LatencyClass
+    effective_latency: Annotated[
+        defs_schema.LatencyClass, Field(alias='effectiveLatency')
+    ]
+
+
 class RegistryEntry(BaseModel):
     """
-    An instance's entry in the registry of the AI/ML domain that admitted it (specification Section 16.2; [FW] 3.5.22): its identity and generation, the domain that hosts it, its descriptor, its authority state, ceiling and band, its granted scope and the grant of its generation. The admitting AI/ML domain is the only writer of the entry, and every change of its authority state is a transition of its history.
+    An instance's entry in the registry of the AI/ML domain that admitted it (specification Section 16.2; [FW] 3.5.22): its identity and generation, the domain that hosts it, its descriptor, its classification, its authority state, ceiling and band, its granted scope and the grant of its generation. The admitting AI/ML domain is the only writer of the entry, and every change of its authority state is a transition of its history.
     """
 
     model_config = ConfigDict(
@@ -83,6 +87,7 @@ class RegistryEntry(BaseModel):
     """
     The admitted descriptor: its reference and its content hash, which the grant names.
     """
+    classification: Classification
     state: authority_state_change_schema.AuthorityState
     ceiling: authority_state_change_schema.AuthorityState
     band: Band
@@ -90,10 +95,7 @@ class RegistryEntry(BaseModel):
     """
     The scope view bound to identities the agent may act on, as the grant names it.
     """
-    grant: Grant
-    """
-    The grant of the generation, as the instantiation request carries it.
-    """
+    grant: agent_instantiation_request_schema.GrantReference
     seq: Annotated[int, Field(ge=0)]
     """
     The seq of the last authority record issued for the generation, 0 before the first.

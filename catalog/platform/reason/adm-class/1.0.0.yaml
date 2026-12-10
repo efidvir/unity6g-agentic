@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/adm-class
+version: 1.0.0
+owner: framework
+description: The capability modes form no composition class, or the agent's scope class is one this admission does
+  not admit
+deprecated: false
+code: ADM-CLASS
+category: lifecycle
+meaning: The capability modes form no composition class, or the agent's scope class is one this admission does not
+  admit
+raisedBy: The admission service of an AI/ML domain, at step 5 of Section 16.1
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family ADM-
+- source: specification
+  ref: Implementation Specification 4.0, Section 16.1, step 5
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

@@ -2508,10 +2508,20 @@ version = "0.1.0"
 source = { editable = "services/admission" }
 dependencies = [
     { name = "u6g" },
+    { name = "u6g-adapters-idmo" },
+    { name = "u6g-catalog" },
+    { name = "u6g-cli" },
+    { name = "u6g-registry" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+requires-dist = [
+    { name = "u6g", editable = "runtime/python" },
+    { name = "u6g-adapters-idmo", editable = "adapters/idmo" },
+    { name = "u6g-catalog", editable = "services/catalog" },
+    { name = "u6g-cli", editable = "cli" },
+    { name = "u6g-registry", editable = "services/registry" },
+]
 
 [[package]]
 name = "u6g-agenthost"

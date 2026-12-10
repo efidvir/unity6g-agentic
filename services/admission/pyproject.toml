@@ -5,10 +5,18 @@ description = "The admission service and pipeline of an AI/ML domain"
 requires-python = ">=3.12"
 dependencies = [
     "u6g",
+    "u6g-adapters-idmo",
+    "u6g-catalog",
+    "u6g-cli",
+    "u6g-registry",
 ]
 
 [tool.uv.sources]
 u6g = { workspace = true }
+u6g-adapters-idmo = { workspace = true }
+u6g-catalog = { workspace = true }
+u6g-cli = { workspace = true }
+u6g-registry = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.27"]
