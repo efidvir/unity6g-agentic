@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Provisional: [FW] 3.5.22 and Section 16.2 of the specification name the content; its form stands in until the specification gives it. The classification of Section 16.1 joins with admission.",
+  "$comment": "Provisional: [FW] 3.5.22 and Section 16.2 of the specification name the content; its form stands in until the specification gives it.",
   "title": "RegistryEntry",
-  "description": "An instance's entry in the registry of the AI/ML domain that admitted it (specification Section 16.2; [FW] 3.5.22): its identity and generation, the domain that hosts it, its descriptor, its authority state, ceiling and band, its granted scope and the grant of its generation. The admitting AI/ML domain is the only writer of the entry, and every change of its authority state is a transition of its history.",
+  "description": "An instance's entry in the registry of the AI/ML domain that admitted it (specification Section 16.2; [FW] 3.5.22): its identity and generation, the domain that hosts it, its descriptor, its classification, its authority state, ceiling and band, its granted scope and the grant of its generation. The admitting AI/ML domain is the only writer of the entry, and every change of its authority state is a transition of its history.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,6 +12,7 @@
     "domain",
     "kind",
     "descriptor",
+    "classification",
     "state",
     "ceiling",
     "band",
@@ -63,6 +64,9 @@
         }
       }
     },
+    "classification": {
+      "$ref": "#/$defs/Classification"
+    },
     "state": {
       "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
     },
@@ -77,28 +81,7 @@
       "type": "object"
     },
     "grant": {
-      "description": "The grant of the generation, as the instantiation request carries it.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "registry",
-        "ref",
-        "signature"
-      ],
-      "properties": {
-        "registry": {
-          "type": "string",
-          "minLength": 1
-        },
-        "ref": {
-          "type": "string",
-          "minLength": 1
-        },
-        "signature": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
-        }
-      }
+      "$ref": "../bus/agent-instantiation-request.schema.json#/$defs/GrantReference"
     },
     "seq": {
       "description": "The seq of the last authority record issued for the generation, 0 before the first.",
@@ -126,6 +109,47 @@
         "rank": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "Classification": {
+      "description": "The classes admission found ([FW] 3.4.1; Section 16.1): the composition class from the capability modes, the scope class from the kind of descriptor, the conformance class, the latency class the descriptor declares and the effective one the domain's feasibility answer gives ([FW] 3.8).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "composition",
+        "scope",
+        "conformance",
+        "latency",
+        "effectiveLatency"
+      ],
+      "properties": {
+        "composition": {
+          "enum": [
+            "closedLoop",
+            "openLoop",
+            "analytics",
+            "observation",
+            "actuationService"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "local",
+            "global"
+          ]
+        },
+        "conformance": {
+          "enum": [
+            "normative",
+            "extension"
+          ]
+        },
+        "latency": {
+          "$ref": "../common/defs.schema.json#/$defs/LatencyClass"
+        },
+        "effectiveLatency": {
+          "$ref": "../common/defs.schema.json#/$defs/LatencyClass"
         }
       }
     }

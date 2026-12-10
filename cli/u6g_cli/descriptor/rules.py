@@ -149,6 +149,31 @@ class Violation:
     message: str
 
 
+def mode_of(descriptor: Any, capability: str) -> str:
+    """A capability's mode in the descriptor's tuple, none where it declares none."""
+    found = get(descriptor, "tuple", capability, "mode")
+    return found if isinstance(found, str) else "none"
+
+
+def composition_of(descriptor: Any) -> str | None:
+    """The composition class of the descriptor's capability modes ([FW] 3.3.6), None where they form none: the
+    lint's rules and admission's classification both take it from here."""
+    modes = {c: mode_of(descriptor, c) for c in CAPABILITIES}
+    ms, ae, de, act = (modes[c] != "none" for c in CAPABILITIES)
+    own = {c: m in ("full", "partial") for c, m in modes.items()}
+    if de and act and (ms or ae):
+        return "closedLoop"
+    if de and not act and (ms or ae):
+        return "openLoop"
+    if own["ae"] and not de and not act:
+        return "analytics"
+    if own["ms"] and not (ae or de or act):
+        return "observation"
+    if own["act"] and not (ms or ae or de):
+        return "actuationService"
+    return None
+
+
 @dataclass(frozen=True)
 class Context:
     descriptor: dict[str, Any]
@@ -156,8 +181,7 @@ class Context:
     trust: TrustStore | None
 
     def mode(self, capability: str) -> str:
-        found = get(self.descriptor, "tuple", capability, "mode")
-        return found if isinstance(found, str) else "none"
+        return mode_of(self.descriptor, capability)
 
     def present(self, capability: str) -> bool:
         return self.mode(capability) != "none"
@@ -168,18 +192,7 @@ class Context:
     @property
     def composition(self) -> str | None:
         """The composition class of the modes ([FW] 3.3.6), None where they form none."""
-        ms, ae, de, act = (self.present(c) for c in CAPABILITIES)
-        if de and act and (ms or ae):
-            return "closedLoop"
-        if de and not act and (ms or ae):
-            return "openLoop"
-        if self.own("ae") and not de and not act:
-            return "analytics"
-        if self.own("ms") and not (ae or de or act):
-            return "observation"
-        if self.own("act") and not (ms or ae or de):
-            return "actuationService"
-        return None
+        return composition_of(self.descriptor)
 
     @property
     def global_agent(self) -> bool:
@@ -1058,4 +1071,4 @@ def _interpretable(c: Context) -> Iterator[tuple[str, str]]:
         yield pointer("policies", "authorityMode"), f"{mode} with decision logic not declared interpretable"
 
 
-__all__ = ["GROUPS", "RULES", "Context", "Rule", "Violation", "references"]
+__all__ = ["GROUPS", "RULES", "Context", "Rule", "Violation", "composition_of", "mode_of", "references"]

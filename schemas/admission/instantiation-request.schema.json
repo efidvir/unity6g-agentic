@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 16.1 and 19.2 of the specification name the content; its form stands in until the specification gives it. The descriptor named by its identity and version, resolved through the catalog's register of published versions, follows with the service's interface.",
+  "title": "InstantiationRequest",
+  "description": "An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the instance and its generation, the service tier that sets the priority band, and the values bound at instantiation. The request's identity makes it idempotent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "descriptorRef",
+    "domain",
+    "instance",
+    "generation",
+    "tier",
+    "values"
+  ],
+  "properties": {
+    "id": {
+      "description": "The request's identity: the same identity again is answered with the record of the first request.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "descriptorRef": {
+      "description": "The descriptor artifact's reference, oci://<registry>/<repository>@sha256:<hex>.",
+      "type": "string",
+      "pattern": "^oci://[^@\\s]+@sha256:[0-9a-f]{64}$"
+    },
+    "domain": {
+      "description": "The domain whose DMO is to host the agent, by the identifier the IDMO assigned it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "instance": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "generation": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "tier": {
+      "description": "The service tier, which sets the priority band of the grant.",
+      "type": "string",
+      "minLength": 1
+    },
+    "values": {
+      "description": "The values bound at instantiation, the objectives and the scope among them, as the instantiation request carries them to the DMO.",
+      "type": "object"
+    }
+  }
+}

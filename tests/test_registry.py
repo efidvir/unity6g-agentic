@@ -10,7 +10,9 @@ the DMO that hosts the reference agent.
   termination the DMO confirmed is recorded, and the registry stops reading the agent's topic.
 - A message that does not hold, from another domain, of another generation or for an instance the registry
   does not hold, decides nothing and is logged.
-- An entry admission hands over is refused with every reason where it is not one the registry writes.
+- An entry admission hands over is refused with every reason where it is not one the registry writes; the
+  same entry again under its grant is the same admission, and one of the generation under another grant is
+  refused.
 - The relay: a record published before a stop and left unmarked is found on the topic and marked, and
   test_16_2_each_record_reaches_the_agents_topic_once_and_the_history_stays_as_written over generated
   decisions, stops and outages of the bus (a property test)."""
@@ -66,6 +68,13 @@ ENTRY = RegistryEntry.model_validate(
         "domain": DOMAIN,
         "kind": "local",
         "descriptor": {"ref": REQUEST.descriptor_ref, "contentHash": GRANTED["descriptor"]},
+        "classification": {
+            "composition": "closedLoop",
+            "scope": "local",
+            "conformance": "normative",
+            "latency": "nonRealTime",
+            "effectiveLatency": "nonRealTime",
+        },
         "state": "admittedNotActive",
         "ceiling": GRANTED["ceiling"],
         "band": GRANTED["band"],
@@ -342,9 +351,12 @@ def test_an_entry_the_registry_does_not_write_is_refused_with_every_reason() -> 
             with pytest.raises(RegistryRefused) as refused:
                 await d.registry.admit(wrong)
             assert len(refused.value.reasons) == 3
-            await d.registry.admit(ENTRY)
+            first = await d.registry.admit(ENTRY)
+            assert await d.registry.admit(ENTRY) == first  # admission repeating its step: the same admission
+            assert len(await d.store.history(INSTANCE)) == 1
+            other = ENTRY.model_copy(update={"grant": ENTRY.grant.model_copy(update={"ref": "grt-0043"})})
             with pytest.raises(RegistryRefused, match="at generation 4 already"):
-                await d.registry.admit(ENTRY)
+                await d.registry.admit(other)
         finally:
             await ended(d)
 

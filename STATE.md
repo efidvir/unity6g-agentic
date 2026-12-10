@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-09, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-10, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -266,8 +266,20 @@
   publishes each record once on the agent's topic, reading the topic before it publishes after a stop
   (docs/design/aiml-domain.md). The laptop session has the handover to-laptop/0011: what the lab can hold for the
   minimal AI/ML domain, Kubeflow's releases and images, and the lab's Kafka
-- Next: the registry's PostgreSQL store, admission with its feasibility exchange (item 1.11) and the first
-  evaluation (1.13), then the Kubeflow adapters and the charts of the minimal AI/ML domain, installed on the lab
+- Admission of an AI/ML domain is on branch item-1.11-admission (pull request #43, stacked on #42), the minimal
+  AI/ML domain's second part: u6g_admission runs an instantiation request through the ten steps of Section 16.1,
+  each refusal under its code of the family ADM- with every violation, and the descriptor's rule where it breaks
+  one. The descriptor and its referrers are fetched by digest and verified, the lint's structure and rules run with
+  the digest of each catalog entry used recorded, the trust service assesses, the classes and the ceiling of [FW]
+  3.4.7 are found, the DMO answers the feasibility request over the bus, the grant is the one the agent hosts
+  verify, the fabric registers the agent, and the registry's entry, now with the classification, is written before
+  AgentInstantiationRequest goes to the DMO. Sequence 19.2 runs end to end in the tests, from the request to the
+  copy the registry's record raises; the descriptors come from an OCI registry (u6g_admission.oci;
+  docs/design/aiml-domain.md)
+- Next: the registry's PostgreSQL store, which keeps admission's records too; admission's HTTP interface, its
+  workflow and its process (POST and GET /v1/instantiations); the first evaluation (1.13); the global agents'
+  admission once the agent-support module assigns their identity and generation; the images' own signatures at
+  admission's fetch; then the Kubeflow adapters and the charts of the minimal AI/ML domain, installed on the lab
   once the laptop session's answer to 0011 and the owner's word on the downloads are in; the image at pull request
   #31's commit and the three checks again, once the owner gives the laptop session the go-ahead; the agent host's
   image built and its chart installed on the lab with the laptop session, once the owner gives the go-ahead for it;
@@ -299,6 +311,7 @@
 | 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator (pull request #29): u6g_agenthost.operator, Kopf's handlers over the AgentInstances and AuthorityCopies under a lock per instance (a deletion terminated or swept, a stopped realization reported failed and swept, a Failed instance swept at an interval, the copies' watchers woken at every change), and u6g_agenthost.kube, the Cluster port over the Kubernetes API; 7 tests against a stand-in of the API server with Kopf running, the reference agent realized over the API object for object as in memory; pipeline runs 47861388535 (push) and 47861472797 (pull request #29), both success. The requests from the bus (pull request #30): u6g_adapters_idmo, the topics and base message of the IDMO's reference implementation with the envelope of Annex A.3 around the agent families' payloads, and its clients over Kafka and in the process; u6g_agenthost.lifecycle, AgentInstantiationRequest on the domain's down topic and AgentTermination on the agent's topic, each step reported and each request answered once, across restarts too; 35 tests, a property test naming Section 19.1; pipeline runs 48067330545 (push) and 48067354968 (pull request #30), both success. The process (pull request #32): python -m u6g_agenthost run, its configuration and the files it names refused with every problem, the operator, the agents' topics, the bus, the AuthorityService with mutual TLS and the endpoint on the bus in one event loop, the operator stopped last; 11 tests, the whole agent host among them against the API server's stand-in and the bus in the process; pipeline runs 48082748801 (push) and 48082777061 (pull request #32), both success. The deployment (pull request #33): the chart deploy/charts/u6g-agenthost with its custom resources, its access in the agents' namespace and the stream layer's, the configuration's ConfigMap, the Deployment and the AuthorityService's Service, its values without defaults and their schema with the configuration's; the image services/agenthost/Dockerfile; 10 tests, two of them rendering the chart where Helm is installed; pipeline runs 48087891448 (push) and 48087908813 (pull request #33), both success, Helm 3.21 rendering the chart there. The feasibility request (pull request #34): u6g_agenthost.feasibility, the answer to AgentFeasibilityRequest with the pods, the bindings, the loop's effective latency and the class of [FW] 3.8 and the placement it fixes, which the instantiation of the generation takes, answered once per key; the realization holding the placement's class to the declaration, a lowering kept as a warning in the resolved configuration; 7 tests, a property test naming [FW] 3.8; pipeline runs 48095426834 (push) and 48095442749 (pull request #34), both success. The pods' tiers (pull request #35): the fixed placement's tier of each capability, each pod's Deployment pinned to its tier alone, a placement giving a pod two tiers, a tier one of its capabilities does not allow or none refused before anything is created; 1 test more, the pods' test checking each pod's node affinity; pipeline runs 48099505312 (push) and 48099522073 (pull request #35), both success. The bus's TLS renewal (pull request #36): u6g_agenthost.tls.ClientContext, each new connection of the bus's clients taking the files as they are, read again once one changed and they hold together; 1 test against a TLS server that requires the client's certificate; pipeline runs 48101832073 (push) and 48101844156 (pull request #36), both success. The descriptors from the OCI registry (pull request #37): u6g_agenthost.registry, each descriptor pulled by its reference from the registry the configuration names, credentials read at each pull; 1 test against the registry's stand-in with token authentication; pipeline runs 48105054516 (push) and 48105065509 (pull request #37), both success. The install on the lab and the site's other sides of the ports follow | 2026-12-08 |
 | 1.10 | in progress | the enforced copy and its service (pull request #28): u6g_agenthost.copies, the copy lowered at once and raised only by a signed authority record of the admitting AI/ML domain (u6g_agenthost.jws), holds withdrawing parameters and objects from its control scope, grants ending, every change versioned and reported; u6g_agenthost.service, AuthorityService's WatchAuthority and ReportEvent, the runtime's own client watching the copy over gRPC; 19 tests, a property test naming [FW] 3.4.7; pipeline runs 47839192701 (push) and 47839216668 (pull request #28), both success. With the operator (pull request #29), the copy's writers replace it at the version read and a record is refused once the instance is Terminating; 4 more tests, a property test naming [FW] 3.4.7 over interleavings of a record and a termination. The placement comes with the feasibility answer (pull request #34). The authority records over the bus (pull request #38): AuthorityRecord on the agent's topic, its payload the record's compact JWS, applied to the copy by the endpoint on the bus, the same record again changing nothing and a record that does not hold changing nothing and logged with every reason; 6 tests; pipeline runs 48168749084 (push) and 48168812405 (pull request #38), both success. The demotion engine (pull request #39): the grant's claim demotion, its window and thresholds verified with the grant, and u6g_agenthost.demotion counting the runtimes' events from ReportEvent and lowering the copy at once to the lowest state whose threshold holds; 17 tests, a property test naming Section 15.5; pipeline runs 48170500596 (push) and 48170562046 (pull request #39), both success. The activation gate's runner (pull request #40): the nine checks of Section 15.4 in order once a realization answered, the runtimes' by FlowService.GateCheck on their flow ports and the authority check the agent host's own, the outcome in the AgentInstance's status and ActivationGateResult on the agent's topic; 10 tests, a property test naming [FW] 9.3; pipeline runs 48173020164 (push) and 48173046208 (pull request #40), both success. The holds' reach across instances, the approval service, and the runtimes' sides of the gate's checks and of ReportEvent follow | 2026-12-09 |
 | 1.12 | in progress | the registry with its history and the relay of its outbox (pull request #42): u6g_registry, the entry, the history kept as written and the outbox changing together in the store (u6g_registry.memory; the PostgreSQL store follows); the first authority state decided from the gate's result by a signed record, decisions of evaluation and the operators within the ceiling, the DMOs' lowerings and terminations recorded as reported; the relay publishing each record once on the agent's topic, reading the topic after a stop (TopicReader, on both clients of the bus); 9 tests and 1 in tests/test_bus.py, a property test naming Section 16.2 | 2026-12-10 |
+| 1.11 | in progress | admission with its feasibility exchange (pull request #43): u6g_admission, the ten steps of Section 16.1 in their order, the first that refuses ending the request with every violation under its code (ADM-SIGNATURE, ADM-STRUCTURE and ADM-RULE with the lint's rule, ADM-TRUST, ADM-CLASS and ADM-FEASIBILITY of Annex C; ADM-GRANT, ADM-FABRIC and ADM-RECORD added; the nine in the catalog); the descriptor and its referrers by digest (u6g_admission.oci, over the OCI distribution API), the digest of each catalog entry used, the trust limit, the classes and the ceiling (test_fw_3_4_7_the_ceiling_is_the_lowest_of_its_ceilings), the DMO's feasibility answer over the bus (u6g_admission.exchange), the grant the agent hosts verify, the fabric's registration, the registry's entry with the classification, then the instantiation; idempotent per request, a stopped run repeated to its end with the same grant; sequence 19.2 end to end with the agent host and the registry (tests/test_admission.py; Checks below). Left: the HTTP interface, the workflow and the process; the records' store; the global agents, with the agent-support module; the images' own signatures | 2026-12-10 |
 
 ## Checks of the last session
 - 2026-11-25, branch item-0.1-skeleton, on a development container (Python 3.13, uv 0.11, Rust 1.97, buf 1.75)
@@ -818,6 +831,31 @@
   and the topic kept after a termination. make check -> pre-commit all hooks passed, mypy strict no issues in 207
   source files, pytest 1609 passed and 2 skipped (the chart's rendering, which needs Helm), cargo test passed, make
   gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.12-registry at 461d66a (run 48545831150) and on
+  pull request #42 (run 48545839842)
+- 2026-12-10, branch item-1.11-admission (stacked on item-1.12-registry): make gen -> 36 schemas, admission's three
+  among them, the registry's entry with the classification; tests/test_admission.py -> 19 passed (sequence 19.2
+  end to end, from the request to the copy the registry's record raises, with the grant the agent host verifies
+  and the digest of each catalog entry used; every class of violation refused at its step under its code with
+  every violation: a descriptor missing, changed or without its referrers, one breaking the structure, one
+  requiring platform services the platform does not run, one breaking the rules, a global agent, an untrusted
+  publisher and a limit that lets the agent do nothing, a domain refusing, silent or fixing no class, values
+  binding no object of the control scope with a tier without a band, the fabric refusing, the registry holding
+  the generation under another grant; an analytics agent admitted monitoring only with no object to act on; the
+  exchange leaving answers for another AI/ML domain or another key; a request's identity, a request made again
+  while it runs, and a run the bus stopped run again to its end; the catalog holding the nine codes; the OCI
+  adapter against a registry in the process; test_fw_3_4_7_the_ceiling_is_the_lowest_of_its_ceilings with an
+  example for each ceiling that binds); tests/test_registry.py -> 9 passed, the same entry again under its grant
+  taken as the same admission among them. 39 mutations each fail their tests: every check of each step left out
+  in turn (the integrity, the referrers' signature and bills of materials, the structure, the semantics, the lint's
+  rule, the dependencies, a missing service and versions out of SemVer's order, the catalog's digests, the trust and
+  its limit, the global scope, an infeasible answer, a missing class assignment, the DMO's prefix kept, each of the
+  ceiling's sources and the highest taken, the control scope, the band, the grant's expiry and its instant of
+  issue, the fabric, the entry's classification, the order of the entry and the instantiation, the identity, a run
+  repeated while it runs, the conflict, the registry's same admission and another grant taken, the answer's
+  recipient and key, the registry and the repository of a descriptor artifact). make check -> pre-commit all hooks
+  passed, mypy strict no issues in 214 source files, pytest 1631 passed and 2 skipped (the chart's rendering, which
+  needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1037,6 +1075,13 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   read-only mirrors (Section 16.2); the registry across AI/ML domains and the owner of a global agent's identity
   and generation are the framework's proposals (Sections 16.2 and 16.6), which the owner left to the work. If it
   does not hold: the specification -> open
+- A-38 The request the AI/ML Orchestrator hands to admission (A-3) names its own identity, the descriptor
+  artifact's reference, the domain, the instance with its generation, the service tier and the values bound at
+  instantiation; the tier names the band the AI/ML domain's policy gives it, and the grant names the instance and
+  generation before the agent host sees the request. Basis: Section 19.2's first step names the descriptor version
+  and the values; the rest is the framework's reading (schemas/admission/instantiation-request.schema.json,
+  provisional; decision log 2026-12-10). If it does not hold: the request's schema and the orchestrator's adapter
+  -> open
 - R-1 The admitting AI/ML domain signs grants and authority records, JSON Web Signatures with EdDSA over Ed25519,
   with keys the DMOs verify, and its relay publishes each record once on the agent's topic as AuthorityRecord
   (Sections 15.3 and 16.2) -> open, to present to the owner
@@ -1136,7 +1181,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
 - R-9 The resolver's interface and a reachable deployment (Section 20.7) -> open, to present to the owner
 
 ### The trust architecture ([TRUST]'s implementers)
-- Stand-in on the lab: fixed assessments and a ledger of the lab -> to build
+- Stand-in on the lab: fixed assessments by publisher (u6g_admission.memory.MemoryTrust) -> built 2026-12-10; a
+  ledger of the lab -> to build
 - A-31 The trust service assesses publishers and artifacts at admission (Section 16.1), its ledger anchors the
   heads of the audit chains (Section 22.9), and each DMO anchors its acts through its trust adapter (Section 22.1);
   the interfaces are unspecified. If it does not hold: adapters -> open
@@ -1144,6 +1190,11 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   22.2); [ARCH]'s trust adapter exchanges identity data and attestation results, which may define identities of
   their own. If it does not hold: the specification -> open
 - R-10 The trust service's interface and write access to the ledger (Section 20.7) -> open, to present to the owner
+- A-37 The trust service's assessment of a descriptor answers whether its publisher and artifacts are trusted, the
+  highest authority state it allows the agent (the trust limit of [FW] 3.4.7) and its reasons; admission refuses an
+  untrusted publisher, and a limit below monitoringOnly, which lets the agent do nothing. Basis: Section 16.1's
+  steps of trust and ceiling name the assessment and the limit; [TRUST] gives no interface (A-31). In the platform:
+  u6g_admission.ports.Trust. If it does not hold: the trust port's adapter -> open
 
 ### The digital twin (its implementers)
 - A-33 The Digital Twin domain runs the twin service u6g-dt (Section 20.5), whose evaluations serve the Decision
@@ -2079,6 +2130,45 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   the runtime's package, which the agent host and the registry share; the bus's clients read a topic from its first
   record outside any group (TopicReader.records) (source: implementation)
 
+- 2026-12-10 Admission of an AI/ML domain (Section 16.1; u6g_admission): the ten steps run in their order in the
+  service's process, the first that refuses ending the request with every violation it found; the request, the
+  grant's claims and the record are provisional (schemas/admission). The descriptor and its referrers come from the
+  platform's registries named when admission starts, by the artifact's digest and from its publisher's repository;
+  the fetch verifies the content hash and the publisher's signature, and finds among the referrers the signature
+  and a bill of materials of each artifact the descriptor lists (the images' own signatures follow). The structure
+  step checks the dependencies too: each platform service the descriptor requires runs on the platform at the
+  version required or a later one, by SemVer's precedence, the platform's services and versions set in admission's
+  configuration. The semantics step records the digest of each catalog entry the descriptor uses. A trust limit below monitoringOnly refuses the
+  agent, which could do nothing. A global agent is refused at classification until admission reaches the IDMO,
+  which assigns its identity and generation (Sections 16.6 and 17). A feasible answer without its class assignment
+  is refused, the effective class coming from it. The grant binds the identities the values bind of the control
+  scope's object classes, at least one where the agent has an Actuator and none where it has none; its iat is the
+  instant admission first took the request and its jti grt-<request identity>, so that the grant signed again is
+  the same grant. A request's identity makes it idempotent: the same identity is answered with its record, with the
+  steps run so far while it runs, and another request under it is refused; a run an error of the bus or a store
+  stopped runs again when the request is made again, each step repeated as the same one, the registry taking the
+  entry of a generation it holds under the same grant as the same admission (source: implementation) [carries out:
+  Section 16.1, Sequence 19.2]
+- 2026-12-10 Admission's reason codes: each step that refuses gives its own code of the family ADM-, the six that
+  Annex C reserves (ADM-SIGNATURE for the fetch and its verification, ADM-STRUCTURE, ADM-RULE, ADM-TRUST, ADM-CLASS,
+  ADM-FEASIBILITY) and three more, ADM-GRANT, ADM-FABRIC and ADM-RECORD, for the grant, the fabric's registration
+  and the registry's entry; a violation of the descriptor's structure or rules carries the lint's rule as well. The
+  catalog holds the nine (catalog/platform/reason/adm-*); the specification's suggestion sg_wy5xseee1a adds the
+  three to Annex C (source: implementation)
+- 2026-12-10 The registry's entry holds the classification admission found, as Section 16.2 lists it: the
+  composition, scope and conformance classes, the declared latency class and the effective one. The composition
+  class has one definition, the lint's (u6g_cli.descriptor.rules.composition_of), which admission's classification
+  takes (source: implementation) [carries out: Section 16.2]
+- 2026-12-10 The instantiation request names the instance and its generation, which the grant names (its claims sub
+  and gen) before the agent host sees the request, and the agent host takes them from the grant. Section 19.2's
+  step 6, in which the agent host assigns the identity and the generation, is read so, and the specification's
+  suggestion sg_l3d2nnr56b says it (source: implementation; register A-38)
+- 2026-12-10 Five suggestions to the specification carry the minimal AI/ML domain, by the owner's word of 14:05:
+  Section 16's opening (sg_ytkvas6i21), the AI/ML domain's components as [ARCH] describes them (sg_ucnx64ewd7),
+  Section 16.5 with Kubeflow behind the three ports and its stand-ins (sg_bda2k5poqe), [ARCH] among the references
+  (sg_0whki36um5) and the AI/ML domain's row in Section 20.7's table (sg_qyfaeiyola); they wait for the owner's
+  acceptance with the others (source: the owner's word)
+
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work
@@ -2129,5 +2219,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   services/agenthost/u6g_agenthost/chart.py), until the specification gives the chart's values
 - schemas/registry/registry-entry.schema.json, authority-transition.schema.json and
   authority-record-claims.schema.json: the registry's entry, the transitions of its history and the authority
-  record's claims (u6g_registry), until the specification gives their forms; the classification of Section 16.1
-  joins the entry with admission
+  record's claims (u6g_registry), until the specification gives their forms; the entry holds the classification
+  admission found
+- schemas/admission/instantiation-request.schema.json, grant-claims.schema.json and
+  instantiation-record.schema.json: the request admission takes, the grant's claims and the record of a request
+  (u6g_admission), until the specification gives their forms

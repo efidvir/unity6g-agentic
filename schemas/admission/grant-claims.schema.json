@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 15.5, 16.1 and 19.2 of the specification name the content; its form stands in until the specification gives it.",
+  "title": "GrantClaims",
+  "description": "The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the instance, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "iss",
+    "jti",
+    "sub",
+    "gen",
+    "descriptor",
+    "ceiling",
+    "band",
+    "controlScope",
+    "narrowedBounds",
+    "demotion",
+    "iat",
+    "exp"
+  ],
+  "properties": {
+    "iss": {
+      "description": "The admitting AI/ML domain, by its identifier at the IDMO.",
+      "type": "string",
+      "minLength": 1
+    },
+    "jti": {
+      "description": "The grant's identity, grt-...",
+      "type": "string",
+      "pattern": "^grt-[A-Za-z0-9._-]+$"
+    },
+    "sub": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "gen": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "descriptor": {
+      "$ref": "../common/defs.schema.json#/$defs/Digest"
+    },
+    "ceiling": {
+      "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+    },
+    "band": {
+      "$ref": "../registry/registry-entry.schema.json#/$defs/Band"
+    },
+    "controlScope": {
+      "description": "The identities the agent may act on, by object class: those the instantiation's scope binds, of the classes the descriptor's control scope declares.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "narrowedBounds": {
+      "description": "The bounds narrowed below the action space, each with its cause.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "demotion": {
+      "$ref": "#/$defs/Demotion"
+    },
+    "iat": {
+      "description": "When the grant was issued, in seconds since the epoch.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "exp": {
+      "description": "Until when the grant holds, in seconds since the epoch.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "Demotion": {
+      "description": "The thresholds that lower the enforced copy at once (Section 15.5): each holds once the count of its trigger's events within the window reaches its count.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "thresholds"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DemotionThreshold"
+          }
+        }
+      }
+    },
+    "DemotionThreshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trigger",
+        "count",
+        "state"
+      ],
+      "properties": {
+        "trigger": {
+          "enum": [
+            "conformanceFaults",
+            "deadlineOverruns",
+            "unverifiedOutcomes"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "enum": [
+            "closedLoopReduced",
+            "advisory",
+            "monitoringOnly",
+            "suspended"
+          ]
+        }
+      }
+    }
+  }
+}

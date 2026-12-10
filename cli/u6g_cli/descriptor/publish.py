@@ -128,6 +128,7 @@ def publish(
 
 
 __all__ = [
+    "ARTIFACT",
     "CONTENT_HASH",
     "DESCRIPTOR",
     "PROVENANCE",
