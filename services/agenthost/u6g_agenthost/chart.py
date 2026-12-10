@@ -17,58 +17,20 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from u6g.charts import DRAFT_7, IMAGE, MOUNTED, RESOURCES, configuration
+from u6g.charts import WRITTEN as WRITTEN_BY
 
 from u6g_agenthost.crds import KINDS, definition, file_name
 from u6g_agenthost.kube import rules
 
-DRAFT_7 = "http://json-schema.org/draft-07/schema#"
-WRITTEN = "Written by python -m u6g_agenthost chart from {source}; change that and write again."
-IMAGE = r"^[a-z0-9][a-z0-9._/:-]*[a-z0-9](:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})$"
-"""An image reference with its tag or its digest."""
-QUANTITY = {"type": "string", "pattern": r"^[0-9]+(\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$"}
-NAME = {"type": "string", "pattern": r"^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"}
-"""The name of a Secret or a ConfigMap."""
-MOUNT = {"type": "string", "pattern": r"^[a-z0-9]([-a-z0-9]{0,59}[a-z0-9])?$"}
-"""The name of a mount, which names its volume m-<name>."""
-
-
-def _inline(path: Path, node: Any, definitions: dict[str, Any], origins: dict[str, Path]) -> Any:
-    """node of the schema file at path, in draft 7: each reference to an entry of $defs, of that file or of
-    another, refers to the entry of definitions, which gains the entries referred to."""
-    if isinstance(node, list):
-        return [_inline(path, item, definitions, origins) for item in node]
-    if not isinstance(node, dict):
-        return node
-    found: dict[str, Any] = {}
-    for key, value in node.items():
-        if key == "$defs":
-            continue  # each entry comes in once referred to
-        if key != "$ref":
-            found[key] = _inline(path, value, definitions, origins)
-            continue
-        target, _, pointer = str(value).partition("#")
-        source = (path.parent / target).resolve() if target else path.resolve()
-        name = pointer.removeprefix("/$defs/")
-        if not pointer.startswith("/$defs/") or "/" in name:
-            raise ValueError(f"{path}: {value} refers to something other than an entry of $defs")
-        if origins.setdefault(name, source) != source:
-            raise ValueError(f"{name} is defined in {origins[name]} and in {source}")
-        if name not in definitions:
-            definitions[name] = {}  # held, so that a reference back to it ends here
-            definitions[name] = _inline(
-                source, json.loads(source.read_text())["$defs"][name], definitions, origins
-            )
-        found[key] = f"#/definitions/{name}"
-    return found
+WRITTEN = WRITTEN_BY.replace("{module}", "u6g_agenthost")
 
 
 def values_schema(schemas: Path) -> dict[str, Any]:
     """The schema of the chart's values, the configuration's from the schemas at schemas."""
-    path = schemas / "agenthost" / "agenthost-config.schema.json"
-    definitions: dict[str, Any] = {}
-    config = _inline(path, json.loads(path.read_text()), definitions, {"AgentHostConfig": path.resolve()})
-    for key in ("$schema", "$comment"):
-        config.pop(key, None)
+    config, definitions = configuration(
+        schemas / "agenthost" / "agenthost-config.schema.json", "AgentHostConfig"
+    )
     return {
         "$schema": DRAFT_7,
         "$comment": WRITTEN.format(source="u6g_agenthost.chart and schemas/agenthost"),
@@ -121,40 +83,10 @@ def values_schema(schemas: Path) -> dict[str, Any]:
             "config": {"$ref": "#/definitions/AgentHostConfig"},
         },
         "definitions": {
-            "ChartResources": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["requests", "limits"],
-                "properties": {
-                    "requests": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "required": ["cpu", "memory"],
-                        "properties": {"cpu": QUANTITY, "memory": QUANTITY},
-                    },
-                    "limits": {
-                        "type": "object",
-                        "additionalProperties": False,
-                        "required": ["memory"],
-                        "properties": {"cpu": QUANTITY, "memory": QUANTITY},
-                    },
-                },
-            },
-            "ChartMount": {
-                "description": "A Secret or ConfigMap of the release's namespace, mounted read only at path.",
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["name", "path"],
-                "properties": {
-                    "name": MOUNT,
-                    "path": {"type": "string", "pattern": "^/[^\\s]*[^/\\s]$"},
-                    "secret": NAME,
-                    "configMap": NAME,
-                },
-                "oneOf": [{"required": ["secret"]}, {"required": ["configMap"]}],
-            },
+            "ChartResources": RESOURCES,
+            "ChartMount": MOUNTED,
             "AgentHostConfig": config,
-            **dict(sorted(definitions.items())),
+            **definitions,
         },
     }
 

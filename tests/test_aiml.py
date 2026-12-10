@@ -11,7 +11,7 @@ of test_lifecycle as the DMO.
   and the history shows both transitions; the request again is answered 200 with its record, its identity with
   other content 409, a request of another form 422 with its problems, an unknown request or instance 404; a
   request the bus stopped runs again when it is posted again; a publisher the trust service does not know is
-  refused through it."""
+  refused through it; GET /v1/keys gives the key set that verifies the grants."""
 
 import asyncio
 import copy
@@ -227,6 +227,11 @@ def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp
                 assert (await c.get("/v1/instantiations/req-0099")).status_code == 404
                 assert (await c.get("/v1/entries/tx-1/example.link-assurance/i-0099")).status_code == 404
                 assert (await c.get("/v1/history/tx-1/example.link-assurance/i-0099")).status_code == 404
+                keys = {"aiml-1": KeySet.from_jwks((await c.get("/v1/keys")).json())}
+                assert (
+                    jws.verify(record["grant"]["signature"], keys, "aiml-1", jws.GRANT)["jti"]
+                    == "grt-req-0042"
+                )
                 health = (await c.get("/v1/health")).json()
                 assert health == {"status": "ok", "domain": "aiml-1", "running": 0}
                 assert jws.verify(record["grant"]["signature"], KEYS, "aiml-1", jws.GRANT)["sub"] == INSTANCE

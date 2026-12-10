@@ -1,10 +1,11 @@
 # The configuration of the framework's process in an AI/ML domain (u6g_aiml), as a site sets it: the minimal
 # AI/ML domain of the lab. The host names are placeholders; the signing key is placed at run time from OpenBao,
-# and the registry's credentials likewise.
+# and the registry's credentials likewise. The chart's example of a site's values (deploy/site/aiml-1.values.yaml)
+# holds this configuration, with the mounts its files lie under.
 domain: aiml-1
 listen: 0.0.0.0:8080
-signingKey: /run/secrets/u6g/aiml-signing-key.pem
-keySetOut: /var/run/u6g/aiml-1.jwks.json
+signingKey: /run/secrets/u6g/signing/aiml-signing-key.pem
+keySetOut: /var/run/u6g/keys/aiml-1.jwks.json
 bus:
   bootstrap: kafka.u6g-aeros.svc:9092
   clientId: u6g-aiml-1
@@ -14,8 +15,8 @@ descriptors:
   url: https://harbor.u6g.lab
   auth:
     kind: basic
-    username: /run/secrets/u6g/registry-username
-    password: /run/secrets/u6g/registry-password
+    username: /run/secrets/u6g/registry/username
+    password: /run/secrets/u6g/registry/password
 catalog:
   snapshot: /etc/u6g/catalog/catalog-snapshot.tar.gz
   signature: /etc/u6g/catalog/catalog-snapshot.tar.gz.sig.json

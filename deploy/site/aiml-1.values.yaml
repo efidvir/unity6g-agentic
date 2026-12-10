@@ -1,0 +1,81 @@
+# The values of the framework's process in the AI/ML domain aiml-1, an example: a site writes its own with its
+# names, addresses and files, and keeps it with the site.
+#
+#   helm install aiml-1 deploy/charts/u6g-aiml -n u6g-aiml -f deploy/site/aiml-1.values.yaml
+#
+# Every value is required (the chart's values.schema.json). The Secrets and ConfigMaps under mounts are the
+# site's, in the release's namespace, the signing key's and the registry's credentials placed from OpenBao; the
+# files the configuration names lie under their paths. The process writes its key set under config.keySetOut,
+# in a directory of the pod's own, and serves it at GET /v1/keys for the DMOs' agent hosts.
+image: u6g.local/aiml:0000000
+imagePullPolicy: IfNotPresent
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    memory: 512Mi
+terminationGracePeriodSeconds: 30
+mounts:
+  - name: signing
+    secret: aiml-1-signing-key
+    path: /run/secrets/u6g/signing
+  - name: registry
+    secret: aiml-1-registry-pull
+    path: /run/secrets/u6g/registry
+  - name: catalog
+    configMap: u6g-catalog-snapshot
+    path: /etc/u6g/catalog
+  - name: trust
+    configMap: u6g-publishers
+    path: /etc/u6g/trust
+config:
+  domain: aiml-1
+  listen: 0.0.0.0:8080
+  signingKey: /run/secrets/u6g/signing/aiml-signing-key.pem
+  keySetOut: /var/run/u6g/keys/aiml-1.jwks.json
+  bus:
+    bootstrap: kafka.u6g-aeros.svc:9092
+    clientId: u6g-aiml-1
+    tls: null
+  descriptors:
+    kind: registry
+    url: https://harbor.u6g.lab
+    auth:
+      kind: basic
+      username: /run/secrets/u6g/registry/username
+      password: /run/secrets/u6g/registry/password
+  catalog:
+    snapshot: /etc/u6g/catalog/catalog-snapshot.tar.gz
+    signature: /etc/u6g/catalog/catalog-snapshot.tar.gz.sig.json
+    key: /etc/u6g/catalog/catalog-key.pub.pem
+  trustStore: /etc/u6g/trust/publishers.json
+  trust:
+    example:
+      limit: closedLoopFull
+  fabric:
+    kind: inProcess
+  policy:
+    bands:
+      standard: { name: standard, rank: 2 }
+      premium: { name: premium, rank: 3 }
+    narrowedBounds:
+      tx_1-3f9a:
+        - actionType: transport/action/set-tx-power@1.0.0
+          parameter: transport/param/tx-power@1.0.0
+          max: 20
+          cause: the site's licence
+    demotion:
+      window: PT1H
+      thresholds:
+        - { trigger: conformanceFaults, count: 5, state: closedLoopReduced }
+        - { trigger: conformanceFaults, count: 20, state: suspended }
+        - { trigger: deadlineOverruns, count: 10, state: closedLoopReduced }
+        - { trigger: unverifiedOutcomes, count: 3, state: closedLoopReduced }
+    validity: PT24H
+  platform:
+    platform/runtime: 1.0.0
+    platform/fabric: 1.0.0
+  timeouts:
+    feasibility: PT10S
+    relay: PT1S

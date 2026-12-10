@@ -8,6 +8,9 @@
 - GET  /v1/instantiations/{id}       the record of a request, with the steps run so far
 - GET  /v1/entries/{instance}        the registry's entry of an instance
 - GET  /v1/history/{instance}        the transitions of its authority state, in their order
+- GET  /v1/keys                      the public key set of the AI/ML domain's signing key, a JWKS, which the
+                                     agent hosts of the DMOs verify its grants and records with, once a site
+                                     has taken it into their key sets
 - GET  /v1/health                    the AI/ML domain and the requests running
 
 An instance's identity, <domain>/<descriptor-id>/<local-id>, stands in the path as it is written."""
@@ -20,6 +23,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from u6g.fabric.token import KeySet
 from u6g.generated.admission.instantiation_request_schema import InstantiationRequest
 from u6g_admission.admission import Admission, Conflict
 from u6g_registry.registry import Registry
@@ -91,6 +95,10 @@ def create_app(admission: Admission, registry: Registry) -> FastAPI:
         if await registry.store.entry(instance) is None:
             return missing(f"entry of {instance}")
         return JSONResponse(content=[_json(t) for t in await registry.store.history(instance)])
+
+    @app.get("/v1/keys")
+    async def keys() -> dict[str, Any]:
+        return KeySet.of(admission.signer.public_key()).to_jwks()
 
     @app.get("/v1/health")
     async def health() -> dict[str, Any]:

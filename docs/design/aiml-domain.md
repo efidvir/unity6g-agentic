@@ -126,6 +126,7 @@ name part once the registry's PostgreSQL store holds what both read.
 | `GET /v1/instantiations/{id}` | the record of a request, with the steps run so far |
 | `GET /v1/entries/{instance}` | the registry's entry of an instance, its identity written in the path as it stands |
 | `GET /v1/history/{instance}` | the transitions of its authority state, in their order |
+| `GET /v1/keys` | the public key set of the AI/ML domain's signing key, which a site takes into the key sets of its DMOs' agent hosts |
 | `GET /v1/health` | the AI/ML domain and the requests running |
 
 The configuration (`schemas/aiml/aiml-config.schema.json`; `examples/aiml/aiml-config.yaml`) names the AI/ML
@@ -139,10 +140,20 @@ reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<top
 topics in `u6g-registry.<domain>.<topic>`. The registry's store and the requests' records live in the process
 until the PostgreSQL store, and the trust service and the fabric's endpoint are stand-ins until their clients.
 
+The process's image is `services/aiml/Dockerfile`, the agent host's base and the platform's lock of its build
+backend, the third-party packages of `uv.lock` with their hashes; its chart is `deploy/charts/u6g-aiml`, one pod
+that Recreate replaces with no token of the cluster, its Service named after the release, the key set written
+into a directory of the pod's own, and `deploy/site/aiml-1.values.yaml` the example of a site's values. The
+values' schema is written from the configuration's (`python -m u6g_aiml chart`), with what the platform's
+charts share in `u6g.charts`.
+
 `tests/test_aiml.py`: the configuration and its files, the key set that verifies the process's grants, every
 problem of a configuration refused, the example's configuration; the HTTP interface end to end on the bus in the
 process with the agent host as the DMO, from the request to the copy the registry's record raises; a request
 the bus stopped run again when posted again; and an unknown publisher refused through it.
+`tests/test_aiml_chart.py`: the chart's written part, the site's example and the files it mounts, the values
+refused without what a site names, the chart rendered and refused by Helm in the pipeline, and the image's
+locked packages and build.
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 
