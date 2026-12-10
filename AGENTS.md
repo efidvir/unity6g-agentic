@@ -28,8 +28,14 @@ make bench        # overhead benchmarks against the previous release
 - The logic container has no network, identity or credentials; it reaches everything through
   the runtime's gateway, over the sockets of the volume the two containers share.
 - Change a schema first, regenerate, then change code. Generated code is checked in.
-- The IDMO, the DMOs and their adapter belong to their implementers: add messages and modules
-  beside them, and send requests for change as recommendations.
+- The IDMO, the DMOs and their adapter, the AI/ML domain and the other components STATE.md's register
+  names belong to their implementers: add messages and modules beside them, reach them through
+  adapters, and send requests for change as recommendations.
+- Where a source is incomplete, older than the work or silent about a component others own, assume
+  and go on, and log the assumption in STATE.md's register of assumptions and requirements: its
+  basis, where it lives and what changes if it does not hold. State as a requirement what the
+  framework is certain it needs of such a component, unless it overrides a decision the component's
+  owner has made; that goes to its owner as a question.
 - No default values for absent fields: reject with a diagnostic.
 - Every guarantee of [FW] you touch gets a property test naming its clause.
 - Secrets come from OpenBao at run time; the repository holds references only. Server names,
@@ -50,4 +56,5 @@ others, security, new licences, and anything that cannot be undone (specificatio
 
 ## At the end of a session
 Update STATE.md as the specification's Section 27.5 lists: items closed with evidence, items in
-progress, checks and results, questions and answers, next item.
+progress, checks and results, questions and answers, the register of assumptions and requirements,
+next item.
