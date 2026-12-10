@@ -4612,6 +4612,490 @@ impl<'de> ::serde::Deserialize<'de> for AgentTerminationUnresolvedItem {
             })
     }
 }
+///A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlAssessment {
+    pub limit: AuthorityState,
+}
+///The service-based management bus at the inter-domain site (Section 14.1). Admission reads the domains' up topics in the consumer groups u6g-admission.<domain>.<topic>, the registry the agents' topics in u6g-registry.<domain>.<topic>.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlBus {
+    ///The bus's brokers, host:port[,host:port...].
+    pub bootstrap: AimlBusBootstrap,
+    #[serde(rename = "clientId")]
+    pub client_id: AimlBusClientId,
+    ///The files of the process's mutual TLS with the bus; null where the bus takes plain connections, in a lab.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub tls: ::std::option::Option<AgentHostTls>,
+}
+///The bus's brokers, host:port[,host:port...].
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlBusBootstrap(::std::string::String);
+impl ::std::ops::Deref for AimlBusBootstrap {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlBusBootstrap> for ::std::string::String {
+    fn from(value: AimlBusBootstrap) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlBusBootstrap {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlBusBootstrap {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlBusBootstrap {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlBusBootstrap {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AimlBusClientId`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlBusClientId(::std::string::String);
+impl ::std::ops::Deref for AimlBusClientId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlBusClientId> for ::std::string::String {
+    fn from(value: AimlBusClientId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlBusClientId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlBusClientId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlBusClientId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlBusClientId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The configuration of the framework's process in an AI/ML domain (u6g_aiml): admission (Section 16.1) and the registry with its relay (Section 16.2) on the bus, behind one HTTP interface. Every field is required; the files it names are read at the start, the signing key placed there from OpenBao at run time.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlConfig {
+    pub bus: AimlBus,
+    ///The catalog the descriptors are checked against: its signed snapshot, or the catalog as code for development.
+    pub catalog: AimlConfigCatalog,
+    pub descriptors: AgentHostRegistry,
+    ///The AI/ML domain's identifier at the IDMO, its registry's name: the issuer of its grants and authority records.
+    pub domain: Name,
+    pub fabric: AimlFabric,
+    ///Where the process writes the AI/ML domain's public key set, a JWKS, for the agent hosts of the DMOs.
+    #[serde(rename = "keySetOut")]
+    pub key_set_out: AimlConfigKeySetOut,
+    ///The address of the HTTP interface, host:port.
+    pub listen: AimlConfigListen,
+    ///The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.
+    pub platform: ::std::collections::HashMap<AimlConfigPlatformKey, SemVer>,
+    pub policy: AimlPolicy,
+    ///The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.
+    #[serde(rename = "signingKey")]
+    pub signing_key: AimlConfigSigningKey,
+    pub timeouts: AimlTimeouts,
+    ///The trust service's stand-in: the assessment of each publisher it trusts, by its organization; any other publisher is untrusted.
+    pub trust: ::std::collections::HashMap<::std::string::String, AimlAssessment>,
+    ///The trust store of the publishers' keys, which verify the descriptors' signatures (u6g.integrity).
+    #[serde(rename = "trustStore")]
+    pub trust_store: AimlConfigTrustStore,
+}
+///The catalog the descriptors are checked against: its signed snapshot, or the catalog as code for development.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AimlConfigCatalog {
+    Snapshot(AgentHostCatalogSnapshot),
+    Directory(AgentHostCatalogDirectory),
+}
+impl ::std::convert::From<AgentHostCatalogSnapshot> for AimlConfigCatalog {
+    fn from(value: AgentHostCatalogSnapshot) -> Self {
+        Self::Snapshot(value)
+    }
+}
+impl ::std::convert::From<AgentHostCatalogDirectory> for AimlConfigCatalog {
+    fn from(value: AgentHostCatalogDirectory) -> Self {
+        Self::Directory(value)
+    }
+}
+///Where the process writes the AI/ML domain's public key set, a JWKS, for the agent hosts of the DMOs.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlConfigKeySetOut(::std::string::String);
+impl ::std::ops::Deref for AimlConfigKeySetOut {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlConfigKeySetOut> for ::std::string::String {
+    fn from(value: AimlConfigKeySetOut) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlConfigKeySetOut {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlConfigKeySetOut {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlConfigKeySetOut {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlConfigKeySetOut {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The address of the HTTP interface, host:port.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlConfigListen(::std::string::String);
+impl ::std::ops::Deref for AimlConfigListen {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlConfigListen> for ::std::string::String {
+    fn from(value: AimlConfigListen) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlConfigListen {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlConfigListen {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[^:\\s]+:[0-9]{1,5}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[^:\\s]+:[0-9]{1,5}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlConfigListen {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlConfigListen {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AimlConfigPlatformKey`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlConfigPlatformKey(::std::string::String);
+impl ::std::ops::Deref for AimlConfigPlatformKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlConfigPlatformKey> for ::std::string::String {
+    fn from(value: AimlConfigPlatformKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlConfigPlatformKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlConfigPlatformKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z0-9-]+/[a-z0-9-]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9-]+/[a-z0-9-]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlConfigPlatformKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlConfigPlatformKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlConfigSigningKey(::std::string::String);
+impl ::std::ops::Deref for AimlConfigSigningKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlConfigSigningKey> for ::std::string::String {
+    fn from(value: AimlConfigSigningKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlConfigSigningKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlConfigSigningKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlConfigSigningKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlConfigSigningKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The trust store of the publishers' keys, which verify the descriptors' signatures (u6g.integrity).
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlConfigTrustStore(::std::string::String);
+impl ::std::ops::Deref for AimlConfigTrustStore {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlConfigTrustStore> for ::std::string::String {
+    fn from(value: AimlConfigTrustStore) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlConfigTrustStore {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlConfigTrustStore {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlConfigTrustStore {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlConfigTrustStore {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The fabric's domain endpoint admission registers each agent with: the stand-in in the process, which records each registration, until the mediator's client.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlFabric {
+    pub kind: ::serde_json::Value,
+}
+///What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlPolicy {
+    ///The priority band of each service tier, by the tier's name.
+    pub bands: ::std::collections::HashMap<::std::string::String, Band>,
+    pub demotion: Demotion,
+    ///The bounds each domain narrows below the action space, each with its cause, by the domain's identifier at the IDMO.
+    #[serde(rename = "narrowedBounds")]
+    pub narrowed_bounds: ::std::collections::HashMap<
+        ::std::string::String,
+        ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    >,
+    ///How long a grant holds from its issue.
+    pub validity: Duration,
+}
+///`AimlTimeouts`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlTimeouts {
+    ///How long admission waits for a DMO's answer to AgentFeasibilityRequest.
+    pub feasibility: Duration,
+    ///The relay's pause between rounds, where the bus did not take a record or nothing was written.
+    pub relay: Duration,
+}
 ///The settings of an Analytics Engine (guide Chapter 6), resolved by the agent host from the descriptor's analytics function, failure policy and model hooks, and from the catalog's insight types.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

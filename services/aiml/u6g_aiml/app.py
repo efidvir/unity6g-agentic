@@ -1,0 +1,102 @@
+"""The HTTP interface of the framework's process in an AI/ML domain (specification Sections 16.1 and 16.2):
+
+- POST /v1/instantiations            an instantiation request (schemas/admission/instantiation-request);
+                                     202 and its record in progress, at its Location, while admission runs
+                                     its steps; 200 and its record for a request taken already, which a run
+                                     that stopped runs again; 409 for its identity with other content; 422 for
+                                     a request of another form
+- GET  /v1/instantiations/{id}       the record of a request, with the steps run so far
+- GET  /v1/entries/{instance}        the registry's entry of an instance
+- GET  /v1/history/{instance}        the transitions of its authority state, in their order
+- GET  /v1/health                    the AI/ML domain and the requests running
+
+An instance's identity, <domain>/<descriptor-id>/<local-id>, stands in the path as it is written."""
+
+import asyncio
+import logging
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from u6g.generated.admission.instantiation_request_schema import InstantiationRequest
+from u6g_admission.admission import Admission, Conflict
+from u6g_registry.registry import Registry
+
+logger = logging.getLogger(__name__)
+
+
+def _json(model: BaseModel) -> Any:
+    return model.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def create_app(admission: Admission, registry: Registry) -> FastAPI:
+    app = FastAPI(title="u6g-aiml", description=__doc__)
+    running: set[asyncio.Task[Any]] = set()
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(_request: Request, err: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(status_code=err.status_code, content={"message": err.detail})
+
+    def missing(what: str) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"message": f"no {what}"})
+
+    def ended(task: asyncio.Task[Any]) -> None:
+        running.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            logger.warning("an admission stopped, its record left in progress: %s", task.exception())
+
+    @app.post("/v1/instantiations")
+    async def instantiate(request: Request) -> JSONResponse:
+        try:
+            asked = InstantiationRequest.model_validate(await request.json())
+        except ValidationError as err:
+            problems = [
+                f"{'.'.join(str(p) for p in e['loc']) or 'the whole'}: {e['msg']}"
+                for e in err.errors(include_url=False)
+            ]
+            return JSONResponse(
+                status_code=422, content={"message": "no instantiation request", "problems": problems}
+            )
+        except ValueError as err:
+            return JSONResponse(status_code=422, content={"message": f"no JSON: {err}", "problems": []})
+        try:
+            known = admission.known(asked)
+        except Conflict as err:
+            return JSONResponse(status_code=409, content={"message": str(err)})
+        if known is not None and (known.state != "inProgress" or admission.running(asked.id)):
+            return JSONResponse(status_code=200, content=_json(known))
+        task = asyncio.create_task(admission.admit(asked), name=f"admission {asked.id}")
+        running.add(task)
+        task.add_done_callback(ended)
+        await asyncio.sleep(0)
+        found = admission.record(asked.id)
+        status = 200 if known is not None else 202
+        headers = {"Location": f"/v1/instantiations/{asked.id}"}
+        return JSONResponse(status_code=status, content=_json(found) if found else {}, headers=headers)
+
+    @app.get("/v1/instantiations/{request_id}")
+    async def instantiation(request_id: str) -> JSONResponse:
+        found = admission.record(request_id)
+        return missing(f"request {request_id}") if found is None else JSONResponse(content=_json(found))
+
+    @app.get("/v1/entries/{instance:path}")
+    async def entry(instance: str) -> JSONResponse:
+        found = await registry.store.entry(instance)
+        return missing(f"entry of {instance}") if found is None else JSONResponse(content=_json(found))
+
+    @app.get("/v1/history/{instance:path}")
+    async def history(instance: str) -> JSONResponse:
+        if await registry.store.entry(instance) is None:
+            return missing(f"entry of {instance}")
+        return JSONResponse(content=[_json(t) for t in await registry.store.history(instance)])
+
+    @app.get("/v1/health")
+    async def health() -> dict[str, Any]:
+        return {"status": "ok", "domain": admission.issuer, "running": len(running)}
+
+    return app
+
+
+__all__ = ["create_app"]

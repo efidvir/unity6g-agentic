@@ -1,0 +1,52 @@
+# The configuration of the framework's process in an AI/ML domain (u6g_aiml), as a site sets it: the minimal
+# AI/ML domain of the lab. The host names are placeholders; the signing key is placed at run time from OpenBao,
+# and the registry's credentials likewise.
+domain: aiml-1
+listen: 0.0.0.0:8080
+signingKey: /run/secrets/u6g/aiml-signing-key.pem
+keySetOut: /var/run/u6g/aiml-1.jwks.json
+bus:
+  bootstrap: kafka.u6g-aeros.svc:9092
+  clientId: u6g-aiml-1
+  tls: null
+descriptors:
+  kind: registry
+  url: https://harbor.u6g.lab
+  auth:
+    kind: basic
+    username: /run/secrets/u6g/registry-username
+    password: /run/secrets/u6g/registry-password
+catalog:
+  snapshot: /etc/u6g/catalog/catalog-snapshot.tar.gz
+  signature: /etc/u6g/catalog/catalog-snapshot.tar.gz.sig.json
+  key: /etc/u6g/catalog/catalog-key.pub.pem
+trustStore: /etc/u6g/trust/publishers.json
+trust:
+  example:
+    limit: closedLoopFull
+fabric:
+  kind: inProcess
+policy:
+  bands:
+    standard: { name: standard, rank: 2 }
+    premium: { name: premium, rank: 3 }
+  narrowedBounds:
+    tx_1-3f9a:
+      - actionType: transport/action/set-tx-power@1.0.0
+        parameter: transport/param/tx-power@1.0.0
+        max: 20
+        cause: the site's licence
+  demotion:
+    window: PT1H
+    thresholds:
+      - { trigger: conformanceFaults, count: 5, state: closedLoopReduced }
+      - { trigger: conformanceFaults, count: 20, state: suspended }
+      - { trigger: deadlineOverruns, count: 10, state: closedLoopReduced }
+      - { trigger: unverifiedOutcomes, count: 3, state: closedLoopReduced }
+  validity: PT24H
+platform:
+  platform/runtime: 1.0.0
+  platform/fabric: 1.0.0
+timeouts:
+  feasibility: PT10S
+  relay: PT1S

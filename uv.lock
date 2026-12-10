@@ -16,6 +16,7 @@ members = [
     "u6g-adapters-southbound",
     "u6g-admission",
     "u6g-agenthost",
+    "u6g-aiml",
     "u6g-catalog",
     "u6g-cli",
     "u6g-conformance",
@@ -2542,6 +2543,37 @@ requires-dist = [
     { name = "u6g", editable = "runtime/python" },
     { name = "u6g-adapters-idmo", editable = "adapters/idmo" },
     { name = "u6g-catalog", editable = "services/catalog" },
+]
+
+[[package]]
+name = "u6g-aiml"
+version = "0.1.0"
+source = { editable = "services/aiml" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "pyyaml" },
+    { name = "u6g" },
+    { name = "u6g-adapters-idmo" },
+    { name = "u6g-admission" },
+    { name = "u6g-catalog" },
+    { name = "u6g-cli" },
+    { name = "u6g-registry" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "u6g", editable = "runtime/python" },
+    { name = "u6g-adapters-idmo", editable = "adapters/idmo" },
+    { name = "u6g-admission", editable = "services/admission" },
+    { name = "u6g-catalog", editable = "services/catalog" },
+    { name = "u6g-cli", editable = "cli" },
+    { name = "u6g-registry", editable = "services/registry" },
+    { name = "uvicorn", specifier = ">=0.32" },
 ]
 
 [[package]]

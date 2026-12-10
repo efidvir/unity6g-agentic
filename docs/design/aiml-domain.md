@@ -98,8 +98,8 @@ and the diagnosis. A request's identity makes it idempotent:
 - The attestations of the images: admission checks the descriptor's signature and bills of materials among its
   referrers; each image's own signature in its repository follows with the next version of the OCI adapter.
 - Section 16.1 runs each request as an Argo Workflow behind `POST /v1/instantiations`; this version runs the
-  steps in the service's process, and the HTTP interface, the workflow and the service's chart follow. The
-  records are kept in the process until the store that keeps them across restarts.
+  steps in the process of `u6g_aiml` (below), and the workflow and the process's chart follow. The records are
+  kept in the process until the store that keeps them across restarts.
 
 ### The tests
 
@@ -112,6 +112,37 @@ or another request; the identity of a request, a request made again while it run
 run again to its end; the catalog holding the nine codes; the OCI adapter against a registry in the process,
 with descriptors `u6g publish` published; and `test_fw_3_4_7_the_ceiling_is_the_lowest_of_its_ceilings` over
 generated capability modes, authority modes, interpretability, conformance and trust limits.
+
+## The process (`u6g_aiml`)
+
+One process of the AI/ML domain serves admission and the registry with its relay, behind one HTTP interface:
+`python -m u6g_aiml run --config <file>`, and `check` to test a configuration and its files. Admission writes
+the registry's entries in its process, the two sharing the store; the two services that Sections 16.1 and 16.2
+name part once the registry's PostgreSQL store holds what both read.
+
+| Route | What it answers |
+| --- | --- |
+| `POST /v1/instantiations` | an instantiation request: 202 and its record in progress at its Location while admission runs its steps; 200 and its record for a request taken already, which a run that stopped runs again; 409 for its identity with other content; 422 for a request of another form, with its problems |
+| `GET /v1/instantiations/{id}` | the record of a request, with the steps run so far |
+| `GET /v1/entries/{instance}` | the registry's entry of an instance, its identity written in the path as it stands |
+| `GET /v1/history/{instance}` | the transitions of its authority state, in their order |
+| `GET /v1/health` | the AI/ML domain and the requests running |
+
+The configuration (`schemas/aiml/aiml-config.schema.json`; `examples/aiml/aiml-config.yaml`) names the AI/ML
+domain, the address, the signing key's file, placed there at run time from OpenBao, the file where the process
+writes the key's public key set for the DMOs' agent hosts, the bus, the OCI registry of the descriptors with its
+credentials' files, the catalog, the publishers' trust store, the trust service's stand-in (the limit of each
+publisher it trusts), the fabric's stand-in, the policy, the platform's services with their versions, and the
+timeouts of the feasibility answer and the relay. Every field is required, and a configuration with problems,
+in its form, its durations or its files, is refused with every problem before anything connects. Admission
+reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<topic>`, the registry the agents'
+topics in `u6g-registry.<domain>.<topic>`. The registry's store and the requests' records live in the process
+until the PostgreSQL store, and the trust service and the fabric's endpoint are stand-ins until their clients.
+
+`tests/test_aiml.py`: the configuration and its files, the key set that verifies the process's grants, every
+problem of a configuration refused, the example's configuration; the HTTP interface end to end on the bus in the
+process with the agent host as the DMO, from the request to the copy the registry's record raises; a request
+the bus stopped run again when posted again; and an unknown publisher refused through it.
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 
