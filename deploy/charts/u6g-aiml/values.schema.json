@@ -1,0 +1,581 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$comment": "Written by python -m u6g_aiml chart from u6g_aiml.chart and schemas/aiml; change that and write again.",
+  "title": "u6g-aiml",
+  "description": "The values of the chart of the framework's process in an AI/ML domain: its image, its resources, its stop, the Secrets and ConfigMaps that hold the files its configuration names, and that configuration. Nothing has a default.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "image",
+    "imagePullPolicy",
+    "resources",
+    "terminationGracePeriodSeconds",
+    "mounts",
+    "config"
+  ],
+  "properties": {
+    "global": {
+      "type": "object",
+      "description": "Helm's global values; the chart reads none."
+    },
+    "image": {
+      "description": "The process's image (services/aiml/Dockerfile), tag or digest given.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._/:-]*[a-z0-9](:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}|@sha256:[0-9a-f]{64})$"
+    },
+    "imagePullPolicy": {
+      "enum": [
+        "Always",
+        "IfNotPresent",
+        "Never"
+      ]
+    },
+    "resources": {
+      "$ref": "#/definitions/ChartResources"
+    },
+    "terminationGracePeriodSeconds": {
+      "description": "The seconds the pod has to stop: the HTTP interface, the relay and the bus's clients.",
+      "type": "integer",
+      "minimum": 10
+    },
+    "nodeSelector": {
+      "description": "The labels of the nodes the process may run on, where the site places it.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "mounts": {
+      "description": "The Secrets and ConfigMaps the pod mounts, read only, for the files the configuration names: the signing key, the registry's credentials, the catalog's snapshot, the trust store and the bus's TLS files.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/ChartMount"
+      }
+    },
+    "config": {
+      "$ref": "#/definitions/AimlConfig"
+    }
+  },
+  "definitions": {
+    "ChartResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requests",
+        "limits"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cpu",
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$"
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$"
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "memory"
+          ],
+          "properties": {
+            "cpu": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$"
+            },
+            "memory": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?(m|k|M|G|T|Ki|Mi|Gi|Ti)?$"
+            }
+          }
+        }
+      }
+    },
+    "ChartMount": {
+      "description": "A Secret or ConfigMap of the release's namespace, mounted read only at path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "path"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,59}[a-z0-9])?$"
+        },
+        "path": {
+          "type": "string",
+          "pattern": "^/[^\\s]*[^/\\s]$"
+        },
+        "secret": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"
+        },
+        "configMap": {
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "secret"
+          ]
+        },
+        {
+          "required": [
+            "configMap"
+          ]
+        }
+      ]
+    },
+    "AimlConfig": {
+      "title": "AimlConfig",
+      "description": "The configuration of the framework's process in an AI/ML domain (u6g_aiml): admission (Section 16.1) and the registry with its relay (Section 16.2) on the bus, behind one HTTP interface. Every field is required; the files it names are read at the start, the signing key placed there from OpenBao at run time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "listen",
+        "signingKey",
+        "keySetOut",
+        "bus",
+        "descriptors",
+        "catalog",
+        "trustStore",
+        "trust",
+        "fabric",
+        "policy",
+        "platform",
+        "timeouts"
+      ],
+      "properties": {
+        "domain": {
+          "description": "The AI/ML domain's identifier at the IDMO, its registry's name: the issuer of its grants and authority records.",
+          "$ref": "#/definitions/Name"
+        },
+        "listen": {
+          "description": "The address of the HTTP interface, host:port.",
+          "type": "string",
+          "pattern": "^[^:\\s]+:[0-9]{1,5}$"
+        },
+        "signingKey": {
+          "description": "The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.",
+          "type": "string",
+          "minLength": 1
+        },
+        "keySetOut": {
+          "description": "Where the process writes the AI/ML domain's public key set, a JWKS, for the agent hosts of the DMOs.",
+          "type": "string",
+          "minLength": 1
+        },
+        "bus": {
+          "$ref": "#/definitions/AimlBus"
+        },
+        "descriptors": {
+          "$ref": "#/definitions/AgentHostRegistry"
+        },
+        "catalog": {
+          "description": "The catalog the descriptors are checked against: its signed snapshot, or the catalog as code for development.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AgentHostCatalogSnapshot"
+            },
+            {
+              "$ref": "#/definitions/AgentHostCatalogDirectory"
+            }
+          ]
+        },
+        "trustStore": {
+          "description": "The trust store of the publishers' keys, which verify the descriptors' signatures (u6g.integrity).",
+          "type": "string",
+          "minLength": 1
+        },
+        "trust": {
+          "description": "The trust service's stand-in: the assessment of each publisher it trusts, by its organization; any other publisher is untrusted.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/AimlAssessment"
+          }
+        },
+        "fabric": {
+          "$ref": "#/definitions/AimlFabric"
+        },
+        "policy": {
+          "$ref": "#/definitions/AimlPolicy"
+        },
+        "platform": {
+          "description": "The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+          },
+          "additionalProperties": {
+            "$ref": "#/definitions/SemVer"
+          }
+        },
+        "timeouts": {
+          "$ref": "#/definitions/AimlTimeouts"
+        }
+      }
+    },
+    "AgentHostAnonymous": {
+      "description": "No credentials: the registry lets the agent host pull without them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "anonymous"
+        }
+      }
+    },
+    "AgentHostBasicAuth": {
+      "description": "A user and its secret, each read from its file at each pull, so that renewed credentials serve; a registry with a token service takes them there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "username",
+        "password"
+      ],
+      "properties": {
+        "kind": {
+          "const": "basic"
+        },
+        "username": {
+          "description": "The file holding the user's name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "password": {
+          "description": "The file holding the user's password or secret.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostCatalogDirectory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "directory"
+      ],
+      "properties": {
+        "directory": {
+          "description": "The catalog as code, which builds without findings; for development.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostCatalogSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "snapshot",
+        "signature",
+        "key"
+      ],
+      "properties": {
+        "snapshot": {
+          "description": "The catalog's snapshot, catalog-snapshot.tar.gz.",
+          "type": "string",
+          "minLength": 1
+        },
+        "signature": {
+          "description": "Its signature, catalog-snapshot.tar.gz.sig.json.",
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "description": "The PEM file of the public key the signature verifies with.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AgentHostRegistry": {
+      "description": "The OCI registry the admitted descriptors are pulled from, each by the reference the request names: oci://<registry>/<repository>@sha256:<hex> (specification Section 3.2), the registry the host and port of the URL.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "url",
+        "auth"
+      ],
+      "properties": {
+        "kind": {
+          "const": "registry"
+        },
+        "url": {
+          "description": "The registry's base URL.",
+          "type": "string",
+          "pattern": "^https?://[A-Za-z0-9.-]+(:[0-9]+)?/?$"
+        },
+        "auth": {
+          "description": "How the agent host authenticates to the registry.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AgentHostAnonymous"
+            },
+            {
+              "$ref": "#/definitions/AgentHostBasicAuth"
+            }
+          ]
+        }
+      }
+    },
+    "AgentHostTls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "certificate",
+        "key",
+        "ca"
+      ],
+      "properties": {
+        "certificate": {
+          "description": "The PEM file of the certificate chain.",
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "description": "The PEM file of the private key.",
+          "type": "string",
+          "minLength": 1
+        },
+        "ca": {
+          "description": "The PEM file of the trust bundle the peers' certificates verify against.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AimlAssessment": {
+      "description": "A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit"
+      ],
+      "properties": {
+        "limit": {
+          "$ref": "#/definitions/AuthorityState"
+        }
+      }
+    },
+    "AimlBus": {
+      "description": "The service-based management bus at the inter-domain site (Section 14.1). Admission reads the domains' up topics in the consumer groups u6g-admission.<domain>.<topic>, the registry the agents' topics in u6g-registry.<domain>.<topic>.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bootstrap",
+        "clientId",
+        "tls"
+      ],
+      "properties": {
+        "bootstrap": {
+          "description": "The bus's brokers, host:port[,host:port...].",
+          "type": "string",
+          "minLength": 1
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tls": {
+          "description": "The files of the process's mutual TLS with the bus; null where the bus takes plain connections, in a lab.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AgentHostTls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AimlFabric": {
+      "description": "The fabric's domain endpoint admission registers each agent with: the stand-in in the process, which records each registration, until the mediator's client.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        }
+      }
+    },
+    "AimlPolicy": {
+      "description": "What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bands",
+        "narrowedBounds",
+        "demotion",
+        "validity"
+      ],
+      "properties": {
+        "bands": {
+          "description": "The priority band of each service tier, by the tier's name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Band"
+          }
+        },
+        "narrowedBounds": {
+          "description": "The bounds each domain narrows below the action space, each with its cause, by the domain's identifier at the IDMO.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "demotion": {
+          "$ref": "#/definitions/Demotion"
+        },
+        "validity": {
+          "description": "How long a grant holds from its issue.",
+          "$ref": "#/definitions/Duration"
+        }
+      }
+    },
+    "AimlTimeouts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feasibility",
+        "relay"
+      ],
+      "properties": {
+        "feasibility": {
+          "description": "How long admission waits for a DMO's answer to AgentFeasibilityRequest.",
+          "$ref": "#/definitions/Duration"
+        },
+        "relay": {
+          "description": "The relay's pause between rounds, where the bus did not take a record or nothing was written.",
+          "$ref": "#/definitions/Duration"
+        }
+      }
+    },
+    "AuthorityState": {
+      "description": "An authority state, as an AgentInstance's status names it (Annex A.4).",
+      "enum": [
+        "admittedNotActive",
+        "monitoringOnly",
+        "advisory",
+        "closedLoopReduced",
+        "closedLoopFull",
+        "suspended",
+        "terminated"
+      ]
+    },
+    "Band": {
+      "description": "The priority band the grant assigns, by its name and rank.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "rank"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "Demotion": {
+      "description": "The thresholds that lower the enforced copy at once (Section 15.5): each holds once the count of its trigger's events within the window reaches its count.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "thresholds"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "#/definitions/Duration"
+        },
+        "thresholds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/DemotionThreshold"
+          }
+        }
+      }
+    },
+    "DemotionThreshold": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trigger",
+        "count",
+        "state"
+      ],
+      "properties": {
+        "trigger": {
+          "enum": [
+            "conformanceFaults",
+            "deadlineOverruns",
+            "unverifiedOutcomes"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "state": {
+          "enum": [
+            "closedLoopReduced",
+            "advisory",
+            "monitoringOnly",
+            "suspended"
+          ]
+        }
+      }
+    },
+    "Duration": {
+      "description": "A duration in the ISO 8601 form, for example PT15M or PT0.2S.",
+      "type": "string",
+      "minLength": 3,
+      "pattern": "^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\\.[0-9]+)?[HMS])+)?$"
+    },
+    "Name": {
+      "description": "A lower-case name made of words joined by hyphens: object classes, KPI names, flows, hooks and bindings.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "SemVer": {
+      "description": "A semantic version.",
+      "type": "string",
+      "pattern": "^(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    }
+  }
+}

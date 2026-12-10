@@ -1,0 +1,102 @@
+{{- /*
+One pod: the registry's store and the requests' records live in the process until the registry's PostgreSQL
+store, so a second replica would hold a registry of its own. Recreate stops the old pod before the new one
+starts, and the configuration's checksum starts a new pod when it changes.
+*/}}
+{{- include "aiml.checks" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "aiml.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "aiml.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ toYaml .Values.config | sha256sum | quote }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if hasKey .Values "nodeSelector" }}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: aiml
+          image: {{ .Values.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          args: ["run", "--config", {{ include "aiml.configFile" . | quote }}]
+          ports:
+            - name: http
+              containerPort: {{ include "aiml.port" .Values.config.listen }}
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /v1/health
+              port: http
+            periodSeconds: 5
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: {{ include "aiml.configFile" . }}
+              subPath: aiml.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: keys
+              mountPath: {{ include "aiml.keyDirectory" . | quote }}
+            {{- range .Values.mounts }}
+            - name: {{ printf "m-%s" .name }}
+              mountPath: {{ .path | quote }}
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ printf "%s-config" .Release.Name }}
+        - name: tmp
+          emptyDir: {}
+        - name: keys
+          emptyDir: {}
+        {{- range .Values.mounts }}
+        - name: {{ printf "m-%s" .name }}
+          {{- if hasKey . "secret" }}
+          secret:
+            secretName: {{ .secret }}
+          {{- else }}
+          configMap:
+            name: {{ .configMap }}
+          {{- end }}
+        {{- end }}

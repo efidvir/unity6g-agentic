@@ -1,0 +1,9 @@
+# The framework's process in an AI/ML domain (specification Sections 16.1 and 16.2): admission and the registry
+# with its relay, on the bus, behind one HTTP interface, in one pod.
+# helm install aiml-1 deploy/charts/u6g-aiml -n <namespace> -f <the site's values>.
+apiVersion: v2
+name: u6g-aiml
+description: The framework's process in an AI/ML domain of the UNITY-6G agentic framework
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
