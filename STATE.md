@@ -254,13 +254,18 @@
   the agent's topic; the ceiling bounds the outcome of a gate that passes. The runtimes' sides of the checks
   follow: the Monitoring System answers GateCheck with UNIMPLEMENTED meanwhile, so a gate on a site fails at
   its first check and the agent stays admitted but not active (docs/design/agent-host.md)
-- Next: the image at pull request #31's commit and the three checks again, once the owner gives the laptop session
-  the go-ahead; the agent host's image built and its chart installed on the lab with the laptop session, once the
-  owner gives the go-ahead for it; the agent host's own network policy, and the site's sides of the other ports,
-  then the rest of item 1.10; the reference replay and the Monitoring System's example read each metric from the
-  source the catalog names first; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab
-  node; the model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster under efid
-  while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
+- The register of assumptions and requirements to settle with the owners of other components (below the questions),
+  by the owner's word of 2026-12-10: 36 assumptions and 11 requirements, from the decisions so far, the
+  specification's Section 20.7 and the AI/ML domain's description in [ARCH]; a minimal AI/ML domain on the lab is
+  proposed (Questions for the owner)
+- Next: the minimal AI/ML domain on the lab, once the owner approves its proposal (Questions for the owner); the
+  image at pull request #31's commit and the three checks again, once the owner gives the laptop session the
+  go-ahead; the agent host's image built and its chart installed on the lab with the laptop session, once the owner
+  gives the go-ahead for it; the agent host's own network policy, and the site's sides of the other ports, then the
+  rest of item 1.10; the reference replay and the Monitoring System's example read each metric from the source the
+  catalog names first; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab node; the
+  model, feature and source gateways of the runtime. The lab's workarounds (one k3d cluster under efid while
+  MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -783,6 +788,11 @@
   passed, make gen with no drift
 - Pipeline, workflow ci, job check -> success on the push of item-1.10-gate at f34a7fc (run 48173020164) and on
   pull request #40 (run 48173046208), 1598 passed there, the chart's two rendering tests among them with Helm
+- 2026-12-10, branch state-assumptions (stacked on item-1.10-gate), STATE.md and AGENTS.md alone: make check ->
+  pre-commit all hooks passed, mypy strict no issues in 201 source files, pytest 1595 passed, 2 skipped and 1
+  failed, tests/test_kit.py::test_the_reference_agent_passes_local_conformance, whose overhead check found the
+  Decision Engine's overhead p99 at 217.68 ms beyond its 200 ms during the full run; alone it passes. A timing
+  check that can fail under the load of the full run, to watch; make check runs again before the commit
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -933,6 +943,202 @@
   access to the cluster. Proposed: the AuthorityService gains WatchBindings, a stream of the capability's realized
   bindings, each with its kind, its endpoint or stream and its peer's identity, versioned like the authority
   snapshot, so that a binding re-realized reaches the runtime without a new generation -> open
+
+- 2026-12-10 The minimal AI/ML domain of the proof of concept, proposed in chat on the owner's word of 2026-12-10:
+  its components as [ARCH] 4.2.3.6 lays them out; Kubeflow with Pipelines, KServe, the Model Registry and their
+  object store; thin stand-ins for its orchestrator and service adapter, the trust check and the conflict link;
+  beside them the framework's admission, agent registry with its relay, catalog, evaluation of agents, signing
+  keys, descriptor registry and agent host for the global agents; the model registry, the pipelines and serving
+  behind ports with Kubeflow's adapters; the specification's Section 16 describing the AI/ML domain by these
+  components and the framework's parts by their interfaces, its own model stack dropped. Proposed order: the
+  specification's suggestions for Section 16 and the register, then admission, the registry and the stand-ins,
+  after a check of the lab's resources -> open
+
+## Assumptions and requirements to settle with the owners of other components
+The platform reaches components others own. Where a source is incomplete, older than the work or silent, the work
+goes on by an assumption (A-n), logged here to verify with the component's owner; where the framework is certain of
+what it needs, it states a requirement (R-n), provided nothing the owner has decided is overridden, and a need that
+would override such a decision goes to the owner as a question (decision log 2026-12-10). Each entry gives its
+basis, where it lives in the platform, what changes if it does not hold (a setting, an adapter, the platform's code
+or the specification) and its status: open, confirmed (date, by whom) or changed (date, the decision). Every new
+assumption enters here when it is made (AGENTS.md). The presentation of the proof of concept takes from this list
+its gaps and the path from the lab's stand-ins to the components of the wider testbed. Sources go by the tags of
+the specification's references, with [ARCH] for the architecture of UNITY-6G in its first release.
+
+### The AI/ML domain (its implementers)
+- Stand-in on the lab: a minimal AI/ML domain laid out as [ARCH] 4.2.3.6 describes it, with Kubeflow (Pipelines,
+  KServe, the Model Registry and their object store), thin stand-ins for its orchestrator and service adapter, and
+  the framework's parts beside them -> proposed 2026-12-10 (Questions for the owner)
+- A-1 The AI/ML domain hosts the framework's parts that belong to it: admission, the agent registry with its relay
+  of authority records, the catalog, the evaluation of agents, the fabric's cross-domain endpoint and an agent host
+  for the global agents (Section 16). Basis: the owner's placement in [FW] v8; [ARCH] gives the AI/ML Orchestrator
+  the lifecycle of intelligent services and names none of these parts. If it does not hold: they run beside the
+  AI/ML domain on a cluster of their own, reached by the same interfaces; settings -> open
+- A-2 Its MLOps platform is Kubeflow: Kubeflow Pipelines for training, retraining, validation and promotion, KServe
+  for serving, and Kubeflow's Model Registry for model versions. Basis: [ARCH] 4.2.3.6 names Kubeflow first among
+  the MLOps platforms, beside MLflow and Metaflow, and the owner's word of 2026-12-10. If it does not hold: the
+  adapters behind the pipeline and model registry ports. Either way, Section 16.5, which names MLflow, MinIO,
+  Harbor, Feast, KServe with Triton and Argo Workflows with Ray, follows the AI/ML domain's platform -> open
+- A-3 Its AI/ML Orchestrator, reached through its service adapter on the bus, hands an agent's instantiation to the
+  framework's admission (Section 16.1). Basis: [ARCH] 4.2.3.6.3 conveys the requests for AI/ML services to the
+  orchestrator; the hand-off to admission is the framework's reading. If it does not hold: admission takes its
+  requests from the bus itself, an adapter -> open
+- A-4 A descriptor pins a model by its model registry's reference, a version and a digest, which the registry
+  resolves, and the gate's model check compares them (Section 15.4). Basis: [ARCH] keeps trained models in a model
+  registry database and gives no form of reference. In the platform: the reference descriptor names
+  mlflow://aiml-1/link-fade-forecaster. If it does not hold: the model registry port's adapter and the reference
+  descriptor -> open
+- A-5 Served models answer by the Open Inference Protocol, which KServe and Triton speak, and the Analytics
+  Engine's model gateway, still to build, speaks it. Basis: [ARCH] names serving at an inference host, or locally
+  as an xApp, with no protocol. If it does not hold: the gateway's adapter -> open
+- A-6 The results of its evaluation pipeline, a model's performance in operation, are readable by the framework's
+  evaluation of agents (Section 16.4) as evidence; a model it retrains reaches an agent as a new descriptor version
+  or a declared hot swap (Section 16.5). Basis: [ARCH] 4.2.3.6.2; the reading is the framework's. If it does not
+  hold: an adapter -> open
+- A-7 Training data reaches the AI/ML domain from the Data Continuum through its data adapter, where the Monitoring
+  Systems publish their observations. Basis: [ARCH] 4.2.3.6.3. If it does not hold: the specification -> open
+- A-8 Its pipelines, which [ARCH] 4.2.3.6.2 describes as chains of tuples (MS, AE, DE, ACT), stand behind the
+  framework's pipeline port as Kubeflow pipelines; how they relate to the framework's agents is to settle with the
+  owner. If it does not hold: the specification -> open
+- A-9 An AI/ML domain's identifier at the IDMO is its registry's name (decision log 2026-12-08). Basis: none; the
+  specification does not yet relate the two. If it does not hold: a setting of the agent host -> open
+- A-10 Each DMO's agent host holds the public keys of the AI/ML domains it trusts as one key set file each
+  (aimlDomains in its configuration); how the key sets reach the DMOs is unspecified, and [TRUST] may carry them.
+  If it does not hold: a setting, or an adapter to [TRUST] -> open
+- A-11 The admitted descriptors are pulled by digest from an OCI registry of the platform (decision log
+  2026-12-08); whether it runs in the AI/ML domain or on each site is unspecified. If it does not hold: a setting
+  -> open
+- A-12 With several AI/ML domains, an agent is admitted by one, the only writer of its records, and the others hold
+  read-only mirrors (Section 16.2); the registry across AI/ML domains and the owner of a global agent's identity
+  and generation are the framework's proposals (Sections 16.2 and 16.6), which the owner left to the work. If it
+  does not hold: the specification -> open
+- R-1 The admitting AI/ML domain signs grants and authority records, JSON Web Signatures with EdDSA over Ed25519,
+  with keys the DMOs verify, and its relay publishes each record once on the agent's topic as AuthorityRecord
+  (Sections 15.3 and 16.2) -> open, to present to the owner
+- R-2 A model version in the registry is immutable and named by a digest, so that the descriptor's pins and the
+  gate's model check hold -> open, to present to the owner
+
+### The IDMO and the bus (the IDMO's implementers; [IDMO-RI], [ORCH])
+- Stand-in on the lab: the topics of [IDMO-RI] on the lab's broker, and the IDMO's part, the registration and the
+  identifiers it assigns, as settings -> to build
+- A-13 The framework's messages travel as payloads of [IDMO-RI]'s base message on its topics, the agent families'
+  types beside the IDMO's own: AgentFeasibilityRequest and AgentFeasibilityResponse, AgentInstantiationRequest and
+  AgentInstantiationStatus, AgentTermination, AuthorityRecord, AuthorityStateChange and ActivationGateResult, each
+  with the envelope of Annex A.3 (decision log 2026-12-08, on the owner's word). If it does not hold: the bus
+  adapter (u6g_adapters_idmo) and schemas/bus -> open
+- A-14 The agent-support module beside the IDMO exchanges GlobalAgentRegistration, GenerationRequest,
+  DelegationRequest, DelegationResult, DelegationActivation, DelegationWithdrawal and DelegationReport (Section
+  17.6); their names wait for the specification's publication (question of 2026-12-01). If it does not hold: the
+  specification -> open
+- A-15 A domain's pair of topics is named from the identifier the IDMO assigns at its registration, which the agent
+  host holds as a setting apart from the site's domain name. Basis: [IDMO-RI]; how a DMO learns the identifier is
+  unspecified. If it does not hold: a setting -> open
+- A-16 The domain's down topic carries the framework's requests to the agent host, which reads it in a consumer
+  group of its own, and the domain service adapter passes over the message types it does not know. Basis:
+  [IDMO-RI]'s adapter as read; unconfirmed. If it does not hold: the domain service adapter forwards the
+  framework's messages to the agent host, an adapter -> open
+- A-17 The bus takes producers with idempotence and acknowledgement by every in-sync replica, and one topic of one
+  partition per agent instance (decision log 2026-12-08). Basis: none. If it does not hold: settings -> open
+- A-18 Whether the IDMO's reference implementation runs in containers (question 12 of 2026-11-25) -> open
+- R-3 Rights on the framework's topics, the creation and deletion of one topic per agent instance among them
+  (unity6g.agent.<resource name>), and certificates for the platform's services on the bus (Section 20.7) -> open,
+  to present to the owner
+- R-4 A read interface, or a read-only role on its store, for the IDMO's service map and registries, and the
+  handling of the recommendations of Section 17.7 (Section 20.7) -> open, to present to the owner
+
+### The DMOs and the domain service adapter (each domain's implementers; [IDMO-RI])
+- Stand-in on the lab: a minimal DMO per domain, transport first, which registers the domain and serves its topics,
+  until the domain's owners deploy theirs -> to build
+- A-19 The DMO's orchestration facade is the binding through which an agent acts on the lifecycle of the services
+  it owns (Section 12.2), and through which the agent host realizes a descriptor's service tree (Section 19.2); its
+  interface is unspecified ([ORCH], [IDMO-RI]), and the agent host's port for the DMO's services has a stand-in in
+  memory. If it does not hold: an adapter -> open
+- A-20 The agent host answers a feasibility request from the descriptor, the catalog and the site's settings; the
+  resource views of the DMO and its infrastructure managers are left aside. If it does not hold: an adapter -> open
+- R-5 The agent host runs in each domain's cluster beside its DMO, installed by its chart, with the rights its
+  custom resources need, and the DMO handles the framework's messages (Section 20.7) -> open, to present to the
+  owners
+
+### The Data Continuum (aerOS's implementers)
+- Stand-in on the lab: one Orion-LD and a single-node stream layer (question of 2026-11-30); aerOS's data fabric
+  follows
+- A-21 Each domain has a stream layer beside its context broker: the Monitoring System publishes each observation
+  on its domain's stream, keyed on object and metric with the envelope unchanged, and Orion-LD holds the live state
+  the context producers write (decision log 2026-11-30). Basis: the implementation guide's Section 5.6. If it does
+  not hold: the publisher's adapter (u6g.stream) -> open
+- A-22 The stream layer carries the platform's record keys and headers unchanged (change requests of 2026-12-02).
+  Basis: none. If it does not hold: the publisher's adapter -> open
+- R-6 The Monitoring System is the only publisher of its domain's observations on the Data Continuum, a
+  controller's telemetry reaching it through the Monitoring System alone (decision log 2026-11-26, the owner's
+  ruling) -> open, to check against the Data Continuum's decided design, then to present to its owners
+- R-7 Subscription rights for the DMO acting for the agents, and the federation of the brokers (Section 20.7) ->
+  open, to present to the owners
+
+### The controllers (each controller's maintainers)
+- Stand-in on the lab: our own TeraFlowSDN, built from the fork, behind the fault proxy; the RAN's controllers
+  follow
+- A-23 Radio quality reaches TeraFlowSDN as KPI sample types 801 to 814 through the driver DEVICEDRIVER_CERAGON =
+  22, both in the fork; 22 collides with upstream release 8.0.0 (question of 2026-11-30). If it does not hold: the
+  fork and the catalog's import -> open
+- A-24 The transport domain runs TeraFlowSDN release 7.0.0, which the fault proxy reports; the wider testbed's
+  release may differ. If it does not hold: the catalog binding's versions and the adapter -> open
+- A-25 A TeraFlowSDN site holds the context and topology admin before any device or link (change request of
+  2026-12-06, from a finding) -> open, a precondition to agree with TeraFlowSDN's maintainers
+- A-26 ConfigureDevice re-applies every rule it is given (decision log 2026-12-02, a finding); the adapter counts
+  on idempotent action types, and the fix goes to the fork as a recommendation -> open
+- A-27 The radio driver's departures from the standards and from the catalog's meaning, and the features exercised
+  on hardware (questions of 2026-11-26), keep every device-dependent entry of the catalog provisional -> open, to
+  verify on the radios
+- R-8 Credentials of an Actuator role, and for each binding whether state queries reflect the device (Section 20.7)
+  -> open, to present to the owners
+
+### The RAN domain (its implementers)
+- Stand-in on the lab: OCUDU, emulated where radios are missing (decision log 2026-11-25), and the SRS RAN domain
+  going on the lab (decision log 2026-11-26)
+- A-28 The RAN's DMO and controllers, the near-RT RIC and the SMO, are reached through adapters still to build, the
+  agents' E2 adapters as xApps (Section 20.2), with KPM reports at intervals of one second or more, so a radio loop
+  holds the near-real-time class or a slower one (a finding). If it does not hold: the adapters and the catalog's
+  RAN entries -> open
+
+### Conflict resolution ([CONF]'s implementers)
+- Stand-in on the lab: the mediator's reference resolver (services/mediator)
+- A-29 [CONF]'s resolver is reached behind the fabric's adapter (Section 18.12); its interface is unspecified, and
+  the reference resolver's precedence and verdicts (decision log 2026-11-30, approved 2026-12-01) stand for its
+  rules. If it does not hold: the fabric's adapter -> open
+- A-30 The fabric's cross-domain endpoint runs in the AI/ML domain (Section 16), where [ARCH] places a conflict
+  resolution module for the domain's own conflicts, linked to the Conflict Manager of the management level; how the
+  three relate is to settle -> open
+- R-9 The resolver's interface and a reachable deployment (Section 20.7) -> open, to present to the owner
+
+### The trust architecture ([TRUST]'s implementers)
+- Stand-in on the lab: fixed assessments and a ledger of the lab -> to build
+- A-31 The trust service assesses publishers and artifacts at admission (Section 16.1), its ledger anchors the
+  heads of the audit chains (Section 22.9), and each DMO anchors its acts through its trust adapter (Section 22.1);
+  the interfaces are unspecified. If it does not hold: adapters -> open
+- A-32 The platform's workloads hold SPIFFE identities from SPIRE, the sites' trust domains federated (Section
+  22.2); [ARCH]'s trust adapter exchanges identity data and attestation results, which may define identities of
+  their own. If it does not hold: the specification -> open
+- R-10 The trust service's interface and write access to the ledger (Section 20.7) -> open, to present to the owner
+
+### The digital twin (its implementers)
+- A-33 The Digital Twin domain runs the twin service u6g-dt (Section 20.5), whose evaluations serve the Decision
+  Engines' read-only tools, the resolver's pre-simulation and the validation gates of model promotion; whether the
+  twin's owners host it, or offer their twin manager to an adapter, is to settle -> open
+
+### Service orchestration and intents ([ORCH]'s and the intent layer's implementers)
+- A-34 The service orchestration of [ORCH] runs apart from the agents, with its services reusable by them and no
+  interference between the two (the owner's ruling on the implementation specification); the facade the agents'
+  services go through is A-19 -> open
+- A-35 The framework's relation to the LLM-based translation of customer-facing services into resource-facing ones,
+  giving it inputs or using its results, is unsettled (the owner's note of 2026-10-26) -> open
+
+### The approvers' identity provider (the site's)
+- A-36 Approvers sign in by OpenID Connect through Keycloak (Section 22.1); which Keycloak the lab has is open
+  (question of 2026-12-08) -> open
+
+### The sites of the testbed
+- R-11 Network paths between the sites, by a site-to-site VPN or published endpoints with mutual TLS, and the
+  federation of the SPIFFE trust domains (Section 20.7) -> open, to present to the owners
 
 ## Decision log (append only)
 - 2026-11-25 The platform's code is hosted on GitHub, in the owner's account, repository unity6g-agentic,
@@ -1811,6 +2017,22 @@
   key <instance>/<generation>/<domain>/gate-<run>; the endpoint on the bus runs the gate once a realization it
   answered completes (source: implementation) [carries out: the owner's approval of 2026-12-08, Sections 15.4
   and 19.2]
+- 2026-12-10 The owner sets how assumptions are kept: where a source is incomplete, older than the work or silent,
+  the work assumes and goes on, and logs each assumption as a thing to verify with the owner of the component it
+  concerns, in the register of assumptions and requirements; the presentation of the proof of concept shows these
+  gaps and the path to the wider testbed. By voice at 13:47: "it's okay to assume things or do things without
+  complete knowledge, but it should be logged as things to verify with the relevant partners" (source: the owner's
+  word)
+- 2026-12-10 The owner sets how the framework's needs of components others own are stated: what the framework is
+  certain it needs is mandated, provided nothing decided already is overridden. By voice at 13:49: "if we are
+  certain of few things that should be mandatory, it's okay for us to mandate others, as long as it's not running
+  over something that was already decided upon" (source: the owner's word)
+- 2026-12-10 The AI/ML domain is its implementers' component, which the platform interfaces with. Before the
+  partners' systems join, the proof of concept stands up a minimal AI/ML domain on the lab to host the framework's
+  parts that belong there, following the architecture's description of the domain ([ARCH] 4.2.3.6) and its intended
+  pipeline, Kubeflow, with its supporting parts; its form is proposed (Questions for the owner). By voice at 13:26:
+  "we need to establish some sort of a mock or minimized version of the AI/ML domain in order to put our components
+  that are required for the AI-native framework" (source: the owner's word)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
