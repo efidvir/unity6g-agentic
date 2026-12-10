@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Section 16.2 of the specification names the content; its form stands in until the specification gives it.",
+  "title": "AuthorityTransition",
+  "description": "A transition of an instance's authority state in the history of the registry that admitted it (specification Section 16.2): written once, with its evidence and its decider, and kept as written. A transition the admitting AI/ML domain decides issues an authority record; one the DMO made at once in the enforced copy, a demotion or a hold, is recorded as the DMO reported it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "instance",
+    "generation",
+    "from",
+    "to",
+    "cause",
+    "evidence",
+    "decider",
+    "at"
+  ],
+  "properties": {
+    "instance": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "generation": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "from": {
+      "description": "The state before the transition; null for the admission that creates the entry.",
+      "oneOf": [
+        {
+          "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "to": {
+      "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+    },
+    "cause": {
+      "description": "The decision and what it rests on, or the reason code of a lowering the DMO made.",
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence": {
+      "description": "The evidence of the transition: the gate's run and checks, an evaluation's report, the DMO's report of a lowering.",
+      "type": "object"
+    },
+    "decider": {
+      "description": "Who decided the transition: admission, the activation gate, evaluation, an operator by name, or the DMO that lowered the copy.",
+      "type": "string",
+      "minLength": 1
+    },
+    "record": {
+      "description": "The seq of the authority record the transition issued; absent where it issued none.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "at": {
+      "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+    }
+  }
+}

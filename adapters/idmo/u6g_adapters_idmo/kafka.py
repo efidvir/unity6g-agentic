@@ -5,9 +5,10 @@ record's value the message's compact JSON (u6g_adapters_idmo.messages), with no 
 Beside the reference adapter: the producer waits for every in-sync replica, with idempotence; each consumer
 belongs to the consumer group <group>.<topic> and commits a record's offset once its handler returned, and a
 handler that fails has its record read again after a pause, so that no record is lost to a stop or a failure
-(u6g_adapters_idmo.bus). Every connection is authenticated by TLS where a context is given: mutual TLS at the
-inter-domain site (specification Section 14.1). KafkaTopics creates and deletes the agents' topics through the
-bus's administration."""
+(u6g_adapters_idmo.bus). A topic's records are read apart from any group, from its first to its last, by a
+consumer of their own (records). Every connection is authenticated by TLS where a context is given: mutual TLS
+at the inter-domain site (specification Section 14.1). KafkaTopics creates and deletes the agents' topics
+through the bus's administration."""
 
 import asyncio
 import contextlib
@@ -110,6 +111,46 @@ class KafkaBus:
             raise BusUnavailable(f"{topic}: {type(err).__name__}: {err}") from err
         self._consumers[topic] = consumer
         self._loops[topic] = asyncio.create_task(self._read(topic, consumer), name=f"bus {topic}")
+
+    async def records(self, topic: str) -> list[BusMessage]:
+        from aiokafka import AIOKafkaConsumer, TopicPartition
+        from aiokafka.errors import KafkaError
+
+        consumer = AIOKafkaConsumer(
+            bootstrap_servers=self._bootstrap,
+            client_id=self._client_id,
+            group_id=None,
+            enable_auto_commit=False,
+            request_timeout_ms=self._timeout_ms,
+            **self._security(),
+        )
+        found: list[BusMessage] = []
+        try:
+            await consumer.start()
+            partitions = consumer.partitions_for_topic(topic)
+            if partitions is None:  # the consumer's metadata is older than the topic
+                await consumer.topics()
+                partitions = consumer.partitions_for_topic(topic)
+            assigned = [TopicPartition(topic, p) for p in sorted(partitions or ())]
+            if not assigned:
+                return found
+            consumer.assign(assigned)
+            await consumer.seek_to_beginning(*assigned)
+            ends = await consumer.end_offsets(assigned)
+            for partition in assigned:
+                while await consumer.position(partition) < ends[partition]:
+                    batch = (await consumer.getmany(partition, timeout_ms=self._timeout_ms)).get(partition)
+                    if not batch:
+                        raise BusUnavailable(f"{topic}: its records up to {ends[partition]} were not read")
+                    for record in batch:
+                        message = decode(record.value) if record.offset < ends[partition] else None
+                        if message is not None:
+                            found.append(message)
+            return found
+        except KafkaError as err:
+            raise BusUnavailable(f"{topic}: {type(err).__name__}: {err}") from err
+        finally:
+            await consumer.stop()
 
     async def unsubscribe(self, topic: str) -> None:
         loop, consumer = self._loops.pop(topic, None), self._consumers.pop(topic, None)

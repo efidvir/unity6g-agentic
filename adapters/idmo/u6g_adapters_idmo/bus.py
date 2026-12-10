@@ -39,3 +39,12 @@ class ManagementBus(Protocol):
     async def unsubscribe(self, topic: str) -> None:
         """Stops reading the topic; a topic not read is no error."""
         ...
+
+
+class TopicReader(Protocol):
+    async def records(self, topic: str) -> list[BusMessage]:
+        """The messages the topic holds, from its first record to its last at the call, in order, read apart
+        from any consumer group; none where the bus holds no such topic; BusUnavailable where it cannot be
+        read to its end. The relay of a registry reads an agent's topic so that each authority record of its
+        outbox reaches the topic once (specification Section 16.2)."""
+        ...

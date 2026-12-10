@@ -95,6 +95,11 @@ class MemoryBus:
             self.broker.committed[key] = 0 if start == "earliest" else len(self.broker.topics.get(topic, []))
         self._loops[topic] = asyncio.create_task(self._read(topic, key), name=f"bus {topic}")
 
+    async def records(self, topic: str) -> list[BusMessage]:
+        if self.broker.unavailable:
+            raise BusUnavailable(f"{topic}: the broker is unavailable")
+        return self.broker.messages(topic)
+
     async def unsubscribe(self, topic: str) -> None:
         loop = self._loops.pop(topic, None)
         if loop is not None:

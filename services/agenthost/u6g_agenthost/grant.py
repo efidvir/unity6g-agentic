@@ -28,15 +28,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from u6g import jws
 from u6g.fabric.token import KeySet, Signer
 from u6g.runtime.config import duration_seconds
 
-from u6g_agenthost import jws
 from u6g_agenthost.crds import AUTHORITY_STATES
 
 SKEW = 5.0
 """The seconds by which the clocks of the AI/ML domain and the agent host may differ."""
-GRANT = "u6g-grant+jwt"
+GRANT = jws.GRANT
 TRIGGERS = ("conformanceFaults", "deadlineOverruns", "unverifiedOutcomes")
 """What a demotion threshold counts: the runtimes' conformance faults, their deadline overruns, and the
 Actuator's outcomes it could not verify (Section 15.5)."""

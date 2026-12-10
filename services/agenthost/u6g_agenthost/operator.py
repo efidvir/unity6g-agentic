@@ -27,11 +27,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import kopf
+from u6g.jws import claims_of
 from u6g.names import InstanceName
 
 from u6g_agenthost import realization
 from u6g_agenthost.copies import Copies
-from u6g_agenthost.jws import claims_of
 from u6g_agenthost.kube import Login
 from u6g_agenthost.realization import Host, Request, TerminationIncomplete, sweep, terminate
 from u6g_agenthost.record import Record, record_id

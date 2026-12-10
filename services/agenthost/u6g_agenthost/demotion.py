@@ -24,12 +24,13 @@ import logging
 from collections.abc import Callable
 from datetime import UTC
 
+from u6g.authority.states import rank
 from u6g.authority.v1 import authority_pb2
+from u6g.jws import SignatureRefused, claims_of
 from u6g.names import InstanceName
 
-from u6g_agenthost.copies import Copies, CopyRefused, rank
+from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.grant import Demotion, demotion_of, demotion_problems
-from u6g_agenthost.jws import SignatureRefused, claims_of
 from u6g_agenthost.ports import Cluster
 
 CAUSES = {

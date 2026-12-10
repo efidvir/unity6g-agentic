@@ -39,11 +39,11 @@ import grpc.aio
 from google.protobuf import json_format
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostTls
+from u6g.jws import SignatureRefused, claims_of
 from u6g.names import InstanceName
 
 from u6g_agenthost import tls
 from u6g_agenthost.copies import Copies, CopyRefused
-from u6g_agenthost.jws import SignatureRefused, claims_of
 from u6g_agenthost.objects import CAPABILITY, GENERATION, INSTANCE
 from u6g_agenthost.ports import Cluster, Reports, Runtimes
 
