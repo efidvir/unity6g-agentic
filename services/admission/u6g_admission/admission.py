@@ -160,15 +160,25 @@ class Admission:
         found = self._records.get(request_id)
         return None if found is None else found.model_copy(deep=True)
 
+    def known(self, request: InstantiationRequest) -> InstantiationRecord | None:
+        """The record of a request taken already, None for a new one; Conflict where its identity was taken
+        with other content."""
+        held = self._requests.get(request.id)
+        if held is not None and held[0] != request:
+            raise Conflict(f"the request {request.id} was taken with other content")
+        return self.record(request.id)
+
+    def running(self, request_id: str) -> bool:
+        """Whether the request's steps run now."""
+        return request_id in self._live
+
     async def admit(self, request: InstantiationRequest) -> InstantiationRecord:
         """Runs the steps of Section 16.1 for the request, once per request identity; Conflict where the
         identity is another request's."""
-        held = self._requests.setdefault(request.id, (request, int(self.clock())))
-        if held[0] != request:
-            raise Conflict(f"the request {request.id} was taken with other content")
-        known = self.record(request.id)
-        if known is not None and (known.state != "inProgress" or request.id in self._live):
+        known = self.known(request)
+        if known is not None and (known.state != "inProgress" or self.running(request.id)):
             return known
+        held = self._requests.setdefault(request.id, (request, int(self.clock())))
         record: dict[str, Any] = {
             "id": request.id,
             "instance": request.instance,

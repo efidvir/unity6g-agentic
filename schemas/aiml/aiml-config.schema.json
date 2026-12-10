@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 16.1 and 16.2 of the specification name the services; their configuration's form stands in until the specification gives it.",
+  "title": "AimlConfig",
+  "description": "The configuration of the framework's process in an AI/ML domain (u6g_aiml): admission (Section 16.1) and the registry with its relay (Section 16.2) on the bus, behind one HTTP interface. Every field is required; the files it names are read at the start, the signing key placed there from OpenBao at run time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "domain",
+    "listen",
+    "signingKey",
+    "keySetOut",
+    "bus",
+    "descriptors",
+    "catalog",
+    "trustStore",
+    "trust",
+    "fabric",
+    "policy",
+    "platform",
+    "timeouts"
+  ],
+  "properties": {
+    "domain": {
+      "description": "The AI/ML domain's identifier at the IDMO, its registry's name: the issuer of its grants and authority records.",
+      "$ref": "../common/defs.schema.json#/$defs/Name"
+    },
+    "listen": {
+      "description": "The address of the HTTP interface, host:port.",
+      "type": "string",
+      "pattern": "^[^:\\s]+:[0-9]{1,5}$"
+    },
+    "signingKey": {
+      "description": "The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.",
+      "type": "string",
+      "minLength": 1
+    },
+    "keySetOut": {
+      "description": "Where the process writes the AI/ML domain's public key set, a JWKS, for the agent hosts of the DMOs.",
+      "type": "string",
+      "minLength": 1
+    },
+    "bus": {
+      "$ref": "#/$defs/AimlBus"
+    },
+    "descriptors": {
+      "$ref": "../agenthost/agenthost-config.schema.json#/$defs/AgentHostRegistry"
+    },
+    "catalog": {
+      "description": "The catalog the descriptors are checked against: its signed snapshot, or the catalog as code for development.",
+      "oneOf": [
+        {
+          "$ref": "../agenthost/agenthost-config.schema.json#/$defs/AgentHostCatalogSnapshot"
+        },
+        {
+          "$ref": "../agenthost/agenthost-config.schema.json#/$defs/AgentHostCatalogDirectory"
+        }
+      ]
+    },
+    "trustStore": {
+      "description": "The trust store of the publishers' keys, which verify the descriptors' signatures (u6g.integrity).",
+      "type": "string",
+      "minLength": 1
+    },
+    "trust": {
+      "description": "The trust service's stand-in: the assessment of each publisher it trusts, by its organization; any other publisher is untrusted.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/AimlAssessment"
+      }
+    },
+    "fabric": {
+      "$ref": "#/$defs/AimlFabric"
+    },
+    "policy": {
+      "$ref": "#/$defs/AimlPolicy"
+    },
+    "platform": {
+      "description": "The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+      },
+      "additionalProperties": {
+        "$ref": "../common/defs.schema.json#/$defs/SemVer"
+      }
+    },
+    "timeouts": {
+      "$ref": "#/$defs/AimlTimeouts"
+    }
+  },
+  "$defs": {
+    "AimlBus": {
+      "description": "The service-based management bus at the inter-domain site (Section 14.1). Admission reads the domains' up topics in the consumer groups u6g-admission.<domain>.<topic>, the registry the agents' topics in u6g-registry.<domain>.<topic>.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bootstrap",
+        "clientId",
+        "tls"
+      ],
+      "properties": {
+        "bootstrap": {
+          "description": "The bus's brokers, host:port[,host:port...].",
+          "type": "string",
+          "minLength": 1
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tls": {
+          "description": "The files of the process's mutual TLS with the bus; null where the bus takes plain connections, in a lab.",
+          "oneOf": [
+            {
+              "$ref": "../agenthost/agenthost-config.schema.json#/$defs/AgentHostTls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AimlAssessment": {
+      "description": "A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "limit"
+      ],
+      "properties": {
+        "limit": {
+          "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+        }
+      }
+    },
+    "AimlFabric": {
+      "description": "The fabric's domain endpoint admission registers each agent with: the stand-in in the process, which records each registration, until the mediator's client.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        }
+      }
+    },
+    "AimlPolicy": {
+      "description": "What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "bands",
+        "narrowedBounds",
+        "demotion",
+        "validity"
+      ],
+      "properties": {
+        "bands": {
+          "description": "The priority band of each service tier, by the tier's name.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "../registry/registry-entry.schema.json#/$defs/Band"
+          }
+        },
+        "narrowedBounds": {
+          "description": "The bounds each domain narrows below the action space, each with its cause, by the domain's identifier at the IDMO.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "demotion": {
+          "$ref": "../admission/grant-claims.schema.json#/$defs/Demotion"
+        },
+        "validity": {
+          "description": "How long a grant holds from its issue.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "AimlTimeouts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feasibility",
+        "relay"
+      ],
+      "properties": {
+        "feasibility": {
+          "description": "How long admission waits for a DMO's answer to AgentFeasibilityRequest.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "relay": {
+          "description": "The relay's pause between rounds, where the bus did not take a record or nothing was written.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    }
+  }
+}
