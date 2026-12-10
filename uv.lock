@@ -2688,10 +2688,14 @@ version = "0.1.0"
 source = { editable = "services/registry" }
 dependencies = [
     { name = "u6g" },
+    { name = "u6g-adapters-idmo" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "u6g", editable = "runtime/python" }]
+requires-dist = [
+    { name = "u6g", editable = "runtime/python" },
+    { name = "u6g-adapters-idmo", editable = "adapters/idmo" },
+]
 
 [[package]]
 name = "unity6g-agentic"

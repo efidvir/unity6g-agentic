@@ -512,3 +512,84 @@ def test_the_client_over_kafka_reports_a_record_the_bus_did_not_take(monkeypatch
             await bus.publish("t", request_message())
 
     asyncio.run(scenario())
+
+
+class ScanStandin:
+    """A consumer outside any group over the topics given, each one partition of record values, read from its
+    first record in batches of two; an empty batch where it is told to hold back."""
+
+    made: ClassVar[list["ScanStandin"]] = []
+    held: ClassVar[dict[str, list[bytes]]] = {}
+    holding: ClassVar[bool] = False
+
+    def __init__(self, *subscribed: str, **config: Any) -> None:
+        self.config = config
+        self.assigned: list[Any] = []
+        self.positions: dict[Any, int] = {}
+        self.metadata = False
+        self.stopped = False
+        ScanStandin.made.append(self)
+
+    async def start(self) -> None:
+        return None
+
+    async def stop(self) -> None:
+        self.stopped = True
+
+    def partitions_for_topic(self, topic: str) -> set[int] | None:
+        if not self.metadata:  # the consumer's first metadata knows no topic yet
+            return None
+        return {0} if topic in ScanStandin.held else None
+
+    async def topics(self) -> set[str]:
+        self.metadata = True
+        return set(ScanStandin.held)
+
+    def assign(self, partitions: list[Any]) -> None:
+        self.assigned = list(partitions)
+
+    async def seek_to_beginning(self, *partitions: Any) -> None:
+        for partition in partitions:
+            self.positions[partition] = 0
+
+    async def end_offsets(self, partitions: list[Any]) -> dict[Any, int]:
+        return {p: len(ScanStandin.held[p.topic]) for p in partitions}
+
+    async def position(self, partition: Any) -> int:
+        return self.positions[partition]
+
+    async def getmany(self, partition: Any, timeout_ms: int) -> dict[Any, list[Record]]:
+        if ScanStandin.holding:
+            return {}
+        start = self.positions[partition]
+        values = ScanStandin.held[partition.topic][start : start + 2]
+        self.positions[partition] = start + len(values)
+        return {partition: [Record(partition.topic, start + i, v) for i, v in enumerate(values)]}
+
+
+def test_the_client_over_kafka_reads_a_topic_to_its_end_apart_from_any_group(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(aiokafka, "AIOKafkaProducer", ProducerStandin)
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", ScanStandin)
+    message = request_message()
+    ScanStandin.made, ScanStandin.holding = [], False
+    ScanStandin.held = {"unity6g.agent.a": [encode(message), b"not json", encode(message)]}
+
+    async def scenario() -> None:
+        async def handler(topic: str, found: BusMessage) -> None:
+            return None
+
+        bus = KafkaBus("kafka:9093", group="u6g-registry.aiml-1", client_id="registry", handler=handler)
+        found = await bus.records("unity6g.agent.a")
+        assert [m.message_type for m in found] == ["AgentInstantiationRequest"] * 2
+        scan = ScanStandin.made[0]
+        assert scan.config["group_id"] is None and scan.config["enable_auto_commit"] is False
+        assert scan.stopped and [p.topic for p in scan.assigned] == ["unity6g.agent.a"]
+        assert await bus.records("unity6g.agent.none") == []
+        ScanStandin.holding = True
+        with pytest.raises(BusUnavailable, match="were not read"):
+            await bus.records("unity6g.agent.a")
+        assert all(s.stopped for s in ScanStandin.made)
+
+    asyncio.run(scenario())

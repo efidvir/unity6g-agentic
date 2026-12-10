@@ -1,5 +1,5 @@
-"""Compact JSON Web Signatures, EdDSA over Ed25519 (RFC 7515, RFC 8037), as the AI/ML domains sign what the
-agent host verifies: grants and authority records (specification Section 22). The header names the key by its
+"""Compact JSON Web Signatures, EdDSA over Ed25519 (RFC 7515, RFC 8037), as the AI/ML domains sign and the
+agent hosts verify: grants and authority records (specification Section 22). The header names the key by its
 RFC 7638 thumbprint and the type of document, and the payload is the document's claims."""
 
 import base64
@@ -8,8 +8,13 @@ from collections.abc import Mapping
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature
+
 from u6g.fabric.token import ALGORITHM, KeySet, Signer
 
+GRANT = "u6g-grant+jwt"
+"""The type of a grant (specification Section 16.1)."""
+RECORD = "u6g-authority-record+jwt"
+"""The type of an authority record (specification Sections 15.2 and 16.2)."""
 _B64URL = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
 
 

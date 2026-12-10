@@ -29,13 +29,15 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_agenthost import NAME
 from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
+from u6g import jws
 from u6g.authority.client import AuthorityClient
+from u6g.authority.states import rank
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.common.v1 import common_pb2
 from u6g.errors import reason_of
 from u6g.fabric.token import KeySet, LocalSigner, Signer
-from u6g_agenthost import jws
-from u6g_agenthost.copies import RECORD, Copies, CopyRefused, rank, snapshot_of
+from u6g.jws import RECORD
+from u6g_agenthost.copies import Copies, CopyRefused, snapshot_of
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.memory import Injected, MemoryCluster
 from u6g_agenthost.realization import realize, terminate

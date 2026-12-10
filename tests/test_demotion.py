@@ -25,9 +25,10 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_copies import INSTANCE, realized, record, serve, spec
 from test_realization import GRANT, KEYS, NOW, SIGNER, World
+from u6g import jws
+from u6g.authority.states import rank
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
-from u6g_agenthost import jws
-from u6g_agenthost.copies import Copies, rank
+from u6g_agenthost.copies import Copies
 from u6g_agenthost.demotion import CAUSES, DemotionEngine
 from u6g_agenthost.grant import GRANT as GRANT_TYPE
 from u6g_agenthost.grant import GrantRefused, verify_grant

@@ -1,0 +1,307 @@
+"""The registry of an AI/ML domain on the bus (specification Section 16.2; [FW] 3.5.22): it holds the entry of
+each instance the domain admitted, decides the instance's authority state by authority records, and keeps the
+history of every transition with its evidence and its decider.
+
+- Admission records the entry of a generation, admitted but not active, and the registry reads the agent's
+  topic from its first record (Section 16.1, its last step).
+- ActivationGateResult from the DMO that hosts the instance decides the first authority state: a gate that
+  passed sets the state its outcome names, within the ceiling, by an authority record; a gate that failed
+  leaves the instance admitted but not active and decides nothing (Section 15.4).
+- decide() is how evaluation and the operators change the state (Section 16.4): a record raises or lowers it,
+  for the generation held and within its ceiling.
+- AuthorityStateChange from the DMO reports a change its enforced copy made: the registry records a lowering
+  the copy made at once, a demotion or a hold (Section 15.5), as the DMO reported it and with no record of its
+  own, and leaves a change one of its records caused.
+- AgentTermination, the DMO's confirmation that the domain deactivated the instance, records the instance as
+  terminated, and the registry stops reading its topic.
+
+The registry takes a message addressed to its AI/ML domain only where it comes from the domain that hosts the
+instance and names the generation held, and logs any other with every reason."""
+
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import BaseModel
+from u6g.authority.states import RECORDED, rank
+from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
+from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
+from u6g.generated.bus.message_schema import BusMessage
+from u6g.generated.registry.authority_record_claims_schema import AuthorityRecordClaims
+from u6g.generated.registry.authority_transition_schema import AuthorityTransition
+from u6g.generated.registry.registry_entry_schema import RegistryEntry
+from u6g.names import InstanceName
+from u6g_adapters_idmo.bus import ManagementBus
+from u6g_adapters_idmo.messages import AgentMessage, MessageRefused, domain_party, read_agent
+
+from u6g_registry.relay import Relay, record_topic
+from u6g_registry.store import RegistryRefused, Store, Written
+
+logger = logging.getLogger(__name__)
+
+ADMISSION = "admission"
+GATE = "activation gate"
+
+
+def record_id(instance: str, generation: int, seq: int) -> str:
+    """The identity of an authority record: one per seq of a generation, the same however often signed."""
+    return f"rec-{InstanceName.parse(instance).resource_name}-g{generation}-{seq}"
+
+
+def dmo_of(entry: RegistryEntry) -> str:
+    """The decider of a change the DMO that hosts the instance made."""
+    return f"the DMO of {entry.domain}"
+
+
+class Registry:
+    """The registry of one AI/ML domain, the only writer of the entries of the instances it admitted."""
+
+    def __init__(
+        self, store: Store, bus: ManagementBus, relay: Relay, issuer: str, clock: Callable[[], float]
+    ) -> None:
+        self.store = store
+        self.bus = bus
+        self.relay = relay
+        self.issuer = issuer
+        self.clock = clock
+
+    def _now(self) -> datetime:
+        return datetime.fromtimestamp(self.clock(), UTC)
+
+    async def start(self) -> None:
+        """Reads the topic of each instance the registry holds that is not terminated."""
+        for entry in await self.store.entries():
+            if entry.state != "terminated":
+                await self.bus.subscribe(record_topic(entry.instance), start="earliest")
+
+    async def admit(self, entry: RegistryEntry) -> AuthorityTransition:
+        """Records the entry of a generation admission admitted, and reads the agent's topic; RegistryRefused
+        with every reason where the entry is not one this registry writes."""
+        reasons = []
+        if entry.writer != self.issuer or entry.grant.registry != self.issuer:
+            reasons.append(f"the entry is written and granted by {self.issuer}, its registry")
+        if entry.state != "admittedNotActive" or entry.seq != 0:
+            reasons.append("a generation is admitted admittedNotActive, before any record")
+        if rank(entry.ceiling) < rank("monitoringOnly"):
+            reasons.append(f"the ceiling {entry.ceiling} lets the instance do nothing")
+        if reasons:
+            raise RegistryRefused(reasons)
+        transition = AuthorityTransition(
+            instance=entry.instance,
+            generation=entry.generation,
+            from_=None,
+            to="admittedNotActive",
+            cause=f"admitted with the grant {entry.grant.ref}",
+            evidence={"grant": entry.grant.ref, "descriptor": entry.descriptor.content_hash},
+            decider=ADMISSION,
+            at=self._now(),
+        )
+        await self.store.admit(entry, transition)
+        await self.bus.subscribe(record_topic(entry.instance), start="earliest")
+        return transition
+
+    async def decide(
+        self,
+        instance: str,
+        generation: int,
+        state: str,
+        *,
+        cause: str,
+        evidence: dict[str, Any],
+        decider: str,
+    ) -> AuthorityTransition:
+        """Decides the instance's authority state by an authority record, which the relay publishes on the
+        agent's topic; RegistryRefused with every reason where the generation is not the one held, the
+        instance is terminated, or the state is one a record does not decide or lies above the ceiling."""
+        at, iat = self._now(), self.clock()
+
+        def change(entry: RegistryEntry) -> Written:
+            reasons = []
+            if entry.generation != generation:
+                reasons.append(
+                    f"the registry holds {instance} at generation {entry.generation}, not {generation}"
+                )
+            if entry.state == "terminated":
+                reasons.append(f"{instance} is terminated")
+            if state not in RECORDED:
+                reasons.append(f"{state!r} is no state an authority record decides")
+            elif rank(state) > rank(entry.ceiling):
+                reasons.append(f"{state} lies above the ceiling {entry.ceiling}")
+            if reasons:
+                raise RegistryRefused(reasons)
+            seq = entry.seq + 1
+            claims = AuthorityRecordClaims.model_validate(
+                {
+                    "iss": self.issuer,
+                    "jti": record_id(instance, generation, seq),
+                    "sub": instance,
+                    "gen": generation,
+                    "seq": seq,
+                    "state": state,
+                    "cause": cause,
+                    "iat": iat,
+                    "ceiling": entry.ceiling,
+                }
+            ).model_dump(mode="json", by_alias=True, exclude_none=True)
+            transition = AuthorityTransition(
+                instance=instance,
+                generation=generation,
+                from_=entry.state,
+                to=state,
+                cause=cause,
+                evidence=evidence,
+                decider=decider,
+                record=seq,
+                at=at,
+            )
+            return Written(entry.model_copy(update={"state": state, "seq": seq}), transition, claims)
+
+        written = await self.store.change(instance, change)
+        self.relay.wake()
+        return written.transition
+
+    async def received(self, topic: str, message: BusMessage) -> None:
+        """Handles a message of an agent's topic the registry reads; the others are left."""
+        if message.message_type == "ActivationGateResult":
+            await self._gate(message)
+        elif message.message_type == "AuthorityStateChange":
+            await self._state_change(message)
+        elif message.message_type == "AgentTermination":
+            await self._termination(message)
+
+    async def _read[P: BaseModel](
+        self, message: BusMessage, model: type[P]
+    ) -> tuple[AgentMessage[P], RegistryEntry] | None:
+        """The message and the entry it concerns, where it is addressed to this registry and holds; None, and
+        logged with every reason where it does not hold."""
+        try:
+            found = read_agent(message, model, self._now())
+        except MessageRefused as err:
+            logger.warning("a %s is left: %s", message.message_type, "; ".join(err.problems))
+            return None
+        envelope = found.envelope
+        if envelope.recipient != domain_party(self.issuer):
+            return None
+        instance = envelope.agent_instance_id or ""
+        entry = await self.store.entry(instance)
+        if entry is None:
+            reasons = [f"the registry holds no instance {instance!r}"]
+        else:
+            reasons = []
+            if envelope.sender != domain_party(entry.domain):
+                reasons.append(f"it comes from {envelope.sender.id}, where {entry.domain} hosts {instance}")
+            if envelope.generation != entry.generation:
+                reasons.append(
+                    f"it names generation {envelope.generation}, where the registry holds {entry.generation}"
+                )
+        if entry is None or reasons:
+            logger.warning("a %s is left: %s", model.__name__, "; ".join(reasons))
+            return None
+        return found, entry
+
+    async def _gate(self, message: BusMessage) -> None:
+        read = await self._read(message, ActivationGateResult)
+        if read is None:
+            return
+        found, entry = read
+        result = found.payload
+        if result.outcome == "failed":
+            logger.info(
+                "the gate %s of %s failed at %s; the instance stays admitted but not active",
+                result.gate,
+                entry.instance,
+                result.failed_check,
+            )
+            return
+        if entry.state != "admittedNotActive":
+            logger.info(
+                "the gate %s of %s is left: the instance is %s", result.gate, entry.instance, entry.state
+            )
+            return
+        evidence = {
+            "gate": result.gate,
+            "outcome": result.outcome,
+            "checks": [c.model_dump(mode="json", by_alias=True, exclude_none=True) for c in result.checks],
+        }
+        try:
+            await self.decide(
+                entry.instance,
+                entry.generation,
+                result.state,
+                cause=f"the activation gate {result.gate}: {result.outcome}",
+                evidence=evidence,
+                decider=GATE,
+            )
+        except RegistryRefused as err:
+            logger.warning("the gate %s of %s decides nothing: %s", result.gate, entry.instance, err)
+
+    async def _state_change(self, message: BusMessage) -> None:
+        read = await self._read(message, AuthorityStateChange)
+        if read is None:
+            return
+        found, entry = read
+        change = found.payload
+        if change.to == entry.state or entry.state == "terminated":
+            return
+        if rank(change.to) > rank(entry.state):
+            logger.warning(
+                "%s reports %s raised to %s, which no record of %s decided; it is left",
+                dmo_of(entry),
+                entry.instance,
+                change.to,
+                self.issuer,
+            )
+            return
+
+        def lowered(held: RegistryEntry) -> Written:
+            if held.generation != entry.generation or rank(change.to) >= rank(held.state):
+                raise RegistryRefused([f"{change.to} lowers nothing of {held.state}"])
+            transition = AuthorityTransition(
+                instance=held.instance,
+                generation=held.generation,
+                from_=held.state,
+                to=change.to,
+                cause=change.cause,
+                evidence={"copyVersion": change.version, "copyFrom": change.from_},
+                decider=dmo_of(held),
+                at=change.at,
+            )
+            return Written(held.model_copy(update={"state": change.to}), transition, None)
+
+        try:
+            await self.store.change(entry.instance, lowered)
+        except RegistryRefused as err:
+            logger.info("the lowering of %s to %s is recorded already: %s", entry.instance, change.to, err)
+
+    async def _termination(self, message: BusMessage) -> None:
+        read = await self._read(message, AgentTermination)
+        if read is None:
+            return
+        found, entry = read
+        answer = found.payload
+        if entry.state == "terminated" or (answer.domains or {}).get(entry.domain) != "deactivated":
+            return
+
+        def ended(held: RegistryEntry) -> Written:
+            if held.state == "terminated" or held.generation != entry.generation:
+                raise RegistryRefused([f"{held.instance} is terminated already"])
+            transition = AuthorityTransition(
+                instance=held.instance,
+                generation=held.generation,
+                from_=held.state,
+                to="terminated",
+                cause=f"{dmo_of(held)} deactivated the instance",
+                evidence=answer.model_dump(mode="json", by_alias=True, exclude_none=True),
+                decider=dmo_of(held),
+                at=self._now(),
+            )
+            return Written(held.model_copy(update={"state": "terminated"}), transition, None)
+
+        try:
+            await self.store.change(entry.instance, ended)
+        except RegistryRefused as err:
+            logger.info("the termination of %s is recorded already: %s", entry.instance, err)
+            return
+        await self.bus.unsubscribe(record_topic(entry.instance))

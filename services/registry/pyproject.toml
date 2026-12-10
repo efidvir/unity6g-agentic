@@ -5,10 +5,12 @@ description = "The registry and authority records of the AI/ML domains"
 requires-python = ">=3.12"
 dependencies = [
     "u6g",
+    "u6g-adapters-idmo",
 ]
 
 [tool.uv.sources]
 u6g = { workspace = true }
+u6g-adapters-idmo = { workspace = true }
 
 [build-system]
 requires = ["hatchling>=1.27"]

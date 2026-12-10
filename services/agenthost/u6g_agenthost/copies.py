@@ -7,7 +7,7 @@ admitting AI/ML domain, arriving as a signed authority record. Every change incr
 one and names its cause; the runtimes watching the copy receive the new snapshot and apply it from their next
 cycle, and every change of state is reported as AuthorityStateChange.
 
-An authority record is a JSON Web Signature of the admitting AI/ML domain (u6g_agenthost.jws), of the type
+An authority record is a JSON Web Signature of the admitting AI/ML domain (u6g.jws), of the type
 u6g-authority-record+jwt, whose claims are:
 
     iss     the admitting AI/ML domain          jti     the record's identity
@@ -32,25 +32,16 @@ from datetime import UTC, datetime
 from typing import Any
 
 from google.protobuf import duration_pb2, json_format, timestamp_pb2
+from u6g.authority.states import LADDER, rank
 from u6g.authority.v1 import authority_pb2
 from u6g.common.v1 import common_pb2
 from u6g.fabric.token import KeySet
+from u6g.jws import RECORD, SignatureRefused, claims_of, verify
 from u6g.names import InstanceName
 from u6g.runtime.config import duration_seconds
 
-from u6g_agenthost.jws import SignatureRefused, claims_of, verify
 from u6g_agenthost.ports import Cluster, Conflict, Reports
 
-LADDER = (
-    "terminated",
-    "suspended",
-    "admittedNotActive",
-    "monitoringOnly",
-    "advisory",
-    "closedLoopReduced",
-    "closedLoopFull",
-)
-"""The authority states from the lowest: a state lower than another lets the agent do less."""
 STATES = {
     "admittedNotActive": common_pb2.ADMITTED_NOT_ACTIVE,
     "monitoringOnly": common_pb2.MONITORING_ONLY,
@@ -64,15 +55,10 @@ GRANT_KINDS = {
     "actionEnvelope": common_pb2.Grant.ACTION_ENVELOPE,
     "distributedPolicy": common_pb2.Grant.DISTRIBUTED_POLICY,
 }
-RECORD = "u6g-authority-record+jwt"
 ENDING = ("Terminating", "Terminated")
 """The phases of an instance whose copy rises no more."""
 ATTEMPTS = 8
 """How many times a change is tried on a copy that other writers change meanwhile."""
-
-
-def rank(state: str) -> int:
-    return LADDER.index(state)
 
 
 class CopyRefused(Exception):

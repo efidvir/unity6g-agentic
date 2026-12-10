@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 15.2 and 16.2 of the specification name the content; its form stands in until the specification gives it.",
+  "title": "AuthorityRecordClaims",
+  "description": "The claims of an authority record (specification Sections 15.2 and 16.2): the payload of a JSON Web Signature of the type u6g-authority-record+jwt, signed with a key of the AI/ML domain that admitted the instance, which the DMO's enforced copy applies once and in the order of its seq.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "iss",
+    "jti",
+    "sub",
+    "gen",
+    "seq",
+    "state",
+    "cause",
+    "iat"
+  ],
+  "properties": {
+    "iss": {
+      "description": "The admitting AI/ML domain, by its identifier at the IDMO.",
+      "type": "string",
+      "minLength": 1
+    },
+    "jti": {
+      "description": "The record's identity.",
+      "type": "string",
+      "minLength": 1
+    },
+    "sub": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "gen": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "seq": {
+      "description": "The record's place among the generation's records, from 1, each following the one before it.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "state": {
+      "description": "The authority state the record decides.",
+      "enum": [
+        "admittedNotActive",
+        "monitoringOnly",
+        "advisory",
+        "closedLoopReduced",
+        "closedLoopFull",
+        "suspended"
+      ]
+    },
+    "cause": {
+      "description": "The decision and its evidence.",
+      "type": "string",
+      "minLength": 1
+    },
+    "iat": {
+      "description": "When the record was decided, in seconds since the epoch.",
+      "type": "number",
+      "minimum": 0
+    },
+    "ceiling": {
+      "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+    },
+    "band": {
+      "$ref": "registry-entry.schema.json#/$defs/Band"
+    },
+    "narrowedBounds": {
+      "description": "The bounds narrowed below the action space, as the grant names them.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "liveGrants": {
+      "description": "The fabric's grants that hold for the instance, as the enforced copy carries them.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  }
+}

@@ -5068,6 +5068,284 @@ pub struct AuthorityRecord {
     ///The authority record as a JSON Web Signature in its compact form, of the type u6g-authority-record+jwt, signed with a key of the admitting AI/ML domain: three parts in base64url, separated by dots.
     pub record: AuthorityRecordRecord,
 }
+///The claims of an authority record (specification Sections 15.2 and 16.2): the payload of a JSON Web Signature of the type u6g-authority-record+jwt, signed with a key of the AI/ML domain that admitted the instance, which the DMO's enforced copy applies once and in the order of its seq.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorityRecordClaims {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub band: ::std::option::Option<Band>,
+    ///The decision and its evidence.
+    pub cause: AuthorityRecordClaimsCause,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub ceiling: ::std::option::Option<AuthorityState>,
+    #[serde(rename = "gen")]
+    pub gen_: Generation,
+    ///When the record was decided, in seconds since the epoch.
+    pub iat: f64,
+    ///The admitting AI/ML domain, by its identifier at the IDMO.
+    pub iss: AuthorityRecordClaimsIss,
+    ///The record's identity.
+    pub jti: AuthorityRecordClaimsJti,
+    ///The fabric's grants that hold for the instance, as the enforced copy carries them.
+    #[serde(
+        rename = "liveGrants",
+        default,
+        skip_serializing_if = "::std::vec::Vec::is_empty"
+    )]
+    pub live_grants: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+    ///The bounds narrowed below the action space, as the grant names them.
+    #[serde(
+        rename = "narrowedBounds",
+        default,
+        skip_serializing_if = "::std::vec::Vec::is_empty"
+    )]
+    pub narrowed_bounds: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
+    ///The record's place among the generation's records, from 1, each following the one before it.
+    pub seq: ::std::num::NonZeroU64,
+    ///The authority state the record decides.
+    pub state: AuthorityRecordClaimsState,
+    pub sub: InstanceId,
+}
+///The decision and its evidence.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityRecordClaimsCause(::std::string::String);
+impl ::std::ops::Deref for AuthorityRecordClaimsCause {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityRecordClaimsCause> for ::std::string::String {
+    fn from(value: AuthorityRecordClaimsCause) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityRecordClaimsCause {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityRecordClaimsCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityRecordClaimsCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityRecordClaimsCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The admitting AI/ML domain, by its identifier at the IDMO.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityRecordClaimsIss(::std::string::String);
+impl ::std::ops::Deref for AuthorityRecordClaimsIss {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityRecordClaimsIss> for ::std::string::String {
+    fn from(value: AuthorityRecordClaimsIss) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityRecordClaimsIss {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityRecordClaimsIss {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityRecordClaimsIss {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityRecordClaimsIss {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The record's identity.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityRecordClaimsJti(::std::string::String);
+impl ::std::ops::Deref for AuthorityRecordClaimsJti {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityRecordClaimsJti> for ::std::string::String {
+    fn from(value: AuthorityRecordClaimsJti) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityRecordClaimsJti {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityRecordClaimsJti {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityRecordClaimsJti {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityRecordClaimsJti {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The authority state the record decides.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AuthorityRecordClaimsState {
+    #[serde(rename = "admittedNotActive")]
+    AdmittedNotActive,
+    #[serde(rename = "monitoringOnly")]
+    MonitoringOnly,
+    #[serde(rename = "advisory")]
+    Advisory,
+    #[serde(rename = "closedLoopReduced")]
+    ClosedLoopReduced,
+    #[serde(rename = "closedLoopFull")]
+    ClosedLoopFull,
+    #[serde(rename = "suspended")]
+    Suspended,
+}
+impl ::std::fmt::Display for AuthorityRecordClaimsState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::AdmittedNotActive => f.write_str("admittedNotActive"),
+            Self::MonitoringOnly => f.write_str("monitoringOnly"),
+            Self::Advisory => f.write_str("advisory"),
+            Self::ClosedLoopReduced => f.write_str("closedLoopReduced"),
+            Self::ClosedLoopFull => f.write_str("closedLoopFull"),
+            Self::Suspended => f.write_str("suspended"),
+        }
+    }
+}
+impl ::std::str::FromStr for AuthorityRecordClaimsState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "admittedNotActive" => Ok(Self::AdmittedNotActive),
+            "monitoringOnly" => Ok(Self::MonitoringOnly),
+            "advisory" => Ok(Self::Advisory),
+            "closedLoopReduced" => Ok(Self::ClosedLoopReduced),
+            "closedLoopFull" => Ok(Self::ClosedLoopFull),
+            "suspended" => Ok(Self::Suspended),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityRecordClaimsState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityRecordClaimsState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///The authority record as a JSON Web Signature in its compact form, of the type u6g-authority-record+jwt, signed with a key of the admitting AI/ML domain: three parts in base64url, separated by dots.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -5264,6 +5542,199 @@ impl ::std::convert::TryFrom<::std::string::String> for AuthorityStateChangeCaus
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AuthorityStateChangeCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A transition of an instance's authority state in the history of the registry that admitted it (specification Section 16.2): written once, with its evidence and its decider, and kept as written. A transition the admitting AI/ML domain decides issues an authority record; one the DMO made at once in the enforced copy, a demotion or a hold, is recorded as the DMO reported it.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorityTransition {
+    pub at: Timestamp,
+    ///The decision and what it rests on, or the reason code of a lowering the DMO made.
+    pub cause: AuthorityTransitionCause,
+    ///Who decided the transition: admission, the activation gate, evaluation, an operator by name, or the DMO that lowered the copy.
+    pub decider: AuthorityTransitionDecider,
+    ///The evidence of the transition: the gate's run and checks, an evaluation's report, the DMO's report of a lowering.
+    pub evidence: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    ///The state before the transition; null for the admission that creates the entry.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub from: ::std::option::Option<AuthorityState>,
+    pub generation: Generation,
+    pub instance: InstanceId,
+    ///The seq of the authority record the transition issued; absent where it issued none.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub record: ::std::option::Option<::std::num::NonZeroU64>,
+    pub to: AuthorityState,
+}
+///The decision and what it rests on, or the reason code of a lowering the DMO made.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityTransitionCause(::std::string::String);
+impl ::std::ops::Deref for AuthorityTransitionCause {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityTransitionCause> for ::std::string::String {
+    fn from(value: AuthorityTransitionCause) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityTransitionCause {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityTransitionCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityTransitionCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityTransitionCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Who decided the transition: admission, the activation gate, evaluation, an operator by name, or the DMO that lowered the copy.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityTransitionDecider(::std::string::String);
+impl ::std::ops::Deref for AuthorityTransitionDecider {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityTransitionDecider> for ::std::string::String {
+    fn from(value: AuthorityTransitionDecider) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityTransitionDecider {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityTransitionDecider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityTransitionDecider {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityTransitionDecider {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The priority band the grant assigns, by its name and rank.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Band {
+    pub name: BandName,
+    pub rank: u64,
+}
+///`BandName`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct BandName(::std::string::String);
+impl ::std::ops::Deref for BandName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<BandName> for ::std::string::String {
+    fn from(value: BandName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for BandName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for BandName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for BandName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for BandName {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -13889,6 +14360,452 @@ pub struct RedecisionBudget {
     pub objective: Name,
     pub used: u64,
     pub window: Duration,
+}
+///An instance's entry in the registry of the AI/ML domain that admitted it (specification Section 16.2; [FW] 3.5.22): its identity and generation, the domain that hosts it, its descriptor, its authority state, ceiling and band, its granted scope and the grant of its generation. The admitting AI/ML domain is the only writer of the entry, and every change of its authority state is a transition of its history.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RegistryEntry {
+    pub admitted: Timestamp,
+    pub band: Band,
+    pub ceiling: AuthorityState,
+    ///The scope view bound to identities the agent may act on, as the grant names it.
+    #[serde(rename = "controlScope")]
+    pub control_scope: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    pub descriptor: RegistryEntryDescriptor,
+    ///The domain whose DMO hosts the instance, by its identifier at the IDMO: the recipient of the instance's authority records.
+    pub domain: RegistryEntryDomain,
+    pub generation: Generation,
+    pub grant: RegistryEntryGrant,
+    pub instance: InstanceId,
+    ///A local agent, which a DMO hosts, or a global agent, which its owning AI/ML domain hosts.
+    pub kind: RegistryEntryKind,
+    ///The seq of the last authority record issued for the generation, 0 before the first.
+    pub seq: u64,
+    pub state: AuthorityState,
+    ///The AI/ML domain that admitted the instance, by its identifier at the IDMO: the only writer of the entry and the issuer of its grants and authority records.
+    pub writer: RegistryEntryWriter,
+}
+///The admitted descriptor: its reference and its content hash, which the grant names.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RegistryEntryDescriptor {
+    #[serde(rename = "contentHash")]
+    pub content_hash: Digest,
+    ///The descriptor artifact's reference, oci://<registry>/<repository>@sha256:<hex>.
+    #[serde(rename = "ref")]
+    pub ref_: RegistryEntryDescriptorRef,
+}
+///The descriptor artifact's reference, oci://<registry>/<repository>@sha256:<hex>.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RegistryEntryDescriptorRef(::std::string::String);
+impl ::std::ops::Deref for RegistryEntryDescriptorRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RegistryEntryDescriptorRef> for ::std::string::String {
+    fn from(value: RegistryEntryDescriptorRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RegistryEntryDescriptorRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryDescriptorRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^oci://[^@\\s]+@sha256:[0-9a-f]{64}$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^oci://[^@\\s]+@sha256:[0-9a-f]{64}$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryDescriptorRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RegistryEntryDescriptorRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The domain whose DMO hosts the instance, by its identifier at the IDMO: the recipient of the instance's authority records.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RegistryEntryDomain(::std::string::String);
+impl ::std::ops::Deref for RegistryEntryDomain {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RegistryEntryDomain> for ::std::string::String {
+    fn from(value: RegistryEntryDomain) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RegistryEntryDomain {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryDomain {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryDomain {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RegistryEntryDomain {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The grant of the generation, as the instantiation request carries it.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RegistryEntryGrant {
+    #[serde(rename = "ref")]
+    pub ref_: RegistryEntryGrantRef,
+    pub registry: RegistryEntryGrantRegistry,
+    pub signature: RegistryEntryGrantSignature,
+}
+///`RegistryEntryGrantRef`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RegistryEntryGrantRef(::std::string::String);
+impl ::std::ops::Deref for RegistryEntryGrantRef {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RegistryEntryGrantRef> for ::std::string::String {
+    fn from(value: RegistryEntryGrantRef) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RegistryEntryGrantRef {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryGrantRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryGrantRef {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RegistryEntryGrantRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`RegistryEntryGrantRegistry`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RegistryEntryGrantRegistry(::std::string::String);
+impl ::std::ops::Deref for RegistryEntryGrantRegistry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RegistryEntryGrantRegistry> for ::std::string::String {
+    fn from(value: RegistryEntryGrantRegistry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RegistryEntryGrantRegistry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryGrantRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryGrantRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RegistryEntryGrantRegistry {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`RegistryEntryGrantSignature`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RegistryEntryGrantSignature(::std::string::String);
+impl ::std::ops::Deref for RegistryEntryGrantSignature {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RegistryEntryGrantSignature> for ::std::string::String {
+    fn from(value: RegistryEntryGrantSignature) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RegistryEntryGrantSignature {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryGrantSignature {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryGrantSignature {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RegistryEntryGrantSignature {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A local agent, which a DMO hosts, or a global agent, which its owning AI/ML domain hosts.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum RegistryEntryKind {
+    #[serde(rename = "local")]
+    Local,
+    #[serde(rename = "global")]
+    Global,
+}
+impl ::std::fmt::Display for RegistryEntryKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Local => f.write_str("local"),
+            Self::Global => f.write_str("global"),
+        }
+    }
+}
+impl ::std::str::FromStr for RegistryEntryKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "local" => Ok(Self::Local),
+            "global" => Ok(Self::Global),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+///The AI/ML domain that admitted the instance, by its identifier at the IDMO: the only writer of the entry and the issuer of its grants and authority records.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct RegistryEntryWriter(::std::string::String);
+impl ::std::ops::Deref for RegistryEntryWriter {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<RegistryEntryWriter> for ::std::string::String {
+    fn from(value: RegistryEntryWriter) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for RegistryEntryWriter {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for RegistryEntryWriter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for RegistryEntryWriter {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for RegistryEntryWriter {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`Resources`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]

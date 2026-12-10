@@ -54,6 +54,7 @@ from u6g.generated.bus.authority_record_schema import AuthorityRecord
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.envelope_schema import BusEnvelope, BusParty
 from u6g.generated.bus.message_schema import BusMessage
+from u6g.jws import SignatureRefused, claims_of
 from u6g.names import InstanceName
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import BusUnavailable, ManagementBus
@@ -70,7 +71,6 @@ from u6g_agenthost import feasibility, objects
 from u6g_agenthost.configuration import Placement
 from u6g_agenthost.copies import CopyRefused
 from u6g_agenthost.gate import GateRefused, GateRunner
-from u6g_agenthost.jws import SignatureRefused, claims_of
 from u6g_agenthost.operator import REALIZED, STOPPED, AgentHost, phase_of
 from u6g_agenthost.ports import Cluster, Descriptors, Placements
 from u6g_agenthost.realization import RUNNING, STEPS, RealizationFailed, Request, TerminationIncomplete

@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: [FW] 3.5.22 and Section 16.2 of the specification name the content; its form stands in until the specification gives it. The classification of Section 16.1 joins with admission.",
+  "title": "RegistryEntry",
+  "description": "An instance's entry in the registry of the AI/ML domain that admitted it (specification Section 16.2; [FW] 3.5.22): its identity and generation, the domain that hosts it, its descriptor, its authority state, ceiling and band, its granted scope and the grant of its generation. The admitting AI/ML domain is the only writer of the entry, and every change of its authority state is a transition of its history.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "instance",
+    "generation",
+    "writer",
+    "domain",
+    "kind",
+    "descriptor",
+    "state",
+    "ceiling",
+    "band",
+    "controlScope",
+    "grant",
+    "seq",
+    "admitted"
+  ],
+  "properties": {
+    "instance": {
+      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
+    },
+    "generation": {
+      "$ref": "../common/defs.schema.json#/$defs/Generation"
+    },
+    "writer": {
+      "description": "The AI/ML domain that admitted the instance, by its identifier at the IDMO: the only writer of the entry and the issuer of its grants and authority records.",
+      "type": "string",
+      "minLength": 1
+    },
+    "domain": {
+      "description": "The domain whose DMO hosts the instance, by its identifier at the IDMO: the recipient of the instance's authority records.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "description": "A local agent, which a DMO hosts, or a global agent, which its owning AI/ML domain hosts.",
+      "enum": [
+        "local",
+        "global"
+      ]
+    },
+    "descriptor": {
+      "description": "The admitted descriptor: its reference and its content hash, which the grant names.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "contentHash"
+      ],
+      "properties": {
+        "ref": {
+          "description": "The descriptor artifact's reference, oci://<registry>/<repository>@sha256:<hex>.",
+          "type": "string",
+          "pattern": "^oci://[^@\\s]+@sha256:[0-9a-f]{64}$"
+        },
+        "contentHash": {
+          "$ref": "../common/defs.schema.json#/$defs/Digest"
+        }
+      }
+    },
+    "state": {
+      "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+    },
+    "ceiling": {
+      "$ref": "../bus/authority-state-change.schema.json#/$defs/AuthorityState"
+    },
+    "band": {
+      "$ref": "#/$defs/Band"
+    },
+    "controlScope": {
+      "description": "The scope view bound to identities the agent may act on, as the grant names it.",
+      "type": "object"
+    },
+    "grant": {
+      "description": "The grant of the generation, as the instantiation request carries it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "registry",
+        "ref",
+        "signature"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "signature": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "seq": {
+      "description": "The seq of the last authority record issued for the generation, 0 before the first.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "admitted": {
+      "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+    }
+  },
+  "$defs": {
+    "Band": {
+      "description": "The priority band the grant assigns, by its name and rank.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "rank"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rank": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  }
+}
