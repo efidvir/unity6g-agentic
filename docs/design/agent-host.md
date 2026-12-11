@@ -479,6 +479,44 @@ of holds, releases and realizations, and
 `test_fw_3_10_holds_placed_and_released_while_an_agent_is_realized_reach_its_copy`, over generated interleavings
 of holds placed and released with a realization.
 
+## The approval service (Section 11.7)
+
+`u6g_agenthost.approvals` serves the runtimes' side of the approval service, `ApprovalService` of Annex A,
+beside the AuthorityService on the same address ([FW] 3.4.7: an advisory agent's intents are recommendations,
+and whoever decides on them stands outside the agent):
+
+- `Recommend` takes the recommendation of an instance and generation the agent host holds whose authority
+  emits decisions: advisory, or a closed loop whose Decision Engine met a situation answered `advisory`. It
+  keeps the recommendation until its intent's validity ends and answers with its ticket, `rec-<32 hex>`, and
+  that end; the same intent recommended again answers the same ticket.
+- An approver approves a recommendation that waits, which gives the approval's reference, `apr-<32 hex>`, or
+  declines it; each decision names who decided and when, and a recommendation is decided once.
+- A recommendation undecided when its validity ends expires, one whose validity ended on arrival at once; the
+  service runs the expiries as they fall due.
+- `WatchDecisions` sends the decisions on the recommendations of the instance's generation: those made before
+  the watch, then each as it is made. A decision stays until its intent's validity ends, so a Decision Engine
+  that watches again receives it again; it takes each once, by its recommendation.
+
+A recommendation without its form is refused with `INVALID_ARGUMENT` and `ING-SCHEMA`, naming every problem:
+the instance and the generation, an intent that holds its schema, the intent's producer and generation those
+of the recommendation, and no approval or verdict in it yet. One of an instance or generation the agent host
+does not hold is refused with `FAILED_PRECONDITION` and `PRE-AUTHORITY-UNKNOWN`, as a watch of one is; one of
+an authority that emits no decision with `FAILED_PRECONDITION` and `PRE-AUTHORITY-STATE`. The recommendations
+live in the agent host's process: a restart drops those waiting, and the Decision Engine forgets its own as
+their validity ends. The approvers' side, `GET /v1/recommendations` and `POST
+/v1/recommendations/{id}:approve` and `:decline` with `u6g approve`, follows with the approvers' sign-in;
+`Approvals.waiting` and `Approvals.decide` are what it calls.
+
+The tests (`tests/test_approvals.py`): a recommendation kept and answered with its ticket, again with the same
+one; six recommendations without their form refused with their problems; the refusals of an authority that
+emits no decision and of an instance not held, over gRPC; each authority that emits decisions recommending;
+approvals and declines made once; expiries at the end of the validity, at arrival, and as the service runs; a
+watch given the decisions before it and each as made, again as it starts again, and a watch not held refused;
+and `test_fw_3_4_7_each_recommendation_is_decided_once_outside_the_agent_within_its_validity` over generated
+recommendations, decisions and passings of time. `tests/test_runtime_process.py` runs an advisory Decision
+Engine's process against the service: its intent waits, an approver approves it, and it goes out mediated with
+the approval's reference.
+
 ## The operator (Section 15)
 
 The agent host runs as a Kubernetes operator, with Kopf, over the API group `agents.unity6g.io`.
@@ -731,7 +769,7 @@ its key and the authorities).
 | the operator | first | Kopf over the agents' namespace (u6g_agenthost.operator), answering the liveness probe; a realization the agent host stopped during is reported by it |
 | the agents' topics | once the operator runs | the bus's administration, where the configuration puts them on the bus |
 | the bus | then | the client of `u6g_adapters_idmo.kafka`, with the agent host's mutual TLS where configured, renewed files read at the next connection |
-| the AuthorityService | then | gRPC on its address; with TLS files, it requires each runtime's certificate and reads renewed files at the next handshake |
+| the AuthorityService and the ApprovalService | then | gRPC on one address; with TLS files, it requires each runtime's certificate and reads renewed files at the next handshake; the recommendations expire as their validity ends |
 | the endpoint on the bus | last | `Lifecycle.start`: the down topic, the topics of the instances held, and the answers a stop left owed |
 
 SIGTERM and SIGINT stop the parts in the reverse order, the endpoint's procedures first, so that what they leave
@@ -879,6 +917,7 @@ topic in the pod's policies; the audit chain's records of each procedure; the ch
 lab's cluster; and the rest of item 1.10: the holds' registration with the fabric and their standing assurance
 signal (the Hold's `fabric` and `signal`), a reserved hold the platform detects, the holds an operator places
 and releases from the command line (`u6g hold create`, `u6g hold release`, a person's release recorded in the
-status), the approval service, `ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events of
+status), the approvers' side of the approval service and their sign-in, the approvals in the audit chain,
+`ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events of
 readiness and of the binding layer (`READINESS_CHANGED`, the flows' and the fabric's `BINDING_FAULT`), the copy's
 action space narrowed where a verification cannot be proven, and the gate run again when its cause changes.

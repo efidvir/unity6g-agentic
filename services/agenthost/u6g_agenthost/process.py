@@ -4,7 +4,8 @@ the domain's systems and serves, in one event loop:
 
 - the operator (u6g_agenthost.operator), Kopf over the agents' namespace, with its liveness endpoint;
 - the AuthorityService (u6g_agenthost.service) on its address, with mutual TLS where the configuration gives
-  the files;
+  the files, and beside it the ApprovalService (u6g_agenthost.approvals), its recommendations expiring as
+  their validity ends;
 - the endpoint on the bus (u6g_agenthost.lifecycle): the feasibility request, the requests to start and stop
   an agent, and the reports.
 
@@ -58,6 +59,7 @@ from u6g_adapters_idmo.bus import Handler, ManagementBus
 from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 
 from u6g_agenthost import operator
+from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.demotion import DemotionEngine
@@ -379,7 +381,8 @@ class Process:
     login: Login
     server: grpc.aio.Server
     port: int
-    """The port the AuthorityService is bound to."""
+    """The port the AuthorityService and the ApprovalService are bound to."""
+    approvals: Approvals
 
 
 async def build(
@@ -454,13 +457,15 @@ async def build(
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
         AuthorityServicer(copies, Events(), demotion, agent_host.holds), server
     )
+    approvals = Approvals(copies, clock)
+    authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)
     tls = materials.authority_tls
     port = (
         server.add_insecure_port(config.authority.listen)
         if tls is None
         else server.add_secure_port(config.authority.listen, tls)
     )
-    return Process(config, agent_host, lifecycle, bus, topics, cluster, login, server, port)
+    return Process(config, agent_host, lifecycle, bus, topics, cluster, login, server, port, approvals)
 
 
 async def serve(process: Process, *, stop: asyncio.Event, ready: asyncio.Event | None = None) -> None:
@@ -490,6 +495,8 @@ async def serve(process: Process, *, stop: asyncio.Event, ready: asyncio.Event |
                 stops.append(process.topics.stop)
             await process.bus.start()
             stops.append(process.bus.stop)
+            process.approvals.start()
+            stops.append(process.approvals.stop)
             await process.server.start()
             stops.append(lambda: process.server.stop(GRACE))
             stops.append(process.lifecycle.stop)

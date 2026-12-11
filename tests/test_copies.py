@@ -39,6 +39,7 @@ from u6g.errors import reason_of
 from u6g.fabric.token import KeySet, LocalSigner, Signer
 from u6g.jws import RECORD
 from u6g_agenthost import service
+from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.copies import Copies, CopyRefused, snapshot_of
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
@@ -312,13 +313,19 @@ def test_watchers_read_their_copies_again_when_notified() -> None:
 # The service
 
 
-async def serve(copies: Copies, events: Events) -> tuple[grpc.aio.Server, str]:
+async def serve(
+    copies: Copies, events: Events, approvals: Approvals | None = None
+) -> tuple[grpc.aio.Server, str]:
+    """The agent host's AuthorityService over the copies, and its ApprovalService where approvals are
+    given."""
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
     holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
         AuthorityServicer(copies, events, demotion, holds), server
     )
+    if approvals is not None:
+        authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
     return server, f"127.0.0.1:{port}"

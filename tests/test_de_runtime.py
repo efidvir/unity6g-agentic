@@ -1471,6 +1471,28 @@ def test_a_safe_intent_formed_for_an_approved_intent_goes_to_approval_itself(ser
     assert engine.intents() == [] and len(engine.fabric.submitted) == 1
 
 
+def test_a_recommendation_left_without_a_decision_is_forgotten_once_its_validity_ended(
+    server: Server,
+) -> None:
+    """The approval service forgets a recommendation as its validity ends, and one that restarted holds none:
+    the runtime forgets those it waits for as it recommends the next."""
+
+    async def work(store: StateStore) -> tuple[Engine, list[tuple[str, ...]]]:
+        engine = Engine(store, authority=Authority(copy_of(common_pb2.ADVISORY)))
+        waiting = []
+        for later, subject in ((0, "link-0041"), (10, "link-0042"), (35, "link-0042")):
+            engine.clock.now = NOW + timedelta(seconds=later)
+            await engine.feed(insight(subject, at=engine.clock.now))
+            waiting.append(engine.runtime.recommended)
+        return engine, waiting
+
+    engine, waiting = run(server, work)
+    first, second, third = waiting
+    assert len(first) == 1 and len(second) == 2 and third == (second[1], third[1])
+    assert engine.codes().count(("PRE-AUTHORITY-STATE", "recommended")) == 3
+    assert engine.codes().count(("PRE-AUTHORITY-STATE", "dropped")) == 1 and engine.intents() == []
+
+
 def test_the_advisory_response_sends_the_intents_to_approval(server: Server) -> None:
     async def work(store: StateStore) -> Engine:
         engine = Engine(store, cfg=config(_set(("gates", "lowConfidence", "behavior"), "advisory")))

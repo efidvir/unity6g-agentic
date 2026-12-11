@@ -16,10 +16,10 @@ the environment and the configuration, refusing them with every problem found, a
 The site's systems come as ports (Systems): the identity that gives the clients' credentials and serves the
 flow port, the binding layer, a Monitoring System's source adapters and their credentials, a Decision Engine's
 current state of its targets, an Actuator's controller adapter and its domain's outcome stream. A Decision
-Engine reaches its fabric on the configuration's fabric address and its approval service on the agent host's;
-an Actuator reads back through the Monitoring System the configuration names. A Monitoring System opens its
-sources as it starts and serves VerifyRead on its flow port; an Actuator resumes the transactions its state
-store holds.
+Engine reaches its fabric on the configuration's fabric address and its approval service on the agent host's,
+whose decisions it follows from its start; an Actuator reads back through the Monitoring System the
+configuration names. A Monitoring System opens its sources as it starts and serves VerifyRead on its flow
+port; an Actuator resumes the transactions its state store holds.
 
 The process is ready once its copy is known, the logic answered Describe with the build the descriptor pins,
 and its bindings are open; each change of readiness goes to the agent host as READINESS_CHANGED. stop closes
@@ -49,7 +49,7 @@ from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
 from u6g.binding.v1 import binding_pb2_grpc
-from u6g.de import DecisionRuntime, GrpcApprovals, GrpcFabric, StateSource
+from u6g.de import ApprovalsUnavailable, DecisionRuntime, GrpcApprovals, GrpcFabric, StateSource
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.ms import Credentials, FlowServicer, MonitoringRuntime, SourceAdapter
 from u6g.names import InstanceName
@@ -449,6 +449,7 @@ class RuntimeProcess:
             approvals=GrpcApprovals(self._channel(str(config.authority.address))),
         )
         self.runtime = decision
+        self._tasks.append(asyncio.ensure_future(self._watch_decisions(decision)))
         self.pipeline = CapabilityPipeline(
             config,
             logic,
@@ -462,6 +463,22 @@ class RuntimeProcess:
             faults=faults,
         )
         return GateServicer(decision.gate_checks(logic))
+
+    async def _watch_decisions(self, decision: DecisionRuntime) -> None:
+        """Follows the approval service's decisions on the instance's recommendations, watching again once the
+        stream ends, and after a failed watch after a delay that doubles up to the ceiling."""
+        first, ceiling = self._retry
+        delay = first
+        while True:
+            try:
+                await decision.watch_approvals()
+            except ApprovalsUnavailable as err:
+                logger.info("the approval service's decisions: %s; watched again in %.2f s", err, delay)
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, ceiling)
+                continue
+            delay = first
+            await asyncio.sleep(delay)
 
     async def _deliver(self, inbound: Inbound) -> Cycle | None:
         """One input message through the pipeline; none once the process stops taking inputs."""

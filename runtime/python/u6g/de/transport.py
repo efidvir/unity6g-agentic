@@ -102,6 +102,11 @@ class GrpcApprovals:
     async def decisions(
         self, instance: str, generation: int
     ) -> AsyncIterator[authority_pb2.ApprovalDecision]:
+        """The decisions on the instance's recommendations until the stream ends; ApprovalsUnavailable where
+        it fails or is refused."""
         request = authority_pb2.WatchDecisionsRequest(instance=instance, generation=generation)
-        async for decision in self._stub.WatchDecisions(request):
-            yield decision
+        try:
+            async for decision in self._stub.WatchDecisions(request):
+                yield decision
+        except grpc.aio.AioRpcError as err:
+            raise ApprovalsUnavailable(f"{reason_of(err) or err.code().name}: {err.details()}") from err

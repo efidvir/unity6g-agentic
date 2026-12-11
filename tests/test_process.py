@@ -41,11 +41,13 @@ from oci_standin import OciRegistry, SyncAsgi
 from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
 from test_lifecycle import DOMAIN, GROUP, request, termination
+from test_mediator import intent
 from test_operator import login_of
 from test_realization import ACHIEVABLE, KEYS, MEASURED, NOW, PLATFORM, REACH, REQUEST, RESOURCE
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.common.v1 import common_pb2
+from u6g.de import ApprovalsUnavailable, GrpcApprovals
 from u6g.generated.agenthost.agenthost_config_schema import (
     AgentHostBasicAuth,
     AgentHostConfig,
@@ -687,6 +689,13 @@ def test_the_agent_host_serves_the_bus_the_authority_service_and_the_operator_to
             assert client.snapshot().state == common_pb2.ADMITTED_NOT_ACTIVE
             await client.stop()
             watching.cancel()
+            async with grpc.aio.insecure_channel(f"127.0.0.1:{process.port}") as channel:
+                doc = intent(str(NAME), generation=4, formed=NOW, validity=60.0)
+                recommended = authority_pb2.Recommendation(
+                    instance=str(NAME), generation=4, intent_envelope=json.dumps(doc).encode()
+                )
+                with pytest.raises(ApprovalsUnavailable, match=r"^PRE-AUTHORITY-STATE: "):
+                    await GrpcApprovals(channel).recommend(recommended)
             async with aiohttp.ClientSession() as session:
                 async with session.get(config.operator.liveness) as answer:
                     assert answer.status == 200
