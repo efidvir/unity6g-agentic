@@ -541,9 +541,15 @@ def test_the_authority_service_requires_the_runtimes_certificate_and_takes_renew
         async with grpc.aio.secure_channel(f"localhost:{port}", credentials) as channel:
             stub = authority_pb2_grpc.AuthorityServiceStub(channel)
             try:
-                await stub.ReportEvent(
-                    authority_pb2.RuntimeEvent(instance=str(NAME), generation=4), timeout=5
+                event = authority_pb2.RuntimeEvent(
+                    instance=str(NAME),
+                    generation=4,
+                    capability="de",
+                    kind=authority_pb2.RuntimeEvent.CONFORMANCE_FAULT,
+                    id="evt-1",
                 )
+                event.at.FromNanoseconds(1_000_000 * 10**9)
+                await stub.ReportEvent(event, timeout=5)
             except grpc.aio.AioRpcError as err:
                 return err.code()
             return grpc.StatusCode.OK

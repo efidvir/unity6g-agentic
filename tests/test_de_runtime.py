@@ -54,6 +54,7 @@ from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2
 from u6g.names import InstanceName, catalog_identity
 from u6g.runtime import CapabilityPipeline, Cycle, FaultKind, FaultLog, Inbound, Outcome
+from u6g.runtime.events import EventReporter
 from u6g.state import StateStore
 from u6g_catalog.build import build_index, category_of, load
 from u6g_mediator import CatalogActions, FabricService, Mediator, MediatorConfig
@@ -343,11 +344,13 @@ class Engine:
         states: States | None = None,
         clock: Clock | None = None,
         approvals: bool = True,
+        reporter: EventReporter | None = None,
     ) -> None:
         self.config = cfg or config()
         self.clock = clock or Clock()
-        self.faults = FaultLog()
+        self.faults = FaultLog(listener=reporter.fault if reporter is not None else None)
         self.events: list[DecisionEvent] = []
+        self.reporter = reporter
         self.logic = logic or Logic()
         self.fabric = fabric if fabric is not None else Scripted()
         self.authority = authority or Authority(copy_of())
@@ -358,7 +361,7 @@ class Engine:
         self.runtime = DecisionRuntime(
             self.config,
             faults=self.faults,
-            report=self.events.append,
+            report=self.report,
             store=store,
             fabric=self.fabric,
             states=self.states,
@@ -381,6 +384,11 @@ class Engine:
             faults=self.faults,
             wall=self.clock,
         )
+
+    def report(self, event: DecisionEvent) -> None:
+        self.events.append(event)
+        if self.reporter is not None:
+            self.reporter.situation(event)
 
     async def feed(self, *documents: Mapping[str, Any], binding: str = INPUT) -> Cycle:
         cycles = [await self.pipeline.on_input(Inbound(binding, d)) for d in documents]

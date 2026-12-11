@@ -59,7 +59,9 @@ class AuthorityServiceServicer:
         raise NotImplementedError('Method not implemented!')
 
     def ReportEvent(self, request, context):
-        """binding faults, overruns, suppressions, budgets
+        """Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
+        (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
+        refused with INVALID_ARGUMENT and ING-SCHEMA.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

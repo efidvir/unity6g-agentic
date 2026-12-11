@@ -78,6 +78,9 @@ pub struct RuntimeEvent {
     pub detail: ::core::option::Option<::prost_types::Struct>,
     #[prost(string, tag = "8")]
     pub traceparent: ::prost::alloc::string::String,
+    /// the event's identity, unique within its runtime
+    #[prost(string, tag = "9")]
+    pub id: ::prost::alloc::string::String,
 }
 /// Nested message and enum types in `RuntimeEvent`.
 pub mod runtime_event {
@@ -107,6 +110,8 @@ pub mod runtime_event {
         TargetHeld = 10,
         TargetReleased = 11,
         AuthorityUnknown = 12,
+        /// a transaction closed, with the reason code of its outcome
+        TransactionClosed = 13,
     }
     impl Kind {
         /// String value of the enum field names used in the ProtoBuf definition.
@@ -128,6 +133,7 @@ pub mod runtime_event {
                 Self::TargetHeld => "TARGET_HELD",
                 Self::TargetReleased => "TARGET_RELEASED",
                 Self::AuthorityUnknown => "AUTHORITY_UNKNOWN",
+                Self::TransactionClosed => "TRANSACTION_CLOSED",
             }
         }
         /// Creates an enum from field names used in the ProtoBuf definition.
@@ -146,6 +152,7 @@ pub mod runtime_event {
                 "TARGET_HELD" => Some(Self::TargetHeld),
                 "TARGET_RELEASED" => Some(Self::TargetReleased),
                 "AUTHORITY_UNKNOWN" => Some(Self::AuthorityUnknown),
+                "TRANSACTION_CLOSED" => Some(Self::TransactionClosed),
                 _ => None,
             }
         }

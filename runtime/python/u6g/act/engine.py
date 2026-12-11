@@ -94,6 +94,8 @@ class ActuationEvent:
     target: str | None = None
     transaction: str | None = None
     escalation: str | None = None
+    outcome: str | None = None
+    """The outcome a closure records: acknowledgedVerified, acknowledgedUnverified or rejected."""
 
 
 @dataclass
@@ -971,7 +973,8 @@ class TransactionEngine:
                 generation=self._generation,
             )
         await self._emit(txn, txn.record.get("feedback", ""))
-        self._event("closed", txn.record.get("reason", ""), txn.record.get("detail", ""), txn=txn)
+        reason, detail = txn.record.get("reason", ""), txn.record.get("detail", "")
+        self._event("closed", reason, detail, txn=txn, outcome=txn.record.get("outcome") or None)
         await self._store.txq_release(txn.target, txn.id)
 
     async def _hold(self, txn: Txn, detail: str) -> None:
@@ -1011,6 +1014,7 @@ class TransactionEngine:
         target: str | None = None,
         transaction: str | None = None,
         escalation: str | None = None,
+        outcome: str | None = None,
     ) -> None:
         self._report(
             ActuationEvent(
@@ -1021,6 +1025,7 @@ class TransactionEngine:
                 target=txn.target if txn is not None else target,
                 transaction=txn.id if txn is not None else transaction,
                 escalation=escalation,
+                outcome=outcome,
             )
         )
 

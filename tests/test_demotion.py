@@ -8,12 +8,14 @@ loop at full authority by a signed record.
   with DEM-FAULT-RATE and reported; deadline overruns lower with DEM-LATENCY, unverified outcomes with
   DEM-UNVERIFIED, and other events count for nothing.
 - Events count within the window alone; a copy lowered already stays as it is; an event of another generation
-  or instance lowers nothing; ReportEvent acknowledges with the lowered copy's version.
+  or instance lowers nothing; ReportEvent acknowledges with the lowered copy's version, and a repeat of an
+  event counted lowers nothing.
 - Section 15.5: over generated sequences of events, the copy is lowered at once to the lowest state whose
   threshold holds, and the events never raise it (a property test)."""
 
 import asyncio
 import bisect
+import itertools
 from collections.abc import Callable
 from typing import Any
 
@@ -35,6 +37,7 @@ from u6g_agenthost.grant import GrantRefused, verify_grant
 from u6g_agenthost.service import Events
 
 Event = authority_pb2.RuntimeEvent
+IDS = itertools.count(1)
 FAULT, OVERRUN, BINDING = Event.CONFORMANCE_FAULT, Event.DEADLINE_OVERRUN, Event.BINDING_FAULT
 THRESHOLDS = GRANT.demotion["thresholds"]
 
@@ -50,12 +53,18 @@ def event(
     at = timestamp_pb2.Timestamp()
     at.FromNanoseconds(round((NOW + offset) * 1e9))
     return Event(
-        instance=instance, generation=generation, capability="de", kind=kind, reason_code=reason, at=at
+        instance=instance,
+        generation=generation,
+        capability="de",
+        kind=kind,
+        reason_code=reason,
+        at=at,
+        id=f"evt-{next(IDS)}",
     )
 
 
 def unverified(offset: float) -> Any:
-    return event(Event.TRANSACTION_UNRESOLVED, offset, reason="ACT-UNVERIFIED")
+    return event(Event.TRANSACTION_CLOSED, offset, reason="ACT-UNVERIFIED")
 
 
 def raised() -> tuple[World, Copies, DemotionEngine]:
@@ -225,6 +234,25 @@ def test_report_event_acknowledges_with_the_lowered_copys_version() -> None:
 
     assert asyncio.run(scenario()) == [2, 2, 2, 2, 3]
     assert (spec(w)["state"], spec(w)["cause"]) == ("closedLoopReduced", "DEM-FAULT-RATE")
+
+
+def test_a_repeat_of_an_event_counted_lowers_nothing() -> None:
+    """A runtime sends an event again where its acknowledgement was lost: the repeat counts for nothing, here
+    as the fifth conformance fault, at which the reference agent's grant reduces the authority."""
+    w, copies, _ = raised()
+
+    async def scenario() -> list[int]:
+        server, target = await serve(copies, Events())
+        try:
+            async with grpc.aio.insecure_channel(target) as channel:
+                stub = authority_pb2_grpc.AuthorityServiceStub(channel)
+                sent = [event(FAULT, i) for i in range(4)]
+                return [(await stub.ReportEvent(e, timeout=5)).version for e in [*sent, sent[-1]]]
+        finally:
+            await server.stop(None)
+
+    assert asyncio.run(scenario()) == [2] * 5
+    assert spec(w)["state"] == "closedLoopFull"
 
 
 # Section 15.5

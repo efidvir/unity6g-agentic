@@ -121,4 +121,5 @@ run starts here: the latest reading of the first metric, on the first object in 
 (`docs/design/monitoring-source.md`); the source gateway of the logic (`ReadSource`) and the
 next poll `Collect` may ask for; the publication on the domain's stream layer keyed by object and metric
 through the binding manager (item 1.9); the health emission to the agent host; a global Monitoring System's
-delegations.
+delegations. A source lost goes to the agent host's `ReportEvent` as a binding fault, and the records outside
+the scope as conformance faults (`docs/design/agent-host.md`, The runtimes' events).

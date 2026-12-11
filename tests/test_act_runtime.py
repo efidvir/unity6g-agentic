@@ -64,6 +64,7 @@ from u6g.impl.v1 import semantic_pb2
 from u6g.logic.v1 import logic_pb2
 from u6g.ms import MonitoringRuntime, SourceRecord
 from u6g.runtime import CapabilityPipeline, FaultKind, FaultLog, Inbound, Outcome
+from u6g.runtime.events import EventReporter
 from u6g.runtime.logic import DeadlineExceeded, LogicError
 from u6g.state import StateStore
 
@@ -384,6 +385,7 @@ class Rig:
         *,
         translate: Translate | None = None,
         read_back: ReadBack | None = None,
+        reporter: EventReporter | None = None,
     ) -> None:
         self.config = cfg
         self.store = store
@@ -392,12 +394,13 @@ class Rig:
         self.translate = translate or Translate()
         self.monitor = Monitor(controller)
         self.bindings = Bindings()
-        self.faults = FaultLog()
+        self.faults = FaultLog(listener=reporter.fault if reporter is not None else None)
         self.events: list[ActuationEvent] = []
+        self.reporter = reporter
         self.runtime = ActuatorRuntime(
             cfg,
             faults=self.faults,
-            report=self.events.append,
+            report=self.report,
             store=store,
             adapter=controller,
             logic=self.translate,
@@ -419,6 +422,11 @@ class Rig:
             authority=authority,
             faults=self.faults,
         )
+
+    def report(self, event: ActuationEvent) -> None:
+        self.events.append(event)
+        if self.reporter is not None:
+            self.reporter.situation(event)
 
     @property
     def observing(self) -> bool:
@@ -469,11 +477,18 @@ async def rig(
     translate: Translate | None = None,
     resume: bool = False,
     read_back: ReadBack | None = None,
+    reporter: EventReporter | None = None,
 ) -> AsyncIterator[Rig]:
     store = await StateStore.open(server.url, key_space or prefix())
     authority = Authority(snapshot if snapshot is not None else copy_of())
     made = Rig(
-        config(change), store, controller or Controller(), authority, translate=translate, read_back=read_back
+        config(change),
+        store,
+        controller or Controller(),
+        authority,
+        translate=translate,
+        read_back=read_back,
+        reporter=reporter,
     )
     try:
         if resume:

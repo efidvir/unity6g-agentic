@@ -183,6 +183,8 @@ class RuntimeEvent(_message.Message):
         TARGET_HELD: RuntimeEvent._Kind.ValueType  # 10
         TARGET_RELEASED: RuntimeEvent._Kind.ValueType  # 11
         AUTHORITY_UNKNOWN: RuntimeEvent._Kind.ValueType  # 12
+        TRANSACTION_CLOSED: RuntimeEvent._Kind.ValueType  # 13
+        """a transaction closed, with the reason code of its outcome"""
 
     class Kind(_Kind, metaclass=_KindEnumTypeWrapper): ...
     KIND_UNSPECIFIED: RuntimeEvent.Kind.ValueType  # 0
@@ -198,6 +200,8 @@ class RuntimeEvent(_message.Message):
     TARGET_HELD: RuntimeEvent.Kind.ValueType  # 10
     TARGET_RELEASED: RuntimeEvent.Kind.ValueType  # 11
     AUTHORITY_UNKNOWN: RuntimeEvent.Kind.ValueType  # 12
+    TRANSACTION_CLOSED: RuntimeEvent.Kind.ValueType  # 13
+    """a transaction closed, with the reason code of its outcome"""
 
     INSTANCE_FIELD_NUMBER: _builtins.int
     GENERATION_FIELD_NUMBER: _builtins.int
@@ -207,12 +211,15 @@ class RuntimeEvent(_message.Message):
     AT_FIELD_NUMBER: _builtins.int
     DETAIL_FIELD_NUMBER: _builtins.int
     TRACEPARENT_FIELD_NUMBER: _builtins.int
+    ID_FIELD_NUMBER: _builtins.int
     instance: _builtins.str
     generation: _builtins.int
     capability: _builtins.str
     kind: Global___RuntimeEvent.Kind.ValueType
     reason_code: _builtins.str
     traceparent: _builtins.str
+    id: _builtins.str
+    """the event's identity, unique within its runtime"""
     @_builtins.property
     def at(self) -> _timestamp_pb2.Timestamp: ...
     @_builtins.property
@@ -228,10 +235,11 @@ class RuntimeEvent(_message.Message):
         at: _timestamp_pb2.Timestamp | None = ...,
         detail: _struct_pb2.Struct | None = ...,
         traceparent: _builtins.str = ...,
+        id: _builtins.str = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["at", b"at", "detail", b"detail"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["at", b"at", "capability", b"capability", "detail", b"detail", "generation", b"generation", "instance", b"instance", "kind", b"kind", "reason_code", b"reason_code", "traceparent", b"traceparent"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["at", b"at", "capability", b"capability", "detail", b"detail", "generation", b"generation", "id", b"id", "instance", b"instance", "kind", b"kind", "reason_code", b"reason_code", "traceparent", b"traceparent"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

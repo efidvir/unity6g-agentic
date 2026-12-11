@@ -1,13 +1,17 @@
 """What the runtime records when a message, a call or an output fails its checks.
 
 Each fault is counted against the binding it concerns and kept as an event for the agent host, which decides
-what follows (guide Section 3.9)."""
+what follows (guide Section 3.9): the log hands each fault to its listener as it records it, the process that
+hosts the runtime sending it on ReportEvent (u6g.runtime.events)."""
 
+import re
 import time
 from collections import Counter, deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
+
+REASON_CODE = re.compile(r"^[A-Z]+(-[A-Z0-9]+)+$")
 
 
 class FaultKind(StrEnum):
@@ -63,6 +67,12 @@ class FaultKind(StrEnum):
     """Translate gave no command, or a command outside the operations of the action type or on another
     target; nothing was submitted (specification Section 12.1)."""
 
+    @property
+    def reason_code(self) -> str | None:
+        """The fault's reason code of Annex C where its name is one; None for the names of conformance faults
+        and the runtime's own names."""
+        return self.value if REASON_CODE.match(self.value) else None
+
 
 CONFORMANCE_FAULTS: dict[FaultKind, str] = {
     FaultKind.POST_PLATFORM_FIELD: "platformFieldSet",
@@ -99,18 +109,22 @@ class Fault:
 
 
 class FaultLog:
-    """The faults of one capability runtime: counts by kind and binding, and the latest events in order."""
+    """The faults of one capability runtime: counts by kind and binding, and the latest events in order, each
+    handed to the listener as it is recorded."""
 
-    def __init__(self, keep: int = 1024) -> None:
+    def __init__(self, keep: int = 1024, *, listener: Callable[[Fault], None] | None = None) -> None:
         self._counts: Counter[tuple[FaultKind, str | None]] = Counter()
         self._conformance: Counter[str] = Counter()
         self._events: deque[Fault] = deque(maxlen=keep)
+        self._listener = listener
 
     def record(self, fault: Fault) -> Fault:
         self._counts[(fault.kind, fault.binding)] += 1
         if fault.conformance_kind is not None:
             self._conformance[fault.conformance_kind] += 1
         self._events.append(fault)
+        if self._listener is not None:
+            self._listener(fault)
         return fault
 
     def conformance(self, kind: str) -> int:
