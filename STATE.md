@@ -1179,6 +1179,16 @@
   of none, any address block, a rule without peers or of none, a port without its number, any protocol. make
   check -> pre-commit all hooks passed, mypy strict no issues in 238 source files, pytest 1846 passed and 4
   skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no drift
+- 2026-12-11, branch item-1.10-netpol: make check failed once at the network policy's commit,
+  tests/test_runtime_process.py::test_a_copy_lost_beyond_its_lease_makes_the_process_unready_and_is_reported_on_return
+  receiving READINESS_CHANGED true after the process reported itself stopping: the readiness was looked at again
+  while the reporter drained, and found the process ready. Reproduced in 1 of 6 runs side by side. u6g.process
+  keeps a stopping process not ready whatever a look finds; tests/test_runtime_process.py ->
+  test_a_process_that_stops_stays_not_ready_while_its_events_wait, the agent host out of reach as the process
+  stops so that the reporter drains for the whole grace, which fails 3 of 3 without the fix; the lease's test
+  then passed 16 of 16 runs, eight side by side twice. make check -> pre-commit all hooks passed, mypy strict no
+  issues in 238 source files, pytest 1847 passed and 4 skipped (the two charts' rendering, which needs Helm),
+  cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
