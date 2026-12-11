@@ -14,16 +14,20 @@ the environment and the configuration, refusing them with every problem found, a
 6. the bindings, each input delivered to the pipeline and each output published on its binding.
 
 The site's systems come as ports (Systems): the identity that gives the clients' credentials and serves the
-flow port, the binding layer, and for a Decision Engine the current state of its targets. A Decision Engine
-reaches its fabric on the configuration's fabric address and its approval service on the agent host's.
+flow port, the binding layer, a Monitoring System's source adapters and their credentials, a Decision Engine's
+current state of its targets, an Actuator's controller adapter and its domain's outcome stream. A Decision
+Engine reaches its fabric on the configuration's fabric address and its approval service on the agent host's;
+an Actuator reads back through the Monitoring System the configuration names. A Monitoring System opens its
+sources as it starts and serves VerifyRead on its flow port; an Actuator resumes the transactions its state
+store holds.
 
 The process is ready once its copy is known, the logic answered Describe with the build the descriptor pins,
 and its bindings are open; each change of readiness goes to the agent host as READINESS_CHANGED. stop closes
 the bindings, so that no input arrives and the cycles in flight end, then the flow port, gives the reporter
 the rest of the grace to send what it holds, and closes the rest in the reverse order of the start.
 
-This first part hosts an Analytics Engine or a Decision Engine; the Monitoring System and the Actuator follow
-with the site's settings of their adapters, and the image's entrypoint with the client of the Workload API."""
+The image's entrypoint follows with the client of the Workload API, which gives the identity, and the site's
+settings of the adapters."""
 
 import asyncio
 import contextlib
@@ -39,20 +43,24 @@ import grpc.aio
 import yaml
 from pydantic import ValidationError
 
+from u6g.act import ActuatorRuntime, GrpcReadBack, SouthboundAdapter
+from u6g.act import check_settings as actuation_settings
 from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
 from u6g.binding.v1 import binding_pb2_grpc
 from u6g.de import DecisionRuntime, GrpcApprovals, GrpcFabric, StateSource
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.ms import Credentials, FlowServicer, MonitoringRuntime, SourceAdapter
 from u6g.names import InstanceName
 from u6g.runtime import CapabilityPipeline, Fault, FaultKind, FaultLog, Inbound
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.events import CAPABILITIES, EventReporter, Origin
-from u6g.runtime.gate import GateChecks, GateServicer
+from u6g.runtime.gate import GateServicer
 from u6g.runtime.logic import BuildCheck, LogicClient, LogicError, check_build
 from u6g.runtime.pipeline import Bindings, Cycle
 from u6g.state import StateStore
+from u6g.stream import OutcomeSink
 
 VARIABLES = (
     "U6G_CONFIG",
@@ -68,8 +76,8 @@ VARIABLES = (
 )
 """The pod's environment, every variable the agent host sets (specification Annex B)."""
 LOG_LEVELS = ("debug", "info", "warning", "error")
-HOSTED = ("ae", "de")
-"""The capabilities this part of the process hosts."""
+HOSTED = CAPABILITIES
+"""The capabilities the process hosts."""
 READINESS_S = 1.0
 """How often the process looks at its readiness."""
 
@@ -201,12 +209,46 @@ class Systems:
 
     identity: Identity
     bindings: BindingLayer
+    sources: Mapping[str, SourceAdapter] | None = None
+    """A Monitoring System's source adapters, by the names its configuration gives its sources."""
+    credentials: Credentials | None = None
+    """The read-only credentials of a Monitoring System's sources, from OpenBao."""
     states: StateSource | None = None
     """The current state of the targets, for a Decision Engine."""
     features: FeatureSource | None = None
     """The feature gateway, for an Analytics Engine where it reads features."""
     gateway: ModelGateway | None = None
     """The model and feature gateways' confirmation for the activation gate, for an Analytics Engine."""
+    adapter: SouthboundAdapter | None = None
+    """An Actuator's adapter of its controller binding."""
+    outcomes: OutcomeSink | None = None
+    """An Actuator's domain outcome stream."""
+
+
+def needs(capability: str, config: RuntimeConfig, systems: Systems) -> list[str]:
+    """What the capability needs of its configuration and of the site that it lacks."""
+    problems = []
+    if capability not in HOSTED:
+        problems.append(f"the process hosts {', '.join(HOSTED)}; the {capability} follows")
+    if capability == "ms":
+        declared = [str(s.name) for s in (config.monitoring.sources if config.monitoring is not None else [])]
+        given = set(systems.sources or {})
+        missing = [name for name in declared if name not in given]
+        if config.monitoring is None:
+            problems.append("a Monitoring System needs its monitoring settings: the configuration has none")
+        if missing:
+            problems.append(
+                f"a Monitoring System needs the adapters of its sources {missing}: the site gives none"
+            )
+    if capability == "de" and systems.states is None:
+        problems.append("a Decision Engine needs the current state of its targets: the site gives none")
+    if capability == "de" and config.fabric is None:
+        problems.append("a Decision Engine needs the fabric's address: the configuration names none")
+    if capability == "act" and config.actuation is None:
+        problems.append("an Actuator needs its actuation settings: the configuration has none")
+    if capability == "act" and systems.adapter is None:
+        problems.append("an Actuator needs the adapter of its controller binding: the site gives none")
+    return problems
 
 
 class _Outputs:
@@ -241,13 +283,7 @@ class RuntimeProcess:
         retry: tuple[float, float] = (0.05, 2.0),
         readiness_s: float = READINESS_S,
     ) -> None:
-        problems = []
-        if env.capability not in HOSTED:
-            problems.append(f"the process hosts {', '.join(HOSTED)}; the {env.capability} follows")
-        if env.capability == "de" and systems.states is None:
-            problems.append("a Decision Engine needs the current state of its targets: the site gives none")
-        if env.capability == "de" and config.fabric is None:
-            problems.append("a Decision Engine needs the fabric's address: the configuration names none")
+        problems = needs(env.capability, config, systems)
         if problems:
             raise ProcessRefused(problems)
         self.env = env
@@ -268,7 +304,7 @@ class RuntimeProcess:
         self.authority: AuthorityClient | None = None
         self.logic: LogicClient | None = None
         self.store: StateStore | None = None
-        self.runtime: AnalyticsRuntime | DecisionRuntime | None = None
+        self.runtime: MonitoringRuntime | AnalyticsRuntime | DecisionRuntime | ActuatorRuntime | None = None
         self.pipeline: CapabilityPipeline | None = None
         self.server: grpc.aio.Server | None = None
         self.port: int | None = None
@@ -311,9 +347,9 @@ class RuntimeProcess:
         )
         self._tasks.append(asyncio.ensure_future(self.authority.run()))
         self.logic = LogicClient(env.logic_socket)
-        checks = await self._assemble(self.reporter, self.authority, self.logic)
+        servicer = await self._assemble(self.reporter, self.authority, self.logic)
         self.server = grpc.aio.server()
-        binding_pb2_grpc.add_FlowServiceServicer_to_server(GateServicer(checks), self.server)
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(servicer, self.server)
         self.port = self.systems.identity.serve_port(self.server, f"[::]:{env.port}")
         await self.server.start()
         self._accepting = True
@@ -323,10 +359,57 @@ class RuntimeProcess:
 
     async def _assemble(
         self, reporter: EventReporter, authority: AuthorityClient, logic: LogicClient
-    ) -> GateChecks:
-        """The capability's runtime and pipeline, and the checks of the activation gate it runs."""
+    ) -> GateServicer:
+        """The capability's runtime and pipeline, and the servicer of its flow port."""
         config, systems = self.config, self.systems
         faults = self.faults = FaultLog(listener=reporter.fault)
+        if self.env.capability == "ms":
+            monitoring = MonitoringRuntime(
+                config,
+                logic=logic,
+                bindings=self._outputs,
+                faults=faults,
+                report=reporter.situation,
+                sources=systems.sources,
+                credentials=systems.credentials,
+            )
+            self.runtime = monitoring
+            await monitoring.start()
+            return FlowServicer(monitoring)
+        if self.env.capability == "act":
+            adapter = systems.adapter
+            if adapter is None:
+                raise ProcessRefused(["an Actuator needs the adapter of its controller binding"])
+            self.store = await StateStore.open(str(config.state.url), str(config.state.prefix))
+            reads = self._channel(actuation_settings(config).read_back)
+            actuation = ActuatorRuntime(
+                config,
+                faults=faults,
+                report=reporter.situation,
+                store=self.store,
+                adapter=adapter,
+                logic=logic,
+                authority=authority,
+                bindings=self._outputs,
+                read_back=GrpcReadBack(reads, instance=self.env.instance, generation=self.env.generation),
+                outcomes=systems.outcomes,
+            )
+            self.runtime = actuation
+            self.pipeline = CapabilityPipeline(
+                config,
+                logic,
+                pre_gate=actuation.pre_gate,
+                post_gate=actuation.post_gate,
+                envelope=actuation.envelope,
+                bindings=self._outputs,
+                failure_policy=actuation.failure_policy,
+                authority=authority,
+                faults=faults,
+            )
+            resumed = await actuation.start()
+            if resumed:
+                logger.info("the Actuator resumed the transactions of %s", ", ".join(sorted(resumed)))
+            return GateServicer(actuation.gate_checks())
         if self.env.capability == "ae":
             analytics = AnalyticsRuntime(
                 config,
@@ -347,7 +430,7 @@ class RuntimeProcess:
                 authority=authority,
                 faults=faults,
             )
-            return analytics.gate_checks(logic)
+            return GateServicer(analytics.gate_checks(logic))
         states, fabric = systems.states, config.fabric
         if states is None or fabric is None:
             raise ProcessRefused(
@@ -378,7 +461,7 @@ class RuntimeProcess:
             mediation=decision.mediation,
             faults=faults,
         )
-        return decision.gate_checks(logic)
+        return GateServicer(decision.gate_checks(logic))
 
     async def _deliver(self, inbound: Inbound) -> Cycle | None:
         """One input message through the pipeline; none once the process stops taking inputs."""
@@ -446,6 +529,10 @@ class RuntimeProcess:
         until = asyncio.get_running_loop().time() + grace_s
         self._accepting = False
         await self.systems.bindings.close()
+        if isinstance(self.runtime, MonitoringRuntime):
+            await self.runtime.stop()
+        elif isinstance(self.runtime, ActuatorRuntime):
+            await self.runtime.engine.stop()
         if self.ready:
             self._readiness = _Readiness(False, ("stopping",), self._readiness.changes)
             self._readiness.changes.append(False)

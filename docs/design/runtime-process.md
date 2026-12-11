@@ -3,7 +3,7 @@
 Each capability's runtime container runs one process, the entrypoint of the runtime's image. The agent host
 gives it what it reads: the pod's environment, the runtime configuration at `/etc/u6g/runtime.yaml`, the volume
 of sockets it shares with the logic container, and the node's SPIRE socket (`u6g_agenthost.objects`).
-`u6g.runtime.process` holds what the process does with them; this note says what it starts, in which order,
+`u6g.process` holds what the process does with them; this note says what it starts, in which order,
 what each capability needs beside its configuration, and what is still open.
 
 ## What the pod gives it
@@ -60,10 +60,19 @@ the pod's grace to send what it holds, and closes everything in the reverse orde
 5. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
    `VerifyRead`.
 
-## The first part
+## What is built
 
-`u6g.runtime.process` reads the environment and the configuration with every problem, and starts an Analytics
-Engine or a Decision Engine in the order above with the site's systems as ports (`Systems`): the identity that
-gives its channels and the flow port's credentials, the binding layer, and the Decision Engine's states and
-approvals. The Monitoring System and the Actuator follow with the site's settings of their adapters, and the
-image's entrypoint with the identity's client.
+`u6g.process` reads the environment and the configuration with every problem, and starts any of the four
+capabilities in the order above with the site's systems as ports (`Systems`): the identity that gives its
+channels and the flow port's credentials, the binding layer, a Monitoring System's source adapters and their
+credentials, a Decision Engine's current state of its targets, an Actuator's controller adapter and its
+domain's outcome stream. What a capability needs and lacks refuses the process with every problem. A Monitoring
+System opens its sources as it starts, serves `VerifyRead` beside `GateCheck`, and closes them as it stops; an
+Actuator reads back through the Monitoring System its configuration names, resumes the transactions its state
+store holds, and stops its engine as it stops. The image's entrypoint follows with the identity's client and
+the site's settings of the adapters (the open points 2 and 3).
+
+The tests (`tests/test_runtime_process.py`) run the processes against the agent host's AuthorityService: an
+Analytics Engine's lifecycle and readiness, a copy not held or lost beyond its lease, a logic of another build,
+a Decision Engine's intent through the reference mediator, and a Monitoring System's process with an
+Actuator's, the Actuator verifying its execution through the other's flow port.
