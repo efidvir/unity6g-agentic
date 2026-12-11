@@ -5,4 +5,6 @@ docs/design/evaluation.md).
   KPI.
 - u6g_eval.summary: the outcome summary of a window: the final outcomes by kind, the unverified and the
   unresolved apart, the time from submission to outcome, the fabric's verdicts with the rates of deferrals and
-  of unresolved conflicts, and the runtimes' conformance faults and overruns."""
+  of unresolved conflicts, and the runtimes' conformance faults and overruns.
+- u6g_eval.outcomes: the outcome stream as evaluation reads it: each instance's final outcomes, each
+  transaction once, over the span of the longest window, read from the stream layer."""
