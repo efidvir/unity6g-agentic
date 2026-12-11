@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-10, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-11, Claude (AI agent), for the owner of the framework
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -2653,7 +2653,7 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   reaches the copy; a Hold's spec is fixed once placed, by a validation rule of its definition, so a hold changes
   by its release and another hold; the operator's role watches the Holds. A Hold without its form is refused with
   every problem (source: implementation) [carries out: Section 15.6, Annex A.4's Hold; [FW] 3.10; the owner's
-  word of 2026-12-11 to go on]
+  word of 2026-12-11 to go on; the specification's suggestion sg_ai5fkfqwux adds it to Section 15.6]
 - 2026-12-11 The catalog holds the reason codes of the families DEM- (DEM-DIVERGENCE, DEM-FAULT-RATE,
   DEM-LATENCY, DEM-FAIL-CLOSED, DEM-UNVERIFIED, DEM-LIFECYCLE) and HOLD- (HOLD-RESERVED, HOLD-MANUAL,
   HOLD-DETECTED, HOLD-TARGET) that Annex C lists, each with its meaning and who raises it. A hold's cause takes
@@ -2673,7 +2673,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   an instance or generation not held, FAILED_PRECONDITION and PRE-AUTHORITY-UNKNOWN; an authority that emits no
   decision, FAILED_PRECONDITION and PRE-AUTHORITY-STATE. The recommendations live in the agent host's process,
   a restart dropping those waiting (source: implementation) [carries out: Section 11.7, Annex A's
-  ApprovalService; [FW] 3.4.7; the owner's go-ahead of 2026-12-08 for the runtimes' side]
+  ApprovalService; [FW] 3.4.7; the owner's go-ahead of 2026-12-08 for the runtimes' side; the specification's
+  suggestion sg_buk7p9wccw adds it to Section 11.7]
 - 2026-12-11 The process that hosts a Decision Engine follows the approval service's decisions from its start,
   watching again once a watch ends, and after a failed one after a delay that doubles up to the ceiling of its
   retries; the Decision Engine forgets each recommendation whose validity ended without a decision as it
@@ -2686,7 +2687,7 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   READINESS_CHANGED with DEM-FAIL-CLOSED, and the fabric's loss also as a BINDING_FAULT (binding fabric) once
   each time it stops serving; the demotion engine counts none of them, the copy staying as it is (source:
   implementation) [carries out: Section 15.5's DEM-FAIL-CLOSED, Annex C; the owner's word of 2026-12-11 to go
-  on]
+  on; the specification's suggestion sg_q1c6dvcgbs adds it to Section 15.5's table]
 - 2026-12-11 Evaluation's objective status (u6g_eval.objectives) reads Section 16.4 so: the worst sample of the
   KPI within the agent's scope over the window decides; the at-risk band of a target T is m·|T| wide on the held
   side, T(1 - m) for a positive T; a holdWithin objective holds each bound as its side's hold; minimize and
@@ -2696,7 +2697,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   nearest-rank percentiles 50 and 99; the verdicts per submission, unresolved where the fabric gave none, the
   deferral rate and the unresolved-conflict rate over the submissions, a deny counting among the verdicts as a
   conflict resolved against the agent; and the conformance faults by kind and the overruns (source:
-  implementation) [carries out: Section 16.4; [FW] 9.5; the owner's word of 2026-12-11 to go on]
+  implementation) [carries out: Section 16.4; [FW] 9.5; the owner's word of 2026-12-11 to go on; the
+  specification's suggestions sg_171thwwt6u and sg_68rq803kus add them to Section 16.4]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
