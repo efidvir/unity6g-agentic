@@ -23,6 +23,17 @@ may hold any character, so a separator could appear inside it; the array cannot 
 version, the records of one object and metric keep one partition, and so their order, across a new version of the
 metric. Both forms are recorded as change requests in STATE.md for the specification's publication.
 
+
+## The outcome stream
+
+An Actuator publishes every execution feedback on its outcome bindings and on its domain's outcome stream,
+`u6g.outcomes.<domain>` (Section 14.4), from which the agent host, the mediator and evaluation consume
+(`u6g.stream.OutcomePublisher`, at least once: a record the stream layer does not take within the timeout
+raises). The record's key is the canonical JSON of the producing instance's name, so that one instance's
+outcomes keep one partition and their order; the value and the headers are as above, `u6g-schema` naming the
+contract of the intents the outcomes answer, which the execution envelope does not carry. The activation gate's
+feedback route proves the route with a synthetic outcome (`docs/design/agent-host.md`).
+
 ## The publisher
 
 `ContinuumPublisher(producer, topic, bindings, delivery=...)` is a binding layer of the capability pipeline,

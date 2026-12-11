@@ -439,8 +439,8 @@ time the configuration gives (`timeouts.gateCheck`), and stops at the first that
 | `verification` | the Actuator | `GATE-VERIFICATION` |
 | `rollback` | the Actuator | `GATE-ROLLBACK` |
 | `conflict` | the Decision Engine | `GATE-CONFLICT` |
-| `feedback` | the Actuator | `GATE-FEEDBACK` |
-| `dryRun` | the Monitoring System | `GATE-DRY-RUN` |
+| `feedback` | the Actuator, then the Decision Engine | `GATE-FEEDBACK` |
+| `dryRun` | the Monitoring System, then the Decision Engine | `GATE-DRY-RUN` |
 
 A runtime's check is a call on its flow port, `FlowService.GateCheck` (`proto/u6g/binding/v1/binding.proto`), as
 the owner approved on 2026-12-08. The request names the instance, the generation, the check, the deadline, the
@@ -451,7 +451,10 @@ that gives no answer in time, or cannot be reached, fails the check with its cod
 the address their Services give them, `<resource name>-<capability>.<namespace>.svc:8443` (Annex B.3), over
 mutual TLS with the agent host's files, read at each call (`FlowRuntimes`). The authority check is the agent
 host's own: the copy admitted but not active, its control scope the grant's with no held parameter inside, and
-a ceiling at which the agent may take decisions.
+a ceiling at which the agent may take decisions. The two checks whose messages travel the loop end at the
+Decision Engine, which the runner asks after the runtime that sends them: the Actuator sends the feedback
+route's synthetic outcome and the Decision Engine confirms it came; the Monitoring System starts the dry run's
+cycle and the Decision Engine confirms its outcome came back.
 
 A gate whose checks all pass takes the outcome its ceiling bounds ([FW] 9.3.2): `full` at the closed loop with
 full authority, `restricted` at reduced authority, `advisory`, or `observationOnly` at monitoring only. A failed
@@ -481,12 +484,28 @@ of the gate's trace.
 | `verification` | Actuator | One read-back per verifiable action type on the first object of its class in the control scope: a reading of every metric its predicate names through `VerifyRead`, as evidence of the gate's run, or for a verification by controller query a state that reflects the device and holds every name the predicate reads |
 | `rollback` | Actuator | For each action type that declares a rollback, the state it would restore read: a query of the first object of its class holding every parameter's value; the route `probe()` reports is recorded |
 | `conflict` | Decision Engine | The fabric endpoint's `Health` serving, then a dry-run submission per action type on the first object of its class, at the first value each parameter's bounds permit: a verdict of any kind shows the registration covers the intent; a refusal (`FAB-NOT-REGISTERED` among them), no verdict, a verdict of no kind or one decided with `FAB-UNMAPPED`, `FAB-SCOPE-EXCEEDED` or `FAB-EXPIRED` fails it |
+| `feedback` | Actuator | A synthetic outcome in the gate's trace, rejected with nothing applied and `ACT-GATE`, its identities `txn-gate-`, `cor-gate-` and `int-gate-<run>`, taken by every outcome binding and by the domain's outcome stream |
+| `feedback` | Decision Engine | The synthetic outcome of this run came, with `ACT-GATE` |
+| `dryRun` | Monitoring System | The latest reading of the first metric, on the first object in scope that has one, published as an observation in the gate's trace |
+| `dryRun` | Decision Engine | Every intent its dry run published answered by the Actuator with `ACT-GATE`, the inputs of the gate's trace that came and why a cycle would have been declined among the evidence |
+
+A runtime notes the run it was asked a check in (`GateTrace`): every check of a run carries one trace whose
+identity is the run's, so while the agent's copy is admittedNotActive a message in that trace is the gate's own.
+The Analytics Engine carries the dry run's observation on as any input, its insight in the same trace. The
+Decision Engine keeps an outcome of the gate's trace for the gate alone, out of the logic's feedback, its flags
+and its budgets; an input of the trace runs a cycle of the dry run, the logic called as on any cycle and its
+proposals checked, the runtime's probe intent (the first action type with a target in scope, each parameter at
+its current value, on the gate's evidence) taking their place where they leave none or a declared response would
+decline the cycle; each intent is submitted as a dry run, which the fabric decides without effect and without a
+token, and a permitting verdict publishes it with the verdict and no token. The Actuator takes an intent of the
+trace through the last-mile check, its token and the copy's state aside, then Translate on each target with
+nothing submitted and nothing queued, each target answered rejected with `ACT-GATE`, or with the code of the
+step that failed; every outcome it publishes goes on its outcome bindings and on the domain's outcome stream
+(`u6g.stream.OutcomePublisher`, keyed by instance). Once the copy is active, the gate's trace marks nothing.
 
 The live observation's minimum is the highest the agent's consumers declare, the Analytics Engine's
 `minInputCoverage` and the Decision Engine's, 0 where none does, over the latest two windows, which the agent
-host resolves into the Monitoring System's configuration (`LIVE_WINDOWS`). The feedback route and the correlated
-dry run follow, so a gate on a site now fails at the feedback route, with every check before it run on the
-platform's own evidence, and the agent stays admitted but not active. Where Section 15.4 makes an action type
+host resolves into the Monitoring System's configuration (`LIVE_WINDOWS`). Where Section 15.4 makes an action type
 whose verification cannot be proven unverifiable, or removes it, the verification check fails the gate until
 the agent host can narrow the copy's action space; the adapter offers no submission without effect, so the
 rollback route is read and not exercised (decision log 2026-12-11).
@@ -504,9 +523,13 @@ passing on the latest windows, failing below the minimum, on too few windows and
 waiting for windows to close; `test_fw_9_3_live_observation_passes_only_where_the_latest_windows_meet_the_minimum`
 over generated coverages; the model checks, the Analytics Engine's over loaded and served models and the
 feature set; the conflict check against the reference mediator over gRPC, registered and not, and against
-fabrics that answer otherwise; the Actuator's three checks against the simulated controller; and the gate
-runner against the four runtimes' flow ports over gRPC, every check they run passing and the gate failing at
-the feedback route.
+fabrics that answer otherwise; the Actuator's three checks against the simulated controller; the run a runtime
+notes; the feedback route's synthetic outcome on the binding and the stream and its arrival at the Decision
+Engine; the dry run's start, its cycle mediated as dry runs with the probe where the cycle leaves none, and its
+intent checked and translated with nothing submitted;
+`test_fw_9_3_the_dry_run_reaches_no_controller_and_passes_only_a_whole_intent` over generated intents; and the
+gate runner against the four runtimes' flow ports over gRPC with their bindings wired in the process, every
+check passing under one trace, nothing reaching the controller and the gate taking its ceiling's outcome.
 
 ## Requests from the bus (Sections 14.1, 17.6 and 19)
 
@@ -750,6 +773,5 @@ and DMO sides of the ports, and the agents' topics' access rules on the bus; the
 its container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
 policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
 rest of item 1.10: the holds' resources and their reach across the instances, the runtimes' events sent on
-ReportEvent by the process that hosts a runtime, the approval service, the feedback route and the correlated dry
-run on the runtimes' side, the copy's action space narrowed where a verification cannot be proven, and the gate
-run again when its cause changes.
+ReportEvent by the process that hosts a runtime, the approval service, the copy's action space narrowed where a
+verification cannot be proven, and the gate run again when its cause changes.

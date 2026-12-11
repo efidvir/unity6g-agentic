@@ -20,7 +20,13 @@ a request without its deadline, its gate or its trace context is refused as malf
 check the runtime does not run answers UNIMPLEMENTED, which the gate runner records as the check failed.
 
 Each check is a span u6g.gate of the gate's trace, which the request's traceparent names; the gate's identity,
-trc-<32 hex>, names its evidence."""
+trc-<32 hex>, names its evidence.
+
+The gate's trace also marks its own messages (GateTrace): the runner gives every check of a run one trace,
+whose identity is the run's, so a runtime notes the run it was asked a check in, and while the agent's copy is
+admittedNotActive a message in that trace is the gate's: the feedback route's synthetic outcome, or a cycle of
+the correlated dry run, which the runtimes carry through without effect and count in no budget, flag or
+statistic."""
 
 import asyncio
 import json
@@ -58,6 +64,9 @@ CHECKS: dict[str, str] = {
 host's own."""
 
 GATE_ID = re.compile(r"^trc-[0-9a-f]{32}$")
+GATE_OUTCOME = "ACT-GATE"
+"""The reason code of an outcome of the gate: the feedback route's synthetic outcome, or the correlated dry
+run's intent after the last-mile check and Translate, with nothing submitted."""
 
 
 @dataclass(frozen=True)
@@ -101,6 +110,35 @@ class Refused(Exception):
         self.message = message
 
 
+def trace_id_of(traceparent: object) -> str | None:
+    """The trace identity of a W3C traceparent, 32 hex; None for anything else."""
+    context = span_context(traceparent) if isinstance(traceparent, str) else None
+    return f"{context.trace_id:032x}" if context is not None else None
+
+
+class GateTrace:
+    """The latest run of the activation gate a runtime was asked a check in, and its trace: a message in that
+    trace is the gate's own while the agent's copy is admittedNotActive."""
+
+    def __init__(self) -> None:
+        self.gate: str | None = None
+        self.trace_id: str | None = None
+
+    def note(self, ask: Ask) -> None:
+        self.gate = ask.gate
+        self.trace_id = trace_id_of(ask.traceparent)
+
+    @property
+    def run(self) -> str | None:
+        """The run's 32 hex, which names the gate's synthetic messages."""
+        return self.gate.removeprefix("trc-") if self.gate is not None else None
+
+    def holds(self, traceparent: object) -> bool:
+        """Whether a message's trace context lies in the gate's trace."""
+        found = trace_id_of(traceparent)
+        return found is not None and found == self.trace_id
+
+
 def margin_of(deadline_s: float) -> float:
     """The part of a deadline kept for the answer: a tenth, at most one second."""
     return min(1.0, deadline_s / 10)
@@ -125,6 +163,7 @@ class GateChecks:
         *,
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
         telemetry: Telemetry | None = None,
+        trace: GateTrace | None = None,
     ) -> None:
         unknown = sorted(set(checks) - set(CHECKS))
         if unknown:
@@ -135,6 +174,7 @@ class GateChecks:
         self.checks = dict(checks)
         self._wall = wall
         self.telemetry = telemetry or Telemetry(capability, instance, generation)
+        self.trace = trace or GateTrace()
 
     def ask(self, request: binding_pb2.GateCheckRequest) -> Ask:
         """The check a request asks for, or Refused with why the runtime does not run it."""
@@ -154,13 +194,15 @@ class GateChecks:
             problems.append(f"the trace context {request.traceparent!r} is no W3C traceparent")
         if problems:
             raise Refused(grpc.StatusCode.INVALID_ARGUMENT, "ING-SCHEMA", "; ".join(problems))
+        found = Ask(request.check, deadline_s, request.gate, request.traceparent)
+        self.trace.note(found)
         if request.check not in CHECKS:
             message = f"{request.check!r} is no check of the activation gate"
             raise Refused(grpc.StatusCode.UNIMPLEMENTED, None, message)
         if request.check not in self.checks:
             message = f"the runtime of {self.capability} runs no check {request.check} of the activation gate"
             raise Refused(grpc.StatusCode.UNIMPLEMENTED, None, message)
-        return Ask(request.check, deadline_s, request.gate, request.traceparent)
+        return found
 
     async def run(self, ask: Ask) -> binding_pb2.GateCheckResponse:
         """Runs one check: its answer, or a failure where it ends without one by the deadline or raises."""
@@ -266,11 +308,13 @@ async def model_check(
 __all__ = [
     "CHECKS",
     "DOMAIN",
+    "GATE_OUTCOME",
     "Ask",
     "Check",
     "Found",
     "GateChecks",
     "GateServicer",
+    "GateTrace",
     "ModelMismatches",
     "Refused",
     "described",
@@ -278,4 +322,5 @@ __all__ = [
     "margin_of",
     "model_check",
     "refuse",
+    "trace_id_of",
 ]

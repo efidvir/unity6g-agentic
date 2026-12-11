@@ -50,6 +50,7 @@ from u6g.names import CATALOG_SCHEME
 from u6g.runtime.actions import Parameter
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
+from u6g.runtime.gate import GATE_OUTCOME
 from u6g.runtime.logic import DeadlineExceeded, Logic, LogicError
 from u6g.runtime.pipeline import parameters_struct
 from u6g.state import StateStore, StoreUnavailable
@@ -515,6 +516,33 @@ class TransactionEngine:
         if rollback:
             raise _Hold(f"the rollback cannot be translated: {problem}")
         raise _Close(Outcome.REJECTED, "ACT-UNMAPPED", problem or "")
+
+    async def translate_only(
+        self, intent: Mapping[str, Any], target: str, action: ActAction
+    ) -> tuple[str, str]:
+        """Translate on one target with nothing submitted, for the activation gate's correlated dry run: the
+        controller's version against the accepted range, the target's state, and the commands checked against
+        the action type's operations and the target. The reason code and what was found: ACT-GATE where every
+        step passed; nothing is recorded in the state store."""
+        txn = Txn(new_transaction(), target, dict(intent), {}, action)
+        try:
+            async with asyncio.timeout(self.settings.unresolved_after_s):
+                version = await self._adapter.version()
+            if not self.settings.versions.accepts(version.version):
+                detail = f"version {version.version}, the descriptor accepts {self.settings.versions}"
+                return "ACT-BINDING-VERSION", detail
+            async with asyncio.timeout(self.settings.unresolved_after_s):
+                answer = await self._adapter.query([target])
+            state = answer.states.get(target)
+            attributes = dict(state.attributes) if state is not None else {}
+            commands = await self._translate(txn, action, txn.parameters, attributes, version.version)
+        except TimeoutError:
+            return "ACT-TIMEOUT", "the controller did not answer within the actuation timeout"
+        except BindingFault as fault:
+            return _reason(fault.reason, "ACT-REJECTED"), fault.detail
+        except _Close as close:
+            return close.reason, close.detail
+        return GATE_OUTCOME, f"{len(commands)} commands translated, none submitted"
 
     async def _submit(self, txn: Txn) -> Step:
         commands = [Command.from_json(c) for c in json.loads(txn.record["commands"])]

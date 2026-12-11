@@ -14,10 +14,17 @@ what each runtime runs when the gate runner asks on its flow port, FlowService.G
   and a dry run per action type, which fails where the agent is not registered.
 - The Actuator: the controller, the verification path and the rollback, against a simulated controller and
   Monitoring System.
-- Over gRPC, the agent host's gate runner against the four runtimes' flow ports: the checks this work runs
-  pass, and the gate stops at the first check the runtimes do not run yet."""
+- The gate's messages: the run a runtime notes from its checks; the feedback route's synthetic outcome on the
+  outcome binding and the outcome stream, and its arrival at the Decision Engine; the correlated dry run, its
+  start at the Monitoring System, its cycle at the Decision Engine mediated as dry runs, with the probe intent
+  where the cycle leaves none, and its intent checked and translated by the Actuator with nothing submitted;
+  [FW] 9.3 over generated dry runs' intents, no submission and no queue whatever comes (a property test).
+- Over gRPC, the agent host's gate runner against the four runtimes' flow ports, their bindings wired in the
+  process: every check passes under one trace, nothing reaches the controller, and the gate takes its
+  ceiling's outcome."""
 
 import asyncio
+import copy
 import json
 import time
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
@@ -29,18 +36,24 @@ import grpc
 import grpc.aio
 import pytest
 from google.protobuf import json_format
-from hypothesis import given, settings
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from redis_server import Server, running
-from test_act_runtime import Controller, Monitor
+from test_act_runtime import KEYS as ACT_KEYS
+from test_act_runtime import POWER, PROFILE, Controller, Monitor, Translate, now, translation
 from test_act_runtime import config as act_config
 from test_act_runtime import copy_of as act_copy
+from test_act_runtime import intent as signed_intent
+from test_ae_runtime import Logic as AeLogic
 from test_ae_runtime import config as ae_config
 from test_de_runtime import Authority as DeAuthority
 from test_de_runtime import Clock as DeClock
 from test_de_runtime import Engine as DeEngine
+from test_de_runtime import Logic as DeLogic
 from test_de_runtime import copy_of as de_copy
 from test_de_runtime import endpoint
+from test_de_runtime import insight as de_insight
+from test_de_runtime import outcome as de_outcome
 from test_gate import NAME, gated
 from test_ms_runtime import ERRORED, LINKS, T0, Rig
 from test_ms_runtime import config as ms_config
@@ -51,17 +64,18 @@ from u6g.ae import AnalyticsRuntime
 from u6g.authority import AuthorityView
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.common.v1 import common_pb2
-from u6g.contracts import Intent
+from u6g.contracts import ExecutionFeedback, Intent
 from u6g.de import FabricRefused, FabricUnavailable
 from u6g.errors import reason_of
 from u6g.fabric.v1 import fabric_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2
 from u6g.ms import MonitoringRuntime
-from u6g.runtime import FaultKind, FaultLog, canonical_digest
-from u6g.runtime.gate import CHECKS, Ask, Found, GateChecks, GateServicer, Refused
+from u6g.runtime import CapabilityPipeline, FaultKind, FaultLog, Inbound, canonical_digest
+from u6g.runtime.gate import CHECKS, Ask, Found, GateChecks, GateServicer, Refused, trace_id_of
 from u6g.runtime.logic import LogicError
 from u6g.state import StateStore
+from u6g.stream import StreamUnavailable
 from u6g_agenthost.gate import FlowRuntimes, GateRunner
 
 GATE = "trc-" + "a1" * 16
@@ -681,12 +695,42 @@ class ActAuthority:
         return AuthorityView(snapshot=self.copy)
 
 
+class Taken:
+    """Bindings that take every document, or refuse those of the bindings named."""
+
+    def __init__(self, refusing: Sequence[str] = ()) -> None:
+        self.refusing = set(refusing)
+        self.published: list[tuple[str, Mapping[str, Any]]] = []
+
+    async def publish(self, binding: str, document: Mapping[str, Any]) -> None:
+        if binding in self.refusing:
+            raise ConnectionError(f"{binding} takes nothing")
+        self.published.append((binding, document))
+
+
+class Stream:
+    """The domain's outcome stream as an Actuator reaches it; down, it takes nothing."""
+
+    topic = "u6g.outcomes.tx-1"
+
+    def __init__(self, down: bool = False) -> None:
+        self.down = down
+        self.records: list[Mapping[str, Any]] = []
+
+    async def publish(self, document: Mapping[str, Any]) -> None:
+        if self.down:
+            raise StreamUnavailable(f"{self.topic}: the stream layer is down")
+        self.records.append(document)
+
+
 def actuator(
     controller: Controller | None = None,
     *,
     change: Callable[[dict[str, Any]], object] | None = None,
     monitor: Monitor | None = None,
     snapshot: Any = GATED_ACT,
+    bindings: Taken | None = None,
+    outcomes: Stream | None = None,
 ) -> ActuatorChecks:
     cfg = act_config(change)
     controller = controller or Controller()
@@ -698,6 +742,9 @@ def actuator(
         authority=ActAuthority(snapshot),
         logic=Described(build(cfg)),
         faults=FaultLog(),
+        bindings=bindings or Taken(),
+        outcomes=outcomes,
+        wall=now,
     )
 
 
@@ -829,44 +876,439 @@ class _Bindings:
         raise AssertionError("an Actuator under the gate publishes nothing")
 
 
-# Over gRPC: the agent host's gate runner against the four runtimes' flow ports
+# The gate's messages: the run a runtime notes, the feedback route and the correlated dry run
+
+RUN = GATE.removeprefix("trc-")
+ELSEWHERE = f"00-{'c3' * 16}-{'b2' * 8}-01"
+"""The trace context of a message outside the gate's run."""
 
 
-def test_the_gate_runner_reaches_the_four_runtimes_and_stops_at_the_first_check_they_do_not_run(
+def test_a_runtime_notes_the_run_it_was_asked_a_check_in() -> None:
+    gate = shared()
+    assert not gate.trace.holds(TRACE)
+    with pytest.raises(Refused):
+        gate.ask(request("model", instance="tx-1/example.link-capacity/i-0007"))
+    assert gate.trace.gate is None, "a refused request notes nothing"
+    gate.ask(request("model"))
+    assert gate.trace.holds(TRACE) and gate.trace.run == RUN and not gate.trace.holds(ELSEWHERE)
+    gate.ask(request("model", gate="trc-" + "c3" * 16, traceparent=ELSEWHERE))
+    assert gate.trace.holds(ELSEWHERE) and not gate.trace.holds(TRACE), "a new run replaces the last"
+    assert not gate.trace.holds("00-nonsense") and not gate.trace.holds(None)
+
+
+def test_the_feedback_route_puts_a_synthetic_outcome_on_the_binding_and_the_stream() -> None:
+    bindings, stream = Taken(), Stream()
+    found = asyncio.run(actuator(bindings=bindings, outcomes=stream).feedback(asked("feedback")))
+    assert found.passed and found.evidence == {
+        "outcome": f"txn-gate-{RUN}",
+        "bindings": ["b-0042-act-de"],
+        "stream": "u6g.outcomes.tx-1",
+    }
+    ((binding, document),) = bindings.published
+    assert binding == "b-0042-act-de" and stream.records == [document]
+    feedback = ExecutionFeedback.model_validate(document)
+    envelope = feedback.envelope
+    assert (envelope.intent, envelope.correlation, envelope.traceparent) == (
+        f"int-gate-{RUN}",
+        f"cor-gate-{RUN}",
+        TRACE,
+    )
+    assert (feedback.outcome, feedback.reason_code, feedback.final) == ("rejected", "ACT-GATE", True)
+    for taken, outcomes, problem in (
+        (Taken(), None, "no outcome stream"),
+        (Taken(), Stream(down=True), "the stream layer is down"),
+        (Taken(["b-0042-act-de"]), Stream(), "b-0042-act-de takes nothing"),
+    ):
+        found = asyncio.run(actuator(bindings=taken, outcomes=outcomes).feedback(asked("feedback")))
+        assert not found.passed and problem in " ".join(found.evidence["problems"]), found.evidence
+
+
+async def act_intent(
+    *,
+    kind: str = "allow",
+    trace: str = TRACE,
+    target: str = "link-0041",
+    power: int | None = None,
+) -> dict[str, Any]:
+    """An intent of the correlated dry run as the Decision Engine publishes it: a dry run's verdict, with no
+    token, in the trace given."""
+    parameters = {"powerDbm": power} if power is not None else None
+    doc = await signed_intent(target, action=POWER if power is not None else PROFILE, parameters=parameters)
+    envelope = doc["envelope"]
+    envelope["verdict"] = {"kind": kind, "ref": envelope["verdict"]["ref"]}
+    envelope["traceparent"] = trace
+    return doc
+
+
+class Actuator:
+    """An Actuator in its pipeline against a real state store, its run of the gate noted."""
+
+    def __init__(
+        self,
+        store: StateStore,
+        *,
+        controller: Controller | None = None,
+        snapshot: Any = GATED_ACT,
+        translate: Translate | None = None,
+    ) -> None:
+        cfg = act_config()
+        self.controller = controller or Controller()
+        self.translate = translate or Built(cfg)
+        self.bindings = Taken()
+        self.stream = Stream()
+        self.faults = FaultLog()
+        authority = ActAuthority(snapshot)
+        self.runtime = ActuatorRuntime(
+            cfg,
+            faults=self.faults,
+            report=lambda e: None,
+            store=store,
+            adapter=self.controller,
+            logic=self.translate,
+            authority=authority,
+            bindings=self.bindings,
+            read_back=Monitor(self.controller),
+            keys=ACT_KEYS,
+            outcomes=self.stream,
+        )
+        self.pipeline = CapabilityPipeline(
+            cfg,
+            self.translate,
+            pre_gate=self.runtime.pre_gate,
+            post_gate=self.runtime.post_gate,
+            envelope=self.runtime.envelope,
+            bindings=self.bindings,
+            failure_policy=self.runtime.failure_policy,
+            authority=authority,
+        )
+        self.runtime.gate_checks().ask(request("model"))
+
+    async def answers(self, doc: Mapping[str, Any]) -> list[str]:
+        """The reason codes of the feedback the intent receives."""
+        before = len(self.bindings.published)
+        await self.pipeline.on_input(Inbound("b-0042-de-act", doc))
+        return [str(d["reasonCode"]) for _, d in self.bindings.published[before:]]
+
+
+def unmapped(request_: logic_pb2.TranslateRequest) -> logic_pb2.TranslateResponse:
+    return translation(request_, operation="device.reboot")
+
+
+def test_the_dry_runs_intent_is_checked_and_translated_with_nothing_submitted(server: Server) -> None:
+    async def work(store: StateStore) -> dict[str, Any]:
+        found: dict[str, Any] = {}
+        a = Actuator(store)
+        found["gate"] = await a.answers(await act_intent())
+        found["translated"] = len(a.translate.requests)
+        found["submitted"] = a.controller.submissions
+        found["queued"] = sorted(await store.txq_targets())
+        found["stream"] = [d["reasonCode"] for d in a.stream.records]
+        found["version"] = await Actuator(store, controller=Controller("8.1.0")).answers(await act_intent())
+        odd = Built(act_config())
+        odd.answer = unmapped
+        found["unmapped"] = await Actuator(store, translate=odd).answers(await act_intent())
+        found["outside"] = await Actuator(store).answers(await act_intent(target="link-0099"))
+        found["denied"] = await Actuator(store).answers(await act_intent(kind="deny"))
+        elsewhere = await signed_intent()
+        elsewhere["envelope"]["traceparent"] = ELSEWHERE
+        found["elsewhere"] = await Actuator(store).answers(elsewhere)
+        active = Actuator(store, snapshot=act_copy(common_pb2.CLOSED_LOOP_FULL))
+        found["active"] = await active.answers(await act_intent())
+        found["active submitted"] = active.controller.submissions
+        return found
+
+    found = with_store(server, work)
+    assert found["gate"] == ["ACT-GATE"] and found["translated"] == 1 and found["stream"] == ["ACT-GATE"]
+    assert found["submitted"] == [] and found["queued"] == [], "nothing submitted, nothing queued"
+    assert found["version"] == ["ACT-BINDING-VERSION"] and found["unmapped"] == ["ACT-UNMAPPED"]
+    assert found["outside"] == ["ACT-LAST-MILE"] and found["denied"] == ["ACT-LAST-MILE"]
+    assert found["elsewhere"] == ["PRE-AUTHORITY-STATE"], "outside the gate's trace the copy's state refuses"
+    assert found["active"] == ["ACT-LAST-MILE"] and found["active submitted"] == [], (
+        "an active copy wants tokens"
+    )
+
+
+@pytest.mark.property
+@given(
+    kind=st.sampled_from(["allow", "modify", "deny", "defer"]),
+    target=st.sampled_from(["link-0041", "link-0043", "link-0099"]),
+    power=st.integers(0, 30),
+)
+@settings(max_examples=40, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
+def test_fw_9_3_the_dry_run_reaches_no_controller_and_passes_only_a_whole_intent(
+    server: Server, kind: str, target: str, power: int
+) -> None:
+    """[FW] 9.3: the gate proves the agent without effect; an Actuator under the gate submits nothing to its
+    controller and queues nothing, whatever the dry run's intent, and answers ACT-GATE exactly where the
+    intent has a permitting verdict and lies within the action space and the control scope."""
+
+    async def work(store: StateStore) -> tuple[list[str], int, list[str]]:
+        a = Actuator(store)
+        answers = await a.answers(await act_intent(kind=kind, target=target, power=power))
+        return answers, len(a.controller.submissions), sorted(await store.txq_targets())
+
+    answers, submitted, queued = with_store(server, work)
+    whole = kind in ("allow", "modify") and target in ("link-0041", "link-0043") and 5 <= power <= 24
+    assert answers == ["ACT-GATE" if whole else "ACT-LAST-MILE"]
+    assert submitted == 0 and queued == []
+
+
+def gate_insight(*, trace: str = TRACE, **change: Any) -> dict[str, Any]:
+    doc = de_insight(**change)
+    doc["envelope"]["traceparent"] = trace
+    return doc
+
+
+def gate_outcome(intent: str, code: str = "ACT-GATE", *, trace: str = TRACE) -> dict[str, Any]:
+    doc = de_outcome(intent)
+    doc["envelope"].update(traceparent=trace, correlation=f"cor-{RUN[:12]}")
+    doc.update(outcome="rejected", final=True, reasonCode=code)
+    return doc
+
+
+def allow() -> fabric_pb2.Verdict:
+    return fabric_pb2.Verdict(
+        kind=fabric_pb2.Verdict.ALLOW, verdict_id="vrd-dry0", reason_code="FAB-NO-CONFLICT"
+    )
+
+
+def deciding(store: StateStore, fabric: FakeFabric, logic: DeLogic | None = None) -> DeEngine:
+    engine = DeEngine(store, fabric=fabric, authority=DeAuthority(GATED_DE), logic=logic)
+    engine.runtime.gate_checks(Described()).ask(request("model"))
+    return engine
+
+
+def test_the_dry_runs_cycle_mediates_without_effect_and_ends_with_the_actuators_answer(
     server: Server,
 ) -> None:
+    async def work(store: StateStore) -> tuple[Any, ...]:
+        fabric = FakeFabric(answer=allow())
+        engine = deciding(store, fabric)
+        await engine.feed(gate_insight())
+        (published,) = engine.intents()
+        early = await engine.runtime.dry_run_returned(asked("dryRun", 0.3))
+        await engine.feed(gate_outcome(published["envelope"]["id"]), binding="b-0042-act-de")
+        found = await engine.runtime.dry_run_returned(asked("dryRun"))
+        return fabric, engine, published, early, found
+
+    fabric, engine, published, early, found = with_store(server, work)
+    (submission,) = fabric.submitted
+    assert submission.dry_run, "the fabric decides the dry run without effect and without a token"
+    envelope = published["envelope"]
+    assert envelope["verdict"] == {"kind": "allow", "ref": "vrd-dry0"} and envelope["correlation"].startswith(
+        "cor-"
+    )
+    assert trace_id_of(envelope["traceparent"]) == RUN and len(engine.logic.requests) == 1
+    assert not early.passed and early.evidence["problems"] == [f"no outcome of {envelope['id']} came back"]
+    assert found.passed and found.evidence["declined"] == [], found.evidence
+    assert found.evidence["intents"][envelope["id"]]["answer"]["reasonCode"] == "ACT-GATE"
+    assert engine.runtime.flagged == frozenset(), "the gate's outcome flags no objective"
+
+
+def test_the_dry_run_forms_its_probe_where_the_cycle_leaves_no_intent(server: Server) -> None:
+    async def work(store: StateStore) -> tuple[Found, Found, int]:
+        silent = deciding(store, FakeFabric(answer=allow()), DeLogic(lambda r: []))
+        await silent.feed(gate_insight())
+        (probe,) = silent.intents()
+        await silent.feed(gate_outcome(probe["envelope"]["id"]), binding="b-0042-act-de")
+        quiet = await silent.runtime.dry_run_returned(asked("dryRun"))
+        unsure = deciding(store, FakeFabric(answer=allow()))
+        await unsure.feed(gate_insight(confidence=0.3))
+        (formed,) = unsure.intents()
+        await unsure.feed(gate_outcome(formed["envelope"]["id"]), binding="b-0042-act-de")
+        declined = await unsure.runtime.dry_run_returned(asked("dryRun"))
+        return quiet, declined, len(unsure.logic.requests)
+
+    quiet, declined, called = with_store(server, work)
+    assert quiet.passed and quiet.evidence["declined"] == ["the logic's proposals left no intent"]
+    assert declined.passed and declined.evidence["declined"][0].startswith("lowConfidence")
+    assert called == 0, "a declined cycle calls no logic; the probe carries the chain"
+
+
+def test_the_dry_run_fails_where_the_fabric_permits_nothing_or_no_input_comes(server: Server) -> None:
+    async def work(store: StateStore) -> tuple[Found, Found, Found, list[str], Found]:
+        denied = deciding(store, FakeFabric())
+        await denied.feed(gate_insight())
+        refused = await denied.runtime.dry_run_returned(asked("dryRun", 0.3))
+        idle = await deciding(store, FakeFabric()).runtime.dry_run_returned(asked("dryRun", 0.3))
+        failing = deciding(store, FakeFabric(answer=allow()))
+        await failing.feed(gate_insight())
+        (formed,) = failing.intents()
+        await failing.feed(gate_outcome(formed["envelope"]["id"], "ACT-UNMAPPED"), binding="b-0042-act-de")
+        unmapped_ = await failing.runtime.dry_run_returned(asked("dryRun", 0.3))
+        outside = deciding(store, FakeFabric(answer=allow()))
+        await outside.feed(gate_insight(trace=ELSEWHERE))
+        stale = deciding(store, FakeFabric(answer=allow()))
+        await stale.feed(gate_insight(age=30.0))
+        old = await stale.runtime.dry_run_returned(asked("dryRun", 0.3))
+        return refused, idle, unmapped_, [e.reason_code for e in outside.events], old
+
+    refused, idle, unmapped_, codes, old = with_store(server, work)
+    assert not refused.passed and refused.evidence["problems"] == ["the dry run published no intent"]
+    assert [i["verdict"] for i in refused.evidence["intents"].values()] == ["deny"]
+    assert not idle.passed and idle.evidence["problems"] == [
+        "no input of the gate's trace reached the Decision Engine"
+    ]
+    assert not unmapped_.passed and unmapped_.evidence["problems"][0].endswith(
+        "the Actuator answered ACT-UNMAPPED"
+    )
+    assert codes == ["PRE-AUTHORITY-STATE"], "outside the gate's trace the copy's state refuses"
+    assert not old.passed and old.evidence["declined"][-1].startswith("no probe intent: no evidence supplied")
+    assert old.evidence["problems"] == ["the dry run published no intent"], "a stale input carries no probe"
+
+
+def test_the_gates_trace_marks_no_cycle_once_the_copy_is_active(server: Server) -> None:
+    async def work(store: StateStore) -> tuple[FakeFabric, DeEngine]:
+        fabric = FakeFabric(answer=allow())
+        engine = DeEngine(store, fabric=fabric, authority=DeAuthority(de_copy(common_pb2.CLOSED_LOOP_FULL)))
+        engine.runtime.gate_checks(Described()).ask(request("model"))
+        await engine.feed(gate_insight())
+        return fabric, engine
+
+    fabric, engine = with_store(server, work)
+    (submission,) = fabric.submitted
+    assert not submission.dry_run, "an active agent's intent is mediated as any intent"
+    assert engine.intents() == [], "a verdict without a token publishes nothing outside the dry run"
+
+
+def test_the_feedback_route_ends_when_the_synthetic_outcome_came(server: Server) -> None:
+    async def work(store: StateStore) -> tuple[Found, Found, Found]:
+        engine = deciding(store, FakeFabric())
+        early = await engine.runtime.feedback_came(asked("feedback", 0.3))
+        await engine.feed(gate_outcome(f"int-gate-{RUN}"), binding="b-0042-act-de")
+        came = await engine.runtime.feedback_came(asked("feedback"))
+        other = deciding(store, FakeFabric())
+        await other.feed(gate_outcome(f"int-gate-{RUN}", "ACT-REJECTED"), binding="b-0042-act-de")
+        return early, came, await other.runtime.feedback_came(asked("feedback"))
+
+    early, came, rejected = with_store(server, work)
+    assert (
+        not early.passed
+        and early.evidence["problem"] == f"no synthetic outcome of int-gate-{RUN} reached the Decision Engine"
+    )
+    assert came.passed and came.evidence["reasonCode"] == "ACT-GATE"
+    assert (
+        not rejected.passed and rejected.evidence["problem"] == "the synthetic outcome came with ACT-REJECTED"
+    )
+
+
+def test_the_dry_run_starts_with_the_latest_reading_in_the_gates_trace() -> None:
+    async def scenario() -> tuple[Found, Found, Mapping[str, Any]]:
+        rig = Rig()
+        await observe(rig, 2)
+        started = await rig.runtime.dry_run(asked("dryRun"))
+        observation = rig.observations()[-1]
+        return started, await Rig().runtime.dry_run(asked("dryRun")), observation
+
+    started, empty, observation = asyncio.run(scenario())
+    assert started.passed and (started.evidence["object"], started.evidence["metric"]) == ("link-0041", "rsl")
+    assert observation["envelope"]["id"] == started.evidence["observation"]
+    assert trace_id_of(observation["envelope"]["traceparent"]) == RUN and observation["aggregation"] == "last"
+    assert (
+        not empty.passed and empty.evidence["problem"] == "no reading of a metric in scope starts the cycle"
+    )
+
+
+# Over gRPC: the agent host's gate runner against the four runtimes' flow ports, the loop wired in the process
+
+
+class Loop:
+    """The bindings of the four capabilities in the process: a document published on a binding goes to the
+    pipeline that consumes it, as a task of its own, and every publication is kept."""
+
+    def __init__(self) -> None:
+        self.routes: dict[str, CapabilityPipeline] = {}
+        self.published: list[tuple[str, Mapping[str, Any]]] = []
+        self.tasks: set[asyncio.Task[Any]] = set()
+
+    async def publish(self, binding: str, document: Mapping[str, Any]) -> None:
+        self.published.append((binding, document))
+        consumer = self.routes.get(binding)
+        if consumer is not None:
+            inbound = Inbound(binding, copy.deepcopy(dict(document)))
+            task = asyncio.get_running_loop().create_task(consumer.on_input(inbound))
+            self.tasks.add(task)
+            task.add_done_callback(self.tasks.discard)
+
+
+class Built(Translate):
+    """The Actuator's Translate whose Describe reports the build the descriptor pins."""
+
+    def __init__(self, config: RuntimeConfig) -> None:
+        super().__init__()
+        self.config = config
+
+    async def describe(self, deadline: float) -> logic_pb2.DescribeResponse:
+        return build(self.config)
+
+
+def test_the_gate_runner_passes_an_agent_whose_four_runtimes_run_every_check(server: Server) -> None:
     """The reference agent realized against the stand-ins, its gate run by the agent host's gate runner over
     gRPC against a Monitoring System, an Analytics Engine, a Decision Engine with the reference mediator and
-    an Actuator with its simulated controller: every check the runtimes run passes, and the gate fails at
-    the feedback route, which no runtime runs yet, leaving the agent admitted but not active."""
+    an Actuator with its simulated controller, their bindings wired in the process: every check passes, the
+    feedback route's synthetic outcome and the correlated dry run's cycle reach the Decision Engine under the
+    gate's trace, the controller receives no submission, and the gate takes its ceiling's outcome."""
     w, copies, _, _ = gated()
 
-    async def work(store: StateStore) -> dict[str, Any]:
+    async def work(store: StateStore) -> tuple[dict[str, Any], Loop, Controller, Stream, Any]:
+        loop = Loop()
         rig = Rig()
-        await observe(rig, 12)
+        await observe(rig, 13, close=False)
         ms_cfg = ms_config()
         setattr(rig.logic, "describe", Described(build(ms_cfg)).describe)  # noqa: B010 - the rig's logic
+        setattr(rig.bindings, "publish", loop.publish)  # noqa: B010 - the loop takes the rig's observations
+        at = rig.clock
         ae_cfg = ae_config()
-        analytics = AnalyticsRuntime(ae_cfg, faults=FaultLog(), report=lambda e: None, gateway=SERVING)
+        analytics = AnalyticsRuntime(
+            ae_cfg, faults=FaultLog(), report=lambda e: None, gateway=SERVING, wall=at
+        )
+        loop.routes["b-0042-ms-ae"] = CapabilityPipeline(
+            ae_cfg,
+            AeLogic(),
+            pre_gate=analytics.pre_gate,
+            post_gate=analytics.post_gate,
+            envelope=analytics.envelope,
+            bindings=loop,
+            failure_policy=analytics.failure_policy,
+            authority=DeAuthority(GATED_DE),
+            wall=at,
+        )
         loaded = build(ae_cfg, models=[logic_pb2.ModelInUse(hook=HOOK, digest=PINNED)])
-        clock = DeClock()
+        clock = DeClock(at.now)
         act_cfg = act_config()
         controller = Controller()
+        stream = Stream()
+        translate = Built(act_cfg)
+        act_authority = ActAuthority(GATED_ACT)
         actuator_runtime = ActuatorRuntime(
             act_cfg,
             faults=FaultLog(),
             report=lambda e: None,
             store=store,
             adapter=controller,
-            logic=Described(build(act_cfg)),
-            authority=ActAuthority(GATED_ACT),
-            bindings=_Bindings(),
+            logic=translate,
+            authority=act_authority,
+            bindings=loop,
             read_back=Monitor(controller),
             keys={},
+            outcomes=stream,
+        )
+        loop.routes["b-0042-de-act"] = CapabilityPipeline(
+            act_cfg,
+            translate,
+            pre_gate=actuator_runtime.pre_gate,
+            post_gate=actuator_runtime.post_gate,
+            envelope=actuator_runtime.envelope,
+            bindings=loop,
+            failure_policy=actuator_runtime.failure_policy,
+            authority=act_authority,
         )
         async with AsyncExitStack() as stack:
             e = await stack.enter_async_context(endpoint(clock))
             engine = DeEngine(store, fabric=e.fabric, clock=clock, authority=DeAuthority(GATED_DE))
+            setattr(engine.bindings, "publish", loop.publish)  # noqa: B010 - the loop takes its intents
+            loop.routes["b-0042-ae-de"] = engine.pipeline
+            loop.routes["b-0042-act-de"] = engine.pipeline
             gates = {
                 "ms": rig.runtime.gate_checks(),
                 "ae": analytics.gate_checks(Described(loaded)),
@@ -882,9 +1324,11 @@ def test_the_gate_runner_reaches_the_four_runtimes_and_stops_at_the_first_check_
                 stack.push_async_callback(flow.stop, None)
             runtimes = FlowRuntimes(lambda instance, capability: f"127.0.0.1:{ports[capability]}", None)
             runner = GateRunner(w.cluster, "u6g-agents", copies, runtimes, w.reports, lambda: NOW, 5.0)
-            return await runner.run(NAME, 4)
+            result = await runner.run(NAME, 4)
+            await asyncio.gather(*loop.tasks)
+            return result, loop, controller, stream, e.mediator
 
-    result = with_store(server, work)
+    result, loop, controller, stream, mediator = with_store(server, work)
     checks = [(c["check"], c.get("capability", ""), c["passed"]) for c in result["checks"]]
     assert checks == [
         ("liveObservation", "ms", True),
@@ -897,14 +1341,25 @@ def test_the_gate_runner_reaches_the_four_runtimes_and_stops_at_the_first_check_
         ("verification", "act", True),
         ("rollback", "act", True),
         ("conflict", "de", True),
-        ("feedback", "act", False),
+        ("feedback", "act", True),
+        ("feedback", "de", True),
+        ("dryRun", "ms", True),
+        ("dryRun", "de", True),
     ], [c.get("evidence") for c in result["checks"] if not c["passed"]]
-    failed = result["checks"][-1]
-    assert failed["reasonCode"] == "GATE-FEEDBACK" and "UNIMPLEMENTED" in failed["evidence"]["problem"]
-    answered = [c for c in result["checks"] if c.get("capability") and c["passed"]]
+    assert (result["outcome"], result["state"]) == ("full", "closedLoopFull") and "failedCheck" not in result
+    answered = [c for c in result["checks"] if c.get("capability")]
     assert {c["evidence"]["gate"] for c in answered} == {result["gate"]}, "the evidence names the run"
-    assert (result["outcome"], result["state"], result["failedCheck"]) == (
-        "failed",
-        "admittedNotActive",
-        "feedback",
+    run = result["gate"].removeprefix("trc-")
+    traced = {b for b, d in loop.published if trace_id_of(d["envelope"].get("traceparent")) == run}
+    assert traced == {"b-0042-ms-ae", "b-0042-ae-de", "b-0042-de-act", "b-0042-act-de"}, "one trace, the loop"
+    dry = next(c for c in result["checks"] if (c["check"], c.get("capability")) == ("dryRun", "de"))
+    (intent,) = dry["evidence"]["intents"].values()
+    assert intent["verdict"] == "allow" and intent["answer"]["reasonCode"] == "ACT-GATE"
+    assert dry["evidence"]["declined"] == [], "the logic formed the dry run's intent"
+    assert controller.submissions == [], "nothing reaches the controller"
+    assert sum(mediator.verdicts.values()) == 0 and mediator.occupancies() == (), (
+        "the fabric decided dry runs"
+    )
+    assert [d["reasonCode"] for d in stream.records] == ["ACT-GATE", "ACT-GATE"], (
+        "both outcomes on the stream"
     )

@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/act-gate
+version: 1.0.0
+owner: framework
+description: 'An outcome of the activation gate, nothing applied: the feedback route''s synthetic outcome, or the
+  correlated dry run''s intent after it passed the last-mile check and Translate with nothing submitted'
+deprecated: false
+code: ACT-GATE
+category: actuation
+meaning: 'An outcome of the activation gate, nothing applied: the feedback route''s synthetic outcome, or the correlated
+  dry run''s intent after it passed the last-mile check and Translate with nothing submitted'
+raisedBy: The Actuator runtime, under the activation gate while its copy is admittedNotActive
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.4, items 8 and 9
+- source: specification
+  ref: 'Decision of 2026-12-11: the outcome of the gate''s messages'
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

@@ -17,13 +17,18 @@ intent through the last-mile check (Section 12.5, [FW] 7.7), in order:
    refusedToken.
 
 An intent that passes is queued on the queue of each of its targets, and the transaction engine runs one
-transaction per target. A refused intent that carries its correlation receives an execution feedback for each
+transaction per target. Every execution feedback goes on the outcome bindings and on the domain's outcome
+stream (Section 14.4). A refused intent that carries its correlation receives an execution feedback for each
 target with the outcome rejected and the reason code, so the Decision Engine learns that nothing was applied.
 
 The pipeline itself invokes no logic: Translate is a step of each transaction.
 
-At the activation gate the Actuator runs the checks of the model, the controller, the verification path and
-the rollback (Section 15.4, u6g.act.gate), inhibited while its copy is admittedNotActive."""
+At the activation gate the Actuator runs the checks of the model, the controller, the verification path, the
+rollback and the feedback route (Section 15.4, u6g.act.gate), inhibited while its copy is admittedNotActive.
+An intent in the gate's trace while the copy is admittedNotActive is the correlated dry run's: the last-mile
+check runs on it without its token and its authority state, Translate runs on each target with nothing
+submitted, and each target's feedback answers rejected, nothing applied, with ACT-GATE where every step passed
+or the code of the step that failed."""
 
 import json
 from collections.abc import Callable, Mapping, Sequence
@@ -48,10 +53,11 @@ from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.names import bare_ref
 from u6g.runtime.actions import held, narrowed, scope_of
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
-from u6g.runtime.gate import GateChecks
+from u6g.runtime.gate import GateChecks, GateTrace
 from u6g.runtime.logic import Logic
 from u6g.runtime.pipeline import Admitted, AuthoritySource, Bindings, GateDecision, Output, StampContext
 from u6g.state import StateStore
+from u6g.stream import OutcomeSink
 from u6g.telemetry import Telemetry
 
 SKEW_S = 5.0
@@ -143,6 +149,7 @@ class ActuatorRuntime:
         store_retry_s: float = 1.0,
         poll_s: float = 1.0,
         telemetry: Telemetry | None = None,
+        outcomes: OutcomeSink | None = None,
     ) -> None:
         self.settings: ActSettings = check_settings(config)
         self._instance = str(config.instance)
@@ -154,8 +161,10 @@ class ActuatorRuntime:
         self._store = store
         self._authority = authority
         self._bindings = bindings
+        self._outcomes = outcomes
         self._wall = wall
         self._refusals: dict[int, _Refusal] = {}
+        self.gate_trace = GateTrace()
         self.checks = ActuatorChecks(
             self.settings,
             config,
@@ -164,6 +173,9 @@ class ActuatorRuntime:
             authority=authority,
             logic=logic,
             faults=faults,
+            bindings=bindings,
+            outcomes=outcomes,
+            wall=wall,
         )
         self.engine = TransactionEngine(
             self.settings,
@@ -198,6 +210,7 @@ class ActuatorRuntime:
             self.checks.checks(),
             wall=self._wall,
             telemetry=self.telemetry,
+            trace=self.gate_trace,
         )
 
     # The pre-gate
@@ -216,10 +229,12 @@ class ActuatorRuntime:
             self._event("duplicate", "", "a repeat of an intent already received", envelope.get("id"))
             return GateDecision.hold()
         verdict = envelope.get("verdict")
+        view = _view(authority)
+        if self.gated(document, view):
+            return await self._dry_run(admitted, document, view)
         token = verdict.get("token") if isinstance(verdict, Mapping) else None
         if not isinstance(token, str) or not token:
             return self._refuse(admitted, ActSituation.NO_VERDICT, "the intent carries no verdict and token")
-        view = _view(authority)
         if not view.known:
             return self._refuse(admitted, ActSituation.AUTHORITY_UNKNOWN, view.unknown or "")
         if view.state not in CLOSED_LOOP_STATES and not (
@@ -243,6 +258,54 @@ class ActuatorRuntime:
         for target in document["targets"]:
             self.engine.wake(target)
         self._event("queued", "", f"on {len(document['targets'])} targets", envelope.get("id"))
+        return GateDecision.hold()
+
+    def gated(self, document: Mapping[str, Any], view: AuthorityView) -> bool:
+        """Whether an intent is the correlated dry run's: in the gate's trace while the copy is
+        admittedNotActive."""
+        envelope = document.get("envelope")
+        trace = envelope.get("traceparent") if isinstance(envelope, Mapping) else None
+        return view.known and view.state == common_pb2.ADMITTED_NOT_ACTIVE and self.gate_trace.holds(trace)
+
+    async def _dry_run(
+        self, admitted: Admitted, document: Mapping[str, Any], view: AuthorityView
+    ) -> GateDecision:
+        """The correlated dry run's intent (Section 15.4, item 9): a permitting verdict of the fabric's dry
+        run, which carries no token, the action space and the control scope of the copy, then Translate on
+        each target with nothing submitted; each target's feedback answers rejected, nothing applied, with
+        ACT-GATE where every step passed. A refusal at the last mile answers as any refusal does."""
+        envelope = document["envelope"]
+        verdict = envelope.get("verdict")
+        kind = verdict.get("kind") if isinstance(verdict, Mapping) else None
+        if kind not in ("allow", "modify"):
+            detail = f"the dry run's intent carries no permitting verdict, {kind!r}"
+            return self._refuse(admitted, ActSituation.NO_VERDICT, detail)
+        action = self.settings.action(str(document.get("actionType", "")))
+        problems = self.outside(action, document, view)
+        if action is None or problems:
+            return self._refuse(admitted, ActSituation.OUTSIDE_ACTION_SPACE, "; ".join(problems))
+        for target in document["targets"]:
+            code, detail = await self.engine.translate_only(document, str(target), action)
+            self._event("dryRun", code, f"{target}: {detail}", envelope.get("id"))
+            if not envelope.get("correlation"):
+                continue
+            feedback: dict[str, Any] = {
+                "envelope": {
+                    "id": new_transaction(),
+                    "producer": self._instance,
+                    "generation": self._generation,
+                    "correlation": envelope["correlation"],
+                    "intent": envelope["id"],
+                    "traceparent": envelope["traceparent"],
+                    "times": {"outcome": iso(self._wall())},
+                },
+                "actionType": document.get("actionType"),
+                "targets": [target],
+                "outcome": Outcome.REJECTED.value,
+                "final": True,
+                "reasonCode": code,
+            }
+            await self.engine.emit(feedback)
         return GateDecision.hold()
 
     def outside(
@@ -357,6 +420,8 @@ class ActuatorRuntime:
     async def _publish(self, document: Mapping[str, Any]) -> None:
         for binding in self.settings.outcome_bindings:
             await self._bindings.publish(binding, document)
+        if self._outcomes is not None:
+            await self._outcomes.publish(document)
 
     def _event(self, situation: str, code: str, detail: str, intent: Any = None) -> None:
         self._report(ActuationEvent(situation, code, detail, intent=str(intent) if intent else None))

@@ -104,8 +104,9 @@ at the coverage the runtime keeps of each metric's closed windows, the objects i
 those observed, and whether an observation of the window was published: the latest windows, as many as the
 settings ask, each published with an object observed and its coverage at or above the minimum. A window whose
 publication the failure policy halted counts as none. The check waits within its time for windows to close and
-answers as soon as it passes; the model check compares `Describe` with the descriptor's pins. The tests are in
-`tests/test_gate_runtime.py`.
+answers as soon as it passes; the model check compares `Describe` with the descriptor's pins. The correlated dry
+run starts here: the latest reading of the first metric, on the first object in scope that has one, formed as
+`VerifyRead` forms a reading and published in the gate's trace. The tests are in `tests/test_gate_runtime.py`.
 
 ## Change requests
 
