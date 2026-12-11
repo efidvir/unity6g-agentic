@@ -1,1 +1,8 @@
-"""The evaluation function and assurance records"""
+"""The evaluation function and assurance records of an AI/ML domain (specification Section 16.4; [FW] 9.5;
+docs/design/evaluation.md).
+
+- u6g_eval.objectives: an objective's status over its window, met, at risk or not met, from the samples of its
+  KPI.
+- u6g_eval.summary: the outcome summary of a window: the final outcomes by kind, the unverified and the
+  unresolved apart, the time from submission to outcome, the fabric's verdicts with the rates of deferrals and
+  of unresolved conflicts, and the runtimes' conformance faults and overruns."""
