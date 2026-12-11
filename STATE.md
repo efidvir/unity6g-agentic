@@ -373,8 +373,9 @@
   longest window evaluation evaluates; its Kafka consumer reads again from the span's first record at each start,
   apart from any consumer group, as the log is held in memory
 - Next: the image with its entrypoint once the runtime's identity and the adapters' site settings are decided,
-  with the outcome stream's and the bindings' settings, so that a gate passes on a site; the install plan of Kubeflow
-  for the laptop session; the registry's PostgreSQL store, which keeps admission's records too; admission's
+  with the outcome stream's and the bindings' settings, so that a gate passes on a site; what the reference agent
+  needs on the lab beside it, its feature set and its Monitoring System's sources, once the owner chooses
+  (questions, 2026-12-11); the registry's PostgreSQL store, which keeps admission's records too; admission's
   workflow; the rest of evaluation (1.13) once its open points are settled; the global agents'
   admission once the agent-support module assigns their identity and generation; the images' own signatures at
   admission's fetch; then the Kubeflow adapters, the model and feature gateways the gate's model check asks, and
@@ -1393,6 +1394,17 @@
   the minimal AI/ML domain on that interface, the mean received level from the domain's observation stream and the
   rain rate from a scenario, until Feast; (c) the reference descriptor without a feature set, its validity read
   from the observations alone. Proposed: (b), then (a) where the lab's resources allow (register A-43) -> open
+- 2026-12-11 The reference agent's sources on the lab: its Monitoring System declares the monitoring component
+  (sdn-monitoring), TeraFlowSDN's device state (sdn-device-state) and the radio counters (radio-counters), and the
+  process starts a Monitoring System only with an adapter for each source it declares; the platform has the
+  monitoring component's alone. By the catalog, modulation (the profile, RFC 8561's actual-tx-cm) comes from the
+  device state alone and link-state from the radio counters first, while the lab's monitoring component streams
+  the transmit modulation order (transport/metric/modulation-order) and the errored seconds, and no link state
+  (decision of 2026-11-26). Choices: (a) adapters for the device state, through TeraFlowSDN's interfaces, and for
+  the radio counters; (b) the reference agent reads modulation-order and the errored seconds from the monitoring
+  component, its contract following, and the link state from the device state, whose adapter the owner's word of
+  2026-11-26 allows; (c) the lab runs a variant of the reference descriptor with the monitoring component alone,
+  its actions' precondition on the link state dropped there. Proposed: (b) -> open
 
 - 2026-12-10 The minimal AI/ML domain of the proof of concept, proposed in chat on the owner's word of 2026-12-10:
   its components as [ARCH] 4.2.3.6 lays them out; Kubeflow with Pipelines, KServe, the Model Registry and their
