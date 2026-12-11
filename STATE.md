@@ -1052,6 +1052,25 @@
   took the outcome stream. make check -> pre-commit all hooks passed, mypy strict no issues in 229 source files,
   pytest 1772 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen
   with no drift
+- 2026-12-11, branch item-1.10-holds (stacked on item-1.10-runtime-process-ms-act): python -m u6g_agenthost
+  chart and crds -> the Hold's definition with its spec fixed, the agents' role watching holds;
+  tests/test_holds.py -> 10 passed (a hold withdrawing its entry from the reference agent's copy and from no
+  copy whose scope lacks the object, applied again changing nothing; seven Holds without their form refused
+  with their problems; a release leaving the entry while another standing hold withdraws it, then restoring it
+  with who and when, and a hold applied late withdrawing nothing; the definition fixing the spec; a copy
+  realized while a hold stands; an Actuator's target held and released through the AuthorityService, and
+  another capability's TARGET_HELD holding nothing; the operator applying a Hold and releasing one deleted,
+  against the API server's stand-in; two property tests naming [FW] 3.10, over sequences and over
+  interleavings with a realization); tests/test_agenthost_chart.py -> the operator's handlers watch the kinds
+  its rules let it watch. 29 mutations each fail their tests: the entry, the kind, the object, the parameter of
+  each kind, the holder, the target's transaction, the cause and HOLD-DETECTED unchecked; every copy taken as
+  holding the object; a released hold standing; the affected unwritten or unjoined; other standing holds
+  ignored at a release; a release unrecorded; a released hold joined; any capability's event, an event without
+  its target, any transaction releasing; the operator applying nothing or releasing nothing; the service
+  holding nothing; the realization's or the holds' lock taken away; a late apply withdrawing; a stale body
+  released; the spec mutable; holds unwatched; new copies taking none. make check -> pre-commit all hooks
+  passed, mypy strict no issues in 231 source files, pytest 1783 passed and 4 skipped (the two charts'
+  rendering, which needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
