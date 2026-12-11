@@ -133,8 +133,9 @@ that loses the state store, or meets an error, stops, and comes back to the reco
 
 Beside its faults, the runtime reports `ActuationEvent`s: a refusal with its reason code, a repeat dropped,
 an intent queued, each submission, each closure, each hold with its escalation target, a resumption, an
-orphaned holder, a feedback without its correlation, and a lost state store. They go to the agent host's
-`ReportEvent` with a later item.
+orphaned holder, a feedback without its correlation, and a lost state store. A refusal, a hold, an orphaned
+holder released and each closure with its outcome go to the agent host's `ReportEvent`, with the faults
+(`docs/design/agent-host.md`, The runtimes' events); the others stay in the runtime's telemetry.
 
 ## Change requests
 
@@ -153,7 +154,7 @@ orphaned holder, a feedback without its correlation, and a lost state store. The
 ## What is left for later items
 
 The sweeper of missing feedback, an operator's resolution of a held target, the Actuator of a global agent
-(Section 12.7), the runtime events to the agent host's `ReportEvent`, and one admission script for the record
+(Section 12.7), and one admission script for the record
 of a repeat and the queue: a store lost between the two leaves an intent unqueued, which the sweeper of
 missing feedback reports. The engine runs as one process for each instance, as the descriptor's single replica
 of the Actuator: a second replica would resume the transaction the first one runs, and replicas wait for a

@@ -246,7 +246,7 @@ state:
 | --- | --- | --- |
 | `conformanceFaults` | the runtimes' events of the kind `CONFORMANCE_FAULT` | `DEM-FAULT-RATE` |
 | `deadlineOverruns` | the runtimes' events of the kind `DEADLINE_OVERRUN` | `DEM-LATENCY` |
-| `unverifiedOutcomes` | the Actuator's events whose reason code is `ACT-UNVERIFIED` | `DEM-UNVERIFIED` |
+| `unverifiedOutcomes` | the Actuator's events whose reason code is `ACT-UNVERIFIED`: its closures, `TRANSACTION_CLOSED` | `DEM-UNVERIFIED` |
 
 The states a threshold lowers to are `closedLoopReduced`, `advisory`, `monitoringOnly` and `suspended`; an
 empty list of thresholds is the AI/ML domain's decision that no event lowers the copy. A grant without the
@@ -347,9 +347,13 @@ reference, and the live grants carry their bounds in the form of the snapshot's 
 
 `u6g_agenthost.service.AuthorityServicer` serves the copies on `AuthorityService`: WatchAuthority sends the
 current snapshot and then each later version, and refuses an instance the agent host does not hold, or another
-generation, with FAILED_PRECONDITION and PRE-AUTHORITY-UNKNOWN; ReportEvent counts each runtime event by
-instance, generation and kind (`Events`), hands it to the demotion engine, and acknowledges it with the copy's
-version, that of the lowered copy where the event lowered it.
+generation, with FAILED_PRECONDITION and PRE-AUTHORITY-UNKNOWN. ReportEvent refuses an event without its id, a
+capability of the four, a kind or the time it occurred with INVALID_ARGUMENT and ING-SCHEMA, naming every field
+missing, and an event of an instance or generation it does not hold as WatchAuthority does; it counts each
+runtime event by instance, generation and kind once (`Events`), hands it to the demotion engine, and
+acknowledges it with the copy's version, that of the lowered copy where the event lowered it. A runtime sends
+each event until it is acknowledged, so an event may arrive again: a repeat of one of the latest thousand
+events kept, by its id, is acknowledged and counts for nothing.
 
 `u6g_agenthost.demotion.DemotionEngine` lowers a copy at once where the thresholds its grant declares hold
 (Section 15.5; [FW] 9.4; the grant above). It reads the thresholds from the grant of the instance's
@@ -374,9 +378,53 @@ The tests (`tests/test_copies.py`): the snapshot of the reference agent's copy; 
 copy and setting its live grants; ten records that do not hold, each refused and changing nothing; lowering at
 once and raising locally refused; holds and their release; a grant ending; the runtime's own client
 (`u6g.authority.AuthorityClient`) watching the copy over gRPC while a record raises it, a hold withdraws a
-parameter and a demotion suspends it; the refusals of the watch; events counted and acknowledged; and
-`test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once` over generated sequences of
+parameter and a demotion suspends it; the refusals of the watch; events counted once and acknowledged, the
+events kept bounding the repeats recognized, and events without their form refused with every field missing;
+and `test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once` over generated sequences of
 lowerings, records, forged and repeated records, and holds.
+
+### The runtimes' events
+
+Each capability runtime sends its events to its agent host on `ReportEvent` (`u6g.runtime.events`): its faults,
+as the runtime's `FaultLog` hands each to its listener, and the situations it reports beside them. A fault with
+a kind of conformance fault of Annex C.3 goes as `CONFORMANCE_FAULT`, its kind in the detail, so the demotion
+engine counts every conformance fault against the rate; a fault with a kind of event of its own goes as that
+kind as well:
+
+| Fault | Events |
+| --- | --- |
+| a conformance fault of Annex C.3: `suppressedIntent`, `undeclaredInsightType`, `outOfScopeRecord`, `unmappedCommand`, `refusedToken`, `refusedCommand`, `platformFieldSet` | `CONFORMANCE_FAULT` |
+| a deadline overrun of the logic | `CONFORMANCE_FAULT` (`deadlineOverrun`) and `DEADLINE_OVERRUN` |
+| a restart of the logic after repeated overruns | `CONFORMANCE_FAULT` (`logicRestarted`) and `LOGIC_RESTARTED` |
+| a message refused at ingress (`ING-ORIGIN`, `ING-ENVELOPE`, `ING-SCHEMA`, `GEN-STALE`), an output refused at egress for its contract | `REJECTED_MESSAGE` |
+| a logic error, a late record, a silent source's fault, the gate's model check | none: they stay in the runtime's fault log and telemetry |
+
+| Capability | Situation | Event |
+| --- | --- | --- |
+| Monitoring System | `sourceLost` | `BINDING_FAULT` |
+| Decision Engine | `suppressed`, and `budgetSpent` with the response `suppressed` | `SUPPRESSED_INTENT` |
+| Decision Engine | `budgetSpent` with the response `objectiveUnachievable` | `BUDGET_EXHAUSTED` |
+| Actuator | `refused` | `REJECTED_MESSAGE` |
+| Actuator | `held` | `TARGET_HELD` |
+| Actuator | `orphan` | `TARGET_RELEASED` |
+| Actuator | `closed`, with its outcome | `TRANSACTION_CLOSED` |
+
+The authority client reports `AUTHORITY_UNKNOWN` once for each loss. An event carries the reason code where
+there is one, the time it occurred, the trace it occurred in, and the fields of its fault or situation as its
+detail. Each event takes an identity of its own (`evt-<32 hex>`) and waits in a bounded queue for its turn: the
+reporter sends the event at the head until the agent host acknowledges it, a failed send tried again after a
+delay that doubles up to the ceiling. As the agent host counts a repeat once, an acknowledgement the network
+loses counts nothing twice. An event the agent host refuses for its form is dropped, and while the agent host
+holds no copy of the generation the events wait for it. A full queue (1024 events) drops the oldest event
+waiting, and the event being sent goes on; `drain` waits for the acknowledgements, for a runtime that stops.
+
+The tests (`tests/test_runtime_events.py`): every kind of fault decided by the table, each going as its events;
+each capability's situations; the reporter's order, its retries under one identity, an event refused for its
+form, the full queue, drain, and the authority client's `AUTHORITY_UNKNOWN`;
+`test_fw_9_4_the_agent_host_counts_each_event_once_whatever_the_network_loses` over generated losses of sends
+and acknowledgements; and, end to end against the agent host's AuthorityService, a Decision Engine whose logic
+proposes outside its bounds reduced at 5 conformance faults and suspended at 20, its next cycle refused before
+the logic, and an Actuator's three unverified closures lowering the copy with `DEM-UNVERIFIED`.
 
 ## The operator (Section 15)
 
@@ -770,8 +818,10 @@ of its capabilities does not allow, or none, refused before anything is created.
 The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
 placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
 and DMO sides of the ports, and the agents' topics' access rules on the bus; the process that hosts a runtime in
-its container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
-policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
-rest of item 1.10: the holds' resources and their reach across the instances, the runtimes' events sent on
-ReportEvent by the process that hosts a runtime, the approval service, the copy's action space narrowed where a
-verification cannot be proven, and the gate run again when its cause changes.
+its container, reading what the pod gives it, its reporter of events among what it starts; the publication of
+observations on the domain's topic in the pod's policies; the audit chain's records of each procedure; the check
+of a realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across
+the instances, the approval service, `ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events
+of readiness and of the binding layer (`READINESS_CHANGED`, the flows' and the fabric's `BINDING_FAULT`), the
+copy's action space narrowed where a verification cannot be proven, and the gate run again when its cause
+changes.

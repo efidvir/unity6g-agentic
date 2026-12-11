@@ -8,7 +8,8 @@
 - Lowering applies at once; raising locally is refused.
 - Holds withdraw parameters and objects from the control scope, and their release returns them.
 - A live grant ends at once.
-- A watch of another generation is refused with PRE-AUTHORITY-UNKNOWN; events are counted and acknowledged.
+- A watch of another generation is refused with PRE-AUTHORITY-UNKNOWN; events are counted and acknowledged,
+  a repeat once, and an event without its form is refused with ING-SCHEMA.
 - [FW] 3.4.7: over generated sequences of changes, the copy rises only by a signed decision and every change
   applied increases its version by one (a property test).
 - A change made meanwhile by another writer is kept: the copy is replaced at the version read, and the change
@@ -37,6 +38,7 @@ from u6g.common.v1 import common_pb2
 from u6g.errors import reason_of
 from u6g.fabric.token import KeySet, LocalSigner, Signer
 from u6g.jws import RECORD
+from u6g_agenthost import service
 from u6g_agenthost.copies import Copies, CopyRefused, snapshot_of
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.memory import Injected, MemoryCluster
@@ -379,31 +381,95 @@ def test_a_watch_of_another_generation_or_instance_is_refused() -> None:
     assert asyncio.run(run()) == [(grpc.StatusCode.FAILED_PRECONDITION, "PRE-AUTHORITY-UNKNOWN")] * 2
 
 
-def test_runtime_events_are_counted_and_acknowledged_with_the_copys_version() -> None:
+def runtime_event(
+    event_id: str = "evt-1", *, timed: bool = True, **fields: Any
+) -> authority_pb2.RuntimeEvent:
+    """A conformance fault of the reference agent's Analytics Engine, with the fields given."""
+    event = authority_pb2.RuntimeEvent(
+        instance=INSTANCE,
+        generation=4,
+        capability="ae",
+        kind=authority_pb2.RuntimeEvent.CONFORMANCE_FAULT,
+        reason_code="AE-UNDECLARED-TYPE",
+        id=event_id,
+    )
+    if timed:
+        event.at.FromNanoseconds(int(NOW * 1e9))
+    for name, value in fields.items():
+        setattr(event, name, value)
+    return event
+
+
+def test_runtime_events_are_counted_once_and_acknowledged_with_the_copys_version() -> None:
+    """A runtime sends each event until it is acknowledged: a repeat of an event kept, by its id, is
+    acknowledged and counts once."""
     _, copies = realized()
     events = Events()
 
-    async def run() -> int:
+    async def run() -> list[int]:
         server, target = await serve(copies, events)
         try:
             async with grpc.aio.insecure_channel(target) as channel:
                 stub = authority_pb2_grpc.AuthorityServiceStub(channel)
-                event = authority_pb2.RuntimeEvent(
-                    instance=INSTANCE,
-                    generation=4,
-                    capability="ae",
-                    kind=authority_pb2.RuntimeEvent.CONFORMANCE_FAULT,
-                    reason_code="AE-UNDECLARED-TYPE",
-                )
-                await stub.ReportEvent(event)
-                ack = await stub.ReportEvent(event)
-                return int(ack.version)
+                sent = [runtime_event("evt-1"), runtime_event("evt-2"), runtime_event("evt-2")]
+                return [int((await stub.ReportEvent(e)).version) for e in sent]
         finally:
             await server.stop(None)
 
-    assert asyncio.run(run()) == 1
+    assert asyncio.run(run()) == [1, 1, 1]
     assert events.count(INSTANCE, 4, authority_pb2.RuntimeEvent.CONFORMANCE_FAULT) == 2
-    assert [e.reason_code for e in events.latest[(INSTANCE, 4)]] == ["AE-UNDECLARED-TYPE"] * 2
+    assert [e.id for e in events.latest[(INSTANCE, 4)]] == ["evt-1", "evt-2"]
+
+
+def test_the_events_kept_bound_the_repeats_recognized(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ids of the latest events kept stand for the repeats recognized, so memory stays bounded."""
+    monkeypatch.setattr(service, "KEPT", 2)
+    events = Events()
+    sent = ["evt-1", "evt-2", "evt-1", "evt-3", "evt-1"]
+    assert [events.record(runtime_event(i)) for i in sent] == [True, True, False, True, True]
+    assert events.kept_ids[(INSTANCE, 4)] == {"evt-3", "evt-1"}
+    assert [e.id for e in events.latest[(INSTANCE, 4)]] == ["evt-3", "evt-1"]
+
+
+def test_an_event_without_its_form_is_refused_with_every_field_missing() -> None:
+    _, copies = realized()
+    events = Events()
+    cases = [
+        runtime_event(""),
+        runtime_event(capability="logic"),
+        runtime_event(kind=authority_pb2.RuntimeEvent.KIND_UNSPECIFIED),
+        runtime_event(kind=99),
+        runtime_event(timed=False),
+        runtime_event("", capability="", kind=authority_pb2.RuntimeEvent.KIND_UNSPECIFIED, timed=False),
+    ]
+
+    async def run() -> list[tuple[grpc.StatusCode, str | None, str]]:
+        server, target = await serve(copies, events)
+        found_errors = []
+        try:
+            async with grpc.aio.insecure_channel(target) as channel:
+                stub = authority_pb2_grpc.AuthorityServiceStub(channel)
+                for event in cases:
+                    with pytest.raises(grpc.aio.AioRpcError) as raised:
+                        await stub.ReportEvent(event)
+                    err = raised.value
+                    found_errors.append((err.code(), reason_of(err), err.details() or ""))
+        finally:
+            await server.stop(None)
+        return found_errors
+
+    found = asyncio.run(run())
+    assert {(code, reason) for code, reason, _ in found} == {(grpc.StatusCode.INVALID_ARGUMENT, "ING-SCHEMA")}
+    assert [detail for _, _, detail in found] == [
+        "the event carries no id",
+        "the capability 'logic' is none of ms, ae, de, act",
+        "the event names no kind",
+        "the kind 99 is none of the kinds of event",
+        "the event carries no time",
+        "the event carries no id; the capability '' is none of ms, ae, de, act; the event names no kind; "
+        "the event carries no time",
+    ]
+    assert events.counts == {} and events.latest == {}
 
 
 # [FW] 3.4.7

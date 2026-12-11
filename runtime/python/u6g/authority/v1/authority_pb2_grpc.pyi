@@ -39,7 +39,10 @@ class AuthorityServiceStub:
     WatchAuthority: _grpc.UnaryStreamMultiCallable[_authority_pb2.WatchRequest, _authority_pb2.AuthoritySnapshot]
     """Current snapshot, then every change; the stream carries a lease (Section 3.7)."""
     ReportEvent: _grpc.UnaryUnaryMultiCallable[_authority_pb2.RuntimeEvent, _authority_pb2.Ack]
-    """binding faults, overruns, suppressions, budgets"""
+    """Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
+    (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
+    refused with INVALID_ARGUMENT and ING-SCHEMA.
+    """
 
 @_typing.type_check_only
 class AuthorityServiceAsyncStub(AuthorityServiceStub):
@@ -49,7 +52,10 @@ class AuthorityServiceAsyncStub(AuthorityServiceStub):
     WatchAuthority: _aio.UnaryStreamMultiCallable[_authority_pb2.WatchRequest, _authority_pb2.AuthoritySnapshot]  # type: ignore[assignment]
     """Current snapshot, then every change; the stream carries a lease (Section 3.7)."""
     ReportEvent: _aio.UnaryUnaryMultiCallable[_authority_pb2.RuntimeEvent, _authority_pb2.Ack]  # type: ignore[assignment]
-    """binding faults, overruns, suppressions, budgets"""
+    """Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
+    (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
+    refused with INVALID_ARGUMENT and ING-SCHEMA.
+    """
 
 class AuthorityServiceServicer(metaclass=_abc_1.ABCMeta):
     """Served by the agent host to the runtimes of the instances it hosts, over mutual TLS within the cluster."""
@@ -68,7 +74,10 @@ class AuthorityServiceServicer(metaclass=_abc_1.ABCMeta):
         request: _authority_pb2.RuntimeEvent,
         context: _ServicerContext,
     ) -> _typing.Union[_authority_pb2.Ack, _abc.Awaitable[_authority_pb2.Ack]]:
-        """binding faults, overruns, suppressions, budgets"""
+        """Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
+        (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
+        refused with INVALID_ARGUMENT and ING-SCHEMA.
+        """
 
 def add_AuthorityServiceServicer_to_server(servicer: AuthorityServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...
 

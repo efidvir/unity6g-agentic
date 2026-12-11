@@ -14,7 +14,10 @@ import "u6g/common/v1/common.proto";
 service AuthorityService {
   // Current snapshot, then every change; the stream carries a lease (Section 3.7).
   rpc WatchAuthority (WatchRequest) returns (stream AuthoritySnapshot);
-  rpc ReportEvent (RuntimeEvent) returns (Ack);   // binding faults, overruns, suppressions, budgets
+  // Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
+  // (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
+  // refused with INVALID_ARGUMENT and ING-SCHEMA.
+  rpc ReportEvent (RuntimeEvent) returns (Ack);
 }
 
 service ApprovalService {
@@ -61,6 +64,7 @@ message RuntimeEvent {
   google.protobuf.Timestamp at = 6;
   google.protobuf.Struct detail = 7;
   string traceparent = 8;
+  string id = 9;                               // the event's identity, unique within its runtime
   enum Kind {
     KIND_UNSPECIFIED = 0;
     BINDING_FAULT = 1;
@@ -75,6 +79,7 @@ message RuntimeEvent {
     TARGET_HELD = 10;
     TARGET_RELEASED = 11;
     AUTHORITY_UNKNOWN = 12;
+    TRANSACTION_CLOSED = 13;                   // a transaction closed, with the reason code of its outcome
   }
 }
 

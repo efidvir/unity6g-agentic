@@ -154,4 +154,6 @@ recommendation of its own, and an intent formed with another content carries no 
 
 The screening basis and its invalidation (2.4), action envelopes and distributed policies (2.5), staged
 rollout, the model, feature and tool gateways, the context-broker state source, the flags of failed
-outcomes in the state store, and the runtime events to the agent host's `ReportEvent`.
+outcomes in the state store, and the fabric out of reach reported as a binding fault. The suppressions and the
+budget's exhaustion go to the agent host's `ReportEvent` with the faults (`docs/design/agent-host.md`, The
+runtimes' events).
