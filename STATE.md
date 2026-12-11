@@ -361,10 +361,12 @@
   apart. docs/design/evaluation.md sets out five open points for the owner: where the promotion criteria are
   declared, how evaluation reads the agent hosts' events and the fabric's verdicts, the AssuranceReport's sender
   and schema, the assurance state's rules, and the KPI's samples (questions, 2026-12-11)
-- The agent host's own network policy is on branch item-1.10-netpol (pull request #56, stacked on #55): its pod
-  takes the runtimes of the agents' namespace on the AuthorityService's port and the kubelet's probes, and reaches
-  the name service and the Kubernetes API, the bus and the registry of descriptors at the peers the site's values
-  name; the lab's values name its peers when the chart is installed there (decision log 2026-12-11)
+- The platform's charts give their pods network policies of their own on branch item-1.10-netpol (pull request
+  #56, stacked on #55): the agent host's pod takes the runtimes of the agents' namespace on the AuthorityService's
+  port and the kubelet's probes, and reaches the name service and the Kubernetes API, the bus and the registry of
+  descriptors; the AI/ML domain's process takes the clients of its HTTP interface and the probes, and reaches the
+  name service, the bus and the registry. The site's values name the peers; the lab's name theirs when the charts
+  are installed there (decision log 2026-12-11)
 - Evaluation reads the outcome stream on branch item-1.13-outcomes (pull request #55, stacked on #54):
   u6g_eval.outcomes keeps each instance's final outcomes from its domain's outcome stream, each transaction once
   however often the stream delivers it, a repeat with another outcome counted as a conflict, over the span of the
@@ -1189,6 +1191,15 @@
   then passed 16 of 16 runs, eight side by side twice. make check -> pre-commit all hooks passed, mypy strict no
   issues in 238 source files, pytest 1847 passed and 4 skipped (the two charts' rendering, which needs Helm),
   cargo test passed, make gen with no drift
+- 2026-12-11, branch item-1.10-netpol: the AI/ML domain's chart's network policy. tests/test_aiml_chart.py -> the
+  policy's values refused without their clients, probes or rules for the bus and the registry, or with a peer of
+  both kinds or a port without its protocol; the rendering in the pipeline, the policy among the objects as the
+  example's values name it. 10 mutations of the values' schema each fail a test: the policy, its clients, its
+  probes or the bus's rules unrequired, no client, probe or rule for the bus or the registry needed, a peer of
+  both kinds, a port without its protocol. The pipeline rendered the agent host's policy at 13aad15 (run
+  48794835206, push, success). make check -> pre-commit all hooks passed, mypy strict no issues in 238 source
+  files, pytest 1848 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make
+  gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -2786,6 +2797,11 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   (networkPolicy, required; its peers and rules in u6g.charts, for every chart of the platform), and the chart
   refuses descriptors pulled from a registry no rule reaches (source: implementation) [carries out: the default
   deny of Section 22, for the agent host's own pod]
+- 2026-12-11 The AI/ML domain's process has its own network policy (deploy/charts/u6g-aiml): its pod takes the
+  clients of its HTTP interface and the kubelet's probes on its port, and reaches the name service of kube-system
+  and what the site's values name by egress rules: the bus and the registry of the descriptors; nothing else.
+  The values name the peers (networkPolicy, required: clients, probes, and the rules for the bus and the
+  registry) (source: implementation) [carries out: the default deny of Section 22, for the process's pod]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

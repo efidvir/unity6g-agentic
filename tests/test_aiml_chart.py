@@ -83,7 +83,15 @@ def test_the_sites_example_holds_and_names_each_file_under_a_mount(tmp_path: Pat
 
 
 def test_values_without_what_a_site_names_are_refused() -> None:
-    for key in ("image", "imagePullPolicy", "resources", "terminationGracePeriodSeconds", "mounts", "config"):
+    for key in (
+        "image",
+        "imagePullPolicy",
+        "resources",
+        "terminationGracePeriodSeconds",
+        "mounts",
+        "networkPolicy",
+        "config",
+    ):
         values = example()
         del values[key]
         assert problems(values) == [f": '{key}' is a required property"]
@@ -95,6 +103,27 @@ def test_values_without_what_a_site_names_are_refused() -> None:
     assert any(p.startswith("config: 'platform' is a required property") for p in found), found
     assert any(p.startswith("config/policy/validity") for p in found), found
     assert any(p.startswith("mounts/4") for p in found), found
+
+
+def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
+    for key in ("clients", "probes"):
+        values = example()
+        values["networkPolicy"][key] = []
+        assert problems(values) == [f"networkPolicy/{key}: [] should be non-empty"]
+        del values["networkPolicy"][key]
+        assert problems(values) == [f"networkPolicy: '{key}' is a required property"]
+    for key in ("bus", "descriptors"):
+        values = example()
+        values["networkPolicy"]["egress"][key] = []
+        assert problems(values) == [f"networkPolicy/egress/{key}: [] should be non-empty"]
+        del values["networkPolicy"]["egress"][key]
+        assert problems(values) == [f"networkPolicy/egress: '{key}' is a required property"]
+    values = example()
+    values["networkPolicy"]["clients"] = [{"podSelector": {}, "ipBlock": {"cidr": "10.0.0.0/8"}}]
+    values["networkPolicy"]["egress"]["bus"][0]["ports"] = [{"port": 9092}]
+    found = problems(values)
+    assert any(p.startswith("networkPolicy/clients/0: ") for p in found), found
+    assert "networkPolicy/egress/bus/0/ports/0: 'protocol' is a required property" in found
 
 
 # The chart rendered by Helm
@@ -132,6 +161,7 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         "ConfigMap": 1,
         "Service": 1,
         "Deployment": 1,
+        "NetworkPolicy": 1,
     }
     assert by_kind["ServiceAccount"][0]["automountServiceAccountToken"] is False
     assert yaml.safe_load(by_kind["ConfigMap"][0]["data"]["aiml.yaml"]) == values["config"]
@@ -160,6 +190,22 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
             assert source["secret"] == {"secretName": mount["secret"]}
         else:
             assert source["configMap"] == {"name": mount["configMap"]}
+
+    policy = by_kind["NetworkPolicy"][0]["spec"]
+    assert policy["podSelector"] == {"matchLabels": spec["selector"]["matchLabels"]}
+    assert policy["policyTypes"] == ["Ingress", "Egress"]
+    http = [{"protocol": "TCP", "port": "http"}]
+    named = values["networkPolicy"]
+    assert policy["ingress"] == [
+        {"from": named["clients"], "ports": http},
+        {"from": named["probes"], "ports": http},
+    ]
+    names = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}}}
+    assert policy["egress"] == [
+        {"to": [names], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]},
+        *named["egress"]["bus"],
+        *named["egress"]["descriptors"],
+    ]
 
     service = by_kind["Service"][0]
     assert service["metadata"]["name"] == "aiml-1"
