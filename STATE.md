@@ -285,9 +285,14 @@
   site's values is deploy/site/aiml-1.values.yaml, and GET /v1/keys serves the key set the DMOs' agent hosts take.
   The laptop session answered handover 0011 on 2026-12-11 (to-cloud/0021, 0022): what the lab can hold for the
   minimal AI/ML domain, the lab's stream layer as it runs, and the owner's yes at the laptop to Kubeflow's
-  downloads (Pipelines, KServe with its certificate manager, the Model Registry); the install plan goes to the
-  laptop session next, with the owner's decisions it needs. The handover to-laptop/0012 carries the AI/ML
-  domain's service: its image, the site's Secrets and ConfigMaps, the chart's install and its checks
+  downloads (Pipelines, KServe with its certificate manager, the Model Registry). The handover to-laptop/0012
+  carries the AI/ML domain's service: its image, the site's Secrets and ConfigMaps, the chart's install and its
+  checks. to-laptop/0013 (2026-12-11) sends the install plan of Kubeflow's parts: six decisions for the owner
+  (the namespaces kubeflow, kserve and cert-manager under the lab's guards, their quotas out of u6g-ran's, the
+  gcr.io image pulled into the node's store through JFrog, the Model Registry's MySQL by its docker.io name,
+  KServe in Standard mode without a network controller, no lightweight pipeline components for now), then the
+  steps, each once / has room. to-cloud/0023 asks for pip's index as build arguments of the Dockerfiles, so that
+  the image of 756644d builds on the server through JFrog; the owner is asked in chat (2026-12-11)
 - The runtimes' sides of the activation gate's checks are on branch item-1.10-gate-runtime (pull request #46,
   stacked on #45): u6g.runtime.gate answers FlowService.GateCheck for the checks each runtime runs, within the
   request's deadline, with its evidence and the check's code; the Monitoring System runs live observation over
