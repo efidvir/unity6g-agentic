@@ -3,9 +3,9 @@ python -m u6g_agenthost chart writes and a test checks against it:
 
 - crds/: the custom resource definitions of u6g_agenthost.crds, which Helm installs before the templates;
 - values.schema.json: the chart's values, the agent host's configuration among them as
-  schemas/agenthost/agenthost-config.schema.json gives it, in JSON Schema draft 7, which Helm checks every
-  install, upgrade and rendering against. No value has a default: a site's values name each of them, and Helm
-  refuses values that lack one with every problem;
+  schemas/agenthost/agenthost-config.schema.json gives it, and the peers of its network policy, in JSON
+  Schema draft 7, which Helm checks every install, upgrade and rendering against. No value has a default: a
+  site's values name each of them, and Helm refuses values that lack one with every problem;
 - files/rules-agents.yaml and files/rules-stream.yaml: the role-based access of u6g_agenthost.kube.rules,
   which the templates grant in the agents' namespace and in the stream layer's.
 
@@ -17,13 +17,67 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from u6g.charts import DRAFT_7, IMAGE, MOUNTED, RESOURCES, configuration
+from u6g.charts import DRAFT_7, IMAGE, MOUNTED, POLICY_DEFINITIONS, RESOURCES, configuration
 from u6g.charts import WRITTEN as WRITTEN_BY
 
 from u6g_agenthost.crds import KINDS, definition, file_name
 from u6g_agenthost.kube import rules
 
 WRITTEN = WRITTEN_BY.replace("{module}", "u6g_agenthost")
+NETWORK_POLICY = {
+    "description": (
+        "The peers of the agent host's network policy, which lets its pod no traffic but this: the runtimes "
+        "of the agents' namespace on the AuthorityService's port, the kubelet's probes, the name service of "
+        "kube-system, and the egress rules given here."
+    ),
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["probes", "egress"],
+    "properties": {
+        "probes": {
+            "description": "Where the kubelet's probes come from: the nodes, by their address blocks.",
+            "type": "array",
+            "minItems": 1,
+            "items": {"$ref": "#/definitions/ChartPeer"},
+        },
+        "egress": {
+            "description": (
+                "What the pod reaches beside the name service, each as the egress rules that let it."
+            ),
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["apiServer", "bus", "descriptors"],
+            "properties": {
+                "apiServer": {
+                    "description": (
+                        "The Kubernetes API the operator and the realization call: the API server's "
+                        "addresses and port, as the cluster's network policies see them."
+                    ),
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+                "bus": {
+                    "description": (
+                        "The bus's brokers of config.bus.bootstrap, which its administration reaches too."
+                    ),
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+                "descriptors": {
+                    "description": (
+                        "The OCI registry of config.systems.descriptors the admitted descriptors are pulled "
+                        "from; none where they are files of a directory."
+                    ),
+                    "type": "array",
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+            },
+        },
+    },
+}
+"""The values of the agent host's network policy: the peers and rules the site gives."""
 
 
 def values_schema(schemas: Path) -> dict[str, Any]:
@@ -37,8 +91,8 @@ def values_schema(schemas: Path) -> dict[str, Any]:
         "title": "u6g-agenthost",
         "description": (
             "The values of the agent host's chart: its image, its resources, its stop, the Secrets and "
-            "ConfigMaps that hold the files its configuration names, and that configuration. Nothing has a "
-            "default."
+            "ConfigMaps that hold the files its configuration names, the peers of its network policy, and "
+            "that configuration. Nothing has a default."
         ),
         "type": "object",
         "additionalProperties": False,
@@ -48,6 +102,7 @@ def values_schema(schemas: Path) -> dict[str, Any]:
             "resources",
             "terminationGracePeriodSeconds",
             "mounts",
+            "networkPolicy",
             "config",
         ],
         "properties": {
@@ -80,11 +135,14 @@ def values_schema(schemas: Path) -> dict[str, Any]:
                 "type": "array",
                 "items": {"$ref": "#/definitions/ChartMount"},
             },
+            "networkPolicy": {"$ref": "#/definitions/ChartNetworkPolicy"},
             "config": {"$ref": "#/definitions/AgentHostConfig"},
         },
         "definitions": {
             "ChartResources": RESOURCES,
             "ChartMount": MOUNTED,
+            "ChartNetworkPolicy": NETWORK_POLICY,
+            **POLICY_DEFINITIONS,
             "AgentHostConfig": config,
             **definitions,
         },
