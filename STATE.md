@@ -1079,6 +1079,26 @@
   released; the spec mutable; holds unwatched; new copies taking none. make check -> pre-commit all hooks
   passed, mypy strict no issues in 231 source files, pytest 1783 passed and 4 skipped (the two charts'
   rendering, which needs Helm), cargo test passed, make gen with no drift
+- 2026-12-11, branch item-1.10-approvals (stacked on item-1.10-holds): tests/test_approvals.py -> 16 passed (a
+  recommendation kept and answered with its ticket, the same intent again the same ticket; six without their
+  form refused with their problems; an authority that emits no decision and an instance not held refused over
+  gRPC; each authority that emits decisions recommending; approvals and declines made once; expiries as the
+  validity ends, at arrival and as the service runs, the decisions forgotten then; a watch given the decisions
+  before it and each as made, again as it starts again, and one not held refused, the runtime's client
+  reporting it; a property test naming [FW] 3.4.7); tests/test_runtime_process.py -> an advisory Decision
+  Engine's process sending its intent out mediated with the approval's reference once approved, and its watch of
+  the decisions starting again after an end and after failures, the delay doubling to its ceiling;
+  tests/test_de_runtime.py -> a recommendation left without a decision forgotten once its validity ended, one
+  still valid kept; tests/test_process.py -> the agent host serving the ApprovalService. 34 mutations each fail
+  their tests: the instance, the generation, the JSON object, the schema, the producer, the intent's generation,
+  an approval or a verdict unchecked; an instance not held taken; any state, monitoring only, or the advisory
+  state alone recommending; a new ticket each time; the expiry from the intent's formation; the explanation
+  lost; an arrival unexpired; the expiries unwoken; a decision without its approver, twice, or after the end; a
+  decline with a reference; an expiry late; the ended kept; no replay; a watch of anything; the watchers unfed;
+  the service unmounted; the Decision Engine keeping or forgetting every recommendation; the decisions
+  unwatched; no watch after a failure; no ceiling; no reset; the stream's failures unmapped. make check ->
+  pre-commit all hooks passed, mypy strict no issues in 233 source files, pytest 1802 passed and 4 skipped (the
+  two charts' rendering, which needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
