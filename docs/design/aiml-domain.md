@@ -143,17 +143,21 @@ until the PostgreSQL store, and the trust service and the fabric's endpoint are 
 The process's image is `services/aiml/Dockerfile`, the agent host's base and the platform's lock of its build
 backend, the third-party packages of `uv.lock` with their hashes; its chart is `deploy/charts/u6g-aiml`, one pod
 that Recreate replaces with no token of the cluster, its Service named after the release, the key set written
-into a directory of the pod's own, and `deploy/site/aiml-1.values.yaml` the example of a site's values. The
-values' schema is written from the configuration's (`python -m u6g_aiml chart`), with what the platform's
-charts share in `u6g.charts`.
+into a directory of the pod's own, its network policy, and `deploy/site/aiml-1.values.yaml` the example of a
+site's values. The policy lets in the clients of the HTTP interface and the kubelet's probes on its port, and
+out the name service and the egress rules the site's values name to the bus and the registry of the
+descriptors; nothing else. The values' schema is written from the configuration's (`python -m u6g_aiml
+chart`), with what the platform's charts share in `u6g.charts`, the network policy's peers and rules among
+them.
 
 `tests/test_aiml.py`: the configuration and its files, the key set that verifies the process's grants, every
 problem of a configuration refused, the example's configuration; the HTTP interface end to end on the bus in the
 process with the agent host as the DMO, from the request to the copy the registry's record raises; a request
 the bus stopped run again when posted again; and an unknown publisher refused through it.
 `tests/test_aiml_chart.py`: the chart's written part, the site's example and the files it mounts, the values
-refused without what a site names, the chart rendered and refused by Helm in the pipeline, and the image's
-locked packages and build.
+refused without what a site names, the network policy's values refused without their clients, probes or
+rules, or with a peer of both kinds or a port without its protocol, the chart rendered, its network policy
+among its objects, and refused by Helm in the pipeline, and the image's locked packages and build.
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 

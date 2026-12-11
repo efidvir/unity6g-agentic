@@ -29,6 +29,21 @@ mounts:
   - name: trust
     configMap: u6g-publishers
     path: /etc/u6g/trust
+# The peers of the process's network policy: who calls its HTTP interface, the nodes the kubelet probes from, the
+# bus of config.bus.bootstrap and the registry of the descriptors.
+networkPolicy:
+  clients:
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: aiml-orchestrator } }
+    - ipBlock: { cidr: 198.51.100.0/24 }
+  probes:
+    - ipBlock: { cidr: 10.0.0.0/24 }
+  egress:
+    bus:
+      - to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: u6g-aeros } } } ]
+        ports: [ { protocol: TCP, port: 9092 } ]
+    descriptors:
+      - to: [ { ipBlock: { cidr: 192.0.2.20/32 } } ]
+        ports: [ { protocol: TCP, port: 443 } ]
 config:
   domain: aiml-1
   listen: 0.0.0.0:8080

@@ -38,8 +38,9 @@ and its bindings are open; each change of readiness goes to the agent host as `R
 that lost its copy's stream, its state store or its fabric binding reports it with `DEM-FAIL-CLOSED`: its
 decisions stop in the runtime (mediation and the store's checks fail closed), and its copy stays as it is. The
 fabric's loss goes as a `BINDING_FAULT` too, once each time it stops serving. On SIGTERM it stops taking
-inputs, lets the cycles in flight end within their deadline, gives the reporter the rest of the pod's grace to
-send what it holds, and closes everything in the reverse order.
+inputs, lets the cycles in flight end within their deadline, reports itself not ready (`stopping`) and stays so
+whatever a look at its readiness finds from then on, gives the reporter the rest of the pod's grace to send what
+it holds, and closes everything in the reverse order.
 
 ## What each capability needs beside its configuration
 

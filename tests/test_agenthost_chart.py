@@ -111,7 +111,15 @@ def test_values_that_leave_out_what_a_site_names_are_refused() -> None:
     assert problems({}) == [
         f": '{key}' is a required property"
         for key in sorted(
-            ["image", "imagePullPolicy", "resources", "terminationGracePeriodSeconds", "mounts", "config"]
+            [
+                "image",
+                "imagePullPolicy",
+                "resources",
+                "terminationGracePeriodSeconds",
+                "mounts",
+                "networkPolicy",
+                "config",
+            ]
         )
     ]
     values = example()
@@ -132,6 +140,40 @@ def test_values_that_leave_out_what_a_site_names_are_refused() -> None:
     assert "resources/limits: 'memory' is a required property" in found
     for image in ("u6g.local/agenthost:71539a4", "registry:5000/u6g/agenthost@sha256:" + "a" * 64):
         assert problems({**example(), "image": image}) == [], image
+
+
+def test_the_network_policys_values_name_each_peer_and_rule_whole() -> None:
+    values = example()
+    policy = values["networkPolicy"]
+    policy["probes"] = [
+        {"ipBlock": {"cidr": "10.0.0.0/24"}, "podSelector": {"matchLabels": {"app": "x"}}},
+        {},
+        {"ipBlock": {"cidr": "nodes"}},
+    ]
+    policy["egress"]["bus"] = []
+    policy["egress"]["apiServer"][0]["ports"] = [{"protocol": "TCP"}, {"protocol": "ICMP", "port": 1}]
+    policy["egress"]["descriptors"][0]["to"] = []
+    del policy["egress"]["apiServer"][0]["to"]
+    found = problems(values)
+    assert any(p.startswith("networkPolicy/probes/0: ") and "is not valid under any of" in p for p in found)
+    assert any(p.startswith("networkPolicy/probes/1: ") and "is not valid under any of" in p for p in found)
+    assert any(p.startswith("networkPolicy/probes/2/ipBlock/cidr: 'nodes' does not match") for p in found)
+    assert "networkPolicy/egress/bus: [] should be non-empty" in found
+    assert "networkPolicy/egress/apiServer/0: 'to' is a required property" in found
+    assert "networkPolicy/egress/apiServer/0/ports/0: 'port' is a required property" in found
+    assert any(p.startswith("networkPolicy/egress/apiServer/0/ports/1/protocol: 'ICMP'") for p in found)
+    assert "networkPolicy/egress/descriptors/0/to: [] should be non-empty" in found
+    values = example()
+    del values["networkPolicy"]["egress"]["descriptors"]
+    assert problems(values) == ["networkPolicy/egress: 'descriptors' is a required property"]
+    values = example()
+    del values["networkPolicy"]["probes"]
+    assert problems(values) == ["networkPolicy: 'probes' is a required property"]
+    values["networkPolicy"]["probes"] = []
+    assert problems(values) == ["networkPolicy/probes: [] should be non-empty"]
+    values = example()
+    values["networkPolicy"]["egress"]["descriptors"] = []
+    assert problems(values) == []  # the chart refuses it where the descriptors come from a registry
 
 
 def test_the_example_values_hold_a_configuration_the_agent_host_reads_from_its_mounts(tmp_path: Path) -> None:
@@ -264,6 +306,7 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         "ConfigMap": 1,
         "Service": 1,
         "Deployment": 1,
+        "NetworkPolicy": 1,
     }
     namespaces = {"agents": "u6g-agents", "stream": "u6g-aeros"}
     for role in by_kind["Role"]:
@@ -309,6 +352,27 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         else:
             assert source["configMap"] == {"name": mount["configMap"]}
 
+    policy = by_kind["NetworkPolicy"][0]["spec"]
+    assert policy["podSelector"] == {"matchLabels": spec["selector"]["matchLabels"]}
+    assert policy["policyTypes"] == ["Ingress", "Egress"]
+    agents = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "u6g-agents"}}}
+    assert policy["ingress"] == [
+        {"from": [agents], "ports": [{"protocol": "TCP", "port": "authority"}]},
+        {
+            "from": values["networkPolicy"]["probes"],
+            "ports": [{"protocol": "TCP", "port": "liveness"}, {"protocol": "TCP", "port": "authority"}],
+        },
+    ]
+    names = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}}}
+    reached = values["networkPolicy"]["egress"]
+    assert policy["egress"] == [
+        {"to": [names], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]},
+        *reached["apiServer"],
+        *reached["bus"],
+        *reached["descriptors"],
+    ]
+    assert {p["name"] for p in container["ports"]} >= {"authority", "liveness"}
+
     service = by_kind["Service"][0]
     assert service["metadata"]["name"] == "agenthost"
     assert (
@@ -332,6 +396,15 @@ def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
     values["mounts"].append({"name": "over", "path": "/etc/u6g", "configMap": "c"})
     found = rendered(binary, values, tmp_path)
     assert found.returncode != 0 and "covers the configuration's file" in found.stderr, found.stderr
+    values = example()
+    values["networkPolicy"]["egress"]["descriptors"] = []
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode != 0 and "networkPolicy.egress.descriptors is empty" in found.stderr, found.stderr
+    values["config"]["systems"]["descriptors"] = {"kind": "directory", "path": "/etc/u6g/descriptors"}
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode == 0, found.stderr
+    objects = [o for o in yaml.safe_load_all(found.stdout) if o and o["kind"] == "NetworkPolicy"]
+    assert len(objects[0]["spec"]["egress"]) == 3  # the name service, the API server and the bus
     found = rendered(binary, {}, tmp_path)
     assert found.returncode != 0 and "image" in found.stderr, found.stderr
 

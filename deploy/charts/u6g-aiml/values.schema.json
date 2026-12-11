@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$comment": "Written by python -m u6g_aiml chart from u6g_aiml.chart and schemas/aiml; change that and write again.",
   "title": "u6g-aiml",
-  "description": "The values of the chart of the framework's process in an AI/ML domain: its image, its resources, its stop, the Secrets and ConfigMaps that hold the files its configuration names, and that configuration. Nothing has a default.",
+  "description": "The values of the chart of the framework's process in an AI/ML domain: its image, its resources, its stop, the Secrets and ConfigMaps that hold the files its configuration names, the peers of its network policy, and that configuration. Nothing has a default.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,6 +11,7 @@
     "resources",
     "terminationGracePeriodSeconds",
     "mounts",
+    "networkPolicy",
     "config"
   ],
   "properties": {
@@ -51,6 +52,9 @@
       "items": {
         "$ref": "#/definitions/ChartMount"
       }
+    },
+    "networkPolicy": {
+      "$ref": "#/definitions/ChartNetworkPolicy"
     },
     "config": {
       "$ref": "#/definitions/AimlConfig"
@@ -140,6 +144,227 @@
           ]
         }
       ]
+    },
+    "ChartNetworkPolicy": {
+      "description": "The peers of the process's network policy, which lets its pod no traffic but this: the clients of its HTTP interface and the kubelet's probes on its port, the name service of kube-system, and the egress rules given here.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clients",
+        "probes",
+        "egress"
+      ],
+      "properties": {
+        "clients": {
+          "description": "Who calls the HTTP interface: the AI/ML Orchestrator's adapter, the operators' tools, and what fetches the key set for the DMOs' agent hosts.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/ChartPeer"
+          }
+        },
+        "probes": {
+          "description": "Where the kubelet's probes come from: the nodes, by their address blocks.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/ChartPeer"
+          }
+        },
+        "egress": {
+          "description": "What the pod reaches beside the name service, each as the egress rules that let it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "bus",
+            "descriptors"
+          ],
+          "properties": {
+            "bus": {
+              "description": "The bus's brokers of config.bus.bootstrap.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/ChartEgress"
+              }
+            },
+            "descriptors": {
+              "description": "The OCI registry of config.descriptors the descriptors are pulled from.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/ChartEgress"
+              }
+            }
+          }
+        }
+      }
+    },
+    "ChartSelector": {
+      "description": "A label selector of Kubernetes: the labels matched, or the expressions.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "matchLabels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "matchExpressions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "operator"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "operator": {
+                "enum": [
+                  "In",
+                  "NotIn",
+                  "Exists",
+                  "DoesNotExist"
+                ]
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "ChartPeer": {
+      "description": "A peer of a NetworkPolicy's rule (NetworkPolicyPeer): an address block, or the pods of the namespaces and the labels its selectors select.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ipBlock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "cidr"
+          ],
+          "properties": {
+            "cidr": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F.:]+/[0-9]{1,3}$"
+            },
+            "except": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F.:]+/[0-9]{1,3}$"
+              }
+            }
+          }
+        },
+        "namespaceSelector": {
+          "$ref": "#/definitions/ChartSelector"
+        },
+        "podSelector": {
+          "$ref": "#/definitions/ChartSelector"
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "ipBlock"
+          ],
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "namespaceSelector"
+                ]
+              },
+              {
+                "required": [
+                  "podSelector"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "namespaceSelector"
+              ]
+            },
+            {
+              "required": [
+                "podSelector"
+              ]
+            }
+          ],
+          "not": {
+            "required": [
+              "ipBlock"
+            ]
+          }
+        }
+      ]
+    },
+    "ChartEgress": {
+      "description": "An egress rule of a NetworkPolicy (NetworkPolicyEgressRule): the peers reached, on the ports given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "ports"
+      ],
+      "properties": {
+        "to": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/ChartPeer"
+          }
+        },
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "protocol",
+              "port"
+            ],
+            "properties": {
+              "protocol": {
+                "enum": [
+                  "TCP",
+                  "UDP",
+                  "SCTP"
+                ]
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              },
+              "endPort": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65535
+              }
+            }
+          }
+        }
+      }
     },
     "AimlConfig": {
       "title": "AimlConfig",

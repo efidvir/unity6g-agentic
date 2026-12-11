@@ -389,6 +389,32 @@ def test_an_analytics_engines_process_is_ready_answers_the_gate_and_stops(socket
     assert readiness(events) == [("true", ""), ("false", "stopping")]
 
 
+def test_a_process_that_stops_stays_not_ready_while_its_events_wait(sockets: Path) -> None:
+    """The agent host out of reach as the process stops: the reporter holds its events for the whole grace,
+    while the readiness is looked at again and again, and the process stays not ready, stopping."""
+    _, copies = realized()
+    events = Events()
+
+    async def scenario() -> tuple[bool, tuple[str, ...], list[bool]]:
+        host, target = await serve(copies, events)
+        env = read_environment(environ(sockets, "ae"))
+        configured(AE_BASE, sockets, authority={"address": target, "lease": "PT5S"})
+        systems = Systems(identity=Plaintext(), bindings=MemoryBindings(), gateway=Gateway())
+        process = RuntimeProcess(env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.01)
+        try:
+            async with logic_serving(Analyst(), "ae", sockets / "logic.sock", pinned(AE_BASE, models=True)):
+                await process.start()
+                await until(lambda: process.ready)
+                await host.stop(None)
+                sent = await process.stop(0.4)
+        finally:
+            await host.stop(None)
+        return sent, process.readiness, list(process._readiness.changes)
+
+    sent, reasons, changes = asyncio.run(scenario())
+    assert not sent and reasons == ("stopping",) and changes == [True, False]
+
+
 def test_before_it_starts_the_process_is_not_ready_for_each_reason(sockets: Path) -> None:
     env = read_environment(environ(sockets, "ae"))
     configured(AE_BASE, sockets)

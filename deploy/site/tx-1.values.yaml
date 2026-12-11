@@ -25,6 +25,21 @@ mounts:
   - name: registry
     secret: agenthost-registry-pull
     path: /etc/u6g/registry
+# The peers of the agent host's network policy: the nodes the kubelet probes from, the API server's address and
+# port as the cluster's policies see them, the bus of config.bus.bootstrap and the registry of the descriptors.
+networkPolicy:
+  probes:
+    - ipBlock: { cidr: 10.0.0.0/24 }
+  egress:
+    apiServer:
+      - to: [ { ipBlock: { cidr: 10.0.0.1/32 } } ]
+        ports: [ { protocol: TCP, port: 6443 } ]
+    bus:
+      - to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: u6g-idmo } } } ]
+        ports: [ { protocol: TCP, port: 9093 } ]
+    descriptors:
+      - to: [ { ipBlock: { cidr: 192.0.2.10/32 } } ]
+        ports: [ { protocol: TCP, port: 443 } ]
 config:
   site:
     domain: tx-1

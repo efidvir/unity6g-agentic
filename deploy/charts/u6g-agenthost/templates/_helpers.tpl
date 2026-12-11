@@ -60,3 +60,13 @@ over http, and no mount covers the configuration's file or /tmp.
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+What the values' schema cannot check of the network policy: descriptors pulled from an OCI registry need the
+egress rules that reach it.
+*/}}
+{{- define "agenthost.policyChecks" -}}
+{{- if and (eq .Values.config.systems.descriptors.kind "registry") (empty .Values.networkPolicy.egress.descriptors) -}}
+{{- fail (printf "networkPolicy.egress.descriptors is empty: the agent host pulls the admitted descriptors from %s, which the policy lets it reach by the rules named there" .Values.config.systems.descriptors.url) -}}
+{{- end -}}
+{{- end }}

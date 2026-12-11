@@ -314,6 +314,7 @@ class RuntimeProcess:
         self._readiness = _Readiness()
         self._build: BuildCheck | None = None
         self._accepting = False
+        self._stopping = False
         self.faults = FaultLog()
         self.reporter: EventReporter | None = None
         self.authority: AuthorityClient | None = None
@@ -511,7 +512,8 @@ class RuntimeProcess:
             await asyncio.sleep(self._readiness_s)
 
     async def check_readiness(self) -> bool:
-        """Looks at the readiness, reporting READINESS_CHANGED where it changed."""
+        """Looks at the readiness, reporting READINESS_CHANGED where it changed. A process that stops stays
+        not ready, whatever a look begun before the stop finds."""
         reasons: list[str] = []
         view = self.authority.snapshot() if self.authority is not None else None
         if view is None or not view.known:
@@ -533,6 +535,8 @@ class RuntimeProcess:
         if self._outputs.bindings is None:
             reasons.append("the bindings are not open")
         ready = not reasons
+        if self._stopping:
+            return False
         if ready != self._readiness.ready or (not ready and tuple(reasons) != self._readiness.reasons):
             changed = ready != self._readiness.ready
             self._readiness = _Readiness(ready, tuple(reasons), self._readiness.changes)
@@ -595,6 +599,7 @@ class RuntimeProcess:
         """Stops in the reverse order of the start within the grace; True where the reporter sent every event
         it held."""
         until = asyncio.get_running_loop().time() + grace_s
+        self._stopping = True
         self._accepting = False
         await self.systems.bindings.close()
         if isinstance(self.runtime, MonitoringRuntime):

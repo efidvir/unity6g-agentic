@@ -1,0 +1,52 @@
+{{- /*
+The agent host's own network policy (Section 22): its pod takes the runtimes of the agents' namespace on the
+AuthorityService's port and the kubelet's probes from the nodes, and reaches the name service of kube-system and
+what the site's values name: the Kubernetes API, the bus and the registry of the admitted descriptors. Nothing
+else comes in or goes out.
+*/}}
+{{- include "agenthost.policyChecks" . }}
+{{- $policy := .Values.networkPolicy }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agenthost.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "agenthost.selector" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.config.site.namespace | quote }}
+      ports:
+        - protocol: TCP
+          port: authority
+    - from:
+        {{- toYaml $policy.probes | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: liveness
+        - protocol: TCP
+          port: authority
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- range $reached := list "apiServer" "bus" "descriptors" }}
+    {{- with index $policy.egress $reached }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- end }}

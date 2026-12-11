@@ -826,7 +826,7 @@ that part's own task ending by its stop.
 A site installs the agent host from its chart, as the steps of onboarding a domain say (Section 28.1): `helm
 install agenthost deploy/charts/u6g-agenthost -n u6g-system -f <the site's values>`. The values are the agent
 host's image, its resources, its time to stop, the Secrets and ConfigMaps that hold the files its configuration
-names, and that configuration; nothing has a default, and Helm refuses values that lack one with each problem
+names, the peers of its network policy, and that configuration; nothing has a default, and Helm refuses values that lack one with each problem
 (`values.schema.json`, draft 7, with the configuration's schema in it). `deploy/site/tx-1.values.yaml` is an
 example, its addresses placeholders.
 
@@ -837,6 +837,7 @@ example, its addresses placeholders.
 | the configuration | a ConfigMap, read by the agent host at `/etc/u6g/agenthost.yaml` |
 | the Deployment | one pod, which Recreate replaces, since Kopf runs standalone and a second pod would handle the same events; the liveness probe asks Kopf's endpoint and the readiness probe the AuthorityService's port; the configuration's checksum starts a new pod when it changes; the pod runs as a user of its own, with a read-only root and no capability |
 | the AuthorityService's Service | named after the address the runtimes reach it at, `config.site.authority`, which must be `<service>.<release namespace>.svc:<port>` on the port the service listens on |
+| the network policy | the pod's own: in, the runtimes of the agents' namespace on the AuthorityService's port, and the kubelet's probes from the nodes the site names; out, the name service of kube-system and the egress rules the site names to the Kubernetes API, the bus and the registry of the admitted descriptors; nothing else |
 
 The access is the cluster's calls and the operator's watches, nothing more (`u6g_agenthost.kube.rules`, written
 to `files/rules-agents.yaml` and `files/rules-stream.yaml`): in the agents' namespace, the kinds the agent host
@@ -846,9 +847,17 @@ AgentInstances and the AuthorityCopies, and the events Kopf posts; in the stream
 KafkaUsers. The cluster lists each kind in the namespace it creates that kind in, so the access to list stops
 at those namespaces too, and Kopf, with its scanning off, asks nothing of the cluster beyond them.
 
+The network policy's peers are the site's, as the cluster's policies see them: the nodes' address blocks for
+the probes, the API server's address and port (the endpoint behind the Service of the API, on most networks),
+the bus's brokers and the registry, each as egress rules of a NetworkPolicy (`networkPolicy` in the values,
+whose peers and rules `u6g.charts` gives every chart of the platform). The runtimes' own policies let them reach
+the platform's namespace (The network policies, above), and this one takes them on the AuthorityService's port
+alone.
+
 `crds/`, `values.schema.json` and `files/` follow the code: `python -m u6g_agenthost chart` writes them, and a
 test compares them. The templates check what the schema cannot: the authority's address, Kopf's liveness URL,
-and mounts over the configuration's file or `/tmp`. Helm's `toYaml` writes small numbers as `5e-05`, which YAML
+mounts over the configuration's file or `/tmp`, and descriptors pulled from a registry the policy gives no rule
+to reach. Helm's `toYaml` writes small numbers as `5e-05`, which YAML
 1.1 reads as a string, so the agent host reads its configuration with the numbers of YAML 1.2.
 
 The image (`services/agenthost/Dockerfile`) builds as the fault proxy's does: its base by digest, the
@@ -861,8 +870,10 @@ draft 7 with patterns Go's regular expressions read; values that leave out what 
 problem; the example's configuration read by the agent host, each file it names under a mount or in the image;
 a configuration with numbers as Helm's `toYaml` writes them; the access rules against the cluster's kinds and
 calls; the image's locks. Where Helm is installed, and in the pipeline, which has it: the chart lints and renders
-the example into its objects, the configuration unchanged, and refuses another authority's address, a mount over
-the configuration's file and values without what a site names.
+the example into its objects, the configuration unchanged and the network policy as the values name it, and
+refuses another authority's address, a mount over the configuration's file, a registry of descriptors with no
+rule to reach it and values without what a site names. Locally, the network policy's values refuse a peer of
+both kinds or of none, a malformed address block, an empty rule and a port without its number.
 
 ## The feasibility request (sequence 19.2, step 3)
 
@@ -913,7 +924,7 @@ of its capabilities does not allow, or none, refused before anything is created.
 
 ## What follows
 
-The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
+The image's build and the chart's install on the lab's cluster, with the lab's peers of the network policy; the other
 placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
 and DMO sides of the ports, and the agents' topics' access rules on the bus; the image of the process that hosts
 a runtime and its entrypoint (`docs/design/runtime-process.md`); the publication of observations on the domain's
