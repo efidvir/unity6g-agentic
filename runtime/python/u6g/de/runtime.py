@@ -18,7 +18,10 @@
   unresolved conflict; the refusals of identity, registration, generation and form drop the intent.
 - In the advisory state, or under the advisory response, each intent goes to the approval service as a
   recommendation (Section 11.7); an approval forms it again with the approval reference, and it passes the
-  checks of its content and mediation."""
+  checks of its content and mediation.
+- At the activation gate (Section 15.4) the Decision Engine runs the model check and the conflict check: the
+  fabric endpoint serving, and a dry-run submission for each action type of the action space, which the
+  fabric decides without effect."""
 
 import asyncio
 import copy
@@ -58,6 +61,8 @@ from u6g.logic.v1 import logic_pb2
 from u6g.names import CATALOG_SCHEME, bare_ref, catalog_identity
 from u6g.runtime.actions import Parameter
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
+from u6g.runtime.gate import Ask, Found, GateChecks, model_check
+from u6g.runtime.logic import Logic
 from u6g.runtime.pipeline import (
     Admitted,
     AuthoritySource,
@@ -103,6 +108,10 @@ REASON_CODES: dict[str, str] = {
 
 DROPPING_REFUSALS = frozenset({"GEN-STALE", "FAB-NOT-REGISTERED", "FAB-IDENTITY", "FAB-MALFORMED"})
 """Refusals of the fabric that drop the intent: no response to a conflict changes them."""
+UNCOVERED = frozenset({"FAB-UNMAPPED", "FAB-SCOPE-EXCEEDED", "FAB-EXPIRED"})
+"""The verdicts of a dry run that show the registration does not cover the intent: the action type mapped to
+no control parameter, the targets beyond the registered scope, or an intent that expired before the fabric
+decided."""
 FAILED_OUTCOMES = frozenset({"rejected", "acknowledgedUnverified", "unresolved"})
 """The outcomes after which an intent for the same objective is a re-decision (Section 11.6)."""
 VERIFIED = "acknowledgedVerified"
@@ -1000,6 +1009,100 @@ class DecisionRuntime:
             DecisionEvent(situation, code or REASON_CODES.get(situation, situation), response, detail, intent)
         )
 
+    # The activation gate (Section 15.4)
+
+    def dry_run_intent(self, action: Action, target: str) -> dict[str, Any]:
+        """The intent of a dry run of the conflict check: the action type on one target at the first value
+        the bounds of each parameter permit, for the first objective, with a reason code the descriptor
+        declares. The fabric decides it without effect and issues no token for it."""
+        now = self._wall()
+        objective = self.settings.objectives[0]
+        return {
+            "envelope": {
+                "id": f"int-{uuid.uuid4().hex}",
+                "producer": self._instance,
+                "generation": self._generation,
+                "contract": CATALOG_SCHEME + bare_ref(str(self.settings.decision.contract)),
+                "formed": iso(now),
+                "validUntil": iso(now + timedelta(seconds=self.settings.max_validity_s)),
+                "objective": objective,
+                "urgency": 0,
+                "rationale": {
+                    "insights": [],
+                    "objectives": [objective],
+                    "constraints": [],
+                    "reasonCode": min(self.settings.reason_codes),
+                },
+            },
+            "actionType": CATALOG_SCHEME + action.action,
+            "targets": [target],
+            "parameters": {
+                p.name: p.allowed[0] if p.allowed is not None else p.minimum for p in action.parameters
+            },
+            "candidates": [],
+        }
+
+    async def conflict(self, ask: Ask) -> Found:
+        """The conflict check (Section 15.4, item 7): the fabric endpoint serving, then a dry-run submission
+        for each action type of the action space on the first object of its class in the control scope. A
+        verdict of any kind shows the registration covers the intent; a refusal (FAB-NOT-REGISTERED among
+        them), no verdict in time, or a verdict that shows the registration does not cover it fails."""
+        loop = asyncio.get_running_loop()
+        until = loop.time() + max(0.0, ask.within_s)
+        evidence: dict[str, Any] = {}
+        problems: list[str] = []
+        try:
+            health = await self._fabric.health(max(0.0, until - loop.time()))
+        except (FabricRefused, FabricUnavailable) as err:
+            problems.append(f"no health of the fabric endpoint: {err}")
+        else:
+            status = fabric_pb2.HealthReply.Status.Name(health.status)
+            evidence["health"] = {"status": status, "resolver": health.resolver}
+            if health.status != fabric_pb2.HealthReply.SERVING:
+                problems.append(f"the fabric endpoint is {status}")
+        if problems:
+            return Found(False, {**evidence, "problems": problems})
+        view = _view(self._authority.snapshot())
+        submissions: list[dict[str, Any]] = []
+        for ref, action in sorted(self.settings.actions.items()):
+            targets = sorted(Checks.scope_of(view, action.object_class))
+            if not targets:
+                problems.append(f"{ref}: the control scope holds no object of {action.object_class}")
+                continue
+            document = self.dry_run_intent(action, targets[0])
+            intent = document["envelope"]["id"]
+            entry: dict[str, Any] = {"actionType": ref, "target": targets[0], "intent": intent}
+            submission = fabric_pb2.Submission(intent_envelope=rfc8785.dumps(document), dry_run=True)
+            deadline = min(self.settings.mediation_deadline_s, max(0.0, until - loop.time()))
+            try:
+                verdict = await self._fabric.submit(submission, deadline)
+            except FabricRefused as err:
+                entry["refused"] = err.reason or ""
+                problems.append(f"{ref}: the fabric refused the dry run: {err}")
+            except FabricUnavailable as err:
+                problems.append(f"{ref}: no verdict on the dry run: {err}")
+            else:
+                kind = fabric_pb2.Verdict.Kind.Name(verdict.kind)
+                entry.update(verdict=kind, reasonCode=verdict.reason_code, verdictId=verdict.verdict_id)
+                if verdict.kind == fabric_pb2.Verdict.KIND_UNSPECIFIED:
+                    problems.append(f"{ref}: a verdict of no kind on the dry run")
+                elif verdict.reason_code in UNCOVERED:
+                    problems.append(f"{ref}: the dry run was decided {kind} with {verdict.reason_code}")
+            submissions.append(entry)
+        evidence["submissions"] = submissions
+        if problems:
+            evidence["problems"] = problems
+        return Found(not problems, evidence)
+
+    def gate_checks(self, logic: Logic) -> GateChecks:
+        """The checks of the activation gate the Decision Engine runs, over the logic the pipeline calls."""
+
+        async def model(ask: Ask) -> Found:
+            return await model_check(logic, self._config, ask, self._faults)
+
+        checks = {"model": model, "conflict": self.conflict}
+        return GateChecks("de", self._instance, self._generation, checks, wall=self._wall)
+
 
 class _PreGate:
     def __init__(self, runtime: DecisionRuntime) -> None:
@@ -1047,6 +1150,7 @@ __all__ = [
     "DROPPING_REFUSALS",
     "FAILED_OUTCOMES",
     "REASON_CODES",
+    "UNCOVERED",
     "DecisionEvent",
     "DecisionRuntime",
     "DecisionSituation",

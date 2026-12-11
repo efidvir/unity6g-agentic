@@ -12550,6 +12550,15 @@ impl ::std::convert::TryFrom<::std::string::String> for LatencyClass {
         value.parse()
     }
 }
+///What the live observation check of the activation gate asks of every metric (specification Section 15.4): its latest windows, as many as windows, each published with at least one object observed and its coverage at or above minCoverage. The agent host resolves minCoverage as the highest minimum the agent's consumers declare, the Analytics Engine's minInputCoverage and the Decision Engine's minimum of degraded evidence, and 0 where none declares one.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LiveObservation {
+    #[serde(rename = "minCoverage")]
+    pub min_coverage: Ratio,
+    ///The consecutive windows of every metric the check looks at.
+    pub windows: i64,
+}
 ///The digest of the logic image the descriptor pins, which the gate compares with the answer of Describe.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -13459,6 +13468,8 @@ pub struct ModelUpdate {
 pub struct Monitoring {
     ///The observation contract of the flow.
     pub contract: KindPathRef,
+    #[serde(rename = "liveObservation")]
+    pub live_observation: LiveObservation,
     ///The metrics the flow carries, derivations included, each with what the runtime needs to window it.
     pub metrics: ::std::vec::Vec<MetricSetting>,
     pub policy: MonitoringPolicy,

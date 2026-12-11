@@ -22,13 +22,16 @@ of the sources into records of catalog metrics, derivations included.
   degradeToCached, haltPublication or reducedSampling; objects without records are left to the coverage
   (publishWithCoverage).
 - VerifyRead (Section 9.6): the latest reading of each metric of a target at or after a moment, waited for up
-  to a bound, each formed as an observation, published once as evidence and answered."""
+  to a bound, each formed as an observation, published once as evidence and answered.
+- The activation gate (Section 15.4): the live observation check, over the coverage of the latest windows of
+  every metric, waiting within the check's time for windows to close; and the model check of the build."""
 
 import asyncio
 import contextlib
 import json
 import time
 import uuid
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -39,18 +42,19 @@ import grpc.aio
 from google.protobuf import duration_pb2, json_format, timestamp_pb2
 from pydantic import ValidationError
 
-from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
+from u6g.binding.v1 import binding_pb2
 from u6g.common.v1 import common_pb2
 from u6g.contracts import Observation, to_message
 from u6g.errors import ServiceError, abort
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.impl.v1 import semantic_pb2
 from u6g.logic.v1 import logic_pb2
-from u6g.ms.settings import COUNTED, Metric, MsSettings, check_settings
+from u6g.ms.settings import COUNTED, Live, Metric, MsSettings, check_settings
 from u6g.ms.source import Credentials, SourceAdapter, SourceDecl, SourceRecord
 from u6g.ms.windows import EPOCH, Shaped, aggregate, delivery, iso, next_boundary, window_start
 from u6g.names import CATALOG_SCHEME
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
+from u6g.runtime.gate import Ask, Found, GateChecks, GateServicer, model_check
 from u6g.runtime.logic import DeadlineExceeded, Logic, LogicError
 from u6g.runtime.pipeline import Bindings, parameters_struct
 from u6g.telemetry import Telemetry, new_traceparent, parent, root, traceparent_of
@@ -118,6 +122,35 @@ class _Window:
     records: dict[str, list[Shaped]] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class WindowCoverage:
+    """The coverage of one closed window of a metric: the objects in its scope view, those observed, and
+    whether any observation of the window was published."""
+
+    start: datetime
+    in_scope: int
+    observed: int
+    published: bool
+
+    def meets(self, min_coverage: float) -> bool:
+        """Live observation in the window: published, with an object observed and its coverage at or above
+        the minimum."""
+        return (
+            self.published
+            and self.in_scope > 0
+            and self.observed >= 1
+            and self.observed >= min_coverage * self.in_scope - 1e-9
+        )
+
+    def evidence(self) -> dict[str, Any]:
+        return {
+            "start": iso(self.start),
+            "inScope": self.in_scope,
+            "observed": self.observed,
+            "published": self.published,
+        }
+
+
 def _fits(value: Any, metric_type: str) -> bool:
     if metric_type in ("gauge", "counter"):
         return isinstance(value, int | float) and not isinstance(value, bool)
@@ -171,6 +204,9 @@ class MonitoringRuntime:
         self._waiters: set[asyncio.Event] = set()
         self._collecting = asyncio.Lock()
         self.lengths = sorted({m.window_s for m in self.settings.metrics.values()})
+        self._coverage: dict[str, deque[WindowCoverage]] = {
+            ref: deque(maxlen=self.settings.live.windows) for ref in self.settings.metrics
+        }
 
     @property
     def instance(self) -> str:
@@ -408,9 +444,19 @@ class MonitoringRuntime:
                 window = self._windows.pop((metric.metric, closed), None)
                 window = window or _Window(metric, closed, closed + length, self._scope.view())
                 self._closed[metric.metric] = closed + length
-                published.extend(await self._publish(self._observations(window, now)))
+                sent = await self._publish(self._observations(window, now))
+                published.extend(sent)
+                self._covered(window, bool(sent))
                 closed += length
+        self._wake()
         return published
+
+    def _covered(self, window: _Window, published: bool) -> None:
+        """Keeps the coverage of a closed window for the gate's live observation."""
+        in_scope = window.view.objects.get(window.metric.object_class, ())
+        observed = sum(1 for name in window.records if name in in_scope)
+        found = WindowCoverage(window.start, len(in_scope), observed, published)
+        self._coverage[window.metric.metric].append(found)
 
     def _observations(self, window: _Window, now: datetime) -> list[dict[str, Any]]:
         metric = window.metric
@@ -625,16 +671,77 @@ class MonitoringRuntime:
             self._readings[(target, metric.metric)] = (identity, document)
         return document
 
+    # The activation gate (Section 15.4)
+
+    def coverage(self, metric: str) -> tuple[WindowCoverage, ...]:
+        """The coverage of the latest closed windows of a metric, named by its catalog reference."""
+        return tuple(self._coverage.get(metric, ()))
+
+    async def live_observation(self, ask: Ask) -> Found:
+        """The live observation check (Section 15.4, item 1): the latest windows of every metric, as many as
+        the settings ask, each published with an object observed and its coverage at or above the minimum.
+        Waits for windows to close within the check's time, and answers as soon as the check passes."""
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, ask.within_s)
+        while True:
+            found = self._live(self.settings.live)
+            remaining = deadline - loop.time()
+            if found.passed or remaining <= 0:
+                return found
+            waiter = asyncio.Event()
+            self._waiters.add(waiter)
+            try:
+                async with asyncio.timeout(remaining):
+                    await waiter.wait()
+            except TimeoutError:
+                pass
+            finally:
+                self._waiters.discard(waiter)
+
+    def _live(self, live: Live) -> Found:
+        metrics: dict[str, list[dict[str, Any]]] = {}
+        problems: list[str] = []
+        for metric in self.settings.metrics.values():
+            latest = list(self._coverage[metric.metric])  # the latest windows, as many as the check asks for
+            metrics[metric.name] = [w.evidence() for w in latest]
+            if len(latest) < live.windows:
+                problems.append(f"{metric.name}: {len(latest)} of {live.windows} windows closed")
+                continue
+            below = [w for w in latest if not w.meets(live.min_coverage)]
+            if below:
+                w = below[0]
+                shown = "unpublished" if not w.published else f"{w.observed} of {w.in_scope} observed"
+                problems.append(f"{metric.name}: the window {iso(w.start)} is {shown}")
+        evidence: dict[str, Any] = {
+            "minCoverage": live.min_coverage,
+            "windows": live.windows,
+            "metrics": metrics,
+        }
+        if problems:
+            evidence["problems"] = problems
+        return Found(not problems, evidence)
+
+    async def model(self, ask: Ask) -> Found:
+        """The model check (Section 15.4, item 2): the build Describe reports, against the descriptor."""
+        return await model_check(self._logic, self._config, ask, self._faults)
+
+    def gate_checks(self) -> GateChecks:
+        """The checks of the activation gate the Monitoring System runs."""
+        checks = {"liveObservation": self.live_observation, "model": self.model}
+        return GateChecks(
+            "ms", self._instance, self._generation, checks, wall=self._wall, telemetry=self.telemetry
+        )
+
     def servicer(self) -> "FlowServicer":
         return FlowServicer(self)
 
 
-class FlowServicer(binding_pb2_grpc.FlowServiceServicer):
+class FlowServicer(GateServicer):
     """The FlowService of a Monitoring System: VerifyRead for the Actuator of its own instance and
-    generation. GateCheck answers UNIMPLEMENTED until the runtime runs its checks of the activation gate
-    (Section 15.4): the gate runner then fails the check, and the agent stays admitted but not active."""
+    generation, and GateCheck for the checks of the activation gate it runs (Section 15.4)."""
 
     def __init__(self, runtime: MonitoringRuntime) -> None:
+        super().__init__(runtime.gate_checks())
         self._runtime = runtime
 
     async def VerifyRead(
@@ -668,14 +775,6 @@ class FlowServicer(binding_pb2_grpc.FlowServiceServicer):
                 readings.append(reading)
         return binding_pb2.VerifyReadResponse(readings=readings, missing=missing)
 
-    async def GateCheck(
-        self,
-        request: binding_pb2.GateCheckRequest,
-        context: grpc.aio.ServicerContext[binding_pb2.GateCheckRequest, binding_pb2.GateCheckResponse],
-    ) -> binding_pb2.GateCheckResponse:
-        message = f"the Monitoring System runs no check {request.check!r} of the activation gate yet"
-        await context.abort(grpc.StatusCode.UNIMPLEMENTED, message)
-
 
 __all__ = [
     "DOMAIN",
@@ -685,4 +784,5 @@ __all__ = [
     "ScopeSource",
     "ScopeView",
     "StaticScope",
+    "WindowCoverage",
 ]

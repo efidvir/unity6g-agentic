@@ -459,9 +459,37 @@ gate leaves the copy admitted but not active, with nothing partly enabled. The o
 AgentInstance's status (`gate`: outcome, time, evidence, failed check) and published as `ActivationGateResult`
 on the agent's topic, to the instantiation's requester (`schemas/bus/activation-gate-result.schema.json`):
 each check as it ran, the outcome, the authority state it sets and the failed check. The admitting AI/ML
-domain's registry then decides the first authority state, by a signed record (`AuthorityRecord`). The
-Monitoring System's flow port answers `GateCheck` with UNIMPLEMENTED until the runtimes run their checks, so a
-gate on a site fails at its first check, and the agent stays admitted but not active.
+domain's registry then decides the first authority state, by a signed record (`AuthorityRecord`).
+
+### The runtimes' sides of the checks
+
+Each runtime answers `GateCheck` on its flow port (`u6g.runtime.gate`): `GateChecks` holds the checks the runtime
+runs, `GateServicer` serves them, and a Monitoring System's `FlowServicer` serves `VerifyRead` beside them. A
+request for another instance or generation is refused as `VerifyRead` refuses one (`ING-ORIGIN`,
+`GEN-STALE`), one without its deadline, its gate `trc-<32 hex>` or a W3C trace context as malformed
+(`ING-SCHEMA`), and a check the runtime does not run answers UNIMPLEMENTED, which the gate runner records as the
+check failed. The runtime keeps a tenth of the deadline, at most a second, for its answer to travel: a check
+gets the deadline less two such margins, and one that has no result by the deadline less one, or that raises,
+fails with what stopped it. Every answer's evidence names the gate's run, and each check is a span `u6g.gate`
+of the gate's trace.
+
+| Check | Runtime | What it proves |
+| --- | --- | --- |
+| `liveObservation` | Monitoring System | The latest windows of every metric, as many as `monitoring.liveObservation.windows`, each published with an object observed and its coverage at or above `minCoverage`; the check waits within its time for windows to close and answers as soon as it passes |
+| `model` | each | `Describe` within the check's time, its image and parameter digests against the descriptor's pins; for an Analytics Engine also each model the logic loads by its digest, each model an endpoint serves by the digest the model gateway reports, and the feature set by the version the feature gateway reports, a loaded model the descriptor does not pin failing it; a difference is recorded as the fault `GATE-MODEL` |
+| `controller` | Actuator | `version()` within the range the descriptor accepts, and `probe()` reaching the controller |
+| `verification` | Actuator | One read-back per verifiable action type on the first object of its class in the control scope: a reading of every metric its predicate names through `VerifyRead`, as evidence of the gate's run, or for a verification by controller query a state that reflects the device and holds every name the predicate reads |
+| `rollback` | Actuator | For each action type that declares a rollback, the state it would restore read: a query of the first object of its class holding every parameter's value; the route `probe()` reports is recorded |
+| `conflict` | Decision Engine | The fabric endpoint's `Health` serving, then a dry-run submission per action type on the first object of its class, at the first value each parameter's bounds permit: a verdict of any kind shows the registration covers the intent; a refusal (`FAB-NOT-REGISTERED` among them), no verdict, a verdict of no kind or one decided with `FAB-UNMAPPED`, `FAB-SCOPE-EXCEEDED` or `FAB-EXPIRED` fails it |
+
+The live observation's minimum is the highest the agent's consumers declare, the Analytics Engine's
+`minInputCoverage` and the Decision Engine's, 0 where none does, over the latest two windows, which the agent
+host resolves into the Monitoring System's configuration (`LIVE_WINDOWS`). The feedback route and the correlated
+dry run follow, so a gate on a site now fails at the feedback route, with every check before it run on the
+platform's own evidence, and the agent stays admitted but not active. Where Section 15.4 makes an action type
+whose verification cannot be proven unverifiable, or removes it, the verification check fails the gate until
+the agent host can narrow the copy's action space; the adapter offers no submission without effect, so the
+rollback route is read and not exercised (decision log 2026-12-11).
 
 The tests (`tests/test_gate.py`): the nine checks in order, the runtimes asked with one gate identity, one trace
 and the deadline, and the outcome full recorded and reported; the ceiling bounding the outcome; a failed check
@@ -470,7 +498,15 @@ the check's code; the authority check failing where a hold withdrew part of the 
 generation not held or not `Gating`; `test_fw_9_3_decisions_are_enabled_only_where_every_check_passed` over
 generated sets of failing and silent checks; and the flow port reached over gRPC, answering, answering too late
 and unreachable. `tests/test_lifecycle.py`: the reference agent realized from the bus, then its gate's result
-published on the agent's topic and validated against its schema.
+published on the agent's topic and validated against its schema. `tests/test_gate_runtime.py`: the refusals,
+a check that raises or overruns answered before the deadline, and the flow port over gRPC; live observation
+passing on the latest windows, failing below the minimum, on too few windows and on halted publication, and
+waiting for windows to close; `test_fw_9_3_live_observation_passes_only_where_the_latest_windows_meet_the_minimum`
+over generated coverages; the model checks, the Analytics Engine's over loaded and served models and the
+feature set; the conflict check against the reference mediator over gRPC, registered and not, and against
+fabrics that answer otherwise; the Actuator's three checks against the simulated controller; and the gate
+runner against the four runtimes' flow ports over gRPC, every check they run passing and the gate failing at
+the feedback route.
 
 ## Requests from the bus (Sections 14.1, 17.6 and 19)
 
@@ -714,5 +750,6 @@ and DMO sides of the ports, and the agents' topics' access rules on the bus; the
 its container, reading what the pod gives it; the publication of observations on the domain's topic in the pod's
 policies; the audit chain's records of each procedure; the check of a realization on the lab's cluster; and the
 rest of item 1.10: the holds' resources and their reach across the instances, the runtimes' events sent on
-ReportEvent by the process that hosts a runtime, the approval service, the runtimes' sides of the gate's checks,
-and the gate run again when its cause changes.
+ReportEvent by the process that hosts a runtime, the approval service, the feedback route and the correlated dry
+run on the runtimes' side, the copy's action space narrowed where a verification cannot be proven, and the gate
+run again when its cause changes.

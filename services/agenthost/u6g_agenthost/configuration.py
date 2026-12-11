@@ -1,7 +1,7 @@
 """The runtime configuration of each capability (specification Annex B), which the agent host resolves at
 realization and writes as the ConfigMap mounted at /etc/u6g/runtime.yaml, one per capability and generation.
 
-Every value comes from one of five places, and from nowhere else:
+Every value comes from one of six places, and from nowhere else:
 
 - the admitted descriptor: the functions, the flows, the action space, the objectives, the failure policy, the
   model hooks, the deployment, and the content hash it was admitted by;
@@ -13,7 +13,8 @@ Every value comes from one of five places, and from nowhere else:
   deadline of the placement, which must keep [FW] 3.7.3 (each deadline at least its capability's declared
   latency, together within the loop budget);
 - the site: the addresses of the agent host, the fabric endpoint, the state store and the Collector, the trust
-  domain, the agents' namespace and the domain's source of each source kind.
+  domain, the agents' namespace and the domain's source of each source kind;
+- the platform's rules: the windows of the activation gate's live observation (LIVE_WINDOWS).
 
 A value that none of them holds is a problem, and the resolution reports every problem at once."""
 
@@ -26,6 +27,9 @@ from u6g.names import InstanceName, bare_ref, catalog_identity, fabric_issuer
 from u6g.runtime.config import duration_seconds
 
 CAPABILITIES = ("ms", "ae", "de", "act")
+LIVE_WINDOWS = 2
+"""The consecutive windows of every metric the gate's live observation looks at (specification Section 15.4):
+two, the fewest that are consecutive. The specification names no number; STATE.md's register holds it."""
 REALIZED_MODES = ("full", "partial")
 STATE_POLICIES = {"stateful": "persisted", "statefulRetained": "retained"}
 """The logic's state policy of each state a deployment declares; a stateless capability has none."""
@@ -395,7 +399,19 @@ class _Resolver:
             "metrics": metrics,
             "scope": dict(self.instance.scope),
             "policy": policy,
+            "liveObservation": self.live_observation(),
         }
+
+    def live_observation(self) -> dict[str, Any]:
+        """The gate's live observation (specification Section 15.4): the highest minimum coverage the agent's
+        consumers declare, the Analytics Engine's minInputCoverage and the Decision Engine's, 0 where none
+        does, over the latest LIVE_WINDOWS windows of every metric."""
+        minimums = [
+            found["minInputCoverage"]
+            for found in (self.failure("ae"), self.function("de") or {})
+            if "minInputCoverage" in found
+        ]
+        return {"minCoverage": max(minimums, default=0), "windows": LIVE_WINDOWS}
 
     # Analytics (Annex B.2)
 

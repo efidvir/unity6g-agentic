@@ -64,6 +64,15 @@ class Policy:
 
 
 @dataclass(frozen=True)
+class Live:
+    """The gate's live observation (specification Section 15.4): the latest windows of every metric, as many
+    as windows, each published with an object observed and its coverage at or above min_coverage."""
+
+    min_coverage: float
+    windows: int
+
+
+@dataclass(frozen=True)
 class MsSettings:
     contract: str
     sources: Mapping[str, Source]
@@ -76,6 +85,7 @@ class MsSettings:
     policy: Policy
     deadline_s: float
     outputs: tuple[str, ...]
+    live: Live
 
     def metric(self, ref: str) -> Metric | None:
         return self.metrics.get(bare_ref(ref))
@@ -151,6 +161,7 @@ def check_settings(config: RuntimeConfig) -> MsSettings:
         policy=Policy(policy.source_loss, staleness_s, policy.partial_scope, cadence_s),
         deadline_s=deadline_s,
         outputs=outputs,
+        live=Live(float(monitoring.live_observation.min_coverage), int(monitoring.live_observation.windows)),
     )
 
 
@@ -158,6 +169,7 @@ __all__ = [
     "COUNTED",
     "PERMITTED",
     "ConfigurationError",
+    "Live",
     "Metric",
     "MsSettings",
     "Policy",

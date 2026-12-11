@@ -150,6 +150,10 @@ class LocalFabric:
         except TimeoutError as err:
             raise FabricUnavailable(f"no verdict within {deadline_s} s") from err
 
+    async def health(self, deadline_s: float) -> fabric_pb2.HealthReply:
+        async with asyncio.timeout(deadline_s):
+            return await self.service.Health(fabric_pb2.HealthRequest(), cast(Any, _Context(self.caller)))
+
 
 __all__ = [
     "AUTHORITY",

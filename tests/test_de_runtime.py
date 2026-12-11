@@ -266,6 +266,9 @@ class Scripted:
         self.submitted: list[dict[str, Any]] = []
         self.deadlines: list[float] = []
 
+    async def health(self, deadline_s: float) -> fabric_pb2.HealthReply:
+        return fabric_pb2.HealthReply(status=fabric_pb2.HealthReply.SERVING, resolver="scripted")
+
     async def submit(self, submission: fabric_pb2.Submission, deadline_s: float) -> fabric_pb2.Verdict:
         document = json.loads(submission.intent_envelope)
         self.submitted.append(document)

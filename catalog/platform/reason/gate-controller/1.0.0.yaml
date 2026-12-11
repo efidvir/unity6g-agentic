@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/gate-controller
+version: 1.0.0
+owner: framework
+description: 'The check of controller reachability failed: version() lies outside the range the descriptor accepts,
+  or probe() does not reach the controller'
+deprecated: false
+code: GATE-CONTROLLER
+category: lifecycle
+meaning: 'The check of controller reachability failed: version() lies outside the range the descriptor accepts,
+  or probe() does not reach the controller'
+raisedBy: The Actuator's runtime; the gate runner where the runtime gives no answer in time
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.4, item 4
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family GATE-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

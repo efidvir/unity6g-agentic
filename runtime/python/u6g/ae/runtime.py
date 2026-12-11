@@ -17,14 +17,19 @@
   state, the fallback flag and the time spent in the model; the logic writes none of them.
 
 A response that reports that no insight is available publishes nothing and reports the situation with its
-reason code; the consumer's runtime finds the insight unavailable from its freshness."""
+reason code; the consumer's runtime finds the insight unavailable from its freshness.
+
+At the activation gate the Analytics Engine runs the model check (specification Section 15.4, item 2): the
+build Describe reports against the descriptor's pins, each model the logic loads by its digest, each model an
+endpoint serves by the digest the model gateway reports, and the feature set by the version the feature
+gateway reports."""
 
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Protocol
 
 import jsonschema
 from google.protobuf import json_format
@@ -38,6 +43,8 @@ from u6g.logic.v1 import logic_pb2
 from u6g.names import CATALOG_SCHEME, bare_ref, catalog_identity
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
+from u6g.runtime.gate import Ask, Found, GateChecks, model_check
+from u6g.runtime.logic import Logic
 from u6g.runtime.pipeline import Admitted, GateDecision, Output, StampContext, parameters_struct
 
 
@@ -85,6 +92,16 @@ class ModelHealth:
 
 FeatureSource = Callable[[str], Mapping[str, Any]]
 """The feature values of a subject, from the feature gateway (guide Section 6.4)."""
+
+
+class ModelGateway(Protocol):
+    """What the runtime's model gateway and feature gateway confirm at the activation gate: the digest of the
+    model the endpoint of a hook serves, and the version of a feature set the feature service serves; None
+    where they serve none."""
+
+    async def model(self, hook: str) -> str | None: ...
+
+    async def feature_set(self, service: str) -> int | None: ...
 
 
 def check_settings(config: RuntimeConfig) -> Analytics:
@@ -150,10 +167,12 @@ class AnalyticsRuntime:
         report: Callable[[AnalyticsEvent], None],
         features: FeatureSource | None = None,
         health: ModelHealth = ModelHealth(available=True, drifted=False),
+        gateway: ModelGateway | None = None,
         wall: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.settings = check_settings(config)
         self.health = health
+        self._gateway = gateway
         self._config = config
         self._policy = self.settings.policy
         self._max_staleness = duration_seconds(str(self._policy.max_input_staleness))
@@ -358,6 +377,57 @@ class AnalyticsRuntime:
         while len(self._cycles) > self.KEEP:
             self._cycles.popitem(last=False)
 
+    # The activation gate (Section 15.4)
+
+    async def models_of(self, answer: logic_pb2.DescribeResponse) -> list[str]:
+        """The models and the feature set against the descriptor's pins: a model the logic loads by the
+        digest Describe reports, one an endpoint serves by the digest the model gateway reports, the feature
+        set by the version the feature gateway reports. A model the logic loads and the descriptor does not
+        pin is a difference too."""
+        loaded = {m.hook: m.digest for m in answer.models}
+        pinned = {m.hook: str(m.digest) for m in self.settings.models or []}
+        problems = [
+            f"the logic loaded the model {hook}, which the descriptor does not pin"
+            for hook in loaded
+            if hook not in pinned
+        ]
+        for hook, digest in pinned.items():
+            if hook in loaded:
+                if loaded[hook] != digest:
+                    problems.append(
+                        f"the logic loaded {loaded[hook]} for the model {hook}, the descriptor pins {digest}"
+                    )
+                continue
+            if self._gateway is None:
+                problems.append(f"the logic loads no model {hook}, and no model gateway serves one")
+                continue
+            served = await self._gateway.model(hook)
+            if served != digest:
+                found = served or "no model"
+                problems.append(f"the model gateway serves {found} for {hook}, the descriptor pins {digest}")
+        feature = self.settings.feature_set
+        if feature is not None:
+            if self._gateway is None:
+                problems.append(f"no feature gateway serves the feature set {feature.service}")
+            else:
+                version = await self._gateway.feature_set(str(feature.service))
+                if version != feature.version:
+                    found = "no version" if version is None else f"version {version}"
+                    problems.append(
+                        f"the feature gateway serves {found} of {feature.service}, the descriptor pins "
+                        f"version {feature.version}"
+                    )
+        return problems
+
+    def gate_checks(self, logic: Logic) -> GateChecks:
+        """The checks of the activation gate the Analytics Engine runs, over the logic the pipeline calls."""
+
+        async def model(ask: Ask) -> Found:
+            return await model_check(logic, self._config, ask, self._faults, self.models_of)
+
+        instance, generation = str(self._config.instance), int(self._config.generation)
+        return GateChecks("ae", instance, generation, {"model": model}, wall=self._wall)
+
 
 class _PreGate:
     def __init__(self, runtime: AnalyticsRuntime) -> None:
@@ -398,6 +468,7 @@ __all__ = [
     "AnalyticsSituation",
     "ConfigurationError",
     "FeatureSource",
+    "ModelGateway",
     "ModelHealth",
     "check_settings",
     "metric_name",

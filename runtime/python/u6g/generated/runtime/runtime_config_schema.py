@@ -156,6 +156,22 @@ class Telemetry(BaseModel):
     sampling: defs_schema.Ratio | None = None
 
 
+class LiveObservation(BaseModel):
+    """
+    What the live observation check of the activation gate asks of every metric (specification Section 15.4): its latest windows, as many as windows, each published with at least one object observed and its coverage at or above minCoverage. The agent host resolves minCoverage as the highest minimum the agent's consumers declare, the Analytics Engine's minInputCoverage and the Decision Engine's minimum of degraded evidence, and 0 where none declares one.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    min_coverage: Annotated[defs_schema.Ratio, Field(alias='minCoverage')]
+    windows: Annotated[int, Field(ge=2)]
+    """
+    The consecutive windows of every metric the check looks at.
+    """
+
+
 class SourceSetting(BaseModel):
     """
     A declared source: its name in records and logic, its catalog kind, the adapter of the kind and the acquisition pattern ([FW] 4.3.1).
@@ -471,6 +487,7 @@ class Monitoring(BaseModel):
     """
     scope: ObservationScopeView
     policy: MonitoringPolicy
+    live_observation: Annotated[LiveObservation, Field(alias='liveObservation')]
 
 
 class ActionSetting(BaseModel):

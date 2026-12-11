@@ -1,5 +1,6 @@
 """The Decision Engine's calls out of the runtime: Submit on the domain's fabric endpoint (specification
-Section 11.5, Annex A) and the agent host's approval service for recommendations (Section 11.7).
+Section 11.5, Annex A), Health for the activation gate's conflict check (Section 15.4), and the agent host's
+approval service for recommendations (Section 11.7).
 
 Both run over gRPC with mutual TLS in a deployment; the channel is given. A call that ends without an answer
 (the deadline passed, the endpoint unreachable, a resolver that did not decide in time) is told apart from a
@@ -39,6 +40,18 @@ class Fabric(Protocol):
         """The verdict on a submission, within the deadline in seconds."""
         ...
 
+    async def health(self, deadline_s: float) -> fabric_pb2.HealthReply:
+        """The endpoint's health, within the deadline in seconds."""
+        ...
+
+
+def _failed(err: grpc.aio.AioRpcError) -> Exception:
+    reason = reason_of(err)
+    detail = f"{err.code().name}: {err.details()}"
+    if reason == RESOLVER_TIMEOUT or (reason is None and err.code() in SILENT):
+        return FabricUnavailable(detail)
+    return FabricRefused(reason, detail)
+
 
 class GrpcFabric:
     """Submit on a fabric endpoint, over a channel the runtime holds."""
@@ -50,11 +63,13 @@ class GrpcFabric:
         try:
             return await self._stub.Submit(submission, timeout=deadline_s)
         except grpc.aio.AioRpcError as err:
-            reason = reason_of(err)
-            detail = f"{err.code().name}: {err.details()}"
-            if reason == RESOLVER_TIMEOUT or (reason is None and err.code() in SILENT):
-                raise FabricUnavailable(detail) from err
-            raise FabricRefused(reason, detail) from err
+            raise _failed(err) from err
+
+    async def health(self, deadline_s: float) -> fabric_pb2.HealthReply:
+        try:
+            return await self._stub.Health(fabric_pb2.HealthRequest(), timeout=deadline_s)
+        except grpc.aio.AioRpcError as err:
+            raise _failed(err) from err
 
 
 class ApprovalsUnavailable(Exception):

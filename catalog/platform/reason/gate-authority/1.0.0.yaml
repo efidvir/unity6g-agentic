@@ -1,0 +1,20 @@
+kind: ReasonCode
+id: platform/reason/gate-authority
+version: 1.0.0
+owner: framework
+description: 'The check of actuation authority failed: the copy is in a state other than admittedNotActive, its
+  control scope differs from the grant''s, a held parameter lies inside it, or its ceiling lets the agent take no
+  decision'
+deprecated: false
+code: GATE-AUTHORITY
+category: lifecycle
+meaning: 'The check of actuation authority failed: the copy is in a state other than admittedNotActive, its control
+  scope differs from the grant''s, a held parameter lies inside it, or its ceiling lets the agent take no decision'
+raisedBy: The gate runner of the agent host
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.4, item 3
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family GATE-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
