@@ -1343,6 +1343,15 @@
   9.5. (4) The assurance state of [FW] 9.5 from the five items; proposed: failed, unsafe, restricted, degraded,
   observe and healthy by the rules of the note. (5) The KPI's samples; proposed: the observations of its
   metric on the domain's observation stream, for the objects of the agent's scope -> open
+- 2026-12-11 The reference agent's feature set on the lab: its Analytics Engine pins the feature set link-fade-v3,
+  version 3, whose features (rain-rate-mm-h, rsl-dbm-mean-10s) its model's validity conditions read, and the gate's
+  model check asks the feature gateway which version is served. The minimal AI/ML domain of 2026-12-10 holds no
+  feature store, so on the lab the agent fails the gate (GATE-MODEL), and outside the gate it would run outside
+  its validity. Choices: (a) Feast, the feature store Section 16.5 names today and Kubeflow's, beside the others,
+  the runtime's feature gateway speaking its feature server's HTTP interface; (b) a stand-in feature service in
+  the minimal AI/ML domain on that interface, the mean received level from the domain's observation stream and the
+  rain rate from a scenario, until Feast; (c) the reference descriptor without a feature set, its validity read
+  from the observations alone. Proposed: (b), then (a) where the lab's resources allow (register A-43) -> open
 
 - 2026-12-10 The minimal AI/ML domain of the proof of concept, proposed in chat on the owner's word of 2026-12-10:
   its components as [ARCH] 4.2.3.6 lays them out; Kubeflow with Pipelines, KServe, the Model Registry and their
@@ -1431,6 +1440,12 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   model's digest is unconfirmed. Where it lives: u6g.ae.ModelGateway, which the Kubeflow adapters implement. If
   it does not hold: the gateway's adapter takes the digest from the Model Registry's record of the version
   deployed, an adapter -> open
+- A-43 The AI/ML domain serves each feature set a descriptor pins, by its feature service and version, with the
+  values of its features for each entity, on an interface the runtime's feature gateway reaches; the minimal
+  AI/ML domain of the lab holds no feature store, and the reference agent pins one (Questions for the owner,
+  2026-12-11). Basis: Section 16.5 names Feast today; the Kubeflow platform of A-2 leaves it out. Where it lives:
+  u6g.ae.FeatureSource and u6g.ae.ModelGateway.feature_set. If it does not hold: the feature gateway's adapter,
+  or the reference descriptor -> open
 
 ### The IDMO and the bus (the IDMO's implementers; [IDMO-RI], [ORCH])
 - Stand-in on the lab: the topics of [IDMO-RI] on the lab's broker, and the IDMO's part, the registration and the
