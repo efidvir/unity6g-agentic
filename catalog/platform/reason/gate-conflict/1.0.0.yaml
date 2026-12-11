@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/gate-conflict
+version: 1.0.0
+owner: framework
+description: 'The check of the conflict binding failed: the fabric endpoint is not serving, or a dry-run submission
+  was refused, went without a verdict, or showed the registration does not cover the intent'
+deprecated: false
+code: GATE-CONFLICT
+category: lifecycle
+meaning: 'The check of the conflict binding failed: the fabric endpoint is not serving, or a dry-run submission
+  was refused, went without a verdict, or showed the registration does not cover the intent'
+raisedBy: The Decision Engine's runtime; the gate runner where the runtime gives no answer in time
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.4, item 7
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family GATE-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

@@ -10,7 +10,7 @@ catalog metrics, derivations included. The code is `u6g.ms`; the tests are `test
 | `u6g.ms.source` | the source adapter interface of Annex A.6: open, records, liveness, close |
 | `u6g.ms.settings` | the monitoring settings, checked before the runtime starts |
 | `u6g.ms.windows` | windows aligned to UTC, aggregation, delivery latency |
-| `u6g.ms.runtime` | acquisition, `Collect` and its post-gate, the windows' closing and quality, the failure policy, `VerifyRead` and the FlowService that serves it |
+| `u6g.ms.runtime` | acquisition, `Collect` and its post-gate, the windows' closing and quality, the failure policy, `VerifyRead`, the gate's checks of live observation and of the model, and the FlowService that serves them |
 
 ## What the runtime reads
 
@@ -25,7 +25,9 @@ catalog metrics, derivations included. The code is `u6g.ms`; the tests are `test
   - `scope`: the granted observation scope, a versioned view with its tags and the objects of each class;
   - `policy`: the failure policy of Section 4.3: the response to a lost source (`reducedSampling`,
     `gapIndicator`, `degradeToCached`, `haltPublication`), the staleness threshold, the response to a partial
-    scope (`publishWithCoverage`) and the health cadence.
+    scope (`publishWithCoverage`) and the health cadence;
+  - `liveObservation`: what the activation gate's live observation asks of every metric, the minimum coverage
+    and the number of consecutive windows (`docs/design/agent-host.md`, The runtimes' sides of the checks).
 
   The runtime refuses to start on settings it could not enforce: no output of observations, a metric of an
   undeclared source, a pattern with an expected count and no period, two metrics a condition could not tell
@@ -94,6 +96,16 @@ after the moment, up to the wait. Each reading is formed as an observation of it
 with the aggregation `last`, published once as the evidence the Data Continuum keeps, and answered again
 unchanged while it stays the latest. A read for another instance is refused (`ING-ORIGIN`), one of another
 generation as `GEN-STALE`.
+
+## The activation gate (Section 15.4)
+
+The same FlowService answers `GateCheck` for the two checks the Monitoring System runs. Live observation looks
+at the coverage the runtime keeps of each metric's closed windows, the objects in the window's scope view and
+those observed, and whether an observation of the window was published: the latest windows, as many as the
+settings ask, each published with an object observed and its coverage at or above the minimum. A window whose
+publication the failure policy halted counts as none. The check waits within its time for windows to close and
+answers as soon as it passes; the model check compares `Describe` with the descriptor's pins. The tests are in
+`tests/test_gate_runtime.py`.
 
 ## Change requests
 

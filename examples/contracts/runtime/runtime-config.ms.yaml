@@ -44,4 +44,7 @@ monitoring:
     tags: { region: north, site: site-a, technology: mw }
     objects: { mw-link: [link-0041, link-0042, link-0057] }
   policy: { sourceLoss: gapIndicator, staleness: PT5S, partialScope: publishWithCoverage, healthCadence: PT10S }
+  # The gate's live observation: the Decision Engine's minimum of degraded evidence, 0.8, is the highest of the
+  # consumers' (the Analytics Engine's minInputCoverage is 0.6), over the latest two windows of every metric.
+  liveObservation: { minCoverage: 0.8, windows: 2 }
 telemetry: { endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1 }

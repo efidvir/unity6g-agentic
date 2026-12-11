@@ -20,7 +20,10 @@ An intent that passes is queued on the queue of each of its targets, and the tra
 transaction per target. A refused intent that carries its correlation receives an execution feedback for each
 target with the outcome rejected and the reason code, so the Decision Engine learns that nothing was applied.
 
-The pipeline itself invokes no logic: Translate is a step of each transaction."""
+The pipeline itself invokes no logic: Translate is a step of each transaction.
+
+At the activation gate the Actuator runs the checks of the model, the controller, the verification path and
+the rollback (Section 15.4, u6g.act.gate), inhibited while its copy is admittedNotActive."""
 
 import json
 from collections.abc import Callable, Mapping, Sequence
@@ -34,6 +37,7 @@ from google.protobuf.message import Message
 
 from u6g.act.adapter import SouthboundAdapter
 from u6g.act.engine import ActuationEvent, Outcome, TransactionEngine, iso, new_transaction
+from u6g.act.gate import ActuatorChecks
 from u6g.act.readback import ReadBack
 from u6g.act.settings import ActAction, ActSettings, ConfigurationError, check_settings
 from u6g.authority import CLOSED_LOOP_STATES, AuthorityView
@@ -44,6 +48,7 @@ from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.names import bare_ref
 from u6g.runtime.actions import held, narrowed, scope_of
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
+from u6g.runtime.gate import GateChecks
 from u6g.runtime.logic import Logic
 from u6g.runtime.pipeline import Admitted, AuthoritySource, Bindings, GateDecision, Output, StampContext
 from u6g.state import StateStore
@@ -151,6 +156,15 @@ class ActuatorRuntime:
         self._bindings = bindings
         self._wall = wall
         self._refusals: dict[int, _Refusal] = {}
+        self.checks = ActuatorChecks(
+            self.settings,
+            config,
+            adapter=adapter,
+            read_back=read_back,
+            authority=authority,
+            logic=logic,
+            faults=faults,
+        )
         self.engine = TransactionEngine(
             self.settings,
             config,
@@ -174,6 +188,17 @@ class ActuatorRuntime:
     async def start(self) -> list[str]:
         """Resumes the transactions the state store holds; the targets it resumed."""
         return await self.engine.resume()
+
+    def gate_checks(self) -> GateChecks:
+        """The checks of the activation gate the Actuator runs (Section 15.4)."""
+        return GateChecks(
+            "act",
+            self._instance,
+            self._generation,
+            self.checks.checks(),
+            wall=self._wall,
+            telemetry=self.telemetry,
+        )
 
     # The pre-gate
 

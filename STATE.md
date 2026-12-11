@@ -252,8 +252,7 @@
   answered, the runtimes' checks by FlowService.GateCheck on their flow ports, the authority check its own,
   stops at the first that fails, records the outcome in the AgentInstance and publishes ActivationGateResult on
   the agent's topic; the ceiling bounds the outcome of a gate that passes. The runtimes' sides of the checks
-  follow: the Monitoring System answers GateCheck with UNIMPLEMENTED meanwhile, so a gate on a site fails at
-  its first check and the agent stays admitted but not active (docs/design/agent-host.md)
+  are on pull request #46 (below) (docs/design/agent-host.md)
 - The register of assumptions and requirements to settle with the owners of other components (below the questions),
   by the owner's word of 2026-12-10: 36 assumptions and 11 requirements, from the decisions so far, the
   specification's Section 20.7 and the AI/ML domain's description in [ARCH]; a minimal AI/ML domain on the lab is
@@ -284,13 +283,26 @@
 - The AI/ML domain's chart and image are on branch item-1.11-chart (pull request #45, stacked on #44):
   deploy/charts/u6g-aiml, one pod with no token of the cluster, and services/aiml/Dockerfile; the example of a
   site's values is deploy/site/aiml-1.values.yaml, and GET /v1/keys serves the key set the DMOs' agent hosts take.
-  The install on the lab waits for the laptop's answer to handover 0011 and the owner's approval of the downloads
-- Next: the runtime's side of the gate's checks and of ReportEvent, so that a gate passes on a site; the
-  registry's PostgreSQL store, which keeps admission's records too; admission's workflow; the first evaluation
-  (1.13); the global agents'
+  The laptop session answered handover 0011 on 2026-12-11 (to-cloud/0021, 0022): what the lab can hold for the
+  minimal AI/ML domain, the lab's stream layer as it runs, and the owner's yes at the laptop to Kubeflow's
+  downloads (Pipelines, KServe with its certificate manager, the Model Registry); the install plan goes to the
+  laptop session next, with the owner's decisions it needs. The handover to-laptop/0012 carries the AI/ML
+  domain's service: its image, the site's Secrets and ConfigMaps, the chart's install and its checks
+- The runtimes' sides of the activation gate's checks are on branch item-1.10-gate-runtime (pull request #46,
+  stacked on #45): u6g.runtime.gate answers FlowService.GateCheck for the checks each runtime runs, within the
+  request's deadline, with its evidence and the check's code; the Monitoring System runs live observation over
+  the latest windows of every metric and the model check, the Analytics Engine the model check with its models
+  and feature set, the Decision Engine the model check and the conflict check (the fabric's Health and a dry run
+  per action type), the Actuator the model, controller, verification and rollback checks. The agent host's gate
+  runner, against the four runtimes over gRPC in the tests, passes every check up to the feedback route, which,
+  with the correlated dry run, follows (docs/design/agent-host.md; decision log 2026-12-11)
+- Next: the gate's feedback route and correlated dry run on the runtimes' side, ReportEvent from the runtimes,
+  and the process and image that host a runtime, so that a gate passes on a site; the install plan of Kubeflow
+  for the laptop session; the registry's PostgreSQL store, which keeps admission's records too; admission's
+  workflow; the first evaluation (1.13); the global agents'
   admission once the agent-support module assigns their identity and generation; the images' own signatures at
-  admission's fetch; then the Kubeflow adapters and the charts of the minimal AI/ML domain, installed on the lab
-  once the laptop session's answer to 0011 and the owner's word on the downloads are in; the image at pull request
+  admission's fetch; then the Kubeflow adapters, the model and feature gateways the gate's model check asks, and
+  the charts of the minimal AI/ML domain, installed on the lab with the owner's decisions; the image at pull request
   #31's commit and the three checks again, once the owner gives the laptop session the go-ahead; the agent host's
   image built and its chart installed on the lab with the laptop session, once the owner gives the go-ahead for it;
   the agent host's own network policy, and the site's sides of the other ports, then the rest of item 1.10; the
@@ -319,9 +331,9 @@
 | 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The loop time waits for the intent to carry the event time of its earliest observation; logs, the fabric's, platform's and holds' dashboards follow | 2026-12-07 |
 | 1.8 | done | the development kit and the reference link-assurance logic (pull request #14): u6g.sdk, the logic's library (the four calls, serve on the shared socket, InProcessLogic holding the deadline on the loop's and the processor's clocks, the builders); u6g run --replay, the harness running every capability under the real runtime with a real state store and the reference mediator, on virtual time, with the replay's sources and features, the twin hook and the report of what was emitted, refused, suppressed and failed, and why; u6g test --conformance, four groups of checks (descriptor, contract, hostile with 13 hostile acts and the stream layer's repeat and forged token, overhead); u6g agent new, seven templates. The reference agent runs in the harness on its recorded rain fade (ten minutes in under a second), preempts the fade on link-0041 through mediation, the last mile and verification, and passes local conformance, 38 of 38 checks. 36 tests in tests/test_kit.py and a property test naming [FW] 4.3.2; pipeline runs 46675893275 (push) and 46675963602 (pull request #14), both success. The reference agent's Collect on the monitoring component's samples (pull request #18): the near end of each link, scaled as the catalog says, its Monitoring System observing three links of the stand-ins through the source adapter; 2 tests | 2026-12-02 |
 | 1.9 | in progress | the agent host's first part (pull request #26): the six custom resources of Annex A.4 in agents.unity6g.io/v1alpha1, each definition with its validated schema, status subresource and printer columns, written from u6g_agenthost.crds into crds/ and checked against it; u6g_agenthost.configuration, the runtime configuration of each capability the agent realizes itself, from the admitted descriptor, the catalog, the instance, the placement and the site, validated against Annex B's schema, every problem at once. The reference agent's resources validate, thirteen resources of other forms and every resource lacking a required field are refused; its four configurations resolve, three of them the examples; twelve refusals; 32 tests, a property test naming [FW] 3.7.3; pipeline runs 47831600136 (push) and 47831624266 (pull request #26), both success. Realization (pull request #27): u6g_agenthost.realization, sequence 19.2's step 6 in its order with every problem of the request found before anything is created, the resolved configuration (u6g_agenthost.record) written entry by entry before each creation and kept as the ConfigMap rc-<resource name>-g<generation>, everything removed in the reverse order when a step fails, sweep() for what could not be, and termination in the order of Section 19, the topic last; the binding manager (u6g_agenthost.bindings) with BND-NO-KIND, BND-SCHEMA, BND-PROBE and BND-CLOSE in the catalog; the grant verified (u6g_agenthost.grant); the pods, policies, streams and access lists of Section 22 (u6g_agenthost.objects); the ports of the systems and their stand-ins with a plan of faults. 29 tests against the stand-ins, property tests naming [FW] 3.5.20 (a failure at any change leaves nothing behind) and [FW] 3.5.1 (termination closes every entry); pipeline runs 47837054414 (push) and 47837076168 (pull request #27), both success. The operator (pull request #29): u6g_agenthost.operator, Kopf's handlers over the AgentInstances and AuthorityCopies under a lock per instance (a deletion terminated or swept, a stopped realization reported failed and swept, a Failed instance swept at an interval, the copies' watchers woken at every change), and u6g_agenthost.kube, the Cluster port over the Kubernetes API; 7 tests against a stand-in of the API server with Kopf running, the reference agent realized over the API object for object as in memory; pipeline runs 47861388535 (push) and 47861472797 (pull request #29), both success. The requests from the bus (pull request #30): u6g_adapters_idmo, the topics and base message of the IDMO's reference implementation with the envelope of Annex A.3 around the agent families' payloads, and its clients over Kafka and in the process; u6g_agenthost.lifecycle, AgentInstantiationRequest on the domain's down topic and AgentTermination on the agent's topic, each step reported and each request answered once, across restarts too; 35 tests, a property test naming Section 19.1; pipeline runs 48067330545 (push) and 48067354968 (pull request #30), both success. The process (pull request #32): python -m u6g_agenthost run, its configuration and the files it names refused with every problem, the operator, the agents' topics, the bus, the AuthorityService with mutual TLS and the endpoint on the bus in one event loop, the operator stopped last; 11 tests, the whole agent host among them against the API server's stand-in and the bus in the process; pipeline runs 48082748801 (push) and 48082777061 (pull request #32), both success. The deployment (pull request #33): the chart deploy/charts/u6g-agenthost with its custom resources, its access in the agents' namespace and the stream layer's, the configuration's ConfigMap, the Deployment and the AuthorityService's Service, its values without defaults and their schema with the configuration's; the image services/agenthost/Dockerfile; 10 tests, two of them rendering the chart where Helm is installed; pipeline runs 48087891448 (push) and 48087908813 (pull request #33), both success, Helm 3.21 rendering the chart there. The feasibility request (pull request #34): u6g_agenthost.feasibility, the answer to AgentFeasibilityRequest with the pods, the bindings, the loop's effective latency and the class of [FW] 3.8 and the placement it fixes, which the instantiation of the generation takes, answered once per key; the realization holding the placement's class to the declaration, a lowering kept as a warning in the resolved configuration; 7 tests, a property test naming [FW] 3.8; pipeline runs 48095426834 (push) and 48095442749 (pull request #34), both success. The pods' tiers (pull request #35): the fixed placement's tier of each capability, each pod's Deployment pinned to its tier alone, a placement giving a pod two tiers, a tier one of its capabilities does not allow or none refused before anything is created; 1 test more, the pods' test checking each pod's node affinity; pipeline runs 48099505312 (push) and 48099522073 (pull request #35), both success. The bus's TLS renewal (pull request #36): u6g_agenthost.tls.ClientContext, each new connection of the bus's clients taking the files as they are, read again once one changed and they hold together; 1 test against a TLS server that requires the client's certificate; pipeline runs 48101832073 (push) and 48101844156 (pull request #36), both success. The descriptors from the OCI registry (pull request #37): u6g_agenthost.registry, each descriptor pulled by its reference from the registry the configuration names, credentials read at each pull; 1 test against the registry's stand-in with token authentication; pipeline runs 48105054516 (push) and 48105065509 (pull request #37), both success. The install on the lab and the site's other sides of the ports follow | 2026-12-08 |
-| 1.10 | in progress | the enforced copy and its service (pull request #28): u6g_agenthost.copies, the copy lowered at once and raised only by a signed authority record of the admitting AI/ML domain (u6g_agenthost.jws), holds withdrawing parameters and objects from its control scope, grants ending, every change versioned and reported; u6g_agenthost.service, AuthorityService's WatchAuthority and ReportEvent, the runtime's own client watching the copy over gRPC; 19 tests, a property test naming [FW] 3.4.7; pipeline runs 47839192701 (push) and 47839216668 (pull request #28), both success. With the operator (pull request #29), the copy's writers replace it at the version read and a record is refused once the instance is Terminating; 4 more tests, a property test naming [FW] 3.4.7 over interleavings of a record and a termination. The placement comes with the feasibility answer (pull request #34). The authority records over the bus (pull request #38): AuthorityRecord on the agent's topic, its payload the record's compact JWS, applied to the copy by the endpoint on the bus, the same record again changing nothing and a record that does not hold changing nothing and logged with every reason; 6 tests; pipeline runs 48168749084 (push) and 48168812405 (pull request #38), both success. The demotion engine (pull request #39): the grant's claim demotion, its window and thresholds verified with the grant, and u6g_agenthost.demotion counting the runtimes' events from ReportEvent and lowering the copy at once to the lowest state whose threshold holds; 17 tests, a property test naming Section 15.5; pipeline runs 48170500596 (push) and 48170562046 (pull request #39), both success. The activation gate's runner (pull request #40): the nine checks of Section 15.4 in order once a realization answered, the runtimes' by FlowService.GateCheck on their flow ports and the authority check the agent host's own, the outcome in the AgentInstance's status and ActivationGateResult on the agent's topic; 10 tests, a property test naming [FW] 9.3; pipeline runs 48173020164 (push) and 48173046208 (pull request #40), both success. The holds' reach across instances, the approval service, and the runtimes' sides of the gate's checks and of ReportEvent follow | 2026-12-09 |
+| 1.10 | in progress | the enforced copy and its service (pull request #28): u6g_agenthost.copies, the copy lowered at once and raised only by a signed authority record of the admitting AI/ML domain (u6g_agenthost.jws), holds withdrawing parameters and objects from its control scope, grants ending, every change versioned and reported; u6g_agenthost.service, AuthorityService's WatchAuthority and ReportEvent, the runtime's own client watching the copy over gRPC; 19 tests, a property test naming [FW] 3.4.7; pipeline runs 47839192701 (push) and 47839216668 (pull request #28), both success. With the operator (pull request #29), the copy's writers replace it at the version read and a record is refused once the instance is Terminating; 4 more tests, a property test naming [FW] 3.4.7 over interleavings of a record and a termination. The placement comes with the feasibility answer (pull request #34). The authority records over the bus (pull request #38): AuthorityRecord on the agent's topic, its payload the record's compact JWS, applied to the copy by the endpoint on the bus, the same record again changing nothing and a record that does not hold changing nothing and logged with every reason; 6 tests; pipeline runs 48168749084 (push) and 48168812405 (pull request #38), both success. The demotion engine (pull request #39): the grant's claim demotion, its window and thresholds verified with the grant, and u6g_agenthost.demotion counting the runtimes' events from ReportEvent and lowering the copy at once to the lowest state whose threshold holds; 17 tests, a property test naming Section 15.5; pipeline runs 48170500596 (push) and 48170562046 (pull request #39), both success. The activation gate's runner (pull request #40): the nine checks of Section 15.4 in order once a realization answered, the runtimes' by FlowService.GateCheck on their flow ports and the authority check the agent host's own, the outcome in the AgentInstance's status and ActivationGateResult on the agent's topic; 10 tests, a property test naming [FW] 9.3; pipeline runs 48173020164 (push) and 48173046208 (pull request #40), both success. The runtimes' sides of the checks (pull request #46): u6g.runtime.gate answering GateCheck within the deadline, with the refusals of another instance, generation or form; live observation and the model check in the Monitoring System, the model check with models and feature set in the Analytics Engine, the conflict check in the Decision Engine, the controller, verification and rollback checks in the Actuator; the eight GATE- codes of Annex C in the catalog; 39 tests in tests/test_gate_runtime.py, a property test naming [FW] 9.3, the gate runner against the four runtimes over gRPC passing up to the feedback route. The feedback route and the correlated dry run, ReportEvent from the runtimes, the holds' reach across instances and the approval service follow | 2026-12-11 |
 | 1.12 | in progress | the registry with its history and the relay of its outbox (pull request #42): u6g_registry, the entry, the history kept as written and the outbox changing together in the store (u6g_registry.memory; the PostgreSQL store follows); the first authority state decided from the gate's result by a signed record, decisions of evaluation and the operators within the ceiling, the DMOs' lowerings and terminations recorded as reported; the relay publishing each record once on the agent's topic, reading the topic after a stop (TopicReader, on both clients of the bus); 9 tests and 1 in tests/test_bus.py, a property test naming Section 16.2 | 2026-12-10 |
-| 1.11 | in progress | admission with its feasibility exchange (pull request #43): u6g_admission, the ten steps of Section 16.1 in their order, the first that refuses ending the request with every violation under its code (ADM-SIGNATURE, ADM-STRUCTURE and ADM-RULE with the lint's rule, ADM-TRUST, ADM-CLASS and ADM-FEASIBILITY of Annex C; ADM-GRANT, ADM-FABRIC and ADM-RECORD added; the nine in the catalog); the descriptor and its referrers by digest (u6g_admission.oci, over the OCI distribution API), the digest of each catalog entry used, the trust limit, the classes and the ceiling (test_fw_3_4_7_the_ceiling_is_the_lowest_of_its_ceilings), the DMO's feasibility answer over the bus (u6g_admission.exchange), the grant the agent hosts verify, the fabric's registration, the registry's entry with the classification, then the instantiation; idempotent per request, a stopped run repeated to its end with the same grant; sequence 19.2 end to end with the agent host and the registry (tests/test_admission.py; Checks below); pipeline runs 48556264582 (push) and 48556298224 (pull request #43), both success. The process (pull request #44): u6g_aiml serves admission and the registry with its relay on the bus behind one HTTP interface, from a configuration refused with every problem (tests/test_aiml.py); pipeline runs 48559629616 (push) and 48559674791 (pull request #44), both success. Its chart and image (pull request #45): deploy/charts/u6g-aiml and services/aiml/Dockerfile (tests/test_aiml_chart.py). Left: the workflow; the records' store; the global agents, with the agent-support module; the images' own signatures | 2026-12-10 |
+| 1.11 | in progress | admission with its feasibility exchange (pull request #43): u6g_admission, the ten steps of Section 16.1 in their order, the first that refuses ending the request with every violation under its code (ADM-SIGNATURE, ADM-STRUCTURE and ADM-RULE with the lint's rule, ADM-TRUST, ADM-CLASS and ADM-FEASIBILITY of Annex C; ADM-GRANT, ADM-FABRIC and ADM-RECORD added; the nine in the catalog); the descriptor and its referrers by digest (u6g_admission.oci, over the OCI distribution API), the digest of each catalog entry used, the trust limit, the classes and the ceiling (test_fw_3_4_7_the_ceiling_is_the_lowest_of_its_ceilings), the DMO's feasibility answer over the bus (u6g_admission.exchange), the grant the agent hosts verify, the fabric's registration, the registry's entry with the classification, then the instantiation; idempotent per request, a stopped run repeated to its end with the same grant; sequence 19.2 end to end with the agent host and the registry (tests/test_admission.py; Checks below); pipeline runs 48556264582 (push) and 48556298224 (pull request #43), both success. The process (pull request #44): u6g_aiml serves admission and the registry with its relay on the bus behind one HTTP interface, from a configuration refused with every problem (tests/test_aiml.py); pipeline runs 48559629616 (push) and 48559674791 (pull request #44), both success. Its chart and image (pull request #45): deploy/charts/u6g-aiml and services/aiml/Dockerfile (tests/test_aiml_chart.py); pipeline runs 48583289382 (push) and 48583337306 (pull request #45), both success, Helm rendering the chart there. Left: the workflow; the records' store; the global agents, with the agent-support module; the images' own signatures | 2026-12-10 |
 
 ## Checks of the last session
 - 2026-11-25, branch item-0.1-skeleton, on a development container (Python 3.13, uv 0.11, Rust 1.97, buf 1.75)
@@ -891,6 +903,29 @@
   written parts the same from u6g.charts. make check -> pre-commit all hooks passed, mypy strict no issues in 222
   source files, pytest 1644 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed,
   make gen with no drift
+- Pipeline, workflow ci, job check -> success on the push of item-1.11-chart at 58b1c21 (run 48583289382) and on
+  pull request #45 (run 48583337306), Helm rendering the chart there
+- 2026-12-11, branch item-1.10-gate-runtime (stacked on item-1.11-chart): make gen -> 37 schemas, the Monitoring
+  System's settings with liveObservation; tests/test_gate_runtime.py -> 39 passed (the refusals of another
+  instance, generation or form and of a check the runtime does not run, each with its message; a check that
+  raises or overruns answered before the deadline; the flow port over gRPC; live observation passing on the
+  latest windows of every metric, failing below the minimum, on too few windows, on windows of gaps alone and on
+  halted publication, and waiting for a boundary to close its windows;
+  test_fw_9_3_live_observation_passes_only_where_the_latest_windows_meet_the_minimum over 60 generated
+  coverages; the model check, and the Analytics Engine's over seven cases of loaded and served models and the
+  feature set; the conflict check against the reference mediator over gRPC, registered and not, a dry run
+  counting no verdict and holding nothing, and against seven fabrics answering otherwise; the Actuator's
+  controller, verification and rollback checks against the simulated controller, and through its runtime; the
+  agent host's gate runner against the four runtimes over gRPC, every check up to the feedback route passing);
+  tests/test_agenthost.py -> the Monitoring System's resolved liveObservation the example's. 37 mutations each
+  fail their tests, among them: the refusals each dropped, the margin dropped, a raising check passing, the
+  evidence without the gate, the fault of the model unrecorded, an unpublished window or one without an object
+  meeting, more windows kept than the check asks, no wait and no wake at a boundary, the Analytics Engine's
+  loaded, unpinned and served models and feature version unchecked, the fabric's health, refusals, verdicts of
+  no kind and uncovering verdicts taken, a submission with effect, the controller's version and reach, missing
+  readings and the device's reflection ignored, a rollback without its values or target, the lowest minimum
+  resolved. make check -> pre-commit all hooks passed, mypy strict no issues in 225 source files, pytest 1686
+  passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1122,6 +1157,13 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   (Sections 15.3 and 16.2) -> open, to present to the owner
 - R-2 A model version in the registry is immutable and named by a digest, so that the descriptor's pins and the
   gate's model check hold -> open, to present to the owner
+- A-39 The AI/ML domain's model serving reports the digest of the model each endpoint serves for a hook, and its
+  feature store the version of a feature service it serves, which the gate's model check compares with the
+  descriptor's pins through the runtime's model and feature gateways (Section 15.4, item 2). Basis: Section 15.4
+  names model digests or endpoint identities and feature sets; how KServe and the Model Registry expose a served
+  model's digest is unconfirmed. Where it lives: u6g.ae.ModelGateway, which the Kubeflow adapters implement. If
+  it does not hold: the gateway's adapter takes the digest from the Model Registry's record of the version
+  deployed, an adapter -> open
 
 ### The IDMO and the bus (the IDMO's implementers; [IDMO-RI], [ORCH])
 - Stand-in on the lab: the topics of [IDMO-RI] on the lab's broker, and the IDMO's part, the registration and the
@@ -1143,11 +1185,12 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   [IDMO-RI]'s adapter as read; unconfirmed. If it does not hold: the domain service adapter forwards the
   framework's messages to the agent host, an adapter -> open
 - A-17 The bus takes producers with idempotence and acknowledgement by every in-sync replica, and one topic of one
-  partition per agent instance (decision log 2026-12-08). Basis: none. If it does not hold: settings -> open
+  partition per agent instance (decision log 2026-12-08). Basis: none. If it does not hold: settings -> holds on
+  the lab's stream layer (the laptop session's report of 2026-12-11); open for the IDMO's bus
 - A-18 Whether the IDMO's reference implementation runs in containers (question 12 of 2026-11-25) -> open
 - R-3 Rights on the framework's topics, the creation and deletion of one topic per agent instance among them
   (unity6g.agent.<resource name>), and certificates for the platform's services on the bus (Section 20.7) -> open,
-  to present to the owner
+  to present to the owner; the lab's stream layer raises no obstacle to it (2026-12-11)
 - R-4 A read interface, or a read-only role on its store, for the IDMO's service map and registries, and the
   handling of the recommendations of Section 17.7 (Section 20.7) -> open, to present to the owner
 
@@ -1196,6 +1239,11 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   verify on the radios
 - R-8 Credentials of an Actuator role, and for each binding whether state queries reflect the device (Section 20.7)
   -> open, to present to the owners
+- A-41 No controller binding offers a submission without effect that the adapter interface of Annex A.6 reaches,
+  so the gate's rollback check reads the state a rollback would restore and records the route probe() reports
+  (Section 15.4, item 6, allows either). Basis: TeraFlowSDN's northbound interface as read offers none. If it
+  does not hold: the adapter interface gains a submission without effect and the check exercises the route, the
+  platform's code -> open
 
 ### The RAN domain (its implementers)
 - Stand-in on the lab: OCUDU, emulated where radios are missing (decision log 2026-11-25), and the SRS RAN domain
@@ -1214,6 +1262,10 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   resolution module for the domain's own conflicts, linked to the Conflict Manager of the management level; how the
   three relate is to settle -> open
 - R-9 The resolver's interface and a reachable deployment (Section 20.7) -> open, to present to the owner
+- A-40 A resolver behind the fabric's adapter answers Health and decides a dry-run submission without effect and
+  without a token, as the reference mediator does, so that the gate's conflict check runs against it (Section
+  15.4, item 7). Basis: the fabric's interface carries both for the activation gate (Annex A); [CONF]'s resolver is
+  unconfirmed. If it does not hold: the adapter answers them from the registrations it holds, an adapter -> open
 
 ### The trust architecture ([TRUST]'s implementers)
 - Stand-in on the lab: fixed assessments by publisher (u6g_admission.memory.MemoryTrust) -> built 2026-12-10; a
@@ -2223,6 +2275,52 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   lock of its build backend (services/agenthost/build-requirements.lock) and installs the third-party packages of
   uv.lock with their hashes. What the platform's charts share of their written parts moves to u6g.charts, the
   agent host's chart writing the same files from it (source: implementation)
+
+- 2026-12-11 The runtimes answer the activation gate's checks (u6g.runtime.gate), by the owner's word of 11:08
+  to go on with them: each runtime holds the checks it runs (GateChecks) and serves them on its flow port
+  (GateServicer; a Monitoring System's FlowServicer with VerifyRead beside them). A request for another instance
+  or generation is refused as VerifyRead refuses one (ING-ORIGIN, GEN-STALE), one without its deadline, its gate
+  trc-<32 hex> or a W3C trace context with ING-SCHEMA, and a check the runtime does not run answers UNIMPLEMENTED,
+  which the gate runner records as the check failed. The runtime keeps a tenth of the deadline, at most a second,
+  for the answer's way back: a check gets the deadline less two such margins, and one without a result by the
+  deadline less one, or that raises, fails with what stopped it. The evidence names the gate's run, and each
+  check is a span u6g.gate of the gate's trace (source: implementation) [carries out: Section 15.4]
+- 2026-12-11 Live observation reads the latest windows: the Monitoring System keeps the coverage of each
+  metric's closed windows and passes where the latest windows, as many as monitoring.liveObservation.windows,
+  were each published with an object observed and coverage at or above its minCoverage; it waits within the
+  check's time and answers as soon as it passes. Section 15.4 names neither the minimum nor how many of the
+  "consecutive first windows"; the agent host resolves the minimum as the highest the agent's consumers declare,
+  the Analytics Engine's minInputCoverage and the Decision Engine's, 0 where none does, and two windows, the
+  fewest that are consecutive (LIVE_WINDOWS, a rule of the platform's, the resolver's sixth source). The latest
+  windows stand for the first ones so that a gate run again after its cause changed reads the windows of now.
+  The runtime configuration's monitoring settings gain liveObservation, required; provisional, the
+  specification's suggestion sg_2maxn3r8dh on Section 15.4 says it (source: implementation)
+- 2026-12-11 The model check compares Describe with the descriptor's pins in every runtime, and in an Analytics
+  Engine also its models and feature set: a model the logic loads by the digest Describe reports, one an endpoint
+  serves by the digest the model gateway reports, the feature set by the version the feature gateway reports
+  (u6g.ae.ModelGateway); a model the logic loads and the descriptor does not pin fails it, and every difference
+  is recorded as the fault GATE-MODEL. Until the gateways exist with the Kubeflow adapters, an Analytics Engine
+  whose model an endpoint serves, or whose descriptor pins a feature set, fails the gate (source:
+  implementation; register A-39) [carries out: Section 15.4, item 2]
+- 2026-12-11 The conflict check: the fabric endpoint's Health serving, a degraded endpoint failing it; then a
+  dry-run submission for each action type of the action space, on the first object of its class in the control
+  scope, at the first value each parameter's bounds permit, for the first objective with a reason code the
+  descriptor declares, which the fabric decides without effect and without a token. A verdict of any kind shows
+  the registration covers the intent; a refusal (FAB-NOT-REGISTERED where the agent is not registered), no
+  verdict, a verdict of no kind, or one decided with FAB-UNMAPPED, FAB-SCOPE-EXCEEDED or FAB-EXPIRED fails it.
+  The Decision Engine's fabric port gains Health (source: implementation; register A-40) [carries out: Section
+  15.4, item 7]
+- 2026-12-11 The Actuator's checks: the controller's version() within the accepted range and probe() reaching
+  it; one read-back per verifiable action type on the first object of its class, the predicate's metrics
+  through VerifyRead as evidence of the gate's run, or a controller query whose state reflects the device and
+  holds the names the predicate reads, an action type declared unverifiable needing none; and for each action
+  type that declares a rollback, the state it would restore read, the route probe() reports recorded. Where
+  Section 15.4 makes an action type whose verification cannot be proven unverifiable, or removes it, the
+  verification check fails the gate, a stricter outcome, until the agent host narrows the copy's action space on
+  the gate's evidence; the adapter interface offers no submission without effect, so the rollback route is read
+  and not exercised (source: implementation; register A-41) [carries out: Section 15.4, items 4 to 6]
+- 2026-12-11 The catalog holds the eight codes of the family GATE- that Annex C lists beside GATE-MODEL
+  (catalog/platform/reason/gate-*), each naming its item of Section 15.4 (source: specification, Annex C)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

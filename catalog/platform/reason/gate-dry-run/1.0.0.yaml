@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/gate-dry-run
+version: 1.0.0
+owner: framework
+description: 'The correlated dry run failed: one cycle did not run end to end under the gate''s trace with the Actuator
+  inhibited'
+deprecated: false
+code: GATE-DRY-RUN
+category: lifecycle
+meaning: 'The correlated dry run failed: one cycle did not run end to end under the gate''s trace with the Actuator
+  inhibited'
+raisedBy: The Monitoring System's runtime; the gate runner where the runtime gives no answer in time
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.4, item 9
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family GATE-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

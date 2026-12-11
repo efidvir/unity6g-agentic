@@ -13,6 +13,7 @@ restart resumes each open transaction where it stood ([FW] Chapter 7). The code 
 | `u6g.act.readback` | the reads of the observed state through `VerifyRead` on the agent's Monitoring System, and their gRPC client |
 | `u6g.act.engine` | the transaction engine: the workers of the targets, the steps, the retry table, closing and holding |
 | `u6g.act.runtime` | the pre-gate of the capability pipeline with the last-mile check, and the feedback of a refusal |
+| `u6g.act.gate` | the Actuator's checks of the activation gate: the model, the controller, the verification path and the rollback (`docs/design/agent-host.md`, The runtimes' sides of the checks) |
 | `u6g.runtime.actions` | the parameters of an action type and what the enforced copy does to them, shared with the Decision Engine |
 
 ## What the runtime reads

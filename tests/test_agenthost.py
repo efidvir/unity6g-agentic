@@ -389,7 +389,7 @@ def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
         k: v for k, v in example.items() if k != "monitoring"
     }
     monitoring, expected = ms["monitoring"], example["monitoring"]
-    for key in ("contract", "scope", "policy"):
+    for key in ("contract", "scope", "policy", "liveObservation"):
         assert monitoring[key] == expected[key], key
     assert [s["name"] for s in monitoring["sources"]] == [
         "sdn-telemetry",

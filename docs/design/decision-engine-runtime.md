@@ -3,7 +3,9 @@
 What the platform does around `Decide`, as the specification's Section 11 states it: the pre-gate before
 the logic runs, the post-gate on each proposal, mediation with the conflict fabric, the budget of
 re-decisions and advisory routing. The logic proposes; the runtime decides what leaves. The code is
-`u6g.de`; the tests are `tests/test_de_runtime.py`.
+`u6g.de`; the tests are `tests/test_de_runtime.py`. At the activation gate the Decision Engine runs the model
+check and the conflict check, the fabric endpoint's `Health` and a dry run per action type
+(`docs/design/agent-host.md`, The runtimes' sides of the checks; `tests/test_gate_runtime.py`).
 
 ## What the runtime reads
 
