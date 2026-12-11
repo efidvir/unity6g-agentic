@@ -77,7 +77,7 @@ RESOURCES = {
 STREAM_KINDS = frozenset({"KafkaTopic", "KafkaUser"})
 """The kinds the agent host creates in the stream layer's namespace; it creates the others in the agents'."""
 
-WATCHED = ("AgentInstance", "AuthorityCopy")
+WATCHED = ("AgentInstance", "AuthorityCopy", "Hold")
 """The kinds the operator watches (u6g_agenthost.operator)."""
 
 VERBS = ("get", "list", "create", "patch", "update", "delete")
@@ -284,6 +284,16 @@ class KubeCluster:
         if found is not None:
             found.setdefault("kind", kind)
             found.setdefault("apiVersion", resource.api_version)
+        return found
+
+    async def listed(self, kind: str, namespace: str) -> list[dict[str, Any]]:
+        resource = resource_of(kind)
+        listed = await self._call("GET", resource.path(namespace), absent=True)
+        found = []
+        for item in (listed or {}).get("items", []):
+            item.setdefault("kind", kind)
+            item.setdefault("apiVersion", resource.api_version)
+            found.append(item)
         return found
 
     async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:

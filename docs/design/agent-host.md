@@ -350,8 +350,9 @@ current snapshot and then each later version, and refuses an instance the agent 
 generation, with FAILED_PRECONDITION and PRE-AUTHORITY-UNKNOWN. ReportEvent refuses an event without its id, a
 capability of the four, a kind or the time it occurred with INVALID_ARGUMENT and ING-SCHEMA, naming every field
 missing, and an event of an instance or generation it does not hold as WatchAuthority does; it counts each
-runtime event by instance, generation and kind once (`Events`), hands it to the demotion engine, and
-acknowledges it with the copy's version, that of the lowered copy where the event lowered it. A runtime sends
+runtime event by instance, generation and kind once (`Events`), places or releases the hold of an Actuator's
+held target (The holds, below), hands the event to the demotion engine, and acknowledges it with the copy's
+version, that of the lowered copy where the event lowered it. A runtime sends
 each event until it is acknowledged, so an event may arrive again: a repeat of one of the latest thousand
 events kept, by its id, is acknowledged and counts for nothing.
 
@@ -426,6 +427,58 @@ and acknowledgements; and, end to end against the agent host's AuthorityService,
 proposes outside its bounds reduced at 5 conformance faults and suspended at 20, its next cycle refused before
 the logic, and an Actuator's three unverified closures lowering the copy with `DEM-UNVERIFIED`.
 
+### The holds
+
+`u6g_agenthost.holds` withdraws a held parameter, or a held target, from the control scope of every agent whose
+scope holds its object, at once, until the hold is released (Section 15.6, the Hold of Annex A.4, the reason
+codes `HOLD-`; [FW] 3.10). A Hold has one of three kinds:
+
+| Kind | What it holds | Reason code |
+| --- | --- | --- |
+| `reserved` | a parameter a function outside the framework acts on | `HOLD-RESERVED`, or `HOLD-DETECTED` where the platform found the parameter changed by no agent's transaction |
+| `manual` | a parameter an operator holds ahead of every agent | `HOLD-MANUAL` |
+| `target` | the whole object, as an Actuator cannot establish its target's state | `HOLD-TARGET` |
+
+A hold withdraws one entry from the copies, named as their `held` lists name it: `<object>/<parameter's catalog
+reference>` for a parameter, and `<object>` for a target, which leaves the object out of the scope view.
+
+- Applied (`Holds.apply`), a Hold withdraws its entry from every copy whose control scope holds the object, of
+  whichever class, and its status names the instances affected (`affected`). Applied again, it changes nothing;
+  a Hold released or deleted meanwhile withdraws nothing.
+- A copy realized while holds stand takes their entries at its creation, and its instance joins the instances
+  each of them affects (`join`, as realization creates the copy).
+- Released (`Holds.release`), a Hold's entry returns to each copy it affected, unless another standing hold
+  withdraws the same entry from it, and its status records who released it and when (`released`). A Hold
+  deleted is released: the operator's finalizer keeps it until its copies are restored.
+- An Actuator's `TARGET_HELD` on ReportEvent creates the Hold of its target, named `hold-<the transaction's
+  identity>`, held by the transaction and caused by the detail the Actuator gives, and applies it; the
+  `TARGET_RELEASED` of the same transaction releases it, by `<instance>/act`. Another capability's, or one
+  without its target and transaction, holds nothing.
+
+A Hold that does not hold its form is refused with every problem found: a kind of the three, an object, a
+parameter for a reserved or manual hold and none for a target, one holder (a person, a function or a
+transaction), a target held by the Actuator's transaction, and the reason code of its kind. Its spec is fixed
+once placed, a validation rule of its definition, so the API server refuses a change of it: a hold changes by its
+release and another hold.
+
+The changes run one after another under the lock of the agent host's process (`Host.holding`), each reading its
+Hold again: one process serves a namespace, so the holds placed, released and taken by a new copy reach every
+copy at any interleaving of the operator's handlers, the AuthorityService and a realization. An agent goes on
+with the rest of its scope: the Decision Engine's post-gate and the Actuator refuse an action on a withdrawn
+entry (`POST-SCOPE`), or the agent enters its declared degraded operation.
+
+The tests (`tests/test_holds.py`): a hold withdrawing its entry from the reference agent's copy and from no copy
+whose scope lacks the object, applied again changing nothing; seven Holds without their form, each refused with
+its problems; a release leaving the entry while another standing hold withdraws it, then restoring it and
+recording who released it and when, and a hold applied late withdrawing nothing; the definition fixing the spec;
+a copy realized while a hold stands; an Actuator's target held across the agents and released by its
+transaction through the AuthorityService; another capability's `TARGET_HELD` holding nothing; the operator
+applying a Hold it finds and releasing one being deleted; and the property tests
+`test_fw_3_10_every_standing_hold_is_withdrawn_from_every_scope_that_holds_its_object`, over generated sequences
+of holds, releases and realizations, and
+`test_fw_3_10_holds_placed_and_released_while_an_agent_is_realized_reach_its_copy`, over generated interleavings
+of holds placed and released with a realization.
+
 ## The operator (Section 15)
 
 The agent host runs as a Kubernetes operator, with Kopf, over the API group `agents.unity6g.io`.
@@ -440,10 +493,13 @@ process. `run()` runs Kopf in the agents' namespace with these handlers:
 | `on.create` and `on.resume` | an AgentInstance the operator finds, as it appears or as the operator starts | one still `Realizing` stopped with the agent host: it turns `Failed` (reason `agentHostStopped`), is reported failed, and what it created is swept ([FW] 3.5.20); one still `Terminating` is terminated again ([FW] 3.5.1) |
 | `timer`, while the phase is `Failed` | a Failed AgentInstance | what its realization left is swept at an interval; once nothing is left, the AgentInstance goes |
 | `on.event` | every change of an AuthorityCopy | the runtimes watching the copy read it again (`Copies.notify`), whoever changed it |
+| `on.create` and `on.resume` | a Hold the operator finds, as it appears or as the operator starts | applied, unless released (`Holds.apply`); one without its form is logged with every problem and left |
+| `on.delete`, with the finalizer | a Hold being deleted | released, each copy restored where no other standing hold withdraws the entry (`Holds.release`) |
 
 Kopf logs in as the agent host does, and keeps its state in annotations under `agents.unity6g.io`; it writes
-no status, which stays the agent host's alone. It scans no other resources or namespaces, and one process of
-it runs in the namespace (standalone). An AgentInstance names its instance by its grant: the grant's subject,
+no status, which stays the agent host's alone. It watches the AgentInstances, the AuthorityCopies and the Holds
+of the agents' namespace, which its role lets it watch (`u6g_agenthost.kube.WATCHED`), and one process of it
+runs in the namespace (standalone). An AgentInstance names its instance by its grant: the grant's subject,
 which must be the instance the resource's name derives from.
 
 `u6g_agenthost.kube.KubeCluster` is the `Cluster` port over the API, built from Kopf's credentials
@@ -817,12 +873,12 @@ of its capabilities does not allow, or none, refused before anything is created.
 
 The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
 placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
-and DMO sides of the ports, and the agents' topics' access rules on the bus; the process that hosts a runtime in
-its container for a Monitoring System and an Actuator, and its image's entrypoint (its first part in
-`docs/design/runtime-process.md`); the publication of
-observations on the domain's topic in the pod's policies; the audit chain's records of each procedure; the check
-of a realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across
-the instances, the approval service, `ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events
-of readiness and of the binding layer (`READINESS_CHANGED`, the flows' and the fabric's `BINDING_FAULT`), the
-copy's action space narrowed where a verification cannot be proven, and the gate run again when its cause
-changes.
+and DMO sides of the ports, and the agents' topics' access rules on the bus; the image of the process that hosts
+a runtime and its entrypoint (`docs/design/runtime-process.md`); the publication of observations on the domain's
+topic in the pod's policies; the audit chain's records of each procedure; the check of a realization on the
+lab's cluster; and the rest of item 1.10: the holds' registration with the fabric and their standing assurance
+signal (the Hold's `fabric` and `signal`), a reserved hold the platform detects, the holds an operator places
+and releases from the command line (`u6g hold create`, `u6g hold release`, a person's release recorded in the
+status), the approval service, `ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events of
+readiness and of the binding layer (`READINESS_CHANGED`, the flows' and the fabric's `BINDING_FAULT`), the copy's
+action space narrowed where a verification cannot be proven, and the gate run again when its cause changes.

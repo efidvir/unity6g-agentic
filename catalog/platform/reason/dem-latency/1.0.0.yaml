@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/dem-latency
+version: 1.0.0
+owner: framework
+description: Deadline overruns beyond the threshold the grant declares, a sustained breach of the latency budget;
+  the agent host lowered the copy at once
+deprecated: false
+code: DEM-LATENCY
+category: lifecycle
+meaning: Deadline overruns beyond the threshold the grant declares, a sustained breach of the latency budget; the
+  agent host lowered the copy at once
+raisedBy: The demotion engine of the agent host
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.5
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family DEM-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

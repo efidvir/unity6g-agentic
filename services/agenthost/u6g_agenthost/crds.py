@@ -9,7 +9,7 @@ and checked against it.
   configuration and logic state policy.
 - Binding: one flow, its kind, endpoints, schema and version, delivery, demands and measured state.
 - AuthorityCopy: the enforced copy served on WatchAuthority.
-- Hold: a reserved parameter, a manual hold, or a target an Actuator holds.
+- Hold: a reserved parameter, a manual hold, or a target an Actuator holds; its spec is fixed once placed.
 - Delegation: a delegation a global agent received, with its envelope and reporting duties."""
 
 from typing import Any
@@ -81,13 +81,21 @@ def array(items: dict[str, Any]) -> dict[str, Any]:
 
 
 def obj(
-    properties: dict[str, Any], required: list[str] | None = None, description: str | None = None, **more: Any
+    properties: dict[str, Any],
+    required: list[str] | None = None,
+    description: str | None = None,
+    *,
+    fixed: str | None = None,
+    **more: Any,
 ) -> dict[str, Any]:
+    """An object of these properties; fixed, the message the API server refuses a change of it with."""
     found: dict[str, Any] = {"type": "object", "properties": properties}
     if required:
         found["required"] = required
     if description is not None:
         found["description"] = description
+    if fixed is not None:
+        found["x-kubernetes-validations"] = [{"rule": "self == oldSelf", "message": fixed}]
     found.update(more)
     return found
 
@@ -308,6 +316,9 @@ AUTHORITY_COPY = (
     ),
 )
 
+IMMUTABLE_HOLD = "a Hold's spec is fixed once placed: release the hold and place another"
+"""A hold changes by its release and another hold; the API server keeps a Hold's spec as it was placed."""
+
 HOLD = (
     obj(
         {
@@ -324,6 +335,7 @@ HOLD = (
             "detected": boolean(),
         },
         ["kind", "object", "holder", "cause", "start"],
+        fixed=IMMUTABLE_HOLD,
     ),
     obj(
         {
@@ -486,6 +498,7 @@ __all__ = [
     "API_VERSION",
     "AUTHORITY_STATES",
     "GROUP",
+    "IMMUTABLE_HOLD",
     "KINDS",
     "VERSION",
     "definition",

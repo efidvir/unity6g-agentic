@@ -88,6 +88,11 @@ class MemoryCluster:
         found = self.objects.get((kind, namespace, name))
         return copy.deepcopy(found) if found is not None else None
 
+    async def listed(self, kind: str, namespace: str) -> list[dict[str, Any]]:
+        return [
+            copy.deepcopy(o) for (k, n, _), o in sorted(self.objects.items()) if (k, n) == (kind, namespace)
+        ]
+
     async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
         return [
             copy.deepcopy(o)

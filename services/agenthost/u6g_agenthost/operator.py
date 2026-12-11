@@ -15,6 +15,9 @@ its realization, its termination and what the handlers do. The handlers:
 - An AgentInstance Failed: what its realization could not close is swept at an interval, and once nothing is
   left the AgentInstance goes.
 - Every change of an AuthorityCopy, whoever made it: the runtimes watching the copy read it again.
+- A Hold the operator finds, as it starts or as the Hold appears: its entry is withdrawn from every copy whose
+  control scope holds its object, unless it was released (u6g_agenthost.holds); a Hold being deleted is
+  released, each copy restored where no other standing hold withdraws the entry.
 
 Kopf keeps its state in annotations under agents.unity6g.io and its finalizer agents.unity6g.io/agent-host,
 and writes no status: the status of each resource is the agent host's alone. One process of the operator runs
@@ -32,6 +35,7 @@ from u6g.names import InstanceName
 
 from u6g_agenthost import realization
 from u6g_agenthost.copies import Copies
+from u6g_agenthost.holds import HoldRefused, Holds, standing
 from u6g_agenthost.kube import Login
 from u6g_agenthost.realization import Host, Request, TerminationIncomplete, sweep, terminate
 from u6g_agenthost.record import Record, record_id
@@ -73,6 +77,11 @@ class AgentHost:
     retry: float
     sweep_interval: float
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)
+    holds: Holds = field(init=False)
+
+    def __post_init__(self) -> None:
+        host = self.host
+        self.holds = Holds(host.cluster, self.copies, host.site.namespace, host.clock, host.holding)
 
     @property
     def namespace(self) -> str:
@@ -174,6 +183,17 @@ class AgentHost:
                 logger.warning("%s left %s; it is swept again", instance, "; ".join(left))
 
 
+async def held(agent_host: AgentHost, body: Mapping[str, Any]) -> None:
+    """A Hold found: applied where it stands; one that does not hold its form is logged with every problem
+    and left."""
+    if not standing(body):
+        return
+    try:
+        await agent_host.holds.apply(body)
+    except HoldRefused as refused:
+        logger.warning("the hold %s is not applied: %s", body["metadata"]["name"], refused)
+
+
 def registry_of(agent_host: AgentHost, login: Login) -> kopf.OperatorRegistry:
     """The operator's handlers, Kopf logging in with the agent host's own login."""
     registry = kopf.OperatorRegistry()
@@ -210,6 +230,15 @@ def registry_of(agent_host: AgentHost, login: Login) -> kopf.OperatorRegistry:
     @kopf.on.event(GROUP, VERSION, "authoritycopies", registry=registry)
     async def copy_changed(**_: Any) -> None:
         await agent_host.copies.notify()
+
+    @kopf.on.resume(GROUP, VERSION, "holds", id="held", registry=registry, backoff=agent_host.retry)
+    @kopf.on.create(GROUP, VERSION, "holds", id="placed", registry=registry, backoff=agent_host.retry)
+    async def hold_found(body: kopf.Body, **_: Any) -> None:
+        await held(agent_host, body)
+
+    @kopf.on.delete(GROUP, VERSION, "holds", registry=registry, backoff=agent_host.retry)
+    async def hold_removed(body: kopf.Body, **_: Any) -> None:
+        await agent_host.holds.release(body, "the Hold's deletion")
 
     return registry
 

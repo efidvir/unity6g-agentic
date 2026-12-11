@@ -614,9 +614,10 @@ def authority_copy(
     grant: Grant,
     scope: Mapping[str, Any],
     lease: str,
+    held: Sequence[str],
 ) -> dict[str, Any]:
     """The enforced copy as realization creates it: admitted but not active, within the grant (Section
-    15.2). The gate sets the first state."""
+    15.2), without what the standing holds withdraw (Section 15.6). The gate sets the first state."""
     return {
         "apiVersion": API_VERSION,
         "kind": "AuthorityCopy",
@@ -627,7 +628,7 @@ def authority_copy(
             "state": "admittedNotActive",
             "ceiling": grant.ceiling,
             "band": dict(grant.band),
-            "controlScope": {"objects": dict(grant.control_scope), "held": []},
+            "controlScope": {"objects": dict(grant.control_scope), "held": sorted(held)},
             "narrowedBounds": [dict(b) for b in grant.narrowed_bounds],
             "liveGrants": [],
             "scopeViewVersion": scope["view"],

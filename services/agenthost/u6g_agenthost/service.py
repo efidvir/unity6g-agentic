@@ -6,8 +6,10 @@ grant, lowering the copy at once where one holds (Section 15.5; u6g_agenthost.de
 names the copy's version once the event is counted, that of the lowered copy where the event lowered it.
 
 A runtime sends each event until it is acknowledged, so one event may arrive twice: a repeat of an event kept
-already, by its id, is acknowledged and counted once. An event without its id, a capability of the four, a
-kind or the time it occurred is refused with INVALID_ARGUMENT and ING-SCHEMA, naming every field missing.
+already, by its id, is acknowledged and counted once. An Actuator's TARGET_HELD and TARGET_RELEASED hold and
+release its target across the agents (u6g_agenthost.holds). An event without its id, a capability of the
+four, a kind or the time it occurred is refused with INVALID_ARGUMENT and ING-SCHEMA, naming every field
+missing.
 
 A watch or an event of an instance the agent host does not hold, or of another generation, is refused with
 FAILED_PRECONDITION and the reason code PRE-AUTHORITY-UNKNOWN, and the runtime's copy stays unknown."""
@@ -25,6 +27,7 @@ from u6g.errors import ServiceError, abort
 from u6g_agenthost.configuration import CAPABILITIES
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.holds import Holds
 
 DOMAIN = "agenthost.unity6g.io"
 """The domain of the agent host's refusals, as ErrorInfo names it."""
@@ -77,10 +80,11 @@ def form_problems(event: authority_pb2.RuntimeEvent) -> list[str]:
 class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
     """WatchAuthority and ReportEvent over the agent host's enforced copies."""
 
-    def __init__(self, copies: Copies, events: Events, demotion: DemotionEngine) -> None:
+    def __init__(self, copies: Copies, events: Events, demotion: DemotionEngine, holds: Holds) -> None:
         self.copies = copies
         self.events = events
         self.demotion = demotion
+        self.holds = holds
 
     async def WatchAuthority(
         self, request: authority_pb2.WatchRequest, context: "grpc.aio.ServicerContext[Any, Any]"
@@ -108,6 +112,7 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
             return authority_pb2.Ack()
         if not self.events.record(request):
             return authority_pb2.Ack(version=copy["spec"]["version"])
+        await self.holds.event(request)
         lowered = await self.demotion.event(request)
         return authority_pb2.Ack(version=copy["spec"]["version"] if lowered is None else lowered)
 

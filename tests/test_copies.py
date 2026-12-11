@@ -41,6 +41,7 @@ from u6g.jws import RECORD
 from u6g_agenthost import service
 from u6g_agenthost.copies import Copies, CopyRefused, snapshot_of
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.holds import Holds
 from u6g_agenthost.memory import Injected, MemoryCluster
 from u6g_agenthost.realization import realize, terminate
 from u6g_agenthost.service import AuthorityServicer, Events
@@ -314,8 +315,9 @@ def test_watchers_read_their_copies_again_when_notified() -> None:
 async def serve(copies: Copies, events: Events) -> tuple[grpc.aio.Server, str]:
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
+    holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, events, demotion), server
+        AuthorityServicer(copies, events, demotion, holds), server
     )
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()
@@ -576,6 +578,10 @@ class Interleaved:
     async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None:
         await self._turn()
         return await self.cluster.get(kind, namespace, name)
+
+    async def listed(self, kind: str, namespace: str) -> list[dict[str, Any]]:
+        await self._turn()
+        return await self.cluster.listed(kind, namespace)
 
     async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
         return await self.cluster.labelled(selector)

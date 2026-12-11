@@ -61,6 +61,7 @@ from u6g_adapters_idmo.memory import MemoryBus as BusClient
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements, FileRefused
+from u6g_agenthost.holds import Holds
 from u6g_agenthost.lifecycle import AnsweredPlacements
 from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
 from u6g_agenthost.process import ConfigRefused, Forward, build, catalog_of, load, materials_of, run, serve
@@ -559,8 +560,9 @@ def test_the_authority_service_requires_the_runtimes_certificate_and_takes_renew
         cluster = MemoryCluster(Faults())
         copies = Copies(cluster, SITE.namespace, KEYS, MemoryReports(), lambda: NOW)
         demotion = DemotionEngine(copies, cluster, SITE.namespace, lambda: NOW)
+        holds = Holds(cluster, copies, SITE.namespace, lambda: NOW, asyncio.Lock())
         authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-            AuthorityServicer(copies, Events(), demotion), server
+            AuthorityServicer(copies, Events(), demotion, holds), server
         )
         port = server.add_secure_port("127.0.0.1:0", ServerCredentials(tls).credentials())
         await server.start()

@@ -452,7 +452,7 @@ async def build(
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, cluster, site.namespace, clock)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, Events(), demotion), server
+        AuthorityServicer(copies, Events(), demotion, agent_host.holds), server
     )
     tls = materials.authority_tls
     port = (

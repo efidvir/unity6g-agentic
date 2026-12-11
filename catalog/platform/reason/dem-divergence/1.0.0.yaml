@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/dem-divergence
+version: 1.0.0
+owner: framework
+description: Outcomes diverged from the objectives beyond the threshold; the evaluation of the admitting AI/ML domain
+  lowered the authority by a signed record
+deprecated: false
+code: DEM-DIVERGENCE
+category: lifecycle
+meaning: Outcomes diverged from the objectives beyond the threshold; the evaluation of the admitting AI/ML domain
+  lowered the authority by a signed record
+raisedBy: The evaluation of the admitting AI/ML domain
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.5
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family DEM-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

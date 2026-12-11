@@ -64,6 +64,10 @@ class Cluster(Protocol):
 
     async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None: ...
 
+    async def listed(self, kind: str, namespace: str) -> list[dict[str, Any]]:
+        """Every object of the kind in the namespace, whoever created it."""
+        ...
+
     async def labelled(self, selector: Mapping[str, str]) -> list[dict[str, Any]]:
         """Every object, of any kind the agent host creates and in the namespaces it acts in, whose labels
         hold the selector."""

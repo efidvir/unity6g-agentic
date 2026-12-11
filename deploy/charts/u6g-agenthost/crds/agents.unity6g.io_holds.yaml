@@ -89,6 +89,9 @@ spec:
             - holder
             - cause
             - start
+            x-kubernetes-validations:
+            - rule: self == oldSelf
+              message: 'a Hold''s spec is fixed once placed: release the hold and place another'
           status:
             type: object
             properties:
