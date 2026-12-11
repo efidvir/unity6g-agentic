@@ -20,10 +20,11 @@ bindings, closes every entry of the resolved configuration, deregisters the agen
 generation and publishes AgentTermination; the agent's topic goes once every participating domain has
 confirmed, for a local agent its own domain. The resolved configuration is then empty."""
 
+import asyncio
 import contextlib
 import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -45,6 +46,7 @@ from u6g_agenthost.configuration import (
 )
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.grant import Grant, GrantRefused, verify_grant
+from u6g_agenthost.holds import join
 from u6g_agenthost.objects import Platform
 from u6g_agenthost.ports import (
     Bus,
@@ -121,6 +123,10 @@ class Host:
     reports: Reports
     timeouts: Timeouts
     clock: Callable[[], float]
+    holding: asyncio.Lock = field(default_factory=asyncio.Lock)
+    """The holds change the copies under it, and a new copy takes the standing holds under it
+    (u6g_agenthost.holds): one process of the agent host serves a namespace, and under it a hold placed or
+    released while a copy is created reaches the copy."""
 
 
 class RealizationFailed(Exception):
@@ -703,12 +709,14 @@ def _steps(
             await procedure.save()
 
     async def create_copy() -> None:
-        await procedure.create(
-            "authorityCopy",
-            objects.authority_copy(
-                instance, generation, namespace, grant, request.values["scope"], site.lease
-            ),
-        )
+        async with host.holding:
+            held = await join(host.cluster, namespace, str(instance), grant.control_scope)
+            await procedure.create(
+                "authorityCopy",
+                objects.authority_copy(
+                    instance, generation, namespace, grant, request.values["scope"], site.lease, held
+                ),
+            )
 
     return list(
         zip(

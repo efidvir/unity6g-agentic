@@ -66,6 +66,7 @@ from u6g.runtime.pipeline import Bindings, Cycle
 from u6g.sdk.logic import Build
 from u6g.sdk.logic import serve as serve_logic
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.holds import Holds
 from u6g_agenthost.service import AuthorityServicer, Events
 
 Event = authority_pb2.RuntimeEvent
@@ -435,8 +436,9 @@ async def serve_on(copies: Any, events: Events, port: int) -> tuple[grpc.aio.Ser
     """The agent host's AuthorityService on the port given, as it comes back after a restart."""
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
+    holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, events, demotion), server
+        AuthorityServicer(copies, events, demotion, holds), server
     )
     bound = server.add_insecure_port(f"127.0.0.1:{port}")
     await server.start()

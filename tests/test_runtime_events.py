@@ -50,6 +50,7 @@ from u6g.runtime import Fault, FaultKind
 from u6g.runtime.events import EventReporter, Origin, event_of_situation, events_of_fault
 from u6g.state import StateStore
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.holds import Holds
 from u6g_agenthost.service import AuthorityServicer, Events
 
 Event = authority_pb2.RuntimeEvent
@@ -406,7 +407,10 @@ class Lossy(AuthorityServicer):
 
     def __init__(self, copies: Any, events: Events, fates: list[str]) -> None:
         super().__init__(
-            copies, events, DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
+            copies,
+            events,
+            DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock),
+            Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock()),
         )
         self.fates = list(fates)
 

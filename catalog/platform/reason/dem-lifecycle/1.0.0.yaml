@@ -1,0 +1,19 @@
+kind: ReasonCode
+id: platform/reason/dem-lifecycle
+version: 1.0.0
+owner: framework
+description: A lifecycle operation on the domain service, or the termination of the instance, suspended the agent
+  from its start
+deprecated: false
+code: DEM-LIFECYCLE
+category: lifecycle
+meaning: A lifecycle operation on the domain service, or the termination of the instance, suspended the agent from
+  its start
+raisedBy: The agent host
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Sections 15.5 and 19
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family DEM-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

@@ -66,6 +66,7 @@
   resources:
   - agentinstances
   - authoritycopies
+  - holds
   verbs:
   - watch
 - apiGroups:

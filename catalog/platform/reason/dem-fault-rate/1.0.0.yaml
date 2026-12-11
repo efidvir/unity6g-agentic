@@ -1,0 +1,17 @@
+kind: ReasonCode
+id: platform/reason/dem-fault-rate
+version: 1.0.0
+owner: framework
+description: Conformance faults beyond the rate the grant declares; the agent host lowered the copy at once
+deprecated: false
+code: DEM-FAULT-RATE
+category: lifecycle
+meaning: Conformance faults beyond the rate the grant declares; the agent host lowered the copy at once
+raisedBy: The demotion engine of the agent host
+provenance:
+- source: specification
+  ref: Implementation Specification 4.0, Section 15.5
+- source: specification
+  ref: Implementation Specification 4.0, Annex C, the family DEM-
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'

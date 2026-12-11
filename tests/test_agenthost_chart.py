@@ -6,7 +6,8 @@
   of a site's values (deploy/site/tx-1.values.yaml) holds, its configuration is one the agent host reads, and
   each file it names lies under a mount or in the image.
 - The access rules are the calls of the cluster over the API and the operator's watches, in the namespace the
-  agent host creates each kind in, and nothing more.
+  agent host creates each kind in, and nothing more; the operator's handlers watch the kinds the rules let it
+  watch.
 - Rendered by Helm where it is installed (the pipeline has it): the chart lints, its objects hold the
   example's values, and an address of the AuthorityService other than the release's, a mount over the
   configuration's file and values without what a site names are refused.
@@ -22,15 +23,19 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import kopf
 import pytest
 import yaml
+from test_realization import NOW, world
 from u6g.generated.agenthost.agenthost_config_schema import (
     AgentHostBasicAuth,
     AgentHostConfig,
     AgentHostDirectory,
 )
 from u6g_agenthost import chart
+from u6g_agenthost.copies import Copies
 from u6g_agenthost.kube import RESOURCES, STREAM_KINDS, VERBS, WATCHED, rules
+from u6g_agenthost.operator import AgentHost, registry_of
 from u6g_agenthost.process import Loader, load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -203,6 +208,21 @@ def test_the_access_rules_are_the_calls_of_the_cluster_in_the_namespace_of_each_
     assert set(granted["stream"]) == {(RESOURCES[k].group, RESOURCES[k].plural) for k in STREAM_KINDS}
     with pytest.raises(ValueError, match="'system' is neither"):
         rules("system")
+
+
+def test_the_operator_watches_the_kinds_its_access_rules_let_it_watch() -> None:
+    """The kinds of the operator's handlers are the kinds the role grants the watch of (WATCHED)."""
+    w = world()
+    copies = Copies(w.cluster, w.host.site.namespace, {}, w.reports, lambda: NOW)
+    agent_host = AgentHost(w.host, copies, retry=1.0, sweep_interval=1.0)
+
+    async def login() -> kopf.ConnectionInfo:
+        return kopf.ConnectionInfo(server="https://kube.invalid")
+
+    registry = registry_of(agent_host, login)
+    kinds = (registry._changing, registry._watching, registry._spawning, registry._indexing)
+    selected = {(s.group, s.plural or s.any_name) for r in kinds for s in r.get_all_selectors()}
+    assert selected == {(RESOURCES[k].group, RESOURCES[k].plural) for k in WATCHED}
 
 
 # The chart rendered by Helm
