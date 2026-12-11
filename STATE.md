@@ -1143,6 +1143,28 @@
   deny as unresolved, overruns as faults, the rank off by one, an empty window taken. make check -> pre-commit
   all hooks passed, mypy strict no issues in 236 source files, pytest 1822 passed and 4 skipped (the two charts'
   rendering, which needs Helm), cargo test passed, make gen with no drift
+- 2026-12-11, branch item-1.13-evaluation, commit f743735: tests/test_kit.py's logic that breaks its contract
+  judged without the overhead's timing, after make check failed it once as a loaded machine stretched the
+  Decision Engine's overhead beyond its budget; the reference agent's test keeps the overhead check. make check
+  -> pytest 1822 passed and 4 skipped
+- 2026-12-11, branch item-1.13-outcomes (stacked on item-1.13-evaluation): tests/test_eval_outcomes.py -> 23
+  passed (a record read as its instance, generation and outcome, a provisional one and the gate's as counting
+  for nothing; 13 records refused with what they lack; the log's repeats and conflicts, its span by the wall
+  clock and its windows by generation and time; the reader's counts, on past a refused record, and an
+  Actuator's outcome publisher's records read as they are; the Kafka consumer from the span's first record on
+  each partition and from the end of one with nothing as recent, with TLS, a topic not held, a failure while
+  reading and a broker out of reach; a property test naming [FW] 9.5 over generated deliveries). 41 mutations
+  each fail their tests: a key of any JSON or an empty one taken, a generation of any text or of any digits, an
+  undecodable header raised, the value unvalidated, the producer or the generation unchecked; a past outcome
+  kept or the span's start past, a repeat as a conflict and a conflict as a repeat, a repeat's generation
+  unseen, a repeat kept twice, the arrival order, the log unpruned on adding, on a window or on listing, empty
+  instances kept, the span's start forgotten, forgotten transactions kept, the outcomes held uncounted; a
+  refusal uncounted or stopping the reading, an uncounted outcome as kept, a past one as a repeat, a conflict
+  unlogged; the consumer in a group, committing, from the latest record, TLS unasked, its metadata
+  unrefreshed, reading from the beginning or from a time in seconds, a partition with nothing as recent read
+  from its start, the headers dropped, a Kafka error unmapped, the consumer left running. make check ->
+  pre-commit all hooks passed, mypy strict no issues in 238 source files, pytest 1845 passed and 4 skipped (the
+  two charts' rendering, which needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
