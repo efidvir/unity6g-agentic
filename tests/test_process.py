@@ -700,7 +700,10 @@ def test_the_agent_host_serves_the_bus_the_authority_service_and_the_operator_to
                 async with session.get(config.operator.liveness) as answer:
                     assert answer.status == 200
             await requester.publish(AGENT, termination())
-            await until(lambda: "AgentTermination" in states(AGENT)[-1:], "the confirmation")
+            try:
+                await until(lambda: "AgentTermination" in states(AGENT)[-1:], "the confirmation")
+            except AssertionError as err:  # what the agent's topic holds tells why, where the runner is slow
+                raise AssertionError(f"{err}; the agent's topic holds {states(AGENT)}") from err
             await until(lambda: api.find("AgentInstance", SITE.namespace, RESOURCE) is None, "the deletion")
             assert api.find("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g4") is None
         finally:

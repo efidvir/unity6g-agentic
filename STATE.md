@@ -1200,6 +1200,12 @@
   48794835206, push, success). make check -> pre-commit all hooks passed, mypy strict no issues in 238 source
   files, pytest 1848 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make
   gen with no drift
+- Pipeline, branch item-1.10-netpol: at 13aad15, success on the push (run 48794835206), the agent host's network
+  policy rendered by Helm; at ffd2153, success on pull request #56 (run 48797473062), and on the push (run
+  48797465599) the failure of tests/test_process.py::test_the_agent_host_serves_the_bus_the_authority_service_and_the_operator_together
+  seen once before at de53f9d: the termination's confirmation not the last message of the agent's topic within
+  the test's 20 s, with no warning logged; 6.6 to 6.9 s eight side by side here. The test now names what the
+  agent's topic holds when it fails, so that the runner's next failure tells why
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
