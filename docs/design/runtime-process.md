@@ -32,10 +32,14 @@ does not hold its schema, or one whose instance, capability or generation is ano
 5. The flow port on `U6G_PORT`: the FlowService with `GateCheck`, and `VerifyRead` for a Monitoring System.
 6. The bindings: each input message delivered to the pipeline, each output published on its binding.
 
-The process is ready once its copy is known, the logic answered `Describe` with the build the descriptor pins,
-and its bindings are open; each change of readiness goes to the agent host as `READINESS_CHANGED`. On SIGTERM
-it stops taking inputs, lets the cycles in flight end within their deadline, gives the reporter the rest of
-the pod's grace to send what it holds, and closes everything in the reverse order.
+The process is ready once its copy is known, its state store answers (a Decision Engine's and an Actuator's)
+and its fabric serves (a Decision Engine's), the logic answered `Describe` with the build the descriptor pins,
+and its bindings are open; each change of readiness goes to the agent host as `READINESS_CHANGED`. A process
+that lost its copy's stream, its state store or its fabric binding reports it with `DEM-FAIL-CLOSED`: its
+decisions stop in the runtime (mediation and the store's checks fail closed), and its copy stays as it is. The
+fabric's loss goes as a `BINDING_FAULT` too, once each time it stops serving. On SIGTERM it stops taking
+inputs, lets the cycles in flight end within their deadline, gives the reporter the rest of the pod's grace to
+send what it holds, and closes everything in the reverse order.
 
 ## What each capability needs beside its configuration
 

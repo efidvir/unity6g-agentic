@@ -89,6 +89,10 @@ class StateStore:
     async def close(self) -> None:
         await self._client.aclose()
 
+    async def ping(self) -> None:
+        """Asks the store whether it answers; StoreUnavailable where it does not."""
+        await self._read("ping")
+
     def key(self, *parts: str) -> str:
         for part in parts:
             if not part or ":" in part:

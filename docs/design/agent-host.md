@@ -410,14 +410,18 @@ kind as well:
 | Actuator | `orphan` | `TARGET_RELEASED` |
 | Actuator | `closed`, with its outcome | `TRANSACTION_CLOSED` |
 
-The authority client reports `AUTHORITY_UNKNOWN` once for each loss. An event carries the reason code where
-there is one, the time it occurred, the trace it occurred in, and the fields of its fault or situation as its
-detail. Each event takes an identity of its own (`evt-<32 hex>`) and waits in a bounded queue for its turn: the
-reporter sends the event at the head until the agent host acknowledges it, a failed send tried again after a
-delay that doubles up to the ceiling. As the agent host counts a repeat once, an acknowledgement the network
-loses counts nothing twice. An event the agent host refuses for its form is dropped, and while the agent host
-holds no copy of the generation the events wait for it. A full queue (1024 events) drops the oldest event
-waiting, and the event being sent goes on; `drain` waits for the acknowledgements, for a runtime that stops.
+The authority client reports `AUTHORITY_UNKNOWN` once for each loss. The process that hosts the runtime
+reports each change of its readiness as `READINESS_CHANGED`, with `DEM-FAIL-CLOSED` where it lost its copy's
+stream, its state store or its fabric binding, and the fabric's loss as a `BINDING_FAULT`
+(`docs/design/runtime-process.md`); the demotion engine counts none of them, as the copy stays as it is. An
+event carries the reason code where there is one, the time it occurred, the trace it occurred in, and the
+fields of its fault or situation as its detail. Each event takes an identity of its own (`evt-<32 hex>`) and
+waits in a bounded queue for its turn: the reporter sends the event at the head until the agent host
+acknowledges it, a failed send tried again after a delay that doubles up to the ceiling. As the agent host
+counts a repeat once, an acknowledgement the network loses counts nothing twice. An event the agent host
+refuses for its form is dropped, and while the agent host holds no copy of the generation the events wait for
+it. A full queue (1024 events) drops the oldest event waiting, and the event being sent goes on; `drain` waits
+for the acknowledgements, for a runtime that stops.
 
 The tests (`tests/test_runtime_events.py`): every kind of fault decided by the table, each going as its events;
 each capability's situations; the reporter's order, its retries under one identity, an event refused for its
@@ -918,6 +922,6 @@ lab's cluster; and the rest of item 1.10: the holds' registration with the fabri
 signal (the Hold's `fabric` and `signal`), a reserved hold the platform detects, the holds an operator places
 and releases from the command line (`u6g hold create`, `u6g hold release`, a person's release recorded in the
 status), the approvers' side of the approval service and their sign-in, the approvals in the audit chain,
-`ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events of
-readiness and of the binding layer (`READINESS_CHANGED`, the flows' and the fabric's `BINDING_FAULT`), the copy's
-action space narrowed where a verification cannot be proven, and the gate run again when its cause changes.
+`ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the flows' `BINDING_FAULT` from the binding
+layer, the copy's action space narrowed where a verification cannot be proven, and the gate run again when its
+cause changes.
