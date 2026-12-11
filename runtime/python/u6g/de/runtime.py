@@ -971,8 +971,25 @@ class DecisionRuntime:
         except ApprovalsUnavailable as err:
             self._event(situation, "dropped", str(err), code=reason, intent=intent)
             return
+        self._forget_ended()
         self._recommended[ticket.recommendation_id] = _Waiting(document, traceparent, True, 0, True, reason)
         self._event(situation, "recommended", ticket.recommendation_id, code=reason, intent=intent)
+
+    def _forget_ended(self) -> None:
+        """Forgets each recommendation whose validity ended without a decision reaching it, as no approval can
+        follow it any more: the approval service forgets it too, and one that restarted holds it no more."""
+        now = self._wall()
+        for recommendation, waiting in list(self._recommended.items()):
+            if now >= _until(waiting.document):
+                del self._recommended[recommendation]
+                intent = str(waiting.document["envelope"]["id"])
+                self._event(
+                    DecisionSituation.APPROVAL,
+                    "dropped",
+                    f"no decision on {recommendation} within the validity",
+                    code=waiting.reason,
+                    intent=intent,
+                )
 
     async def on_approval(self, decision: authority_pb2.ApprovalDecision) -> list[dict[str, Any]]:
         """An approver's decision on a recommendation: an approved intent is formed again with the approval

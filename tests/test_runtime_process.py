@@ -13,7 +13,8 @@
   holds.
 - A Decision Engine's process, against the agent host and the reference mediator: an insight delivered on its
   binding leaves as an intent with the fabric's verdict and token, and a proposal outside its bounds reaches
-  the agent host as a conformance fault.
+  the agent host as a conformance fault; advisory, its intent waits at the agent host's approval service and
+  leaves once an approver approves it, with the approval's reference.
 - A Monitoring System's process and an Actuator's process together: the Monitoring System opens its sources
   and serves VerifyRead on its flow port; an intent delivered to the Actuator is executed on the controller
   and verified through the Monitoring System's process, its outcome published with the observations as its
@@ -23,9 +24,11 @@ import asyncio
 import contextlib
 import copy
 import dataclasses
+import itertools
 import json
 import shutil
 import tempfile
+import time
 import uuid
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
@@ -49,6 +52,7 @@ from test_de_runtime import Clock, States, endpoint, insight, proposal
 from test_realization import RESOURCE, found
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
+from u6g.de import ApprovalsUnavailable
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2
 from u6g.ms import Liveness, SourceRecord
@@ -65,6 +69,7 @@ from u6g.runtime import Fault, FaultKind, Inbound
 from u6g.runtime.pipeline import Bindings, Cycle
 from u6g.sdk.logic import Build
 from u6g.sdk.logic import serve as serve_logic
+from u6g_agenthost.approvals import Approvals, Recommended
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
 from u6g_agenthost.service import AuthorityServicer, Events
@@ -575,6 +580,96 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
     assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
         ("de", "POST-BOUNDS", "suppressedIntent")
     ]
+
+
+def test_an_advisory_decision_engines_process_publishes_its_intent_once_an_approver_approves_it(
+    server: Server, sockets: Path
+) -> None:
+    """Section 11.7 end to end: an advisory Decision Engine's process recommends its intent to the agent
+    host's approval service, an approver approves it there, and the process, following the decisions, sends
+    the intent out formed again with the approval's reference and mediated."""
+    _, copies = realized()
+    approvals = Approvals(copies, time.time)
+    bindings = MemoryBindings()
+    now = datetime.now(UTC)
+
+    class Decider:
+        async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+            found = proposal("link-0041")
+            found.rationale.insights[:] = [i.envelope.id for i in request.insights]
+            return logic_pb2.DecideResponse(proposals=[found])
+
+    async def scenario() -> tuple[Recommended, authority_pb2.ApprovalDecision]:
+        await copies.apply_record(await record(1, "advisory"))
+        host, target = await serve(copies, Events(), approvals)
+        env = read_environment(environ(sockets, "de"))
+        try:
+            async with endpoint(Clock(now)) as fabric:
+                configured(
+                    DE_BASE,
+                    sockets,
+                    authority={"address": target, "lease": "PT5S"},
+                    fabric={"address": fabric.address, "mediationDeadline": "PT0.5S"},
+                    state={"url": server.url, "prefix": f"u6g:tx-1:tx-1-de-{uuid.uuid4().hex[:12]}:"},
+                )
+                systems = Systems(identity=Plaintext(), bindings=bindings, states=States())
+                process = RuntimeProcess(
+                    env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.05
+                )
+                async with logic_serving(Decider(), "de", sockets / "logic.sock", pinned(DE_BASE)):
+                    await process.start()
+                    await until(lambda: process.ready)
+                    await bindings.feed("b-0042-ae-de", insight("link-0041", at=now))
+                    await until(lambda: approvals.waiting() != [])
+                    assert bindings.published == []
+                    (waiting,) = approvals.waiting()
+                    decision = approvals.decide(waiting.id, approved=True, approver="operator-1")
+                    await until(lambda: bindings.published != [])
+                    await process.stop(5)
+        finally:
+            await host.stop(None)
+        return waiting, decision
+
+    waiting, decision = asyncio.run(scenario())
+    [(binding, intent)] = bindings.published
+    assert binding == "b-0042-de-act" and intent["envelope"]["approval"] == decision.approval_ref
+    assert intent["envelope"]["verdict"]["kind"] == "allow" and intent["envelope"]["verdict"]["token"]
+    assert "approval" not in waiting.document["envelope"] and waiting.instance == INSTANCE
+    assert intent["envelope"]["validUntil"] == waiting.document["envelope"]["validUntil"]
+
+
+def test_a_decision_engines_process_watches_the_decisions_again_once_a_watch_ends_or_fails(
+    sockets: Path,
+) -> None:
+    """After a failed watch the next waits a delay that doubles up to the ceiling; after a watch that ended,
+    the first delay."""
+    env = read_environment(environ(sockets, "de"))
+    configured(DE_BASE, sockets, fabric={"address": "127.0.0.1:1", "mediationDeadline": "PT0.5S"})
+    process = RuntimeProcess(
+        env,
+        read_configuration(env),
+        Systems(identity=Plaintext(), bindings=MemoryBindings(), states=States()),
+        retry=(0.05, 0.2),
+    )
+    started: list[float] = []
+
+    class Watching:
+        async def watch_approvals(self) -> None:
+            started.append(asyncio.get_running_loop().time())
+            if len(started) <= 4:
+                raise ApprovalsUnavailable("UNAVAILABLE: the agent host restarts")
+            if len(started) == 6:
+                await asyncio.Event().wait()
+
+    async def scenario() -> list[float]:
+        watching = asyncio.ensure_future(process._watch_decisions(Watching()))  # type: ignore[arg-type]
+        await until(lambda: len(started) == 6)
+        watching.cancel()
+        return [later - earlier for earlier, later in itertools.pairwise(started)]
+
+    gaps = asyncio.run(scenario())
+    assert all(gap >= wait - 0.005 for gap, wait in zip(gaps, (0.05, 0.1, 0.2, 0.2, 0.05), strict=True))
+    assert gaps[3] < 0.4 and gaps[4] < 0.2
 
 
 # A Monitoring System's process and an Actuator's process together

@@ -69,10 +69,13 @@ credentials, a Decision Engine's current state of its targets, an Actuator's con
 domain's outcome stream. What a capability needs and lacks refuses the process with every problem. A Monitoring
 System opens its sources as it starts, serves `VerifyRead` beside `GateCheck`, and closes them as it stops; an
 Actuator reads back through the Monitoring System its configuration names, resumes the transactions its state
-store holds, and stops its engine as it stops. The image's entrypoint follows with the identity's client and
+store holds, and stops its engine as it stops. A Decision Engine follows the decisions of the agent host's
+approval service from its start (`WatchDecisions`), watching again once a watch ends, and after a failed one
+after a delay that doubles up to the ceiling of the process's retries. The image's entrypoint follows with the identity's client and
 the site's settings of the adapters (the open points 2 and 3).
 
 The tests (`tests/test_runtime_process.py`) run the processes against the agent host's AuthorityService: an
 Analytics Engine's lifecycle and readiness, a copy not held or lost beyond its lease, a logic of another build,
-a Decision Engine's intent through the reference mediator, and a Monitoring System's process with an
-Actuator's, the Actuator verifying its execution through the other's flow port.
+a Decision Engine's intent through the reference mediator, an advisory Decision Engine's intent leaving once an
+approver approves it at the agent host, its watch of the decisions starting again, and a Monitoring System's
+process with an Actuator's, the Actuator verifying its execution through the other's flow port.

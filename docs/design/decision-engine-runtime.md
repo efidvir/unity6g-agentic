@@ -150,6 +150,12 @@ drops it. The intent envelope gains the platform field `approval` for the refere
 for an approved intent while the authority is advisory was approved by nobody: it goes to approval as a
 recommendation of its own, and an intent formed with another content carries no earlier approval.
 
+The runtime forgets each recommendation whose validity ended without a decision reaching it, as it
+recommends the next, since no approval can follow it any more: the approval service forgets it too, and one
+that restarted holds none. The process that hosts the runtime follows the service's decisions from its start
+(`docs/design/runtime-process.md`), and the agent host serves them (`docs/design/agent-host.md`, The approval
+service).
+
 ## What is left for later items
 
 The screening basis and its invalidation (2.4), action envelopes and distributed policies (2.5), staged
