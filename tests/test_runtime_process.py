@@ -53,6 +53,7 @@ from test_realization import RESOURCE, found
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.de import ApprovalsUnavailable
+from u6g.fabric.v1 import fabric_pb2, fabric_pb2_grpc
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2
 from u6g.ms import Liveness, SourceRecord
@@ -489,6 +490,8 @@ def test_a_copy_lost_beyond_its_lease_makes_the_process_unready_and_is_reported_
     unknown = [e for e in kept if e.kind == Event.AUTHORITY_UNKNOWN]
     assert len(unknown) == 1 and unknown[0].capability == "ae"
     assert [r for r, _ in readiness(events)] == ["true", "false", "true", "false"]
+    changes = [e.reason_code for e in kept if e.kind == Event.READINESS_CHANGED]
+    assert changes == ["", "DEM-FAIL-CLOSED", "", ""]  # the stream lost; then ready, then stopping
 
 
 def test_a_logic_of_another_build_keeps_the_process_from_being_ready(sockets: Path) -> None:
@@ -580,6 +583,118 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
     assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
         ("de", "POST-BOUNDS", "suppressedIntent")
     ]
+
+
+def test_a_decision_engines_process_that_loses_its_store_or_its_fabric_is_not_ready_and_says_so(
+    server: Server, sockets: Path
+) -> None:
+    """The loss of the state store or of the fabric binding stops the decisions in the runtime and leaves the
+    copy as it is: the process turns not ready with DEM-FAIL-CLOSED, the fabric's loss reported once as a
+    BINDING_FAULT, and the store's return makes it ready again."""
+    _, copies = realized()
+    events = Events()
+    now = datetime.now(UTC)
+
+    class Silent:
+        async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+            return logic_pb2.DecideResponse()
+
+    async def scenario() -> list[tuple[str, ...]]:
+        await copies.apply_record(await record(1, "closedLoopFull"))
+        host, target = await serve(copies, events)
+        env = read_environment(environ(sockets, "de"))
+        seen: list[tuple[str, ...]] = []
+        try:
+            async with logic_serving(Silent(), "de", sockets / "logic.sock", pinned(DE_BASE)):
+                async with endpoint(Clock(now)) as fabric:
+                    configured(
+                        DE_BASE,
+                        sockets,
+                        authority={"address": target, "lease": "PT5S"},
+                        fabric={"address": fabric.address, "mediationDeadline": "PT0.5S"},
+                        state={"url": server.url, "prefix": f"u6g:tx-1:tx-1-de-{uuid.uuid4().hex[:12]}:"},
+                    )
+                    systems = Systems(identity=Plaintext(), bindings=MemoryBindings(), states=States())
+                    process = RuntimeProcess(
+                        env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.05
+                    )
+                    await process.start()
+                    await until(lambda: process.ready)
+                    await asyncio.to_thread(server.stop)
+                    await until(lambda: not process.ready)
+                    seen.append(process.readiness)
+                    await asyncio.to_thread(server.start)
+                    await until(lambda: process.ready)
+                await until(lambda: not process.ready)
+                seen.append(process.readiness)
+                await asyncio.sleep(0.3)  # the checks go on while the fabric is away
+                await process.stop(5)
+        finally:
+            if server.process is None:
+                server.start()
+            await host.stop(None)
+        return seen
+
+    store_lost, fabric_lost = asyncio.run(scenario())
+    assert len(store_lost) == 1 and store_lost[0].startswith("the state store does not answer: ")
+    assert len(fabric_lost) == 1 and fabric_lost[0].startswith("the fabric does not answer: ")
+    kept = list(events.latest[(INSTANCE, 4)])
+    changes = [(detail(e)["ready"], e.reason_code) for e in kept if e.kind == Event.READINESS_CHANGED]
+    assert changes == [
+        ("true", ""),
+        ("false", "DEM-FAIL-CLOSED"),
+        ("true", ""),
+        ("false", "DEM-FAIL-CLOSED"),
+    ]
+    faults = [e for e in kept if e.kind == Event.BINDING_FAULT]
+    assert [(e.reason_code, detail(e)["binding"]) for e in faults] == [("DEM-FAIL-CLOSED", "fabric")]
+    assert detail(faults[0])["detail"] == fabric_lost[0]
+
+
+class Degraded(fabric_pb2_grpc.ConflictFabricServicer):
+    """A fabric endpoint that answers Health degraded."""
+
+    async def Health(self, request: Any, context: Any) -> fabric_pb2.HealthReply:
+        return fabric_pb2.HealthReply(status=fabric_pb2.HealthReply.DEGRADED, resolver="reference")
+
+
+def test_a_decision_engines_process_whose_fabric_is_degraded_is_not_ready(
+    server: Server, sockets: Path
+) -> None:
+    _, copies = realized()
+
+    class Silent:
+        async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+            return logic_pb2.DecideResponse()
+
+    async def scenario() -> tuple[str, ...]:
+        await copies.apply_record(await record(1, "closedLoopFull"))
+        host, target = await serve(copies, Events())
+        fabric = grpc.aio.server()
+        fabric_pb2_grpc.add_ConflictFabricServicer_to_server(Degraded(), fabric)  # type: ignore[abstract]
+        port = fabric.add_insecure_port("127.0.0.1:0")
+        await fabric.start()
+        env = read_environment(environ(sockets, "de"))
+        configured(
+            DE_BASE,
+            sockets,
+            authority={"address": target, "lease": "PT5S"},
+            fabric={"address": f"127.0.0.1:{port}", "mediationDeadline": "PT0.5S"},
+            state={"url": server.url, "prefix": f"u6g:tx-1:tx-1-de-{uuid.uuid4().hex[:12]}:"},
+        )
+        systems = Systems(identity=Plaintext(), bindings=MemoryBindings(), states=States())
+        process = RuntimeProcess(env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.05)
+        try:
+            async with logic_serving(Silent(), "de", sockets / "logic.sock", pinned(DE_BASE)):
+                await process.start()
+                await until(lambda: process.readiness == ("the fabric is DEGRADED",))
+                await process.stop(5)
+        finally:
+            await fabric.stop(None)
+            await host.stop(None)
+        return process.readiness
+
+    assert asyncio.run(scenario()) == ("the fabric is DEGRADED",)
 
 
 def test_an_advisory_decision_engines_process_publishes_its_intent_once_an_approver_approves_it(

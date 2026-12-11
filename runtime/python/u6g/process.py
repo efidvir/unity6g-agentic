@@ -21,10 +21,13 @@ whose decisions it follows from its start; an Actuator reads back through the Mo
 configuration names. A Monitoring System opens its sources as it starts and serves VerifyRead on its flow
 port; an Actuator resumes the transactions its state store holds.
 
-The process is ready once its copy is known, the logic answered Describe with the build the descriptor pins,
-and its bindings are open; each change of readiness goes to the agent host as READINESS_CHANGED. stop closes
-the bindings, so that no input arrives and the cycles in flight end, then the flow port, gives the reporter
-the rest of the grace to send what it holds, and closes the rest in the reverse order of the start.
+The process is ready once its copy is known, its state store answers and its fabric serves where the
+capability has them, the logic answered Describe with the build the descriptor pins, and its bindings are
+open; each change of readiness goes to the agent host as READINESS_CHANGED, with DEM-FAIL-CLOSED where the
+copy's stream, the state store or the fabric binding was lost, and the fabric's loss also as a BINDING_FAULT,
+once each time. stop closes the bindings, so that no input arrives and the cycles in flight end, then the flow
+port, gives the reporter the rest of the grace to send what it holds, and closes the rest in the reverse order
+of the start.
 
 The image's entrypoint follows with the client of the Workload API, which gives the identity, and the site's
 settings of the adapters."""
@@ -49,7 +52,16 @@ from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
 from u6g.binding.v1 import binding_pb2_grpc
-from u6g.de import ApprovalsUnavailable, DecisionRuntime, GrpcApprovals, GrpcFabric, StateSource
+from u6g.de import (
+    ApprovalsUnavailable,
+    DecisionRuntime,
+    FabricRefused,
+    FabricUnavailable,
+    GrpcApprovals,
+    GrpcFabric,
+    StateSource,
+)
+from u6g.fabric.v1 import fabric_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.ms import Credentials, FlowServicer, MonitoringRuntime, SourceAdapter
 from u6g.names import InstanceName
@@ -59,7 +71,7 @@ from u6g.runtime.events import CAPABILITIES, EventReporter, Origin
 from u6g.runtime.gate import GateServicer
 from u6g.runtime.logic import BuildCheck, LogicClient, LogicError, check_build
 from u6g.runtime.pipeline import Bindings, Cycle
-from u6g.state import StateStore
+from u6g.state import StateStore, StoreUnavailable
 from u6g.stream import OutcomeSink
 
 VARIABLES = (
@@ -80,6 +92,9 @@ HOSTED = CAPABILITIES
 """The capabilities the process hosts."""
 READINESS_S = 1.0
 """How often the process looks at its readiness."""
+FAIL_CLOSED = "DEM-FAIL-CLOSED"
+"""The reason code of a process that is not ready as it lost its copy's stream, its state store or its fabric
+binding: its decisions stop in the runtime, and its copy stays as it is."""
 
 logger = logging.getLogger(__name__)
 
@@ -304,6 +319,8 @@ class RuntimeProcess:
         self.authority: AuthorityClient | None = None
         self.logic: LogicClient | None = None
         self.store: StateStore | None = None
+        self._fabric: GrpcFabric | None = None
+        self._fabric_lost = False
         self.runtime: MonitoringRuntime | AnalyticsRuntime | DecisionRuntime | ActuatorRuntime | None = None
         self.pipeline: CapabilityPipeline | None = None
         self.server: grpc.aio.Server | None = None
@@ -442,7 +459,7 @@ class RuntimeProcess:
             faults=faults,
             report=reporter.situation,
             store=self.store,
-            fabric=GrpcFabric(self._channel(str(fabric.address))),
+            fabric=self._fabric_of(str(fabric.address)),
             states=states,
             authority=authority,
             bindings=self._outputs,
@@ -499,6 +516,17 @@ class RuntimeProcess:
         view = self.authority.snapshot() if self.authority is not None else None
         if view is None or not view.known:
             reasons.append(f"the authority is unknown: {view.unknown if view is not None else 'no client'}")
+        closed = bool(reasons)
+        if self.store is not None:
+            try:
+                await self.store.ping()
+            except StoreUnavailable as err:
+                reasons.append(f"the state store does not answer: {err}")
+                closed = True
+        fabric = await self._check_fabric()
+        if fabric:
+            reasons.append(fabric)
+            closed = True
         build = await self._check_build()
         if build:
             reasons.append(build)
@@ -510,8 +538,31 @@ class RuntimeProcess:
             self._readiness = _Readiness(ready, tuple(reasons), self._readiness.changes)
             if changed:
                 self._readiness.changes.append(ready)
-                self._report_readiness(ready, reasons)
+                self._report_readiness(ready, reasons, FAIL_CLOSED if closed else "")
         return ready
+
+    def _fabric_of(self, address: str) -> GrpcFabric:
+        self._fabric = GrpcFabric(self._channel(address))
+        return self._fabric
+
+    async def _check_fabric(self) -> str:
+        """Why the fabric binding fails, empty where it serves or the capability has none; each time it stops
+        serving, a BINDING_FAULT goes to the agent host."""
+        if self._fabric is None or self.config.fabric is None:
+            return ""
+        deadline = duration_seconds(str(self.config.fabric.mediation_deadline))
+        try:
+            reply = await self._fabric.health(deadline)
+            status = fabric_pb2.HealthReply.Status.Name(reply.status)
+            found = "" if reply.status == fabric_pb2.HealthReply.SERVING else f"the fabric is {status}"
+        except (FabricUnavailable, FabricRefused) as err:
+            found = f"the fabric does not answer: {err}"
+        if found and not self._fabric_lost and self.reporter is not None:
+            detail = {"binding": "fabric", "detail": found}
+            fault = authority_pb2.RuntimeEvent.BINDING_FAULT
+            self.reporter.report(self.origin.event(fault, FAIL_CLOSED, self._wall(), detail))
+        self._fabric_lost = bool(found)
+        return found
 
     async def _check_build(self) -> str:
         """Asks the logic for its build until it answers, and compares the answer with the descriptor's pins
@@ -530,11 +581,11 @@ class RuntimeProcess:
             self.faults.record(Fault(FaultKind.GATE_MODEL, None, "; ".join(self._build.mismatches)))
         return await self._check_build()
 
-    def _report_readiness(self, ready: bool, reasons: list[str]) -> None:
+    def _report_readiness(self, ready: bool, reasons: list[str], code: str = "") -> None:
         if self.reporter is None:
             return
         detail = {"ready": "true" if ready else "false", "reasons": "; ".join(reasons)}
-        event = self.origin.event(authority_pb2.RuntimeEvent.READINESS_CHANGED, "", self._wall(), detail)
+        event = self.origin.event(authority_pb2.RuntimeEvent.READINESS_CHANGED, code, self._wall(), detail)
         self.reporter.report(event)
         logger.info("%s ready: %s %s", self.env.capability, ready, "; ".join(reasons))
 
