@@ -3,8 +3,9 @@
 - The pod's environment: every variable missing or malformed is refused, each named; the configuration is
   refused where it cannot be read, does not hold its schema, or names another instance, capability or
   generation than the environment.
-- The process hosts an Analytics Engine or a Decision Engine; another capability, a Decision Engine without
-  the state of its targets, and a configuration without the fabric's address are refused.
+- What each capability needs of its configuration and of the site is refused where it lacks: a Monitoring
+  System's monitoring settings and the adapters of its sources, a Decision Engine's state of its targets and
+  fabric's address, an Actuator's actuation settings and controller adapter.
 - An Analytics Engine's process, against the agent host's AuthorityService: ready once its copy is known, the
   logic's build is the one pinned and its bindings are open, each change of readiness reported to the agent
   host; the activation gate's model check over its flow port; a logic of another build keeps it from being
@@ -12,11 +13,17 @@
   holds.
 - A Decision Engine's process, against the agent host and the reference mediator: an insight delivered on its
   binding leaves as an intent with the fabric's verdict and token, and a proposal outside its bounds reaches
-  the agent host as a conformance fault."""
+  the agent host as a conformance fault.
+- A Monitoring System's process and an Actuator's process together: the Monitoring System opens its sources
+  and serves VerifyRead on its flow port; an intent delivered to the Actuator is executed on the controller
+  and verified through the Monitoring System's process, its outcome published with the observations as its
+  evidence and its closure reported to the agent host."""
 
 import asyncio
 import contextlib
 import copy
+import dataclasses
+import json
 import shutil
 import tempfile
 import uuid
@@ -32,6 +39,9 @@ import pytest
 import yaml
 from google.protobuf import json_format
 from redis_server import Server, running
+from test_act_runtime import BASE as ACT_BASE
+from test_act_runtime import ISSUER, KEYS, LINKS, MS_BASE, Controller, Translate
+from test_act_runtime import intent as signed_intent
 from test_ae_runtime import BASE as AE_BASE
 from test_copies import INSTANCE, realized, record, serve, until
 from test_de_runtime import BASE as DE_BASE
@@ -39,7 +49,9 @@ from test_de_runtime import Clock, States, endpoint, insight, proposal
 from test_realization import RESOURCE, found
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
+from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.logic.v1 import logic_pb2
+from u6g.ms import Liveness, SourceRecord
 from u6g.process import (
     VARIABLES,
     Environment,
@@ -241,24 +253,71 @@ async def logic_serving(logic: Any, capability: str, socket: Path, build: Build)
             await task
 
 
-def test_the_process_hosts_an_analytics_or_a_decision_engine(sockets: Path) -> None:
+def test_what_a_capability_needs_is_refused_where_it_lacks(sockets: Path) -> None:
     systems = Systems(identity=Plaintext(), bindings=MemoryBindings())
-    for capability, base in (("ms", AE_BASE), ("act", AE_BASE)):
-        env = read_environment(environ(sockets, capability))
-        with pytest.raises(ProcessRefused, match=f"the process hosts ae, de; the {capability} follows"):
-            RuntimeProcess(env, read_configuration_of(base, env, sockets), systems)
-    env = read_environment(environ(sockets, "de"))
-    config = read_configuration_of(DE_BASE, env, sockets, fabric=None)
-    with pytest.raises(ProcessRefused) as refused:
-        RuntimeProcess(env, config, systems)
-    assert refused.value.problems == [
-        "a Decision Engine needs the current state of its targets: the site gives none",
-        "a Decision Engine needs the fabric's address: the configuration names none",
+    cases: list[tuple[str, Mapping[str, Any], dict[str, Any], list[str]]] = [
+        (
+            "ms",
+            MS_BASE,
+            {},
+            [
+                "a Monitoring System needs the adapters of its sources ['sdn-telemetry', 'radio-counters']: "
+                "the site gives none"
+            ],
+        ),
+        (
+            "ms",
+            MS_BASE,
+            {"monitoring": None},
+            ["a Monitoring System needs its monitoring settings: the configuration has none"],
+        ),
+        (
+            "de",
+            DE_BASE,
+            {"fabric": None},
+            [
+                "a Decision Engine needs the current state of its targets: the site gives none",
+                "a Decision Engine needs the fabric's address: the configuration names none",
+            ],
+        ),
+        (
+            "act",
+            ACT_BASE,
+            {},
+            ["an Actuator needs the adapter of its controller binding: the site gives none"],
+        ),
+        (
+            "act",
+            ACT_BASE,
+            {"actuation": None},
+            [
+                "an Actuator needs its actuation settings: the configuration has none",
+                "an Actuator needs the adapter of its controller binding: the site gives none",
+            ],
+        ),
     ]
+    for capability, base, changes, expected in cases:
+        env = read_environment(environ(sockets, capability))
+        with pytest.raises(ProcessRefused) as refused:
+            RuntimeProcess(env, read_configuration_of(base, env, sockets, **changes), systems)
+        assert refused.value.problems == expected, capability
+    env = dataclasses.replace(read_environment(environ(sockets, "ae")), capability="logic")
+    with pytest.raises(ProcessRefused, match=r"the process hosts ms, ae, de, act; the logic follows"):
+        RuntimeProcess(env, read_configuration_of(AE_BASE, env, sockets, capability="ae"), systems)
 
 
 def read_configuration_of(base: Mapping[str, Any], env: Environment, directory: Path, **changes: Any) -> Any:
-    configured(base, directory, capability=env.capability, **changes)
+    """The configuration of the base with the changes, read as the process reads it, of the environment's
+    capability unless the changes name one; a change to None leaves the field out."""
+    data = {"capability": env.capability, **changes}
+    configured(base, directory, **{k: v for k, v in data.items() if v is not None})
+    if any(v is None for v in data.values()):
+        written = yaml.safe_load((directory / "runtime.yaml").read_text())
+        for name in (k for k, v in data.items() if v is None):
+            written.pop(name, None)
+        (directory / "runtime.yaml").write_text(yaml.safe_dump(written))
+    if data["capability"] != env.capability:
+        return RuntimeConfig.model_validate(yaml.safe_load((directory / "runtime.yaml").read_text()))
     return read_configuration(env)
 
 
@@ -514,3 +573,179 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
     assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
         ("de", "POST-BOUNDS", "suppressedIntent")
     ]
+
+
+# A Monitoring System's process and an Actuator's process together
+
+
+class Devices:
+    """The source sdn-telemetry over the controller's devices: each link's modulation and state each 40 ms."""
+
+    kind = "transport/source/sdn-monitoring@1.0.0"
+
+    def __init__(self, controller: Controller) -> None:
+        self.controller = controller
+        self.opened: list[Any] = []
+        self.closed: list[str] = []
+
+    async def open(self, source: Any, scope: Any, creds: Any) -> str:
+        self.opened.append((source.name, sorted(scope.objects["mw-link"].ids)))
+        return str(source.name)
+
+    async def records(self, session: str) -> AsyncIterator[SourceRecord]:
+        while True:
+            items = [
+                {
+                    "object": link,
+                    "metric": "catalog://" + metric,
+                    "value": str(state[attribute]),
+                    "event": datetime.now(UTC).isoformat(),
+                }
+                for link, state in self.controller.devices.items()
+                for metric, attribute in (
+                    ("transport/metric/modulation@1.0.0", "modulation-profile"),
+                    ("transport/metric/link-state@1.0.0", "link-state"),
+                )
+            ]
+            yield SourceRecord(session, json.dumps(items).encode())
+            await asyncio.sleep(0.04)
+
+    async def liveness(self, session: str) -> Liveness:
+        return Liveness(True)
+
+    async def close(self, session: str) -> None:
+        self.closed.append(session)
+
+
+class Quiet(Devices):
+    """The source radio-counters, alive and without records."""
+
+    kind = "transport/source/radio-counters@1.3.0"
+
+    async def records(self, session: str) -> AsyncIterator[SourceRecord]:
+        await asyncio.Event().wait()
+        yield SourceRecord(session, b"[]")
+
+
+class Collector:
+    """A Collect logic shaping the JSON records one for one."""
+
+    async def collect(self, request: logic_pb2.CollectRequest) -> logic_pb2.CollectResponse:
+        records = []
+        for index, batch in enumerate(request.pushed):
+            for item in json.loads(batch.data):
+                record = logic_pb2.Record(
+                    source=batch.source, object=item["object"], metric=item["metric"], source_ref=str(index)
+                )
+                record.value.string_value = item["value"]
+                record.event_time.FromDatetime(datetime.fromisoformat(item["event"]))
+                records.append(record)
+        return logic_pb2.CollectResponse(records=records)
+
+
+class Stream:
+    """The domain's outcome stream."""
+
+    topic = "u6g.outcomes.tx-1"
+
+    def __init__(self) -> None:
+        self.published: list[Mapping[str, Any]] = []
+
+    async def publish(self, document: Mapping[str, Any]) -> None:
+        self.published.append(document)
+
+
+class Translator:
+    """The Actuator's Translate over the logic's socket."""
+
+    def __init__(self) -> None:
+        self.logic = Translate()
+
+    async def translate(self, request: logic_pb2.TranslateRequest) -> Any:
+        return await self.logic.invoke("act", request, 1.0)
+
+
+def test_an_actuators_process_verifies_through_its_monitoring_systems_process(
+    server: Server, sockets: Path
+) -> None:
+    """The whole read path between two processes: the Monitoring System's opens its sources within its scope
+    and serves VerifyRead on its flow port; the Actuator's executes an intent on the controller and verifies
+    it through the Monitoring System's flow port, its outcome published on its binding and the domain's
+    outcome stream with the Monitoring System's observations as its evidence, and its closure reported to the
+    agent host as TRANSACTION_CLOSED."""
+    _, copies = realized()
+    events = Events()
+    controller = Controller()
+    devices = Devices(controller)
+    observed, acted, stream = MemoryBindings(), MemoryBindings(), Stream()
+    (sockets / "ms").mkdir()
+    (sockets / "act").mkdir()
+
+    def outcomes() -> list[Mapping[str, Any]]:
+        return [d for b, d in acted.published if b == "b-0042-act-de" and d.get("final")]
+
+    async def scenario() -> tuple[Mapping[str, Any], set[str]]:
+        await copies.apply_record(await record(1, "closedLoopFull"))
+        host, target = await serve(copies, events)
+        authority = {"address": target, "lease": "PT5S"}
+        monitoring = copy.deepcopy(MS_BASE["monitoring"])
+        monitoring["scope"]["objects"] = {"mw-link": list(LINKS)}
+        ms_env = read_environment(environ(sockets / "ms", "ms"))
+        configured(MS_BASE, sockets / "ms", authority=authority, monitoring=monitoring)
+        ms_systems = Systems(
+            identity=Plaintext(),
+            bindings=observed,
+            sources={"sdn-telemetry": devices, "radio-counters": Quiet(controller)},
+        )
+        ms = RuntimeProcess(
+            ms_env, read_configuration(ms_env), ms_systems, retry=(0.01, 0.05), readiness_s=0.05
+        )
+        keys = sockets / "fabric.jwks.json"
+        keys.write_text(json.dumps(KEYS[ISSUER].to_jwks()))
+        act_env = read_environment(environ(sockets / "act", "act"))
+        try:
+            async with (
+                logic_serving(Collector(), "ms", sockets / "ms" / "logic.sock", pinned(MS_BASE)),
+                logic_serving(Translator(), "act", sockets / "act" / "logic.sock", pinned(ACT_BASE)),
+            ):
+                await ms.start()
+                actuation = copy.deepcopy(ACT_BASE["actuation"])
+                actuation["readBack"] = {"address": f"127.0.0.1:{ms.port}"}
+                actuation["issuers"] = [{"issuer": ISSUER, "keySet": str(keys)}]
+                configured(
+                    ACT_BASE,
+                    sockets / "act",
+                    authority=authority,
+                    actuation=actuation,
+                    state={"url": server.url, "prefix": f"u6g:tx-1:tx-1-act-{uuid.uuid4().hex[:12]}:"},
+                )
+                act_systems = Systems(
+                    identity=Plaintext(), bindings=acted, adapter=controller, outcomes=stream
+                )
+                act = RuntimeProcess(
+                    act_env, read_configuration(act_env), act_systems, retry=(0.01, 0.05), readiness_s=0.05
+                )
+                await act.start()
+                await until(lambda: ms.ready and act.ready)
+                await acted.feed("b-0042-de-act", await signed_intent("link-0041"))
+                await until(lambda: len(outcomes()) == 1, within=10)
+                await act.stop(5)
+                await ms.stop(5)
+        finally:
+            await host.stop(None)
+        return outcomes()[0], {d["envelope"]["id"] for _, d in observed.published}
+
+    feedback, observations = asyncio.run(scenario())
+    assert devices.opened == [("sdn-telemetry", sorted(LINKS))] and devices.closed == ["sdn-telemetry"]
+    assert (feedback["outcome"], feedback["reasonCode"]) == ("acknowledgedVerified", "ACT-OK")
+    assert [d for d in stream.published if d.get("final")] == [feedback]
+    evidence = set(feedback["verification"]["evidence"])
+    assert evidence and evidence <= observations
+    assert controller.devices["link-0041"]["modulation-profile"] == "qam-64"
+    kept = list(events.latest[(INSTANCE, 4)])
+    closed = [e for e in kept if e.kind == Event.TRANSACTION_CLOSED]
+    assert [(e.capability, e.reason_code, detail(e)["outcome"]) for e in closed] == [
+        ("act", "ACT-OK", "acknowledgedVerified")
+    ]
+    ready = {(e.capability, detail(e)["ready"]) for e in kept if e.kind == Event.READINESS_CHANGED}
+    assert ready == {("ms", "true"), ("ms", "false"), ("act", "true"), ("act", "false")}
