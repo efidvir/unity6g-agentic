@@ -24,7 +24,9 @@ of the sources into records of catalog metrics, derivations included.
 - VerifyRead (Section 9.6): the latest reading of each metric of a target at or after a moment, waited for up
   to a bound, each formed as an observation, published once as evidence and answered.
 - The activation gate (Section 15.4): the live observation check, over the coverage of the latest windows of
-  every metric, waiting within the check's time for windows to close; and the model check of the build."""
+  every metric, waiting within the check's time for windows to close; the model check of the build; and the
+  start of the correlated dry run, the latest reading of one metric published as an observation in the gate's
+  trace, which the Analytics Engine and the Decision Engine carry on."""
 
 import asyncio
 import contextlib
@@ -40,6 +42,7 @@ from typing import Any, Protocol
 import grpc
 import grpc.aio
 from google.protobuf import duration_pb2, json_format, timestamp_pb2
+from opentelemetry import context as otel_context
 from pydantic import ValidationError
 
 from u6g.binding.v1 import binding_pb2
@@ -570,13 +573,16 @@ class MonitoringRuntime:
             document["value"] = value
         return document
 
-    async def _publish(self, documents: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    async def _publish(
+        self, documents: Sequence[dict[str, Any]], *, within: str | None = None
+    ) -> list[dict[str, Any]]:
         """Each observation starts a cycle's trace: the span u6g.egress of its publication is the root whose
-        trace context its envelope carries."""
+        trace context its envelope carries; within a trace given (the gate's dry run), a span of it."""
         published = []
         for document in documents:
-            started = new_traceparent()
-            with self.telemetry.stage("u6g.egress", root(), metric=document.get("metric")) as span:
+            started = within or new_traceparent()
+            context: otel_context.Context = parent(within) if within is not None else root()
+            with self.telemetry.stage("u6g.egress", context, metric=document.get("metric")) as span:
                 document["envelope"]["traceparent"] = traceparent_of(span, started)
                 try:
                     Observation.model_validate(document)
@@ -646,6 +652,14 @@ class MonitoringRuntime:
         cached = self._readings.get((target, metric.metric))
         if cached is not None and cached[0] == identity:
             return cached[1]
+        document = self._point(target, metric, shaped)
+        published = await self._publish([document])
+        if published:
+            self._readings[(target, metric.metric)] = (identity, document)
+        return document
+
+    def _point(self, target: str, metric: Metric, shaped: Shaped) -> dict[str, Any]:
+        """The observation of one reading: an instant window with the aggregation last."""
         source = self.settings.sources[metric.source]
         view = self._scope.view()
         in_scope = view.objects.get(metric.object_class, ())
@@ -666,9 +680,6 @@ class MonitoringRuntime:
         )
         document["aggregation"] = "last"
         document["envelope"]["quality"].pop("loss", None)
-        published = await self._publish([document])
-        if published:
-            self._readings[(target, metric.metric)] = (identity, document)
         return document
 
     # The activation gate (Section 15.4)
@@ -725,9 +736,32 @@ class MonitoringRuntime:
         """The model check (Section 15.4, item 2): the build Describe reports, against the descriptor."""
         return await model_check(self._logic, self._config, ask, self._faults)
 
+    async def dry_run(self, ask: Ask) -> Found:
+        """The start of the correlated dry run (Section 15.4, item 9): the latest reading of the first metric,
+        on the first object in scope that has one, published as an observation in the gate's trace, which the
+        Analytics Engine and the Decision Engine carry on; the Decision Engine confirms the cycle's end."""
+        view = self._scope.view()
+        for metric in self.settings.metrics.values():
+            for name in sorted(view.objects.get(metric.object_class, ())):
+                shaped = self._last.get((name, metric.metric))
+                if shaped is None:
+                    continue
+                published = await self._publish([self._point(name, metric, shaped)], within=ask.traceparent)
+                if not published:
+                    return Found(False, {"problem": "the dry run's observation fails its schema"})
+                envelope = published[0]["envelope"]
+                evidence = {
+                    "observation": envelope["id"],
+                    "object": name,
+                    "metric": metric.name,
+                    "traceparent": envelope["traceparent"],
+                }
+                return Found(True, evidence)
+        return Found(False, {"problem": "no reading of a metric in scope starts the cycle"})
+
     def gate_checks(self) -> GateChecks:
         """The checks of the activation gate the Monitoring System runs."""
-        checks = {"liveObservation": self.live_observation, "model": self.model}
+        checks = {"liveObservation": self.live_observation, "model": self.model, "dryRun": self.dry_run}
         return GateChecks(
             "ms", self._instance, self._generation, checks, wall=self._wall, telemetry=self.telemetry
         )

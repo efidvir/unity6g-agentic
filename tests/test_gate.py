@@ -73,7 +73,9 @@ def test_the_nine_checks_run_in_order_and_a_gate_that_passes_takes_its_ceilings_
         ("rollback", "act"),
         ("conflict", "de"),
         ("feedback", "act"),
+        ("feedback", "de"),
         ("dryRun", "ms"),
+        ("dryRun", "de"),
     ]
     assert all(c["passed"] for c in result["checks"])
     assert (result["outcome"], result["state"]) == ("full", "closedLoopFull") and "failedCheck" not in result

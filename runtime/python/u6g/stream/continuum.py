@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol
 
-from u6g.stream.records import StreamRecord, observation_record
+from u6g.stream.records import StreamRecord, observation_record, outcome_record
 
 Delivery = Literal["atMostOnce", "atLeastOnce"]
 LOG = logging.getLogger("u6g.stream")
@@ -90,6 +90,54 @@ class ContinuumPublisher:
             self.counts.dropped += 1
             LOG.warning("observation %s dropped: %s", record.header("u6g-message"), detail)
             return
+        self.counts.published += 1
+
+
+class OutcomeSink(Protocol):
+    """Where an Actuator's feedback goes beside its outcome bindings: its domain's outcome stream."""
+
+    topic: str
+
+    async def publish(self, document: Mapping[str, Any]) -> None:
+        """Returns once the stream holds the feedback; raises StreamUnavailable otherwise."""
+        ...
+
+
+class OutcomePublisher:
+    """The execution feedback of an Actuator on its domain's outcome stream, at least once: a record the
+    stream layer does not take within the timeout raises StreamUnavailable (Section 14.4)."""
+
+    def __init__(
+        self,
+        producer: Producer,
+        topic: str,
+        *,
+        binding: str,
+        schema: str,
+        timeout_s: float = 5.0,
+        wall: Callable[[], datetime] | None = None,
+    ) -> None:
+        if not topic or not binding or not schema:
+            raise ValueError("the publisher names its topic, its binding and the intents' contract")
+        if not timeout_s > 0:
+            raise ValueError("the timeout is a positive number of seconds")
+        self.producer = producer
+        self.topic = topic
+        self.binding = binding
+        self.schema = schema
+        self.timeout_s = timeout_s
+        self.counts = Counts()
+        self._wall = wall or (lambda: datetime.now(UTC))
+
+    async def publish(self, document: Mapping[str, Any]) -> None:
+        record = outcome_record(self.binding, self.schema, document, self._wall())
+        try:
+            async with asyncio.timeout(self.timeout_s):
+                await self.producer.send(self.topic, record)
+        except (TimeoutError, StreamUnavailable) as err:
+            detail = f"{self.topic}: {str(err) or f'no answer within {self.timeout_s} s'}"
+            self.counts.last_error = detail
+            raise StreamUnavailable(detail) from err
         self.counts.published += 1
 
 

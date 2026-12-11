@@ -12,24 +12,33 @@ inhibited: the copy of a gated agent is admittedNotActive, so its last-mile chec
   first object of its class that holds the value of every parameter the action type sets, the values a
   rollback restores from its snapshot (GATE-ROLLBACK). The adapter offers no submission without effect, so
   the route probe() reports is recorded with the evidence and not exercised.
+- feedback: a synthetic outcome in the gate's trace, rejected with nothing applied and ACT-GATE, published
+  on every outcome binding and on the domain's outcome stream, each taking it (GATE-FEEDBACK); the Decision
+  Engine then confirms it came. Its identities name the gate's run: txn-gate-, cor-gate- and int-gate-<32
+  hex>.
 
 Each call to the controller or the Monitoring System is bounded by what remains of the check's time."""
 
 import asyncio
-from collections.abc import Awaitable, Mapping
-from datetime import UTC
+from collections.abc import Awaitable, Callable, Mapping
+from datetime import UTC, datetime
 from typing import Any, TypeVar
+
+from pydantic import ValidationError
 
 from u6g.act.adapter import BindingFault, SouthboundAdapter
 from u6g.act.readback import ReadBack, ReadBackUnavailable
 from u6g.act.settings import ActAction, ActSettings, names
 from u6g.authority import AuthorityView
+from u6g.contracts import ExecutionFeedback
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.names import CATALOG_SCHEME
 from u6g.runtime.actions import scope_of
 from u6g.runtime.faults import FaultLog
-from u6g.runtime.gate import Ask, Check, Found, model_check
+from u6g.runtime.gate import GATE_OUTCOME, Ask, Check, Found, model_check
 from u6g.runtime.logic import Logic
-from u6g.runtime.pipeline import AuthoritySource
+from u6g.runtime.pipeline import AuthoritySource, Bindings
+from u6g.stream import OutcomeSink, StreamUnavailable
 
 T = TypeVar("T")
 
@@ -57,6 +66,9 @@ class ActuatorChecks:
         authority: AuthoritySource,
         logic: Logic,
         faults: FaultLog,
+        bindings: Bindings,
+        outcomes: OutcomeSink | None,
+        wall: Callable[[], datetime],
     ) -> None:
         self.settings = settings
         self._config = config
@@ -65,6 +77,9 @@ class ActuatorChecks:
         self._authority = authority
         self._logic = logic
         self._faults = faults
+        self._bindings = bindings
+        self._outcomes = outcomes
+        self._wall = wall
 
     def checks(self) -> dict[str, Check]:
         return {
@@ -72,6 +87,7 @@ class ActuatorChecks:
             "controller": self.controller,
             "verification": self.verification,
             "rollback": self.rollback,
+            "feedback": self.feedback,
         }
 
     @staticmethod
@@ -237,6 +253,58 @@ class ActuatorChecks:
             if missing:
                 problems.append(f"{ref}: the state of {target} holds no {', '.join(missing)} to restore")
         evidence["actions"] = actions
+        if problems:
+            evidence["problems"] = problems
+        return Found(not problems, evidence)
+
+    async def feedback(self, ask: Ask) -> Found:
+        """A synthetic outcome in the gate's trace on every outcome binding and on the outcome stream."""
+        until = self._until(ask)
+        run = ask.gate.removeprefix("trc-")
+        ref, action = sorted(self.settings.actions.items())[0]
+        target = self._target(action)
+        if target is None:
+            return Found(False, {"problem": f"the control scope holds no object of {action.object_class}"})
+        outcome_id = f"txn-gate-{run}"
+        at = self._wall().astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        document: dict[str, Any] = {
+            "envelope": {
+                "id": outcome_id,
+                "producer": str(self._config.instance),
+                "generation": int(self._config.generation),
+                "correlation": f"cor-gate-{run}",
+                "intent": f"int-gate-{run}",
+                "traceparent": ask.traceparent,
+                "times": {"outcome": at},
+            },
+            "actionType": CATALOG_SCHEME + ref,
+            "targets": [target],
+            "outcome": "rejected",
+            "final": True,
+            "reasonCode": GATE_OUTCOME,
+        }
+        try:
+            ExecutionFeedback.model_validate(document)
+        except ValidationError as err:
+            return Found(False, {"problem": f"the synthetic outcome fails its schema: {err.errors()[:3]}"})
+        evidence: dict[str, Any] = {"outcome": outcome_id, "bindings": [], "stream": None}
+        problems: list[str] = []
+        for binding in self.settings.outcome_bindings:
+            try:
+                await self._within(self._bindings.publish(binding, document), until, f"the binding {binding}")
+            except Exception as err:  # a binding that does not take the outcome fails the route
+                problems.append(f"{binding}: {err}")
+            else:
+                evidence["bindings"].append(binding)
+        if self._outcomes is None:
+            problems.append("no outcome stream: the Actuator publishes on its domain's outcome stream")
+        else:
+            try:
+                await self._within(self._outcomes.publish(document), until, "the outcome stream")
+            except (StreamUnavailable, _Late) as err:
+                problems.append(f"{self._outcomes.topic}: {err}")
+            else:
+                evidence["stream"] = self._outcomes.topic
         if problems:
             evidence["problems"] = problems
         return Found(not problems, evidence)

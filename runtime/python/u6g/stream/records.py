@@ -13,7 +13,12 @@ flow message; Section 9.5).
 An object's identity may hold any character, so a separator could appear inside it; the array cannot be
 misread. Without the version, the records of one object and metric keep one partition, and their order, across
 a new version of the metric. The key's form and the headers' names are this code's, recorded as a change
-request (STATE.md, 2026-12-02)."""
+request (STATE.md, 2026-12-02).
+
+An Actuator's execution feedback goes on its domain's outcome stream, u6g.outcomes.<domain>, keyed by instance
+(Section 14.4): the key is the canonical JSON of the producing instance's name, so that one instance's
+outcomes keep one partition and their order; the headers are the flows', u6g-schema naming the contract of the
+intents the outcomes answer, which the execution envelope does not carry."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -54,6 +59,26 @@ def observation_key(document: Mapping[str, Any]) -> bytes:
     return rfc8785.dumps([managed, catalog_identity(metric)])
 
 
+def outcome_record(binding: str, schema: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
+    """The record of an execution feedback on the outcome stream, published on a binding of the outcome flow
+    whose intents follow the contract schema, leaving the producer at egress."""
+    envelope = document.get("envelope")
+    if not isinstance(envelope, Mapping):
+        raise RecordError("an execution feedback holds its envelope")
+    fields = {name: envelope.get(name) for name in ("id", "producer", "generation")}
+    missing = [name for name, value in fields.items() if value is None or value == ""]
+    if missing:
+        raise RecordError(f"the envelope lacks {missing}")
+    headers = (
+        ("u6g-binding", binding.encode()),
+        ("u6g-message", str(fields["id"]).encode()),
+        ("u6g-generation", str(fields["generation"]).encode()),
+        ("u6g-schema", schema.encode()),
+        ("u6g-egress", iso_ms(egress).encode()),
+    )
+    return StreamRecord(rfc8785.dumps(str(fields["producer"])), rfc8785.dumps(dict(document)), headers)
+
+
 def observation_record(binding: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
     """The record of an observation published on a binding, leaving the producer at egress."""
     envelope = document.get("envelope")
@@ -73,4 +98,12 @@ def observation_record(binding: str, document: Mapping[str, Any], egress: dateti
     return StreamRecord(observation_key(document), rfc8785.dumps(dict(document)), headers)
 
 
-__all__ = ["HEADERS", "RecordError", "StreamRecord", "iso_ms", "observation_key", "observation_record"]
+__all__ = [
+    "HEADERS",
+    "RecordError",
+    "StreamRecord",
+    "iso_ms",
+    "observation_key",
+    "observation_record",
+    "outcome_record",
+]

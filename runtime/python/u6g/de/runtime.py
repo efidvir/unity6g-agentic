@@ -21,7 +21,14 @@
   checks of its content and mediation.
 - At the activation gate (Section 15.4) the Decision Engine runs the model check and the conflict check: the
   fabric endpoint serving, and a dry-run submission for each action type of the action space, which the
-  fabric decides without effect."""
+  fabric decides without effect. It ends the two checks whose messages travel the loop. A message in the
+  gate's trace while the copy is admittedNotActive is the gate's: an outcome is kept for the gate alone, out
+  of the logic's feedback, the flags and the budgets; an input runs a cycle of the correlated dry run, the
+  logic called as on any cycle and its proposals checked, the runtime forming a probe intent where they leave
+  none or a declared response would decline the cycle, each intent submitted as a dry run and published, its
+  verdict carrying no token, for the Actuator to check and translate with nothing submitted. The feedback
+  check passes once the Actuator's synthetic outcome came, the dry run once every intent it published was
+  answered with ACT-GATE."""
 
 import asyncio
 import copy
@@ -61,7 +68,7 @@ from u6g.logic.v1 import logic_pb2
 from u6g.names import CATALOG_SCHEME, bare_ref, catalog_identity
 from u6g.runtime.actions import Parameter
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
-from u6g.runtime.gate import Ask, Found, GateChecks, model_check
+from u6g.runtime.gate import GATE_OUTCOME, Ask, Found, GateChecks, GateTrace, model_check
 from u6g.runtime.logic import Logic
 from u6g.runtime.pipeline import (
     Admitted,
@@ -149,10 +156,25 @@ class _Cycle:
     """The reason code that sends the cycle's intents to approval as recommendations, or None."""
     formed_by_runtime: bool = False
     outputs: dict[int, _Formed] = field(default_factory=dict)
+    dry_run: bool = False
+    """A cycle of the activation gate's correlated dry run."""
 
     @property
     def supplied_ids(self) -> frozenset[str]:
         return frozenset(m.envelope.id for m in self.supplied)
+
+
+@dataclass
+class _GateLoop:
+    """What the Decision Engine saw of one run of the activation gate: the inputs in its trace, why a declared
+    response would have declined a cycle, the intents of its dry run with the fabric's answers, and the
+    outcomes that came back, by intent."""
+
+    trace_id: str | None
+    inputs: list[str] = field(default_factory=list)
+    declined: list[str] = field(default_factory=list)
+    intents: dict[str, dict[str, Any]] = field(default_factory=dict)
+    outcomes: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -253,6 +275,9 @@ class DecisionRuntime:
         self._refusals: dict[int, str] = {}
         self._waiting: dict[str, _Waiting] = {}
         self._recommended: dict[str, _Waiting] = {}
+        self.gate_trace = GateTrace()
+        self._loop = _GateLoop(None)
+        self._loop_waiters: set[asyncio.Event] = set()
         self.pre_gate = _PreGate(self)
         self.post_gate = _PostGate(self)
         self.envelope = _Envelope(self)
@@ -280,11 +305,17 @@ class DecisionRuntime:
 
     async def admit(self, admitted: Admitted, authority: Any) -> GateDecision:
         message = admitted.message
+        view = _view(authority)
+        gated = self._gated(admitted.document, view)
         if isinstance(message, ExecutionFeedback):
-            self._on_feedback(message)
+            if gated:
+                self._gate_outcome(message)
+            else:
+                self._on_feedback(message)
             return GateDecision.hold()
         self._remember(message)
-        view = _view(authority)
+        if gated:
+            return await self._dry_cycle(admitted, view)
         if not view.known:
             return self._refuse(admitted, DecisionSituation.AUTHORITY_UNKNOWN, view.unknown or "")
         if view.state not in DECIDING_STATES:
@@ -495,13 +526,30 @@ class DecisionRuntime:
             return []
         view = _view(authority)
         binding = str(admitted.binding.binding)
+        outputs = await self._outputs(response.proposals, cycle, view, binding, cycle.formed_by_runtime)
+        if cycle.dry_run and not outputs and not cycle.formed_by_runtime:
+            loop = self._gate_loop()
+            loop.declined.append("the logic's proposals left no intent")
+            probe = await self._probe(view, self._evidence(cycle.supplied))
+            if probe is not None:
+                outputs = await self._outputs(probe.proposals, cycle, view, binding, True)
+        return outputs
+
+    async def _outputs(
+        self,
+        proposals: Sequence[logic_pb2.ProposedIntent],
+        cycle: _Cycle,
+        view: AuthorityView,
+        binding: str,
+        formed_by_runtime: bool,
+    ) -> list[Output]:
         outputs: list[Output] = []
-        for proposed in response.proposals:
+        for proposed in proposals:
             proposal = Proposal.from_message(proposed)
             try:
                 failure = await self.checks.proposal(proposal, view, cycle.supplied_ids, cycle.now)
                 if failure is not None:
-                    self._suppress(failure, binding, cycle.formed_by_runtime)
+                    self._suppress(failure, binding, formed_by_runtime)
                     continue
                 kept = []
                 for candidate in proposal.candidates:
@@ -509,9 +557,9 @@ class DecisionRuntime:
                     if failure is None:
                         kept.append(candidate)
                     else:
-                        self._suppress(failure, binding, cycle.formed_by_runtime, "a candidate: ")
+                        self._suppress(failure, binding, formed_by_runtime, "a candidate: ")
                 objective = proposal.objective or ""
-                used = await self._budget(objective, cycle.now)
+                used = 0 if cycle.dry_run else await self._budget(objective, cycle.now)
             except StoreUnavailable as err:
                 code = FaultKind.POST_STABILITY.value
                 self._event(
@@ -624,6 +672,10 @@ class DecisionRuntime:
     def report_refusal(self, situation: str, admitted: Admitted, cause: BaseException | None) -> None:
         detail = self._refusals.pop(id(admitted), "") or (str(cause) if cause is not None else "")
         self._event(situation, "noAction", detail)
+        cycle = self._cycles.get(id(admitted))
+        if cycle is not None and cycle.dry_run:
+            self._gate_loop().declined.append(f"{situation}: {detail}")
+            self._wake_loop()
 
     # Mediation (Section 11.5)
 
@@ -634,6 +686,8 @@ class DecisionRuntime:
         formed = cycle.outputs.get(id(output)) if cycle is not None else None
         if cycle is None or formed is None:
             return []
+        if cycle.dry_run:
+            return await self._mediate_dry(document, context.traceparent)
         if cycle.advisory is not None:
             await self._recommend(document, formed.explanation, context.traceparent, cycle.advisory)
             return []
@@ -1100,8 +1154,216 @@ class DecisionRuntime:
         async def model(ask: Ask) -> Found:
             return await model_check(logic, self._config, ask, self._faults)
 
-        checks = {"model": model, "conflict": self.conflict}
-        return GateChecks("de", self._instance, self._generation, checks, wall=self._wall)
+        checks = {
+            "model": model,
+            "conflict": self.conflict,
+            "feedback": self.feedback_came,
+            "dryRun": self.dry_run_returned,
+        }
+        return GateChecks(
+            "de", self._instance, self._generation, checks, wall=self._wall, trace=self.gate_trace
+        )
+
+    # The gate's messages: the synthetic outcome and the correlated dry run (Section 15.4, items 8 and 9)
+
+    def _gated(self, document: Mapping[str, Any], view: AuthorityView) -> bool:
+        """Whether a message is the gate's: in the gate's trace while the copy is admittedNotActive."""
+        envelope = document.get("envelope")
+        trace = envelope.get("traceparent") if isinstance(envelope, Mapping) else None
+        return view.known and view.state == common_pb2.ADMITTED_NOT_ACTIVE and self.gate_trace.holds(trace)
+
+    def _gate_loop(self) -> _GateLoop:
+        """What the Decision Engine saw of the gate's latest run; another run starts afresh."""
+        if self._loop.trace_id != self.gate_trace.trace_id:
+            self._loop = _GateLoop(self.gate_trace.trace_id)
+        return self._loop
+
+    def _wake_loop(self) -> None:
+        for waiter in tuple(self._loop_waiters):
+            waiter.set()
+
+    def _gate_outcome(self, feedback: ExecutionFeedback) -> None:
+        """An outcome in the gate's trace, kept for the gate alone."""
+        self._gate_loop().outcomes[str(feedback.envelope.intent)] = {
+            "outcome": str(feedback.envelope.id),
+            "result": str(feedback.outcome),
+            "reasonCode": str(feedback.reason_code),
+        }
+        self._wake_loop()
+
+    async def _dry_cycle(self, admitted: Admitted, view: AuthorityView) -> GateDecision:
+        """A cycle of the correlated dry run: the logic called on the input set as on any cycle; where a
+        declared response would decline the cycle, the runtime's probe intent carries the chain on."""
+        loop = self._gate_loop()
+        message = admitted.message
+        if isinstance(message, Insight | Observation):
+            loop.inputs.append(str(message.envelope.id))
+        now = self._wall()
+        supplied, stale = self._supplied(now)
+        declined = [f"{s.value}: {detail}" for s, _, _, detail in self._situations(supplied, stale)]
+        if declined:
+            loop.declined.extend(declined)
+            probe = await self._probe(view, self._evidence(supplied))
+            if probe is None:
+                loop.declined.append("no probe intent: no evidence supplied, or no target in scope")
+                self._wake_loop()
+                return self._refuse(admitted, DecisionSituation.UNAVAILABLE_INSIGHT, "; ".join(declined))
+            self._keep(admitted, _Cycle(tuple(supplied), now, None, formed_by_runtime=True, dry_run=True))
+            return GateDecision.respond(probe)
+        request = await self._request(supplied, list(self.settings.objectives), view)
+        self._keep(admitted, _Cycle(tuple(supplied), now, None, dry_run=True))
+        return GateDecision.call(request)
+
+    def _evidence(self, supplied: Sequence[Insight | Observation]) -> list[str]:
+        """The evidence a probe intent names: the inputs in the gate's trace among those supplied, or every
+        input supplied where none is."""
+        traced = [m for m in supplied if self.gate_trace.holds(m.envelope.traceparent)]
+        return sorted(m.envelope.id for m in traced or supplied)
+
+    async def _probe(self, view: AuthorityView, evidence: Sequence[str]) -> logic_pb2.DecideResponse | None:
+        """The probe intent of a dry run: the first action type with a target in the control scope, on the
+        first such target, each parameter at its current value where it lies within the bounds, otherwise at
+        the first value they permit, for the first objective with a reason code the descriptor declares, on
+        the evidence given; None where no target or no evidence is there."""
+        if not evidence:
+            return None
+        for ref, action in sorted(self.settings.actions.items()):
+            granted = Checks.scope_of(view, action.object_class)
+            targets = sorted(
+                t for t in granted if not any(Checks.held(view, t, p) for p in action.parameters)
+            )
+            if not targets:
+                continue
+            known = await self._states.read(targets[:1])
+            state = known.get(targets[0])
+            values: dict[str, Any] = {}
+            for parameter in action.parameters:
+                current = state.attributes.get(parameter.attribute) if state is not None else None
+                bounds = Checks.narrowed(view, action, parameter)
+                if current is not None and parameter.problem(current, bounds) is None:
+                    values[parameter.name] = current
+                else:
+                    first = parameter.allowed[0] if parameter.allowed is not None else parameter.minimum
+                    values[parameter.name] = first
+            response = logic_pb2.DecideResponse()
+            proposed = response.proposals.add(
+                action_type=CATALOG_SCHEME + ref, targets=[targets[0]], urgency=0
+            )
+            proposed.parameters.update(values)
+            proposed.validity.FromTimedelta(timedelta(seconds=self.settings.max_validity_s))
+            proposed.rationale.CopyFrom(
+                logic_pb2.Rationale(
+                    insights=list(evidence),
+                    objectives=[self.settings.objectives[0]],
+                    constraints=[str(c.id) for c in self.settings.constraints],
+                    reason_code=min(self.settings.reason_codes),
+                )
+            )
+            return response
+        return None
+
+    async def _mediate_dry(self, document: Mapping[str, Any], traceparent: str) -> list[dict[str, Any]]:
+        """A dry run's intent submitted as a dry run, which the fabric decides without effect and without a
+        token; a permitting verdict publishes it for the Actuator to check and translate, any other answer
+        is kept as the gate's evidence."""
+        loop = self._gate_loop()
+        intent = str(document["envelope"]["id"])
+        entry: dict[str, Any] = {
+            "actionType": bare_ref(str(document["actionType"])),
+            "targets": list(document["targets"]),
+        }
+        loop.intents[intent] = entry
+        submission = fabric_pb2.Submission(intent_envelope=rfc8785.dumps(dict(document)), dry_run=True)
+        try:
+            verdict = await self._fabric.submit(submission, self.settings.mediation_deadline_s)
+        except FabricRefused as err:
+            entry["refused"] = err.reason or err.detail
+            self._wake_loop()
+            return []
+        except FabricUnavailable as err:
+            entry["unavailable"] = str(err)
+            self._wake_loop()
+            return []
+        kind = fabric_pb2.Verdict.Kind.Name(verdict.kind).lower()
+        entry.update(verdict=kind, reasonCode=verdict.reason_code)
+        if verdict.kind not in (fabric_pb2.Verdict.ALLOW, fabric_pb2.Verdict.MODIFY):
+            self._wake_loop()
+            return []
+        out = copy.deepcopy(dict(document))
+        envelope = out["envelope"]
+        envelope["verdict"] = {"kind": kind, "ref": verdict.verdict_id}
+        envelope["correlation"] = f"cor-{uuid.uuid4().hex}"
+        envelope["traceparent"] = traceparent
+        entry["published"] = True
+        self._wake_loop()
+        return [out]
+
+    async def _await_loop(self, ask: Ask, done: Callable[[_GateLoop], bool]) -> _GateLoop:
+        """The gate's loop as it stands once done holds of it, or once the check's time is spent."""
+        loop_time = asyncio.get_running_loop()
+        deadline = loop_time.time() + max(0.0, ask.within_s)
+        while True:
+            loop = self._gate_loop()
+            remaining = deadline - loop_time.time()
+            if done(loop) or remaining <= 0:
+                return loop
+            waiter = asyncio.Event()
+            self._loop_waiters.add(waiter)
+            try:
+                async with asyncio.timeout(remaining):
+                    await waiter.wait()
+            except TimeoutError:
+                pass
+            finally:
+                self._loop_waiters.discard(waiter)
+
+    async def feedback_came(self, ask: Ask) -> Found:
+        """The feedback route (Section 15.4, item 8): the Actuator's synthetic outcome of this run came."""
+        intent = f"int-gate-{ask.gate.removeprefix('trc-')}"
+        loop = await self._await_loop(ask, lambda found: intent in found.outcomes)
+        outcome = loop.outcomes.get(intent)
+        if outcome is None:
+            problem = f"no synthetic outcome of {intent} reached the Decision Engine"
+            return Found(False, {"intent": intent, "problem": problem})
+        evidence: dict[str, Any] = {"intent": intent, **outcome}
+        if outcome["reasonCode"] != GATE_OUTCOME:
+            evidence["problem"] = f"the synthetic outcome came with {outcome['reasonCode']}"
+        return Found(outcome["reasonCode"] == GATE_OUTCOME, evidence)
+
+    async def dry_run_returned(self, ask: Ask) -> Found:
+        """The correlated dry run's end (Section 15.4, item 9): every intent the dry run published answered by
+        the Actuator with ACT-GATE, its last-mile check and Translate passed with nothing submitted."""
+
+        def returned(loop: _GateLoop) -> bool:
+            published = [i for i, e in loop.intents.items() if e.get("published")]
+            return bool(published) and all(i in loop.outcomes for i in published)
+
+        loop = await self._await_loop(ask, returned)
+        intents: dict[str, dict[str, Any]] = {}
+        for intent, entry in loop.intents.items():
+            intents[intent] = dict(entry)
+            if intent in loop.outcomes:
+                intents[intent]["answer"] = loop.outcomes[intent]
+        evidence: dict[str, Any] = {
+            "inputs": list(loop.inputs),
+            "declined": list(loop.declined),
+            "intents": intents,
+        }
+        problems: list[str] = []
+        published = [i for i, e in loop.intents.items() if e.get("published")]
+        if not loop.inputs:
+            problems.append("no input of the gate's trace reached the Decision Engine")
+        elif not published:
+            problems.append("the dry run published no intent")
+        for intent in published:
+            answer = loop.outcomes.get(intent)
+            if answer is None:
+                problems.append(f"no outcome of {intent} came back")
+            elif answer["reasonCode"] != GATE_OUTCOME:
+                problems.append(f"{intent}: the Actuator answered {answer['reasonCode']}")
+        if problems:
+            evidence["problems"] = problems
+        return Found(not problems, evidence)
 
 
 class _PreGate:

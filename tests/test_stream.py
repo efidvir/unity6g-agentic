@@ -5,7 +5,9 @@
 - The records of one object and metric share their key, whatever the metric's version, so that they keep one
   partition and their order ([FW] 5.6: the domain's stream keyed by object and metric).
 - The publisher carries the observations of the bindings it names; at most once, a record the stream layer
-  does not take is dropped and counted; at least once, it raises."""
+  does not take is dropped and counted; at least once, it raises.
+- The outcome stream: an execution feedback's record keyed by its instance, and the Actuator's publisher of
+  its outcomes, at least once."""
 
 import asyncio
 import json
@@ -24,11 +26,13 @@ from u6g.stream import (
     ContinuumPublisher,
     Fanout,
     KafkaProducer,
+    OutcomePublisher,
     RecordError,
     StreamRecord,
     StreamUnavailable,
     observation_key,
     observation_record,
+    outcome_record,
 )
 
 TOPIC = "u6g.transport.observations"
@@ -188,6 +192,68 @@ def test_the_publisher_refuses_settings_it_cannot_keep() -> None:
         topic, bindings = arguments.pop("topic"), arguments.pop("bindings")
         with pytest.raises(ValueError):
             ContinuumPublisher(Recorded(), topic, bindings, **arguments)
+
+
+def execution() -> dict[str, Any]:
+    return {
+        "envelope": {
+            "id": "txn-c41b7e05",
+            "producer": "tx-1/example.link-assurance/i-0042",
+            "generation": 4,
+            "correlation": "cor-8d21c5aa",
+            "intent": "int-a90c33f1",
+            "times": {"outcome": "2026-11-21T10:15:34.020Z"},
+        },
+        "actionType": "catalog://transport/action/set-modulation-profile@1.1.0",
+        "targets": ["link-0041"],
+        "outcome": "acknowledgedVerified",
+        "reasonCode": "ACT-OK",
+    }
+
+
+INTENTS_CONTRACT = "transport/contract/link-intent@1.1.0"
+
+
+def test_an_outcome_record_is_keyed_by_its_instance() -> None:
+    egress = datetime(2026, 11, 21, 10, 15, 34, 100000, tzinfo=UTC)
+    record = outcome_record("b-0042-act-de", INTENTS_CONTRACT, execution(), egress)
+    assert record.key == rfc8785.dumps("tx-1/example.link-assurance/i-0042")
+    assert json.loads(record.value) == execution()
+    assert [name for name, _ in record.headers] == list(HEADERS)
+    assert (record.header("u6g-binding"), record.header("u6g-message"), record.header("u6g-generation")) == (
+        "b-0042-act-de",
+        "txn-c41b7e05",
+        "4",
+    )
+    assert record.header("u6g-schema") == INTENTS_CONTRACT
+    assert record.header("u6g-egress") == "2026-11-21T10:15:34.100Z"
+    with pytest.raises(RecordError, match="producer"):
+        outcome_record(
+            "b-0042-act-de", INTENTS_CONTRACT, {"envelope": {"id": "txn-1", "generation": 4}}, egress
+        )
+
+
+def test_the_outcome_publisher_puts_each_outcome_on_the_stream_at_least_once() -> None:
+    async def main() -> None:
+        producer = Recorded()
+        publisher = OutcomePublisher(
+            producer, "u6g.outcomes.tx-1", binding="b-0042-act-de", schema=INTENTS_CONTRACT, timeout_s=0.05
+        )
+        await publisher.publish(execution())
+        assert [(topic, record.header("u6g-message")) for topic, record in producer.sent] == [
+            ("u6g.outcomes.tx-1", "txn-c41b7e05")
+        ]
+        assert publisher.counts.published == 1
+        for failing in (Recorded(fail=True), Recorded(delay=1.0)):
+            publisher = OutcomePublisher(
+                failing, "u6g.outcomes.tx-1", binding="b-0042-act-de", schema=INTENTS_CONTRACT, timeout_s=0.05
+            )
+            with pytest.raises(StreamUnavailable, match=r"u6g\.outcomes\.tx-1"):
+                await publisher.publish(execution())
+        with pytest.raises(ValueError, match="topic"):
+            OutcomePublisher(Recorded(), "", binding="b-0042-act-de", schema=INTENTS_CONTRACT)
+
+    run(main())
 
 
 def test_fanout_publishes_on_every_layer_in_order() -> None:

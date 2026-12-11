@@ -3,23 +3,26 @@ platform's own evidence that the agent can do what it claims, and enables decisi
 
 The gate runner runs the nine checks in order, each within its deadline, and stops at the first that fails:
 
-    liveObservation  the Monitoring System             GATE-LIVE-OBSERVATION
-    model            each capability's runtime         GATE-MODEL
-    authority        the agent host itself             GATE-AUTHORITY
-    controller       the Actuator                      GATE-CONTROLLER
-    verification     the Actuator                      GATE-VERIFICATION
-    rollback         the Actuator                      GATE-ROLLBACK
-    conflict         the Decision Engine               GATE-CONFLICT
-    feedback         the Actuator                      GATE-FEEDBACK
-    dryRun           the Monitoring System             GATE-DRY-RUN
+    liveObservation  the Monitoring System                          GATE-LIVE-OBSERVATION
+    model            each capability's runtime                      GATE-MODEL
+    authority        the agent host itself                          GATE-AUTHORITY
+    controller       the Actuator                                   GATE-CONTROLLER
+    verification     the Actuator                                   GATE-VERIFICATION
+    rollback         the Actuator                                   GATE-ROLLBACK
+    conflict         the Decision Engine                            GATE-CONFLICT
+    feedback         the Actuator, then the Decision Engine         GATE-FEEDBACK
+    dryRun           the Monitoring System, then the Decision Engine GATE-DRY-RUN
 
 A runtime's check is a call on its flow port, FlowService.GateCheck, as the owner approved on 2026-12-08: the
 runtime runs one check within the deadline the request gives and answers passed or failed, with its evidence
 and, where it failed, the check's reason code; a runtime that gives no answer in time, or cannot be reached,
 fails the check with its code. The Actuator stays inhibited while the copy is admittedNotActive, and the
 correlated dry run begins at the Monitoring System under the gate's trace, whose identity names the gate's run
-and its evidence, trc-<32 hex>. The authority check is the agent host's own: the copy admitted but not active,
-its control scope the grant's with no held parameter inside, and a ceiling at which the agent may act.
+and its evidence, trc-<32 hex>. The two checks whose messages travel the loop end at the Decision Engine: the
+Actuator sends the feedback route's synthetic outcome and the Decision Engine confirms it came, and the
+Monitoring System starts the dry run's cycle and the Decision Engine confirms its outcome came back. The
+authority check is the agent host's own: the copy admitted but not active, its control scope the grant's with
+no held parameter inside, and a ceiling at which the agent may act.
 
 A gate whose checks all pass takes the outcome its ceiling bounds ([FW] 9.3.2): full at the closed loop with
 full authority, restricted at reduced authority, advisory, or observationOnly at monitoring only; a failed
@@ -66,8 +69,8 @@ CHECKS = (
     Check("verification", ("act",), "GATE-VERIFICATION"),
     Check("rollback", ("act",), "GATE-ROLLBACK"),
     Check("conflict", ("de",), "GATE-CONFLICT"),
-    Check("feedback", ("act",), "GATE-FEEDBACK"),
-    Check("dryRun", ("ms",), "GATE-DRY-RUN"),
+    Check("feedback", ("act", "de"), "GATE-FEEDBACK"),
+    Check("dryRun", ("ms", "de"), "GATE-DRY-RUN"),
 )
 """The nine checks of Section 15.4, in their order."""
 OUTCOMES = {
