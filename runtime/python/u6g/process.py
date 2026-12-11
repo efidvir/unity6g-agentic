@@ -1,0 +1,491 @@
+"""The process that hosts a capability's runtime in its pod (specification Section 15;
+docs/design/runtime-process.md).
+
+The agent host gives the runtime container its environment, the runtime configuration at the path U6G_CONFIG
+names, the volume of sockets it shares with the logic container and the node's SPIRE socket. The process reads
+the environment and the configuration, refusing them with every problem found, and starts in this order:
+
+1. the reporter of events (u6g.runtime.events), so that whatever follows can report;
+2. the authority client on the configuration's authority address, its AUTHORITY_UNKNOWN going to the reporter;
+3. the logic client on the logic's socket;
+4. the capability's runtime and its pipeline, the fault log handing each fault to the reporter and the
+   runtime's situations going to it too;
+5. the flow port on U6G_PORT: the FlowService with GateCheck;
+6. the bindings, each input delivered to the pipeline and each output published on its binding.
+
+The site's systems come as ports (Systems): the identity that gives the clients' credentials and serves the
+flow port, the binding layer, and for a Decision Engine the current state of its targets. A Decision Engine
+reaches its fabric on the configuration's fabric address and its approval service on the agent host's.
+
+The process is ready once its copy is known, the logic answered Describe with the build the descriptor pins,
+and its bindings are open; each change of readiness goes to the agent host as READINESS_CHANGED. stop closes
+the bindings, so that no input arrives and the cycles in flight end, then the flow port, gives the reporter
+the rest of the grace to send what it holds, and closes the rest in the reverse order of the start.
+
+This first part hosts an Analytics Engine or a Decision Engine; the Monitoring System and the Actuator follow
+with the site's settings of their adapters, and the image's entrypoint with the client of the Workload API."""
+
+import asyncio
+import contextlib
+import logging
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Protocol
+
+import grpc
+import grpc.aio
+import yaml
+from pydantic import ValidationError
+
+from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
+from u6g.authority.client import AuthorityClient
+from u6g.authority.v1 import authority_pb2
+from u6g.binding.v1 import binding_pb2_grpc
+from u6g.de import DecisionRuntime, GrpcApprovals, GrpcFabric, StateSource
+from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.names import InstanceName
+from u6g.runtime import CapabilityPipeline, Fault, FaultKind, FaultLog, Inbound
+from u6g.runtime.config import duration_seconds
+from u6g.runtime.events import CAPABILITIES, EventReporter, Origin
+from u6g.runtime.gate import GateChecks, GateServicer
+from u6g.runtime.logic import BuildCheck, LogicClient, LogicError, check_build
+from u6g.runtime.pipeline import Bindings, Cycle
+from u6g.state import StateStore
+
+VARIABLES = (
+    "U6G_CONFIG",
+    "U6G_INSTANCE",
+    "U6G_CAPABILITY",
+    "U6G_GENERATION",
+    "U6G_PORT",
+    "U6G_LOGIC_SOCKET",
+    "U6G_GATEWAY_SOCKET",
+    "SPIFFE_ENDPOINT_SOCKET",
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "U6G_LOG_LEVEL",
+)
+"""The pod's environment, every variable the agent host sets (specification Annex B)."""
+LOG_LEVELS = ("debug", "info", "warning", "error")
+HOSTED = ("ae", "de")
+"""The capabilities this part of the process hosts."""
+READINESS_S = 1.0
+"""How often the process looks at its readiness."""
+
+logger = logging.getLogger(__name__)
+
+
+class ProcessRefused(ValueError):
+    """An environment or a configuration the process does not start with: every problem found."""
+
+    def __init__(self, problems: list[str]) -> None:
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class Environment:
+    """The pod's environment, as the agent host sets it."""
+
+    config: Path
+    instance: str
+    capability: str
+    generation: int
+    port: int
+    logic_socket: str
+    gateway_socket: str
+    spiffe_socket: str
+    collector: str
+    log_level: str
+
+
+def read_environment(environ: Mapping[str, str]) -> Environment:
+    """The pod's environment; ProcessRefused with every variable missing or malformed."""
+    problems = [f"{name} is not set" for name in VARIABLES if not environ.get(name)]
+    if problems:
+        raise ProcessRefused(problems)
+    instance, capability = environ["U6G_INSTANCE"], environ["U6G_CAPABILITY"]
+    try:
+        InstanceName.parse(instance)
+    except ValueError as err:
+        problems.append(f"U6G_INSTANCE {instance!r}: {err}")
+    if capability not in CAPABILITIES:
+        problems.append(f"U6G_CAPABILITY {capability!r} is none of {', '.join(CAPABILITIES)}")
+    numbers: dict[str, int] = {}
+    for name, highest in (("U6G_GENERATION", None), ("U6G_PORT", 65535)):
+        text = environ[name]
+        if text.isdigit() and int(text) >= 1 and (highest is None or int(text) <= highest):
+            numbers[name] = int(text)
+        else:
+            bound = "from 1" if highest is None else f"from 1 to {highest}"
+            problems.append(f"{name} {text!r} is not a whole number {bound}")
+    for name in ("U6G_LOGIC_SOCKET", "U6G_GATEWAY_SOCKET", "SPIFFE_ENDPOINT_SOCKET"):
+        if not environ[name].startswith("/"):
+            problems.append(f"{name} {environ[name]!r} is not the absolute path of a socket")
+    if environ["U6G_LOG_LEVEL"] not in LOG_LEVELS:
+        problems.append(f"U6G_LOG_LEVEL {environ['U6G_LOG_LEVEL']!r} is none of {', '.join(LOG_LEVELS)}")
+    if problems:
+        raise ProcessRefused(problems)
+    return Environment(
+        config=Path(environ["U6G_CONFIG"]),
+        instance=instance,
+        capability=capability,
+        generation=numbers["U6G_GENERATION"],
+        port=numbers["U6G_PORT"],
+        logic_socket=environ["U6G_LOGIC_SOCKET"],
+        gateway_socket=environ["U6G_GATEWAY_SOCKET"],
+        spiffe_socket=environ["SPIFFE_ENDPOINT_SOCKET"],
+        collector=environ["OTEL_EXPORTER_OTLP_ENDPOINT"],
+        log_level=environ["U6G_LOG_LEVEL"],
+    )
+
+
+def read_configuration(env: Environment) -> RuntimeConfig:
+    """The runtime configuration the environment names; ProcessRefused with every problem: a file that cannot
+    be read, a configuration that does not hold its schema, or one of another instance, capability or
+    generation than the environment's."""
+    try:
+        data = yaml.safe_load(env.config.read_text())
+    except (OSError, yaml.YAMLError) as err:
+        raise ProcessRefused([f"the configuration {env.config}: {err}"]) from err
+    try:
+        config = RuntimeConfig.model_validate(data)
+    except ValidationError as err:
+        problems = [f"/{'/'.join(map(str, e['loc']))}: {e['msg']}" for e in err.errors()]
+        raise ProcessRefused([f"the configuration {env.config} {p}" for p in problems]) from err
+    problems = []
+    for name, found, expected in (
+        ("instance", str(config.instance), env.instance),
+        ("capability", str(config.capability), env.capability),
+        ("generation", int(config.generation), env.generation),
+    ):
+        if found != expected:
+            problems.append(f"the configuration names the {name} {found!r}, the environment {expected!r}")
+    if problems:
+        raise ProcessRefused(problems)
+    return config
+
+
+# The site's systems
+
+
+class Identity(Protocol):
+    """The runtime's identity: the credentials of its clients, and the port it serves its flows on."""
+
+    def channel_credentials(self) -> grpc.ChannelCredentials | None:
+        """The credentials of a client's channel; None for a channel without TLS."""
+        ...
+
+    def serve_port(self, server: grpc.aio.Server, address: str) -> int:
+        """Adds the flow port to the server, answering the port bound."""
+        ...
+
+
+Deliver = Callable[[Inbound], Awaitable[Cycle | None]]
+
+
+class BindingLayer(Protocol):
+    """The bindings the binding manager realized for the capability: open delivers each input message to
+    deliver, and answers the side that publishes the outputs; close stops the inputs and waits for the
+    deliveries in flight."""
+
+    async def open(self, config: RuntimeConfig, deliver: Deliver) -> Bindings: ...
+
+    async def close(self) -> None: ...
+
+
+@dataclass
+class Systems:
+    """What the site gives the process beside its environment and configuration."""
+
+    identity: Identity
+    bindings: BindingLayer
+    states: StateSource | None = None
+    """The current state of the targets, for a Decision Engine."""
+    features: FeatureSource | None = None
+    """The feature gateway, for an Analytics Engine where it reads features."""
+    gateway: ModelGateway | None = None
+    """The model and feature gateways' confirmation for the activation gate, for an Analytics Engine."""
+
+
+class _Outputs:
+    """The pipeline's side of the outputs, published once the bindings are open; refused before."""
+
+    def __init__(self) -> None:
+        self.bindings: Bindings | None = None
+
+    async def publish(self, binding: str, document: Mapping[str, Any]) -> None:
+        if self.bindings is None:
+            raise RuntimeError(f"the binding {binding} is not open")
+        await self.bindings.publish(binding, document)
+
+
+@dataclass
+class _Readiness:
+    ready: bool = False
+    reasons: tuple[str, ...] = ("starting",)
+    changes: list[bool] = field(default_factory=list)
+
+
+class RuntimeProcess:
+    """One capability's runtime in its pod, started and stopped in the order of the module's docstring."""
+
+    def __init__(
+        self,
+        env: Environment,
+        config: RuntimeConfig,
+        systems: Systems,
+        *,
+        wall: Callable[[], float] = time.time,
+        retry: tuple[float, float] = (0.05, 2.0),
+        readiness_s: float = READINESS_S,
+    ) -> None:
+        problems = []
+        if env.capability not in HOSTED:
+            problems.append(f"the process hosts {', '.join(HOSTED)}; the {env.capability} follows")
+        if env.capability == "de" and systems.states is None:
+            problems.append("a Decision Engine needs the current state of its targets: the site gives none")
+        if env.capability == "de" and config.fabric is None:
+            problems.append("a Decision Engine needs the fabric's address: the configuration names none")
+        if problems:
+            raise ProcessRefused(problems)
+        self.env = env
+        self.config = config
+        self.systems = systems
+        self.origin = Origin(env.instance, env.generation, env.capability)
+        self._wall = wall
+        self._retry = retry
+        self._readiness_s = readiness_s
+        self._outputs = _Outputs()
+        self._channels: list[grpc.aio.Channel] = []
+        self._tasks: list[asyncio.Task[None]] = []
+        self._readiness = _Readiness()
+        self._build: BuildCheck | None = None
+        self._accepting = False
+        self.faults = FaultLog()
+        self.reporter: EventReporter | None = None
+        self.authority: AuthorityClient | None = None
+        self.logic: LogicClient | None = None
+        self.store: StateStore | None = None
+        self.runtime: AnalyticsRuntime | DecisionRuntime | None = None
+        self.pipeline: CapabilityPipeline | None = None
+        self.server: grpc.aio.Server | None = None
+        self.port: int | None = None
+
+    @property
+    def ready(self) -> bool:
+        return self._readiness.ready
+
+    @property
+    def readiness(self) -> tuple[str, ...]:
+        """Why the process is not ready; empty once it is."""
+        return self._readiness.reasons
+
+    def _channel(self, address: str) -> grpc.aio.Channel:
+        credentials = self.systems.identity.channel_credentials()
+        channel = (
+            grpc.aio.secure_channel(address, credentials)
+            if credentials is not None
+            else grpc.aio.insecure_channel(address)
+        )
+        self._channels.append(channel)
+        return channel
+
+    # Starting
+
+    async def start(self) -> None:
+        config, env = self.config, self.env
+        credentials = self.systems.identity.channel_credentials()
+        address = str(config.authority.address)
+        self.reporter = EventReporter(address, self.origin, credentials=credentials, retry=self._retry)
+        self._tasks.append(asyncio.ensure_future(self.reporter.run()))
+        self.authority = AuthorityClient(
+            address,
+            instance=env.instance,
+            capability=env.capability,
+            generation=env.generation,
+            events=self.reporter.report,
+            retry=self._retry,
+            credentials=credentials,
+        )
+        self._tasks.append(asyncio.ensure_future(self.authority.run()))
+        self.logic = LogicClient(env.logic_socket)
+        checks = await self._assemble(self.reporter, self.authority, self.logic)
+        self.server = grpc.aio.server()
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(GateServicer(checks), self.server)
+        self.port = self.systems.identity.serve_port(self.server, f"[::]:{env.port}")
+        await self.server.start()
+        self._accepting = True
+        self._outputs.bindings = await self.systems.bindings.open(config, self._deliver)
+        self._tasks.append(asyncio.ensure_future(self._watch_readiness()))
+        logger.info("%s of %s generation %d started", env.capability, env.instance, env.generation)
+
+    async def _assemble(
+        self, reporter: EventReporter, authority: AuthorityClient, logic: LogicClient
+    ) -> GateChecks:
+        """The capability's runtime and pipeline, and the checks of the activation gate it runs."""
+        config, systems = self.config, self.systems
+        faults = self.faults = FaultLog(listener=reporter.fault)
+        if self.env.capability == "ae":
+            analytics = AnalyticsRuntime(
+                config,
+                faults=faults,
+                report=reporter.situation,
+                features=systems.features,
+                gateway=systems.gateway,
+            )
+            self.runtime = analytics
+            self.pipeline = CapabilityPipeline(
+                config,
+                logic,
+                pre_gate=analytics.pre_gate,
+                post_gate=analytics.post_gate,
+                envelope=analytics.envelope,
+                bindings=self._outputs,
+                failure_policy=analytics.failure_policy,
+                authority=authority,
+                faults=faults,
+            )
+            return analytics.gate_checks(logic)
+        states, fabric = systems.states, config.fabric
+        if states is None or fabric is None:
+            raise ProcessRefused(
+                ["a Decision Engine needs the state of its targets and the fabric's address"]
+            )
+        self.store = await StateStore.open(str(config.state.url), str(config.state.prefix))
+        decision = DecisionRuntime(
+            config,
+            faults=faults,
+            report=reporter.situation,
+            store=self.store,
+            fabric=GrpcFabric(self._channel(str(fabric.address))),
+            states=states,
+            authority=authority,
+            bindings=self._outputs,
+            approvals=GrpcApprovals(self._channel(str(config.authority.address))),
+        )
+        self.runtime = decision
+        self.pipeline = CapabilityPipeline(
+            config,
+            logic,
+            pre_gate=decision.pre_gate,
+            post_gate=decision.post_gate,
+            envelope=decision.envelope,
+            bindings=self._outputs,
+            failure_policy=decision.failure_policy,
+            authority=authority,
+            mediation=decision.mediation,
+            faults=faults,
+        )
+        return decision.gate_checks(logic)
+
+    async def _deliver(self, inbound: Inbound) -> Cycle | None:
+        """One input message through the pipeline; none once the process stops taking inputs."""
+        if not self._accepting or self.pipeline is None:
+            return None
+        return await self.pipeline.on_input(inbound)
+
+    # Readiness
+
+    async def _watch_readiness(self) -> None:
+        while True:
+            await self.check_readiness()
+            await asyncio.sleep(self._readiness_s)
+
+    async def check_readiness(self) -> bool:
+        """Looks at the readiness, reporting READINESS_CHANGED where it changed."""
+        reasons: list[str] = []
+        view = self.authority.snapshot() if self.authority is not None else None
+        if view is None or not view.known:
+            reasons.append(f"the authority is unknown: {view.unknown if view is not None else 'no client'}")
+        build = await self._check_build()
+        if build:
+            reasons.append(build)
+        if self._outputs.bindings is None:
+            reasons.append("the bindings are not open")
+        ready = not reasons
+        if ready != self._readiness.ready or (not ready and tuple(reasons) != self._readiness.reasons):
+            changed = ready != self._readiness.ready
+            self._readiness = _Readiness(ready, tuple(reasons), self._readiness.changes)
+            if changed:
+                self._readiness.changes.append(ready)
+                self._report_readiness(ready, reasons)
+        return ready
+
+    async def _check_build(self) -> str:
+        """Asks the logic for its build until it answers, and compares the answer with the descriptor's pins
+        once: a build of another digest stays, as the pod's image does. Empty where the build passed."""
+        if self._build is not None:
+            return "" if self._build.passed else "the logic's build: " + "; ".join(self._build.mismatches)
+        if self.logic is None:
+            return "the logic is not reached yet"
+        deadline = duration_seconds(str(self.config.deadline))
+        try:
+            answer = await asyncio.wait_for(self.logic.describe(deadline), deadline)
+        except (LogicError, TimeoutError) as err:
+            return f"the logic does not answer Describe: {err}"
+        self._build = check_build(answer, self.config)
+        if not self._build.passed:
+            self.faults.record(Fault(FaultKind.GATE_MODEL, None, "; ".join(self._build.mismatches)))
+        return await self._check_build()
+
+    def _report_readiness(self, ready: bool, reasons: list[str]) -> None:
+        if self.reporter is None:
+            return
+        detail = {"ready": "true" if ready else "false", "reasons": "; ".join(reasons)}
+        event = self.origin.event(authority_pb2.RuntimeEvent.READINESS_CHANGED, "", self._wall(), detail)
+        self.reporter.report(event)
+        logger.info("%s ready: %s %s", self.env.capability, ready, "; ".join(reasons))
+
+    # Stopping
+
+    async def stop(self, grace_s: float) -> bool:
+        """Stops in the reverse order of the start within the grace; True where the reporter sent every event
+        it held."""
+        until = asyncio.get_running_loop().time() + grace_s
+        self._accepting = False
+        await self.systems.bindings.close()
+        if self.ready:
+            self._readiness = _Readiness(False, ("stopping",), self._readiness.changes)
+            self._readiness.changes.append(False)
+            self._report_readiness(False, ["stopping"])
+        if self.server is not None:
+            await self.server.stop(max(0.0, until - asyncio.get_running_loop().time()) / 2)
+        sent = True
+        if self.reporter is not None:
+            sent = await self.reporter.drain(max(0.0, until - asyncio.get_running_loop().time()))
+        if self.authority is not None:
+            await self.authority.stop()
+        if self.reporter is not None:
+            await self.reporter.stop()
+        for task in self._tasks:
+            task.cancel()
+        for task in self._tasks:
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        if self.logic is not None:
+            await self.logic.close()
+        if self.store is not None:
+            await self.store.close()
+        for channel in self._channels:
+            await channel.close()
+        logger.info(
+            "%s of %s generation %d stopped", self.env.capability, self.env.instance, self.env.generation
+        )
+        return sent
+
+
+__all__ = [
+    "HOSTED",
+    "VARIABLES",
+    "BindingLayer",
+    "Deliver",
+    "Environment",
+    "Identity",
+    "ProcessRefused",
+    "RuntimeProcess",
+    "Systems",
+    "read_configuration",
+    "read_environment",
+]
