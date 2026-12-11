@@ -43,12 +43,43 @@ The summary of a window [start, end) counts:
 
 A rate or a latency over nothing is `None`: nothing shows it.
 
+### The outcome stream (`u6g_eval.outcomes`)
+
+Each Actuator publishes the execution feedback of each transaction it closes on its domain's outcome stream,
+`u6g.outcomes.<domain>`, keyed by the agent's instance (Section 14.4; `u6g.stream.records`). Evaluation keeps
+each instance's final outcomes, the outcomes its summaries count:
+
+- A record holds the instance as its key, the execution feedback as its value and the producer's generation in
+  its header `u6g-generation`; its feedback names the same instance and generation. A record that is no such
+  record is refused with what it lacks (`OutcomeRecordRefused`), counted and logged, and the reading goes on.
+- The log (`OutcomeLog`) keeps each transaction once, with its generation: the stream delivers at least once,
+  so a feedback delivered again counts once. A repeat with another outcome or another generation is a
+  conflict, as a transaction closes once: the first stays, and the conflict is counted and logged. A
+  provisional outcome and the gate's synthetic one count for nothing, as in the summary.
+- The log keeps its span, `keep_s` back from the wall clock: the longest window evaluation evaluates. It
+  forgets what lies further back, and an outcome delivered after its time has left the span is past. A window
+  [start, end) of the log gives an instance's outcomes of one generation or of all, in the order of their
+  times.
+- The reader (`OutcomeReader`) follows the topic into the log and counts what it reads: kept, repeats,
+  conflicts, past, uncounted and refused. Its records come from the stream layer's Kafka (`KafkaRecords`): a
+  consumer of each of the topic's partitions apart from any consumer group, as the log is held in memory,
+  which reads again from the first record of the span on each start, by the records' times, a partition with
+  no record as recent from its end. A topic the stream layer does not hold, or a stream layer it cannot reach,
+  is `StreamUnavailable`.
+
 The tests (`tests/test_evaluation.py`): each direction at the edges of its bands, the holds of minimize and
 maximize, no band without a margin, a negative target, unknown without a sample, a bound target, and the
 objectives refused with their problems; an outcome read from its feedback, a provisional one and the gate's left
 out; a window's summary, an empty window, its refusals and the percentiles; and the property tests
 `test_fw_9_5_the_status_held_above_mirrors_held_below_and_a_sample_more_only_keeps_or_worsens_it` and
 `test_fw_9_5_the_summary_counts_each_record_of_its_window_once_and_none_outside_it`.
+
+The tests of the outcome stream (`tests/test_eval_outcomes.py`): a record read as its instance, generation and
+outcome, and the records refused with what they lack; the log's repeats and conflicts, its span by the wall
+clock and its windows; the reader's counts, on past a refused record, and the records of an Actuator's outcome
+publisher read as they are; the Kafka records from the first record of the span on each partition, and the
+topic not held, a failure while reading and a broker out of reach; and the property test
+`test_fw_9_5_the_log_holds_each_outcome_of_its_span_once_however_often_and_in_whatever_order_it_comes`.
 
 ## Open points
 
@@ -76,6 +107,6 @@ out; a window's summary, an empty window, its refusals and the percentiles; and 
 
 ## What follows
 
-The readers of the outcome stream and the observation stream, the requests of demotion and the decisions of
-promotion through the registry, the assurance reports, `POST /v1/evaluations` and the service's process and
-chart, once the open points are settled.
+The reader of the observation stream, the requests of demotion and the decisions of promotion through the
+registry, the assurance reports, `POST /v1/evaluations` and the service's process and chart, once the open
+points are settled.
