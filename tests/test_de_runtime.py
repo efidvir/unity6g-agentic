@@ -1260,6 +1260,7 @@ class Endpoint:
     mediator: Mediator
     service: FabricService
     fabric: GrpcFabric
+    address: str
 
     def last_mile(self) -> LastMile:
         actuator = InstanceName.parse(A).workload_identity(TRUST, "act")
@@ -1280,9 +1281,10 @@ async def endpoint(
     fabric_pb2_grpc.add_ConflictFabricServicer_to_server(service, server)
     bound = server.add_insecure_port("127.0.0.1:0")
     await server.start()
-    channel = grpc.aio.insecure_channel(f"127.0.0.1:{port or bound}")
+    address = f"127.0.0.1:{port or bound}"
+    channel = grpc.aio.insecure_channel(address)
     try:
-        yield Endpoint(mediator, service, GrpcFabric(channel))
+        yield Endpoint(mediator, service, GrpcFabric(channel), address)
     finally:
         await channel.close()
         await server.stop(None)

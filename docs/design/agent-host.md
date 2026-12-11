@@ -818,7 +818,8 @@ of its capabilities does not allow, or none, refused before anything is created.
 The image's build and the chart's install on the lab's cluster; the agent host's own network policy; the other
 placements tried before the class is lowered, and a global agent's portion of a service tree; the SPIRE, OpenBao
 and DMO sides of the ports, and the agents' topics' access rules on the bus; the process that hosts a runtime in
-its container, reading what the pod gives it, its reporter of events among what it starts; the publication of
+its container for a Monitoring System and an Actuator, and its image's entrypoint (its first part in
+`docs/design/runtime-process.md`); the publication of
 observations on the domain's topic in the pod's policies; the audit chain's records of each procedure; the check
 of a realization on the lab's cluster; and the rest of item 1.10: the holds' resources and their reach across
 the instances, the approval service, `ObjectiveUnachievable` reported on from a `BUDGET_EXHAUSTED`, the events
