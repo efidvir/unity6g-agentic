@@ -292,7 +292,10 @@
   gcr.io image pulled into the node's store through JFrog, the Model Registry's MySQL by its docker.io name,
   KServe in Standard mode without a network controller, no lightweight pipeline components for now), then the
   steps, each once / has room. to-cloud/0023 asks for pip's index as build arguments of the Dockerfiles, so that
-  the image of 756644d builds on the server through JFrog; the owner is asked in chat (2026-12-11)
+  the image of 756644d builds on the server through JFrog; the owner is asked in chat (2026-12-11). to-laptop/0014
+  (2026-12-11) tells the laptop session that both charts now take the lab's peers of their network policies, how to
+  find them read only, and asks for later, on the owner's word, a read-only look at the device state TeraFlowSDN
+  holds for the Ceragon devices, which settles the question of the reference agent's sources
 - The runtimes' sides of the activation gate's checks are on branch item-1.10-gate-runtime (pull request #46,
   stacked on #45): u6g.runtime.gate answers FlowService.GateCheck for the checks each runtime runs, within the
   request's deadline, with its evidence and the check's code; the Monitoring System runs live observation over
