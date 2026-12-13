@@ -123,7 +123,7 @@ def environ(directory: Path, capability: str, **changes: str) -> dict[str, str]:
         "U6G_PORT": "8443",
         "U6G_LOGIC_SOCKET": str(directory / "logic.sock"),
         "U6G_GATEWAY_SOCKET": str(directory / "runtime.sock"),
-        "SPIFFE_ENDPOINT_SOCKET": "/run/spire/agent.sock",
+        "SPIFFE_ENDPOINT_SOCKET": "unix:///run/spire/agent.sock",
         "OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-collector.u6g-system.svc:4317",
         "U6G_LOG_LEVEL": "info",
     }
@@ -148,6 +148,7 @@ def test_every_variable_malformed_is_named(sockets: Path) -> None:
         U6G_GENERATION="0",
         U6G_PORT="70000",
         U6G_LOGIC_SOCKET="run/u6g/logic.sock",
+        SPIFFE_ENDPOINT_SOCKET="/run/spire/agent.sock",
         U6G_LOG_LEVEL="verbose",
     )
     with pytest.raises(ProcessRefused) as refused:
@@ -159,6 +160,8 @@ def test_every_variable_malformed_is_named(sockets: Path) -> None:
         "U6G_GENERATION '0' is not a whole number from 1",
         "U6G_PORT '70000' is not a whole number from 1 to 65535",
         "U6G_LOGIC_SOCKET 'run/u6g/logic.sock' is not the absolute path of a socket",
+        "SPIFFE_ENDPOINT_SOCKET: the endpoint '/run/spire/agent.sock' is neither unix:///<path> nor "
+        "tcp://<IP address>:<port>",
         "U6G_LOG_LEVEL 'verbose' is none of debug, info, warning, error",
     ]
 
@@ -173,7 +176,7 @@ def test_the_environment_read() -> None:
         port=8444,
         logic_socket="/etc/u6g/logic.sock",
         gateway_socket="/etc/u6g/runtime.sock",
-        spiffe_socket="/run/spire/agent.sock",
+        spiffe_socket="unix:///run/spire/agent.sock",
         collector="http://otel-collector.u6g-system.svc:4317",
         log_level="info",
     )

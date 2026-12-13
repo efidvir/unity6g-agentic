@@ -36,6 +36,7 @@ PACKAGES = (
     "adapters/idmo",
     "services/catalog",
     "cli",
+    "services/mediator",
     "services/registry",
     "services/admission",
     "services/aiml",
@@ -245,7 +246,7 @@ def test_the_images_requirements_are_those_of_the_lock() -> None:
 
 
 def test_the_images_packages_are_built_with_the_locked_backend() -> None:
-    """The image builds the platform's seven packages from the repository with the platform's lock of its
+    """The image builds the platform's eight packages from the repository with the platform's lock of its
     build backend, whose pins each package's build requirements accept, and its build context holds what it
     copies."""
     import tomllib

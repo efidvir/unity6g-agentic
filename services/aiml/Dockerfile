@@ -26,11 +26,13 @@ COPY runtime/python /src/runtime/python
 COPY adapters/idmo /src/adapters/idmo
 COPY services/catalog /src/services/catalog
 COPY cli /src/cli
+COPY services/mediator /src/services/mediator
 COPY services/registry /src/services/registry
 COPY services/admission /src/services/admission
 COPY services/aiml /src/services/aiml
 RUN pip wheel --no-deps --no-build-isolation --wheel-dir /wheels /src/runtime/python /src/adapters/idmo \
-        /src/services/catalog /src/cli /src/services/registry /src/services/admission /src/services/aiml
+        /src/services/catalog /src/cli /src/services/mediator /src/services/registry /src/services/admission \
+        /src/services/aiml
 
 FROM ${BASE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1

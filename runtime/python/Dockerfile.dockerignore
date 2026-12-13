@@ -1,0 +1,9 @@
+# The build context of runtime/python/Dockerfile: only what it copies (BuildKit reads this file for that
+# Dockerfile alone).
+*
+!runtime/python
+!services/agenthost/build-requirements.lock
+!adapters/sources
+!adapters/southbound
+**/__pycache__
+**/*.pyc
