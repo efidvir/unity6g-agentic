@@ -45,6 +45,31 @@ class FlowServiceStub:
                 request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.SerializeToString,
                 response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckResponse.FromString,
                 _registered_method=True)
+        self.Observations = channel.unary_stream(
+                '/u6g.binding.v1.FlowService/Observations',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+                _registered_method=True)
+        self.Insights = channel.unary_stream(
+                '/u6g.binding.v1.FlowService/Insights',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+                _registered_method=True)
+        self.Feedback = channel.unary_stream(
+                '/u6g.binding.v1.FlowService/Feedback',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+                _registered_method=True)
+        self.Intent = channel.unary_unary(
+                '/u6g.binding.v1.FlowService/Intent',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.IntentReceipt.FromString,
+                _registered_method=True)
+        self.Probe = channel.unary_unary(
+                '/u6g.binding.v1.FlowService/Probe',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ProbeRequest.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ProbeResult.FromString,
+                _registered_method=True)
 
 
 class FlowServiceServicer:
@@ -70,6 +95,45 @@ class FlowServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def Observations(self, request, context):
+        """The flows the runtime produces, as server streams to the runtime that consumes them, on its flow port for a
+        direct binding and on the binding's socket for a local one (Section 14.2): the messages after the last the
+        consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
+        published. A subscription of a binding the runtime does not produce for the flow, or on another
+        transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
+        not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Insights(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Feedback(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Intent(self, request, context):
+        """An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Probe(self, request, context):
+        """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
+        binding that must arrive and validate within the deadline, and its latency.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_FlowServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -82,6 +146,31 @@ def add_FlowServiceServicer_to_server(servicer, server):
                     servicer.GateCheck,
                     request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.FromString,
                     response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckResponse.SerializeToString,
+            ),
+            'Observations': grpc.unary_stream_rpc_method_handler(
+                    servicer.Observations,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.SerializeToString,
+            ),
+            'Insights': grpc.unary_stream_rpc_method_handler(
+                    servicer.Insights,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.SerializeToString,
+            ),
+            'Feedback': grpc.unary_stream_rpc_method_handler(
+                    servicer.Feedback,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.SerializeToString,
+            ),
+            'Intent': grpc.unary_unary_rpc_method_handler(
+                    servicer.Intent,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.IntentReceipt.SerializeToString,
+            ),
+            'Probe': grpc.unary_unary_rpc_method_handler(
+                    servicer.Probe,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ProbeRequest.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ProbeResult.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -139,6 +228,141 @@ class FlowService:
             '/u6g.binding.v1.FlowService/GateCheck',
             u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.SerializeToString,
             u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Observations(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/Observations',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Insights(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/Insights',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Feedback(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/Feedback',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.Subscribe.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Intent(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/Intent',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.FlowMessage.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.IntentReceipt.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Probe(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/Probe',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.ProbeRequest.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.ProbeResult.FromString,
             options,
             channel_credentials,
             insecure,

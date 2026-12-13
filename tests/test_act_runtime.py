@@ -1529,7 +1529,7 @@ class Flow(binding_pb2_grpc.FlowServiceServicer):
 def test_the_read_back_client_calls_verify_read_on_the_monitoring_system() -> None:
     async def main() -> None:
         server = grpc.aio.server()
-        flow = Flow()
+        flow = Flow()  # type: ignore[abstract]
         binding_pb2_grpc.add_FlowServiceServicer_to_server(flow, server)
         port = server.add_insecure_port("127.0.0.1:0")
         await server.start()

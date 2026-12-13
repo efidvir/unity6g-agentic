@@ -31,7 +31,7 @@ statistic."""
 import asyncio
 import json
 import re
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, NoReturn
@@ -259,6 +259,42 @@ class GateServicer(binding_pb2_grpc.FlowServiceServicer):
     ) -> binding_pb2.VerifyReadResponse:
         message = f"the runtime of {self.gate.capability} serves no reads; its Monitoring System does"
         await context.abort(grpc.StatusCode.UNIMPLEMENTED, message)
+
+    # The flows are the binding layer's, which the flow port serves beside these (u6g.binding.flows.FlowPort)
+
+    async def Observations(
+        self, request: binding_pb2.Subscribe, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> AsyncIterator[binding_pb2.FlowMessage]:
+        await _unserved(context)
+        yield binding_pb2.FlowMessage()
+
+    async def Insights(
+        self, request: binding_pb2.Subscribe, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> AsyncIterator[binding_pb2.FlowMessage]:
+        await _unserved(context)
+        yield binding_pb2.FlowMessage()
+
+    async def Feedback(
+        self, request: binding_pb2.Subscribe, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> AsyncIterator[binding_pb2.FlowMessage]:
+        await _unserved(context)
+        yield binding_pb2.FlowMessage()
+
+    async def Intent(
+        self, request: binding_pb2.FlowMessage, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> binding_pb2.IntentReceipt:
+        await _unserved(context)
+
+    async def Probe(
+        self, request: binding_pb2.ProbeRequest, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> binding_pb2.ProbeResult:
+        await _unserved(context)
+
+
+async def _unserved(context: "grpc.aio.ServicerContext[Any, Any]") -> NoReturn:
+    message = "the runtime's checks serve no flows; its binding layer does"
+    await context.abort(grpc.StatusCode.UNIMPLEMENTED, message)
+    raise RuntimeError(message)
 
 
 # The model check, which every runtime runs (Section 15.4, item 2; Section 3.3)

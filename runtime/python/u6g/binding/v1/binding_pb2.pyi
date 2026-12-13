@@ -3,9 +3,9 @@
 isort:skip_file
 proto/u6g/binding/v1/binding.proto
 Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
-the Actuator's read-back (Section 9.6) and the call each runtime serves the gate runner of the agent host
-(Section 15.4). The streams of the flows (Observations, Insights, Feedback) and the calls Intent and Probe
-follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a design note settles it.
+the Actuator's read-back (Section 9.6), the call each runtime serves the gate runner of the agent host
+(Section 15.4), and the flows of the bindings (Section 14.2; docs/design/runtime-process.md). Until [IMPL] or
+a design note settles it.
 """
 
 from collections import abc as _abc
@@ -15,6 +15,7 @@ from google.protobuf import message as _message
 from google.protobuf import struct_pb2 as _struct_pb2
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
 from google.protobuf.internal import containers as _containers
+from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper
 from u6g.impl.v1 import semantic_pb2 as _semantic_pb2
 import builtins as _builtins
 import sys
@@ -181,3 +182,195 @@ class GateCheckResponse(_message.Message):
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
 Global___GateCheckResponse: _TypeAlias = GateCheckResponse  # noqa: Y015
+
+@_typing.final
+class FlowMessage(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BINDING_FIELD_NUMBER: _builtins.int
+    ID_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    SCHEMA_FIELD_NUMBER: _builtins.int
+    PAYLOAD_FIELD_NUMBER: _builtins.int
+    EGRESS_FIELD_NUMBER: _builtins.int
+    EPOCH_FIELD_NUMBER: _builtins.int
+    SEQUENCE_FIELD_NUMBER: _builtins.int
+    PROBE_FIELD_NUMBER: _builtins.int
+    binding: _builtins.str
+    """b-<number>-<producer>-<consumer>"""
+    id: _builtins.str
+    """unique on the binding: a repeat within the window runs once"""
+    generation: _builtins.int
+    """the producer's, fenced at ingress"""
+    schema: _builtins.str
+    """the flow's contract, subject@version"""
+    payload: _builtins.bytes
+    """the document's JSON form, UTF-8, as a record of the flow's stream"""
+    epoch: _builtins.str
+    """the producer's start, which the sequence counts within"""
+    sequence: _builtins.int
+    """the message's place on the binding within the epoch, from 1"""
+    probe: _builtins.bool
+    """a probe of the binding: validated and delivered to no logic"""
+    @_builtins.property
+    def egress(self) -> _timestamp_pb2.Timestamp:
+        """when it left the producer"""
+
+    def __init__(
+        self,
+        *,
+        binding: _builtins.str = ...,
+        id: _builtins.str = ...,
+        generation: _builtins.int = ...,
+        schema: _builtins.str = ...,
+        payload: _builtins.bytes = ...,
+        egress: _timestamp_pb2.Timestamp | None = ...,
+        epoch: _builtins.str = ...,
+        sequence: _builtins.int = ...,
+        probe: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["egress", b"egress"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "egress", b"egress", "epoch", b"epoch", "generation", b"generation", "id", b"id", "payload", b"payload", "probe", b"probe", "schema", b"schema", "sequence", b"sequence"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___FlowMessage: _TypeAlias = FlowMessage  # noqa: Y015
+
+@_typing.final
+class Subscribe(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    BINDING_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    EPOCH_FIELD_NUMBER: _builtins.int
+    AFTER_FIELD_NUMBER: _builtins.int
+    PROBE_FIELD_NUMBER: _builtins.int
+    binding: _builtins.str
+    generation: _builtins.int
+    epoch: _builtins.str
+    """the producer's epoch of the last message processed; empty for none"""
+    after: _builtins.int
+    """the sequence of the last message processed within that epoch"""
+    probe: _builtins.bool
+    """asks the producer for one probe message, and the stream ends"""
+    def __init__(
+        self,
+        *,
+        binding: _builtins.str = ...,
+        generation: _builtins.int = ...,
+        epoch: _builtins.str = ...,
+        after: _builtins.int = ...,
+        probe: _builtins.bool = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["after", b"after", "binding", b"binding", "epoch", b"epoch", "generation", b"generation", "probe", b"probe"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___Subscribe: _TypeAlias = Subscribe  # noqa: Y015
+
+@_typing.final
+class IntentReceipt(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    class _Result:
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
+
+    class _ResultEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[IntentReceipt._Result.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
+        RESULT_UNSPECIFIED: IntentReceipt._Result.ValueType  # 0
+        ACCEPTED: IntentReceipt._Result.ValueType  # 1
+        DUPLICATE: IntentReceipt._Result.ValueType  # 2
+        REFUSED: IntentReceipt._Result.ValueType  # 3
+
+    class Result(_Result, metaclass=_ResultEnumTypeWrapper): ...
+    RESULT_UNSPECIFIED: IntentReceipt.Result.ValueType  # 0
+    ACCEPTED: IntentReceipt.Result.ValueType  # 1
+    DUPLICATE: IntentReceipt.Result.ValueType  # 2
+    REFUSED: IntentReceipt.Result.ValueType  # 3
+
+    RESULT_FIELD_NUMBER: _builtins.int
+    REASON_CODE_FIELD_NUMBER: _builtins.int
+    DETAIL_FIELD_NUMBER: _builtins.int
+    result: Global___IntentReceipt.Result.ValueType
+    reason_code: _builtins.str
+    """a refusal's: the failed check's"""
+    detail: _builtins.str
+    def __init__(
+        self,
+        *,
+        result: Global___IntentReceipt.Result.ValueType = ...,
+        reason_code: _builtins.str = ...,
+        detail: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["detail", b"detail", "reason_code", b"reason_code", "result", b"result"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___IntentReceipt: _TypeAlias = IntentReceipt  # noqa: Y015
+
+@_typing.final
+class ProbeRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INSTANCE_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    BINDING_FIELD_NUMBER: _builtins.int
+    DEADLINE_FIELD_NUMBER: _builtins.int
+    instance: _builtins.str
+    generation: _builtins.int
+    binding: _builtins.str
+    @_builtins.property
+    def deadline(self) -> _duration_pb2.Duration:
+        """within which the probe arrives and validates"""
+
+    def __init__(
+        self,
+        *,
+        instance: _builtins.str = ...,
+        generation: _builtins.int = ...,
+        binding: _builtins.str = ...,
+        deadline: _duration_pb2.Duration | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["deadline", b"deadline"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "deadline", b"deadline", "generation", b"generation", "instance", b"instance"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ProbeRequest: _TypeAlias = ProbeRequest  # noqa: Y015
+
+@_typing.final
+class ProbeResult(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    ARRIVED_FIELD_NUMBER: _builtins.int
+    LATENCY_FIELD_NUMBER: _builtins.int
+    DETAIL_FIELD_NUMBER: _builtins.int
+    arrived: _builtins.bool
+    """the probe arrived and validated within the deadline"""
+    detail: _builtins.str
+    """why it did not arrive"""
+    @_builtins.property
+    def latency(self) -> _duration_pb2.Duration:
+        """from its sending to its arrival, validated, where it arrived"""
+
+    def __init__(
+        self,
+        *,
+        arrived: _builtins.bool = ...,
+        latency: _duration_pb2.Duration | None = ...,
+        detail: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["latency", b"latency"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["arrived", b"arrived", "detail", b"detail", "latency", b"latency"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ProbeResult: _TypeAlias = ProbeResult  # noqa: Y015

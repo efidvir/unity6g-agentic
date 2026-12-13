@@ -229,12 +229,15 @@ class MemoryBindings:
         self.followed: list[RealizedSet] = []
         self.closed = False
 
-    async def open(self, config: Any, deliver: Any) -> Bindings:
+    async def open(self, config: Any, deliver: Any, report: Any) -> Bindings:
         self.deliver = deliver
         return self
 
     async def follow(self, realized: RealizedSet) -> None:
         self.followed.append(realized)
+
+    def flows(self) -> None:
+        return None
 
     async def publish(self, binding: str, document: Mapping[str, Any]) -> None:
         self.published.append((binding, document))

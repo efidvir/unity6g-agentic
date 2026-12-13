@@ -1,8 +1,8 @@
 // proto/u6g/binding/v1/binding.proto
 // Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
-// the Actuator's read-back (Section 9.6) and the call each runtime serves the gate runner of the agent host
-// (Section 15.4). The streams of the flows (Observations, Insights, Feedback) and the calls Intent and Probe
-// follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a design note settles it.
+// the Actuator's read-back (Section 9.6), the call each runtime serves the gate runner of the agent host
+// (Section 15.4), and the flows of the bindings (Section 14.2; docs/design/runtime-process.md). Until [IMPL] or
+// a design note settles it.
 syntax = "proto3";
 
 package u6g.binding.v1;
@@ -23,6 +23,20 @@ service FlowService {
   // where it failed, the check's reason code. The Actuator stays inhibited while the copy is
   // admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
   rpc GateCheck (GateCheckRequest) returns (GateCheckResponse);
+  // The flows the runtime produces, as server streams to the runtime that consumes them, on its flow port for a
+  // direct binding and on the binding's socket for a local one (Section 14.2): the messages after the last the
+  // consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
+  // published. A subscription of a binding the runtime does not produce for the flow, or on another
+  // transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
+  // not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+  rpc Observations (Subscribe) returns (stream FlowMessage);
+  rpc Insights (Subscribe) returns (stream FlowMessage);
+  rpc Feedback (Subscribe) returns (stream FlowMessage);
+  // An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is.
+  rpc Intent (FlowMessage) returns (IntentReceipt);
+  // The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
+  // binding that must arrive and validate within the deadline, and its latency.
+  rpc Probe (ProbeRequest) returns (ProbeResult);
 }
 
 message VerifyReadRequest {
@@ -55,4 +69,44 @@ message GateCheckResponse {
   string reason_code = 2;                      // the check's GATE-… code, where it failed
   google.protobuf.Struct evidence = 3;         // what the runtime found
   google.protobuf.Timestamp at = 4;            // when the check ended
+}
+
+message FlowMessage {
+  string binding = 1;                          // b-<number>-<producer>-<consumer>
+  string id = 2;                               // unique on the binding: a repeat within the window runs once
+  uint64 generation = 3;                       // the producer's, fenced at ingress
+  string schema = 4;                           // the flow's contract, subject@version
+  bytes payload = 5;                           // the document's JSON form, UTF-8, as a record of the flow's stream
+  google.protobuf.Timestamp egress = 6;        // when it left the producer
+  string epoch = 7;                            // the producer's start, which the sequence counts within
+  uint64 sequence = 8;                         // the message's place on the binding within the epoch, from 1
+  bool probe = 9;                              // a probe of the binding: validated and delivered to no logic
+}
+
+message Subscribe {
+  string binding = 1;
+  uint64 generation = 2;
+  string epoch = 3;                            // the producer's epoch of the last message processed; empty for none
+  uint64 after = 4;                            // the sequence of the last message processed within that epoch
+  bool probe = 5;                              // asks the producer for one probe message, and the stream ends
+}
+
+message IntentReceipt {
+  Result result = 1;
+  enum Result { RESULT_UNSPECIFIED = 0; ACCEPTED = 1; DUPLICATE = 2; REFUSED = 3; }
+  string reason_code = 2;                      // a refusal's: the failed check's
+  string detail = 3;
+}
+
+message ProbeRequest {
+  string instance = 1;
+  uint64 generation = 2;
+  string binding = 3;
+  google.protobuf.Duration deadline = 4;       // within which the probe arrives and validates
+}
+
+message ProbeResult {
+  bool arrived = 1;                            // the probe arrived and validated within the deadline
+  google.protobuf.Duration latency = 2;        // from its sending to its arrival, validated, where it arrived
+  string detail = 3;                           // why it did not arrive
 }
