@@ -1,7 +1,13 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-11, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-13, Claude (AI agent), for the owner of the framework
+- The owner's word of 2026-12-13 settles the open questions that held the work (decision log): the runtime's
+  identity from the Workload API through a client of SPIFFE's workload.proto, the adapters' site settings written
+  by the agent host, WatchBindings, evaluation's five open points as proposed, the reference agent on the lab with
+  a stand-in feature service on Feast's interface and its sources from the monitoring component and the device
+  state, pip's index as build arguments of the Dockerfiles, asyncpg and the OTLP exporter. Pip's index is on
+  pull request #31's branch (72be3ab, the fault proxy alone) and on branch item-0.8-pip-index (pull request #57)
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
   TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
   behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
@@ -375,20 +381,20 @@
   however often the stream delivers it, a repeat with another outcome counted as a conflict, over the span of the
   longest window evaluation evaluates; its Kafka consumer reads again from the span's first record at each start,
   apart from any consumer group, as the log is held in memory
-- Next: the image with its entrypoint once the runtime's identity and the adapters' site settings are decided,
-  with the outcome stream's and the bindings' settings, so that a gate passes on a site; what the reference agent
-  needs on the lab beside it, its feature set and its Monitoring System's sources, once the owner chooses
-  (questions, 2026-12-11); the registry's PostgreSQL store, which keeps admission's records too; admission's
-  workflow; the rest of evaluation (1.13) once its open points are settled; the global agents'
-  admission once the agent-support module assigns their identity and generation; the images' own signatures at
-  admission's fetch; then the Kubeflow adapters, the model and feature gateways the gate's model check asks, and
-  the charts of the minimal AI/ML domain, installed on the lab with the owner's decisions; the image at pull request
-  #31's commit and the three checks again, once the owner gives the laptop session the go-ahead; the agent host's
-  image built and its chart installed on the lab with the laptop session, once the owner gives the go-ahead for it;
-  the site's sides of the other ports, then the rest of item 1.10; the
-  reference replay and the Monitoring System's example read each metric from the source the catalog names first;
-  the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab node; the model, feature and
-  source gateways of the runtime. The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one
+- Next, in this order: the runtime's identity from the Workload API, the adapters' site settings and
+  WatchBindings, then the runtime's image with its entrypoint, so that a gate passes on a site; the reference
+  agent on the lab: modulation-order and the errored seconds from the monitoring component, the device state's
+  adapter for the link state, the stand-in feature service and the runtime's feature gateway; evaluation's
+  promotion, its readers of the runtime events and the verdicts, the assurance reports and the service (1.13);
+  the registry's PostgreSQL store through asyncpg, which keeps admission's records too; the services' telemetry
+  through the OTLP exporter, then the fabric's, platform's and holds' dashboards; admission's workflow; the
+  global agents' admission once the agent-support module assigns their identity and generation; the images' own
+  signatures at admission's fetch; the Kubeflow adapters and the charts of the minimal AI/ML domain, installed on
+  the lab with the owner's decisions; the images built on the server through the site's index and the three
+  checks again, once the owner gives the laptop session the go-ahead; the agent host's chart installed on the lab
+  with the laptop session, once the owner gives the go-ahead for it; the site's sides of the other ports, then
+  the rest of item 1.10; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab node.
+  The lab's workarounds (one k3d cluster under efid while MicroK8s is down, one
   Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
@@ -1210,6 +1216,12 @@
   seen once before at de53f9d: the termination's confirmation not the last message of the agent's topic within
   the test's 20 s, with no warning logged; 6.6 to 6.9 s eight side by side here. The test now names what the
   agent's topic holds when it fails, so that the runner's next failure tells why
+- Pipeline, branch item-1.10-netpol, its later commits: 37d009a (runs 48799245600, push, and 48799252529, pull
+  request #56), f99f45e (48800601222 and 48800611701), 41137a9 (48801327851 and 48801336847) and e9f66aa
+  (48802148020 and 48802163228), all success; the AI/ML domain's network policy rendered by Helm at 37d009a
+- 2026-12-13, branch item-0.7-checks-stops (pull request #31), commit 72be3ab: services/faultproxy/Dockerfile
+  alone, pip's index as build arguments. make check on that branch -> pre-commit all hooks passed, mypy strict no
+  issues in 188 source files, pytest 1528 passed, cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G Agentic Framework — Implementation Specification, version 4.0, 2026-12-01, a shared doc of the
@@ -1359,7 +1371,7 @@
   (status.realized: the stream, the endpoint or the subscription, Annex A.4) reaches no runtime, which holds no
   access to the cluster. Proposed: the AuthorityService gains WatchBindings, a stream of the capability's realized
   bindings, each with its kind, its endpoint or stream and its peer's identity, versioned like the authority
-  snapshot, so that a binding re-realized reaches the runtime without a new generation -> open
+  snapshot, so that a binding re-realized reaches the runtime without a new generation -> approved as proposed by the owner's word of 2026-12-13 (decision log)
 - 2026-12-11 Which closures count as unverified outcomes for demotion (Section 15.5): the agent host counts the
   events whose reason code is ACT-UNVERIFIED, as the decision of 2026-12-08 has it, and the Actuator closes with
   that code each execution of an action type declared unverifiable, within its grant and the catalog's ceiling.
@@ -1372,12 +1384,13 @@
   SPIRE Workload API, from which the runtime takes its X.509 SVID for its clients and its flow port. The
   runtime needs a client of the Workload API: written from SPIRE's published definition of the API (one proto
   file of the SPIFFE project, Apache-2.0, to download), or the py-spiffe library (Apache-2.0) as a dependency.
-  The image's entrypoint waits for it (docs/design/runtime-process.md) -> open
+  The image's entrypoint waits for it (docs/design/runtime-process.md) -> the client written from SPIFFE's
+  workload.proto, by the owner's word of 2026-12-13 (decision log)
 - 2026-12-11 The site's settings of a Monitoring System's source adapters and an Actuator's controller binding
   (the endpoints, the label of a monitoring component's KPIs): the runtime configuration names each adapter by
   its reference alone. Proposed: the agent host writes them into the runtime configuration from its site
   configuration, as it writes the state store's and the fabric's addresses, the credentials staying in OpenBao
-  -> open
+  -> approved as proposed by the owner's word of 2026-12-13 (decision log)
 - 2026-12-11 Evaluation's open points (docs/design/evaluation.md): (1) where the promotion criteria are
   declared; proposed: the grant, a claim promotion beside demotion, its window and criteria (each objective met,
   no conformance fault, the share of unverified outcomes and the unresolved-conflict rate within bounds, a
@@ -1387,7 +1400,7 @@
   assembles it and the registry's relay publishes it on the agent's topic, its schema the five items of [FW]
   9.5. (4) The assurance state of [FW] 9.5 from the five items; proposed: failed, unsafe, restricted, degraded,
   observe and healthy by the rules of the note. (5) The KPI's samples; proposed: the observations of its
-  metric on the domain's observation stream, for the objects of the agent's scope -> open
+  metric on the domain's observation stream, for the objects of the agent's scope -> approved as proposed by the owner's word of 2026-12-13 (decision log)
 - 2026-12-11 The reference agent's feature set on the lab: its Analytics Engine pins the feature set link-fade-v3,
   version 3, whose features (rain-rate-mm-h, rsl-dbm-mean-10s) its model's validity conditions read, and the gate's
   model check asks the feature gateway which version is served. The minimal AI/ML domain of 2026-12-10 holds no
@@ -1396,7 +1409,8 @@
   the runtime's feature gateway speaking its feature server's HTTP interface; (b) a stand-in feature service in
   the minimal AI/ML domain on that interface, the mean received level from the domain's observation stream and the
   rain rate from a scenario, until Feast; (c) the reference descriptor without a feature set, its validity read
-  from the observations alone. Proposed: (b), then (a) where the lab's resources allow (register A-43) -> open
+  from the observations alone. Proposed: (b), then (a) where the lab's resources allow (register A-43) -> (b),
+  approved as proposed by the owner's word of 2026-12-13 (decision log)
 - 2026-12-11 The reference agent's sources on the lab: its Monitoring System declares the monitoring component
   (sdn-monitoring), TeraFlowSDN's device state (sdn-device-state) and the radio counters (radio-counters), and the
   process starts a Monitoring System only with an adapter for each source it declares; the platform has the
@@ -1407,7 +1421,7 @@
   the radio counters; (b) the reference agent reads modulation-order and the errored seconds from the monitoring
   component, its contract following, and the link state from the device state, whose adapter the owner's word of
   2026-11-26 allows; (c) the lab runs a variant of the reference descriptor with the monitoring component alone,
-  its actions' precondition on the link state dropped there. Proposed: (b) -> open
+  its actions' precondition on the link state dropped there. Proposed: (b) -> approved as proposed by the owner's word of 2026-12-13 (decision log)
 
 - 2026-12-10 The minimal AI/ML domain of the proof of concept, proposed in chat on the owner's word of 2026-12-10:
   its components as [ARCH] 4.2.3.6 lays them out; Kubeflow with Pipelines, KServe, the Model Registry and their
@@ -2823,6 +2837,39 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   and what the site's values name by egress rules: the bus and the registry of the descriptors; nothing else.
   The values name the peers (networkPolicy, required: clients, probes, and the rules for the bus and the
   registry) (source: implementation) [carries out: the default deny of Section 22, for the process's pod]
+- 2026-12-13 Python's packages through a site's own index: each Dockerfile of the platform's images declares
+  PIP_INDEX_URL and PIP_TRUSTED_HOST before each pip install of its locks, so that a site whose server reaches
+  the packages through an index of its own builds with --build-arg; without them pip takes PyPI. On pull request
+  #31's branch for the fault proxy alone (72be3ab, so that its image carries the code of 756644d), and on the
+  stack for the three images (source: the laptop session's request to-cloud/0023) [carries out: the owner's word
+  of 2026-12-13]
+- 2026-12-13 The runtime takes its identity from the node's SPIRE Workload API (SPIFFE_ENDPOINT_SOCKET, Annex B)
+  through a client written from SPIFFE's workload.proto (Apache-2.0), kept with its licence among the
+  repository's protos: its X.509 SVID and the trust bundles for its clients and its flow port, followed as they
+  rotate (source: owner)
+- 2026-12-13 The site's settings of the Monitoring Systems' source adapters and the Actuators' controller
+  bindings (endpoints, labels) reach each runtime configuration from the agent host's site configuration, as the
+  state store's and the fabric's addresses do; the credentials stay in OpenBao (source: owner)
+- 2026-12-13 The AuthorityService gains WatchBindings: a stream of the capability's realized bindings, each with
+  its kind, its endpoint or stream and its peer's identity, versioned like the authority snapshot, so that a
+  binding realized again reaches the runtime without a new generation (source: owner) [carries out: sequence
+  19.2, step 6; Annex A.4's Binding]
+- 2026-12-13 Evaluation's open points take the proposals of docs/design/evaluation.md: the promotion criteria in
+  the grant beside demotion; the agent hosts' events and the fabric's verdicts read from the domain's stream
+  layer, a topic of runtime events and one of verdicts; the AssuranceReport assembled by evaluation and published
+  by the registry's relay on the agent's topic, its schema the five items of [FW] 9.5; the assurance state from
+  the five items by the note's rules; a KPI's samples from the observations of its metrics on the domain's
+  observation stream, for the objects of the agent's scope (source: owner) [carries out: Sections 16.4 and 23.4;
+  [FW] 9.4 and 9.5]
+- 2026-12-13 The reference agent on the lab: a stand-in feature service of the minimal AI/ML domain on Feast's
+  HTTP interface serves link-fade-v3, the runtime's feature gateway speaking that interface, until Feast where
+  the lab's resources allow; the reference agent reads modulation-order and the errored seconds from the
+  monitoring component, its contract following, and the link state from TeraFlowSDN's device state through a
+  new adapter (source: owner) [carries out: the owner's word of 2026-11-26 that polling of device state may be
+  added]
+- 2026-12-13 Two dependencies: asyncpg (Apache-2.0) for the registry's PostgreSQL store, which keeps admission's
+  records too, and opentelemetry-exporter-otlp-proto-grpc (Apache-2.0) for the export of the services' metrics
+  and traces (source: owner)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
