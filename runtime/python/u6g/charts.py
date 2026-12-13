@@ -140,7 +140,8 @@ POLICY_DEFINITIONS = {"ChartSelector": SELECTOR, "ChartPeer": PEER, "ChartEgress
 
 def inline(path: Path, node: Any, definitions: dict[str, Any], origins: dict[str, Path]) -> Any:
     """node of the schema file at path, in draft 7: each reference to an entry of $defs, of that file or of
-    another, refers to the entry of definitions, which gains the entries referred to."""
+    another, refers to the entry of definitions, which gains the entries referred to, and dependentRequired
+    takes draft 7's form, dependencies."""
     if isinstance(node, list):
         return [inline(path, item, definitions, origins) for item in node]
     if not isinstance(node, dict):
@@ -149,6 +150,9 @@ def inline(path: Path, node: Any, definitions: dict[str, Any], origins: dict[str
     for key, value in node.items():
         if key == "$defs":
             continue  # each entry comes in once referred to
+        if key == "dependentRequired":
+            found["dependencies"] = inline(path, value, definitions, origins)  # draft 7's form of it
+            continue
         if key != "$ref":
             found[key] = inline(path, value, definitions, origins)
             continue

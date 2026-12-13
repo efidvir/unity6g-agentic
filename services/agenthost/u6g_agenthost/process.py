@@ -179,6 +179,8 @@ def load(path: Path) -> AgentHostConfig:
             duration_seconds(value)
         except ValueError as err:
             problems.append(f"{name}: {err}")
+    if config.site.feature_store is not None and config.site.feature_store_reach is None:
+        problems.append("site.featureStoreReach: the site names its feature store, and not how pods reach it")
     if problems:
         raise ConfigRefused(problems)
     return config
@@ -205,6 +207,7 @@ def site_of(config: AgentHostConfig) -> Site:
             if found.feature_store is not None
             else None
         ),
+        feature_store_reach=[dict(rule) for rule in found.feature_store_reach or []],
     )
 
 

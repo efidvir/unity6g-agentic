@@ -82,7 +82,7 @@ def test_the_values_schema_is_draft_7_with_patterns_go_reads() -> None:
     jsonschema.Draft7Validator.check_schema(found)
     assert found["$schema"] == "http://json-schema.org/draft-07/schema#"
     text = json.dumps(found)
-    assert "$defs" not in text and "../" not in text
+    assert "$defs" not in text and "../" not in text and "dependentRequired" not in text
     for ref in re.findall(r'"\$ref": "#/definitions/([^"]+)"', text):
         assert ref in found["definitions"], ref
     patterns: list[str] = []
@@ -140,6 +140,9 @@ def test_values_that_leave_out_what_a_site_names_are_refused() -> None:
     assert "resources/limits: 'memory' is a required property" in found
     for image in ("u6g.local/agenthost:71539a4", "registry:5000/u6g/agenthost@sha256:" + "a" * 64):
         assert problems({**example(), "image": image}) == [], image
+    values = example()
+    del values["config"]["site"]["featureStoreReach"]
+    assert problems(values) == ["config/site: 'featureStoreReach' is a dependency of 'featureStore'"]
 
 
 def test_the_network_policys_values_name_each_peer_and_rule_whole() -> None:

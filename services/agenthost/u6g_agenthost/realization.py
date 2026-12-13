@@ -633,6 +633,10 @@ def _steps(
                     reach.setdefault(pod, []).extend(rules)
 
             await procedure.open("service", name, {"service": dict(service)}, act)
+        analytics = configs.get("ae", {}).get("analytics") or {}
+        pod = layout.pods.get("ae")
+        if "featureStore" in analytics and pod is not None:
+            reach.setdefault(pod, []).extend(dict(rule) for rule in site.feature_store_reach)
 
     async def deploy() -> None:
         for pod in pods:

@@ -128,6 +128,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "sources": dict(SITE.sources),
             "adapters": {ref: dict(settings) for ref, settings in SITE.adapters.items()},
             "featureStore": dict(SITE.feature_store or {}),
+            "featureStoreReach": [dict(rule) for rule in SITE.feature_store_reach],
             "runtimePort": SITE.runtime_port,
             "keySets": SITE.key_sets,
             "tiers": ["edge", "regional", "central"],
@@ -249,6 +250,15 @@ def test_a_configuration_is_refused_with_every_problem(tmp_path: Path) -> None:
     with pytest.raises(ConfigRefused) as refused:
         load(written(tmp_path, config))
     assert [p.split(":")[0] for p in refused.value.problems] == ["site.lease", "timeouts.settle"]
+    config = config_of(tmp_path)
+    del config["site"]["featureStoreReach"]  # a feature store its readers cannot reach
+    with pytest.raises(ConfigRefused) as refused:
+        load(written(tmp_path, config))
+    assert refused.value.problems == [
+        "site.featureStoreReach: the site names its feature store, and not how pods reach it"
+    ]
+    del config["site"]["featureStore"]  # a site without a feature store names no reach of it
+    assert load(written(tmp_path, config)).site.feature_store_reach is None
 
 
 def test_a_refused_configuration_ends_the_agent_host_with_its_problems(tmp_path: Path) -> None:
