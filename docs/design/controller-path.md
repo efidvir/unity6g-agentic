@@ -18,7 +18,10 @@ against a stand-in of the interface are here, and the check on the lab is `deplo
 
 The northbound interface of the fork is upstream TeraFlowSDN v7.0.0's. The adapter uses its tfs-api, which asks
 for no credentials; the generation's credentials, where the runtime gives any, travel as HTTP basic
-authentication (a username and a password) or as a bearer token.
+authentication (a username and a password) or as a bearer token. The endpoint, the timeout of each request and
+the version's path are the site's settings of the binding (`TfsAdapter.SETTINGS`), which the agent host writes
+into the Actuator's runtime configuration from its site configuration and the runtime gives the adapter with the
+generation's credentials (`u6g.runtime.adapters`; decision of 2026-12-13).
 
 | Call | Requests |
 | --- | --- |

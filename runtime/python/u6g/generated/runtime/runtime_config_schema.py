@@ -172,35 +172,6 @@ class LiveObservation(BaseModel):
     """
 
 
-class SourceSetting(BaseModel):
-    """
-    A declared source: its name in records and logic, its catalog kind, the adapter of the kind and the acquisition pattern ([FW] 4.3.1).
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    name: defs_schema.Name
-    kind: defs_schema.KindPathRef
-    adapter: Annotated[
-        str,
-        Field(
-            pattern='^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$'
-        ),
-    ]
-    """
-    The source adapter of the kind, as its catalog entry names it: module:attribute.
-    """
-    pattern: Literal[
-        'periodicStream', 'poll', 'onChange', 'event', 'file', 'activeProbe'
-    ]
-    interval: defs_schema.Duration | None = None
-    """
-    The period of each object's records, for the patterns whose windows have an expected count: periodicStream, poll and activeProbe.
-    """
-
-
 class MetricSetting(BaseModel):
     """
     A metric of the flow, from its catalog entry and the descriptor's windows.
@@ -467,27 +438,37 @@ class StabilityControl(BaseModel):
     rate_per_target: Annotated[Rate | None, Field(alias='ratePerTarget')] = None
 
 
-class Monitoring(BaseModel):
+class SourceSetting(BaseModel):
     """
-    The settings of a Monitoring System (specification Section 9), resolved by the agent host from the descriptor's monitoring function, observation scope and failure policy and from the catalog's source kinds and metrics.
+    A declared source: its name in records and logic, its catalog kind, the adapter of the kind and the acquisition pattern ([FW] 4.3.1).
     """
 
     model_config = ConfigDict(
         extra='forbid',
         populate_by_name=True,
     )
-    contract: defs_schema.KindPathRef
+    name: defs_schema.Name
+    kind: defs_schema.KindPathRef
+    adapter: Annotated[
+        str,
+        Field(
+            pattern='^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$'
+        ),
+    ]
     """
-    The observation contract of the flow.
+    The source adapter of the kind, as its catalog entry names it: module:attribute.
     """
-    sources: Annotated[list[SourceSetting], Field(min_length=1)]
-    metrics: Annotated[list[MetricSetting], Field(min_length=1)]
+    pattern: Literal[
+        'periodicStream', 'poll', 'onChange', 'event', 'file', 'activeProbe'
+    ]
+    interval: defs_schema.Duration | None = None
     """
-    The metrics the flow carries, derivations included, each with what the runtime needs to window it.
+    The period of each object's records, for the patterns whose windows have an expected count: periodicStream, poll and activeProbe.
     """
-    scope: ObservationScopeView
-    policy: MonitoringPolicy
-    live_observation: Annotated[LiveObservation, Field(alias='liveObservation')]
+    settings: defs_schema.AdapterSettings
+    """
+    The site's settings of the adapter, as the agent host's site configuration gives them for the source kind.
+    """
 
 
 class ActionSetting(BaseModel):
@@ -520,6 +501,29 @@ class DecisionPolicy(BaseModel):
         Literal['defer', 'safeIntent', 'abandon'], Field(alias='unresolvedConflict')
     ]
     safe_intent: Annotated[SafeIntentSetting | None, Field(alias='safeIntent')] = None
+
+
+class Monitoring(BaseModel):
+    """
+    The settings of a Monitoring System (specification Section 9), resolved by the agent host from the descriptor's monitoring function, observation scope and failure policy and from the catalog's source kinds and metrics.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    contract: defs_schema.KindPathRef
+    """
+    The observation contract of the flow.
+    """
+    sources: Annotated[list[SourceSetting], Field(min_length=1)]
+    metrics: Annotated[list[MetricSetting], Field(min_length=1)]
+    """
+    The metrics the flow carries, derivations included, each with what the runtime needs to window it.
+    """
+    scope: ObservationScopeView
+    policy: MonitoringPolicy
+    live_observation: Annotated[LiveObservation, Field(alias='liveObservation')]
 
 
 class ModelPin(BaseModel):
@@ -697,6 +701,10 @@ class Actuation(BaseModel):
     ]
     """
     The southbound adapter of the binding, as its catalog entry names it: module:attribute.
+    """
+    settings: defs_schema.AdapterSettings
+    """
+    The site's settings of the adapter, as the agent host's site configuration gives them for the controller binding.
     """
     versions: Annotated[
         str,

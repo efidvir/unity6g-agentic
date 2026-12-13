@@ -77,7 +77,7 @@ RESOURCES = {
 STREAM_KINDS = frozenset({"KafkaTopic", "KafkaUser"})
 """The kinds the agent host creates in the stream layer's namespace; it creates the others in the agents'."""
 
-WATCHED = ("AgentInstance", "AuthorityCopy", "Hold")
+WATCHED = ("AgentInstance", "AuthorityCopy", "Binding", "Hold")
 """The kinds the operator watches (u6g_agenthost.operator)."""
 
 VERBS = ("get", "list", "create", "patch", "update", "delete")

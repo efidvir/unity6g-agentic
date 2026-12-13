@@ -254,6 +254,10 @@ BINDING = (
             "realized": obj(
                 {"stream": string(r"^u6g\.flow\."), "endpoint": string(), "subscription": string()}
             ),
+            "version": {
+                **integer(1),
+                "description": "the realization's version, above every other binding's of the instance",
+            },
             "measured": obj({"latencyP99": duration(), "loss": number(), "at": time()}),
             "error": string(description="the diagnosis, kept while the entry cannot be closed"),
         }

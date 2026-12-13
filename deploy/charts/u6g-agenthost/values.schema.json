@@ -424,6 +424,38 @@
         }
       }
     },
+    "AdapterSetting": {
+      "description": "The value of one setting: a number, a string, a truth value, or a list of numbers or strings.",
+      "anyOf": [
+        {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        }
+      ]
+    },
+    "AdapterSettings": {
+      "description": "The site's settings of an adapter, by the keyword parameter of its factory each one sets: its endpoints, its labels and the like. The credentials stay in OpenBao.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z_][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/definitions/AdapterSetting"
+      }
+    },
     "AgentHostAchievable": {
       "type": "object",
       "additionalProperties": false,
@@ -928,6 +960,7 @@
         "telemetry",
         "sampling",
         "sources",
+        "adapters",
         "runtimePort",
         "keySets",
         "tiers",
@@ -982,6 +1015,13 @@
           "additionalProperties": {
             "type": "string",
             "minLength": 1
+          }
+        },
+        "adapters": {
+          "description": "The site's settings of the adapter of each source kind and controller binding the domain reaches, by the catalog reference of the kind or the binding, which the agent host writes into each runtime configuration that names the kind or the binding.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/AdapterSettings"
           }
         },
         "runtimePort": {

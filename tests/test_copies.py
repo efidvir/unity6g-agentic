@@ -28,7 +28,7 @@ import grpc.aio
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
-from test_agenthost import NAME
+from test_agenthost import NAME, SITE
 from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
 from u6g import jws
 from u6g.authority.client import AuthorityClient
@@ -45,6 +45,7 @@ from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
 from u6g_agenthost.memory import Injected, MemoryCluster
 from u6g_agenthost.realization import realize, terminate
+from u6g_agenthost.realized import Realized
 from u6g_agenthost.service import AuthorityServicer, Events
 
 INSTANCE = str(NAME)
@@ -321,8 +322,9 @@ async def serve(
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
     holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
+    realized = Realized(copies.cluster, copies.namespace, SITE.trust_domain)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, events, demotion, holds), server
+        AuthorityServicer(copies, events, demotion, holds, realized), server
     )
     if approvals is not None:
         authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)

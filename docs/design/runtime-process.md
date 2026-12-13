@@ -25,16 +25,18 @@ does not hold its schema, or one whose instance, capability or generation is ano
 
 1. The reporter of events (`u6g.runtime.events`), so that whatever follows can report.
 2. The authority client on the configuration's `authority.address`, its `AUTHORITY_UNKNOWN` going through the
-   reporter.
+   reporter, and the watch of the capability's realized bindings on the same address (below).
 3. The logic client on the logic's socket.
 4. The capability's runtime and its pipeline, from the configuration and the systems the site gives (below),
    the fault log handing each fault to the reporter and the runtime's situations going to it too.
 5. The flow port on `U6G_PORT`: the FlowService with `GateCheck`, and `VerifyRead` for a Monitoring System.
-6. The bindings: each input message delivered to the pipeline, each output published on its binding.
+6. The bindings: each input message delivered to the pipeline, each output published on its binding, the
+   binding layer following each set of the bindings the agent host realized for the capability.
 
 The process is ready once its copy is known, its state store answers (a Decision Engine's and an Actuator's)
 and its fabric serves (a Decision Engine's), the logic answered `Describe` with the build the descriptor pins,
-and its bindings are open; each change of readiness goes to the agent host as `READINESS_CHANGED`. A process
+and its bindings are open, the binding layer following a set that holds every binding its configuration names;
+each change of readiness goes to the agent host as `READINESS_CHANGED`. A process
 that lost its copy's stream, its state store or its fabric binding reports it with `DEM-FAIL-CLOSED`: its
 decisions stop in the runtime (mediation and the store's checks fail closed), and its copy stays as it is. The
 fabric's loss goes as a `BINDING_FAULT` too, once each time it stops serving. On SIGTERM it stops taking
@@ -46,20 +48,19 @@ it holds, and closes everything in the reverse order.
 
 | Capability | From the configuration | From the site |
 | --- | --- | --- |
-| Monitoring System | its metrics, its sources with their kinds, patterns and adapters' references, its live observation | each source's endpoints, and its read-only credentials from OpenBao |
+| Monitoring System | its metrics, its sources with their kinds, patterns, adapters' references and the site's settings of each adapter, its live observation | its sources' read-only credentials from OpenBao |
 | Analytics Engine | its analytics settings | the model and feature gateways (the AI/ML domain's serving and feature store) |
 | Decision Engine | the state store, the fabric's address, its gates, stability controls and decision settings | the state store's credentials; the current state of the targets; the approval service |
-| Actuator | its actuation settings, its adapter's reference, the issuers' key sets, the read-back address | the controller's endpoint and credentials; the domain's outcome stream |
+| Actuator | its actuation settings, its adapter's reference and the site's settings of it, the issuers' key sets, the read-back address | the controller's credentials; the domain's outcome stream |
 
 ## Open points
 
-1. The bindings: the AuthorityService's WatchBindings, a stream of the capability's realized bindings
-   (decision of 2026-12-13), follows.
-2. The site's settings of each source adapter and controller binding (endpoints, the label of a monitoring
-   component's KPIs): the agent host writes them into the runtime configuration from its site configuration,
-   as it writes the state store's and the fabric's addresses (decision of 2026-12-13); follows.
-3. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-4. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
+1. The binding layer's transports: a local binding's socket, a direct binding's streams and calls of the
+   FlowService (observations, insights and feedback as server streams, intents as unary calls) and their probe,
+   and the stream layer's client of a binding over the Data Continuum, whose stream layer's address reaches the
+   runtime with them.
+2. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
+3. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
    `VerifyRead`.
 
 ## The identity
@@ -84,6 +85,54 @@ it (`proto/u6g/vendor/spiffe`, Apache-2.0; decision of 2026-12-13).
   certificate against the name it dials, as gRPC does: a capability's SPIRE entry names the DNS names its
   peers dial, the agent host's Service among them.
 
+## The bindings
+
+The binding manager realizes each declared flow and keeps what the binding's kind realized in its Binding
+resource (`u6g_agenthost.bindings`, Annex A.4). A runtime watches its capability's on the AuthorityService's
+`WatchBindings` (decision of 2026-12-13; `u6g_agenthost.realized`):
+
+- The set holds every Binding of the instance's generation whose producer or consumer is the capability, from
+  the moment its realization is written, before the probe, so that the runtimes open it for the probe to
+  arrive. Each comes with its name as the configuration gives it, its flow, its kind, its endpoint
+  (`unix://<socket>` of a local binding, the serving runtime's Service of a direct one) or its stream (one over
+  the Data Continuum), and the workload identity of the capability at its other end.
+- Each realization of a binding takes a version above every other binding's of the instance, whatever their
+  generation (`status.version`); a set's version is the highest of its bindings'. It increases with every
+  binding realized, the first time or again, and holds across the agent host's restarts, the resources being
+  the cluster's.
+- A watch sends the current set, then each later version once, until the agent host holds the generation no
+  more; the operator wakes the watchers at every change of a Binding. A watch without its instance, one of the
+  four capabilities or its generation is refused with `INVALID_ARGUMENT` and `ING-SCHEMA`; one of a generation
+  the agent host does not hold with `FAILED_PRECONDITION` and `GEN-STALE`.
+- The runtime (`u6g.authority.bindings.BindingsClient`) takes each set of its instance, generation and
+  capability that differs from the one it holds, whatever its version, so that a set shrunk at termination
+  reaches it too, and keeps the last one while the stream is lost, watching again after a delay that doubles
+  up to the ceiling. The process hands each set to its binding layer (`BindingLayer.follow`), which opens each
+  binding the set holds that it does not, opens again each whose realization changed and closes each the set
+  left; a binding the configuration names that the set the layer follows lacks keeps the process from being
+  ready.
+
+## The adapters' settings
+
+The catalog names the adapter of each source kind and controller binding (`module:attribute`, its factory). The
+site's settings of each adapter, its endpoints and the label of a monitoring component's KPIs among them, reach
+the runtime configuration from the agent host's site configuration (`site.adapters`, by the kind's or the
+binding's reference), as the state store's and the fabric's addresses do (decision of 2026-12-13): each
+source's `settings`, and the actuation's. The credentials stay in OpenBao.
+
+`u6g.runtime.adapters` makes the adapters from them: `sources(config)` a Monitoring System's source adapters,
+by the names of its sources, and `controller(config, credentials)` an Actuator's adapter of its controller
+binding, the generation's credentials given as the factory's parameter `credentials`. A factory names in
+`SETTINGS` the parameters a site may set; each setting names its parameter, and a whole number comes as one.
+Every problem is refused at once, before any adapter is made: a factory that cannot be loaded or names no
+settings, a setting no site may set (the credentials among them), and a parameter the factory needs that the
+settings lack. A factory's own refusal of a value refuses too, the adapters made before it closed.
+
+| Adapter | Its settings |
+| --- | --- |
+| `u6g_adapters_sources.tfs:MonitoringComponent` | `nbi`, `monitoring`, `questdb` and `label`; `sample_types`, `window_s`, `poll_s`, `overlap_s`, `timeout_s` and `table` where the site sets them |
+| `u6g_adapters_southbound.tfs:TfsAdapter` | `endpoint`; `timeout_s` and `version_path` where the site sets them |
+
 ## What is built
 
 `u6g.process` reads the environment and the configuration with every problem, and starts any of the four
@@ -95,8 +144,9 @@ System opens its sources as it starts, serves `VerifyRead` beside `GateCheck`, a
 Actuator reads back through the Monitoring System its configuration names, resumes the transactions its state
 store holds, and stops its engine as it stops. A Decision Engine follows the decisions of the agent host's
 approval service from its start (`WatchDecisions`), watching again once a watch ends, and after a failed one
-after a delay that doubles up to the ceiling of the process's retries. The image's entrypoint follows with the
-identity (above) and the site's settings of the adapters (the open point 2).
+after a delay that doubles up to the ceiling of the process's retries. Each process watches its realized
+bindings from its start, its binding layer following each set. The image's entrypoint follows, with the
+identity, the adapters made from the settings and the bindings watched (above).
 
 The tests (`tests/test_runtime_process.py`) run the processes against the agent host's AuthorityService: an
 Analytics Engine's lifecycle and readiness, a copy not held or lost beyond its lease, a logic of another build,
@@ -105,4 +155,9 @@ approver approves it at the agent host, its watch of the decisions starting agai
 process with an Actuator's, the Actuator verifying its execution through the other's flow port, and an
 Analytics Engine's process holding mutual TLS with the agent host through its SVID, a runtime of another trust
 domain refused. `tests/test_identity.py` tests the identity: the endpoint's forms, the answers read and refused,
-the SVID followed and its stream again, and mutual TLS with rotation on both sides.
+the SVID followed and its stream again, and mutual TLS with rotation on both sides. `tests/test_bindings_watch.py`
+tests the realized bindings: their versions, each capability's set, a binding realized again within the
+generation, each version sent once, the sets a runtime takes, the watches refused, a property test naming
+[FW] 8.1.2 over generated realizations and losses of the stream, and a process ready once the agent host
+realized its bindings. `tests/test_runtime_adapters.py` tests the adapters made from the settings and every
+refusal.

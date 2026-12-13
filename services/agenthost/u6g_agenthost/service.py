@@ -12,7 +12,12 @@ four, a kind or the time it occurred is refused with INVALID_ARGUMENT and ING-SC
 missing.
 
 A watch or an event of an instance the agent host does not hold, or of another generation, is refused with
-FAILED_PRECONDITION and the reason code PRE-AUTHORITY-UNKNOWN, and the runtime's copy stays unknown."""
+FAILED_PRECONDITION and the reason code PRE-AUTHORITY-UNKNOWN, and the runtime's copy stays unknown.
+
+Each runtime also watches its capability's realized bindings on WatchBindings, the current set first and then
+every change (u6g_agenthost.realized; decision of 2026-12-13). A watch without its instance, a capability of
+the four or its generation is refused with INVALID_ARGUMENT and ING-SCHEMA, naming every problem; one of a
+generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE."""
 
 from collections import Counter, deque
 from collections.abc import AsyncIterator
@@ -23,11 +28,13 @@ import grpc
 import grpc.aio
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.errors import ServiceError, abort
+from u6g.names import InstanceName
 
 from u6g_agenthost.configuration import CAPABILITIES
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
+from u6g_agenthost.realized import BindingsRefused, Realized
 
 DOMAIN = "agenthost.unity6g.io"
 """The domain of the agent host's refusals, as ErrorInfo names it."""
@@ -77,14 +84,32 @@ def form_problems(event: authority_pb2.RuntimeEvent) -> list[str]:
     return problems
 
 
-class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
-    """WatchAuthority and ReportEvent over the agent host's enforced copies."""
+def watch_problems(request: authority_pb2.WatchBindingsRequest) -> list[str]:
+    """What a watch of the bindings lacks of its form; none where it holds."""
+    problems = []
+    try:
+        InstanceName.parse(request.instance)
+    except ValueError as err:
+        problems.append(f"the instance {request.instance!r} is no instance: {err}")
+    if request.capability not in CAPABILITIES:
+        problems.append(f"the capability {request.capability!r} is none of {', '.join(CAPABILITIES)}")
+    if request.generation < 1:
+        problems.append("the watch names no generation")
+    return problems
 
-    def __init__(self, copies: Copies, events: Events, demotion: DemotionEngine, holds: Holds) -> None:
+
+class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
+    """WatchAuthority and ReportEvent over the agent host's enforced copies, and WatchBindings over the
+    bindings it realized."""
+
+    def __init__(
+        self, copies: Copies, events: Events, demotion: DemotionEngine, holds: Holds, realized: Realized
+    ) -> None:
         self.copies = copies
         self.events = events
         self.demotion = demotion
         self.holds = holds
+        self.realized = realized
 
     async def WatchAuthority(
         self, request: authority_pb2.WatchRequest, context: "grpc.aio.ServicerContext[Any, Any]"
@@ -115,6 +140,23 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
         await self.holds.event(request)
         lowered = await self.demotion.event(request)
         return authority_pb2.Ack(version=copy["spec"]["version"] if lowered is None else lowered)
+
+    async def WatchBindings(
+        self, request: authority_pb2.WatchBindingsRequest, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> AsyncIterator[authority_pb2.RealizedBindings]:
+        problems = watch_problems(request)
+        if problems:
+            refusal = ServiceError(grpc.StatusCode.INVALID_ARGUMENT, "ING-SCHEMA", "; ".join(problems))
+            await abort(context, refusal, DOMAIN)
+            return
+        try:
+            await self.realized.held(request.instance, request.generation)
+        except BindingsRefused as err:
+            refusal = ServiceError(grpc.StatusCode.FAILED_PRECONDITION, "GEN-STALE", err.reason)
+            await abort(context, refusal, DOMAIN)
+            return
+        async for found in self.realized.watch(request.instance, request.generation, request.capability):
+            yield found
 
 
 async def _refuse(context: "grpc.aio.ServicerContext[Any, Any]", err: CopyRefused) -> None:

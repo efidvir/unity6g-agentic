@@ -45,6 +45,11 @@ class AuthorityServiceStub:
                 request_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RuntimeEvent.SerializeToString,
                 response_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.Ack.FromString,
                 _registered_method=True)
+        self.WatchBindings = channel.unary_stream(
+                '/u6g.authority.v1.AuthorityService/WatchBindings',
+                request_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.SerializeToString,
+                response_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.FromString,
+                _registered_method=True)
 
 
 class AuthorityServiceServicer:
@@ -67,6 +72,16 @@ class AuthorityServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def WatchBindings(self, request, context):
+        """The capability's realized bindings, the current set first and then every change, so that a binding
+        realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
+        its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
+        ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AuthorityServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -79,6 +94,11 @@ def add_AuthorityServiceServicer_to_server(servicer, server):
                     servicer.ReportEvent,
                     request_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RuntimeEvent.FromString,
                     response_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.Ack.SerializeToString,
+            ),
+            'WatchBindings': grpc.unary_stream_rpc_method_handler(
+                    servicer.WatchBindings,
+                    request_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.FromString,
+                    response_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -136,6 +156,33 @@ class AuthorityService:
             '/u6g.authority.v1.AuthorityService/ReportEvent',
             u6g_dot_authority_dot_v1_dot_authority__pb2.RuntimeEvent.SerializeToString,
             u6g_dot_authority_dot_v1_dot_authority__pb2.Ack.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def WatchBindings(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/u6g.authority.v1.AuthorityService/WatchBindings',
+            u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.SerializeToString,
+            u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.FromString,
             options,
             channel_credentials,
             insecure,

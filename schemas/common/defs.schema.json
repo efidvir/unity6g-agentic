@@ -325,6 +325,38 @@
           "minLength": 1
         }
       }
+    },
+    "AdapterSettings": {
+      "description": "The site's settings of an adapter, by the keyword parameter of its factory each one sets: its endpoints, its labels and the like. The credentials stay in OpenBao.",
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z_][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/AdapterSetting"
+      }
+    },
+    "AdapterSetting": {
+      "description": "The value of one setting: a number, a string, a truth value, or a list of numbers or strings.",
+      "anyOf": [
+        {
+          "type": [
+            "number",
+            "string",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "string"
+            ]
+          }
+        }
+      ]
     }
   }
 }

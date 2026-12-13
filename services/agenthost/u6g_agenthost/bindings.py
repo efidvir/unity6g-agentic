@@ -10,6 +10,10 @@ for each declared flow the agent host
 4. probes with an authenticated message that must arrive, validate and meet the latency demand (BND-PROBE);
 5. records the binding in the resolved configuration with its measured status.
 
+What a binding's kind realized goes into its Binding resource before the probe, with a version above every
+other binding's of the instance, and reaches the runtimes at its ends on WatchBindings
+(u6g_agenthost.realized), so that they open it for the probe to arrive.
+
 At termination each binding closes and leaves the record; one that cannot close stays with its error
 (BND-CLOSE) and is closed by a later attempt."""
 
@@ -291,7 +295,7 @@ class Manager:
             "Binding",
             self.site.namespace,
             resource["metadata"]["name"],
-            {"state": "Checking", "realized": realized},
+            {"state": "Checking", "realized": realized, "version": await self.next_version()},
         )
         if not compatible(version, accepts_of(version)):
             raise BindingFailed("BND-SCHEMA", f"{subject}@{version} lies outside {accepts_of(version)}")
@@ -318,6 +322,16 @@ class Manager:
         entry.detail["measured"] = status["measured"]
         entry.state = OPEN
         return entry
+
+    async def next_version(self) -> int:
+        """The version of a binding's realization: above every other binding's of the instance, whatever their
+        generation."""
+        held = [
+            int((found.get("status") or {}).get("version") or 0)
+            for found in await self.cluster.listed("Binding", self.site.namespace)
+            if (found["metadata"].get("labels") or {}).get(objects.INSTANCE) == self.instance.resource_name
+        ]
+        return max(held, default=0) + 1
 
     async def close(self, entry: Entry) -> None:
         """Closes one binding: its Binding resource, what its kind opened, and its part of the access

@@ -13,7 +13,8 @@ Every value comes from one of six places, and from nowhere else:
   deadline of the placement, which must keep [FW] 3.7.3 (each deadline at least its capability's declared
   latency, together within the loop budget);
 - the site: the addresses of the agent host, the fabric endpoint, the state store and the Collector, the trust
-  domain, the agents' namespace and the domain's source of each source kind;
+  domain, the agents' namespace, the domain's source of each source kind, and the settings of the adapter of
+  each source kind and controller binding (decision of 2026-12-13), the credentials staying in OpenBao;
 - the platform's rules: the windows of the activation gate's live observation (LIVE_WINDOWS).
 
 A value that none of them holds is a problem, and the resolution reports every problem at once."""
@@ -94,6 +95,9 @@ class Site:
     sampling: float
     sources: Mapping[str, str]
     """The name of the domain's source of each source kind, by the kind's reference."""
+    adapters: Mapping[str, Mapping[str, Any]]
+    """The settings of the adapter of each source kind and controller binding, by the kind's or the binding's
+    reference: the keyword parameters of its factory a site sets, its endpoints and labels among them."""
     runtime_port: int = 8443
     key_sets: str = "/etc/u6g/fabric"
 
@@ -357,6 +361,7 @@ class _Resolver:
             }
             if "interval" in source:
                 setting["interval"] = source["interval"]
+            setting["settings"] = self.settings(kind, "source kind")
             if not entry.get("adapter"):
                 self.problems.append(f"the source kind {kind} names no adapter")
             sources.append(setting)
@@ -401,6 +406,14 @@ class _Resolver:
             "policy": policy,
             "liveObservation": self.live_observation(),
         }
+
+    def settings(self, ref: str, kind: str) -> dict[str, Any]:
+        """The site's settings of the adapter of a source kind or a controller binding."""
+        found = self.site.adapters.get(ref)
+        if found is None:
+            self.problems.append(f"the site gives no settings of the adapter of the {kind} {ref}")
+            return {}
+        return dict(found)
 
     def live_observation(self) -> dict[str, Any]:
         """The gate's live observation (specification Section 15.4): the highest minimum coverage the agent's
@@ -608,6 +621,7 @@ class _Resolver:
         found: dict[str, Any] = {
             "binding": binding_ref,
             "adapter": binding_entry.get("adapter", ""),
+            "settings": self.settings(binding_ref, "controller binding"),
             "versions": binding.get("accepted", binding_entry.get("versions", "")),
             "audience": self.instance.name.workload_identity(self.site.trust_domain, "act"),
             "issuers": [

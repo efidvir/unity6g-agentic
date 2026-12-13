@@ -279,7 +279,7 @@ async def _serve(host: Host, socket: str) -> grpc.aio.Server:
 
 def test_the_copy_follows_the_stream_through_every_transition(socket: str) -> None:
     async def scenario() -> None:
-        host = Host()
+        host = Host()  # type: ignore[abstract]
         server = await _serve(host, socket)
         events: list[authority_pb2.RuntimeEvent] = []
         client = AuthorityClient(

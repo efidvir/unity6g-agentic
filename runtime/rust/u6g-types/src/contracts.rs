@@ -484,6 +484,8 @@ pub struct Actuation {
     #[serde(rename = "readBack")]
     pub read_back: ReadBackEndpoint,
     pub retry: RetrySetting,
+    ///The site's settings of the adapter, as the agent host's site configuration gives them for the controller binding.
+    pub settings: AdapterSettings,
     ///The behavior after a terminal failure: hold, or roll back from the snapshot where the action type declares a rollback, naming the escalation target.
     pub terminal: ActuationTerminal,
     ///The behavior after a submission without an answer: read back and decide, or hold and escalate (Section 12.3).
@@ -934,6 +936,155 @@ impl ::std::convert::TryFrom<::std::string::String> for ActuationVersions {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ActuationVersions {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The value of one setting: a number, a string, a truth value, or a list of numbers or strings.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AdapterSetting {
+    Variant0(AdapterSettingVariant0),
+    Variant1(::std::vec::Vec<AdapterSettingVariant1Item>),
+}
+impl ::std::convert::From<AdapterSettingVariant0> for AdapterSetting {
+    fn from(value: AdapterSettingVariant0) -> Self {
+        Self::Variant0(value)
+    }
+}
+impl ::std::convert::From<::std::vec::Vec<AdapterSettingVariant1Item>>
+for AdapterSetting {
+    fn from(value: ::std::vec::Vec<AdapterSettingVariant1Item>) -> Self {
+        Self::Variant1(value)
+    }
+}
+///`AdapterSettingVariant0`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AdapterSettingVariant0 {
+    Boolean(bool),
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::fmt::Display for AdapterSettingVariant0 {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match self {
+            Self::Boolean(x) => x.fmt(f),
+            Self::Number(x) => x.fmt(f),
+            Self::String(x) => x.fmt(f),
+        }
+    }
+}
+impl ::std::convert::From<bool> for AdapterSettingVariant0 {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+impl ::std::convert::From<f64> for AdapterSettingVariant0 {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+///`AdapterSettingVariant1Item`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AdapterSettingVariant1Item {
+    Number(f64),
+    String(::std::string::String),
+}
+impl ::std::fmt::Display for AdapterSettingVariant1Item {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match self {
+            Self::Number(x) => x.fmt(f),
+            Self::String(x) => x.fmt(f),
+        }
+    }
+}
+impl ::std::convert::From<f64> for AdapterSettingVariant1Item {
+    fn from(value: f64) -> Self {
+        Self::Number(value)
+    }
+}
+///The site's settings of an adapter, by the keyword parameter of its factory each one sets: its endpoints, its labels and the like. The credentials stay in OpenBao.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct AdapterSettings(
+    pub ::std::collections::HashMap<AdapterSettingsKey, AdapterSetting>,
+);
+impl ::std::ops::Deref for AdapterSettings {
+    type Target = ::std::collections::HashMap<AdapterSettingsKey, AdapterSetting>;
+    fn deref(&self) -> &::std::collections::HashMap<AdapterSettingsKey, AdapterSetting> {
+        &self.0
+    }
+}
+impl ::std::convert::From<AdapterSettings>
+for ::std::collections::HashMap<AdapterSettingsKey, AdapterSetting> {
+    fn from(value: AdapterSettings) -> Self {
+        value.0
+    }
+}
+impl ::std::convert::From<
+    ::std::collections::HashMap<AdapterSettingsKey, AdapterSetting>,
+> for AdapterSettings {
+    fn from(
+        value: ::std::collections::HashMap<AdapterSettingsKey, AdapterSetting>,
+    ) -> Self {
+        Self(value)
+    }
+}
+///`AdapterSettingsKey`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AdapterSettingsKey(::std::string::String);
+impl ::std::ops::Deref for AdapterSettingsKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AdapterSettingsKey> for ::std::string::String {
+    fn from(value: AdapterSettingsKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AdapterSettingsKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AdapterSettingsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z_][a-z0-9_]*$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z_][a-z0-9_]*$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AdapterSettingsKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AdapterSettingsKey {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -3222,6 +3373,8 @@ pub struct AgentHostServices {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHostSite {
+    ///The site's settings of the adapter of each source kind and controller binding the domain reaches, by the catalog reference of the kind or the binding, which the agent host writes into each runtime configuration that names the kind or the binding.
+    pub adapters: ::std::collections::HashMap<::std::string::String, AdapterSettings>,
     ///The address the runtimes reach the AuthorityService at, host:port.
     pub authority: AgentHostSiteAuthority,
     ///The controllers the domain reaches, by the names the descriptors' affinities use.
@@ -17050,6 +17203,8 @@ pub struct SourceSetting {
     pub kind: KindPathRef,
     pub name: Name,
     pub pattern: SourceSettingPattern,
+    ///The site's settings of the adapter, as the agent host's site configuration gives them for the source kind.
+    pub settings: AdapterSettings,
 }
 ///The source adapter of the kind, as its catalog entry names it: module:attribute.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

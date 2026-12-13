@@ -67,6 +67,7 @@ from u6g_agenthost.holds import Holds
 from u6g_agenthost.lifecycle import AnsweredPlacements
 from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
 from u6g_agenthost.process import ConfigRefused, Forward, build, catalog_of, load, materials_of, run, serve
+from u6g_agenthost.realized import Realized
 from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors
 from u6g_agenthost.service import AuthorityServicer, Events
 from u6g_agenthost.tls import ClientContext, ServerCredentials, TlsRefused, client_context
@@ -114,6 +115,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "telemetry": SITE.telemetry,
             "sampling": SITE.sampling,
             "sources": dict(SITE.sources),
+            "adapters": {ref: dict(settings) for ref, settings in SITE.adapters.items()},
             "runtimePort": SITE.runtime_port,
             "keySets": SITE.key_sets,
             "tiers": ["edge", "regional", "central"],
@@ -563,8 +565,9 @@ def test_the_authority_service_requires_the_runtimes_certificate_and_takes_renew
         copies = Copies(cluster, SITE.namespace, KEYS, MemoryReports(), lambda: NOW)
         demotion = DemotionEngine(copies, cluster, SITE.namespace, lambda: NOW)
         holds = Holds(cluster, copies, SITE.namespace, lambda: NOW, asyncio.Lock())
+        realized = Realized(cluster, SITE.namespace, SITE.trust_domain)
         authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-            AuthorityServicer(copies, Events(), demotion, holds), server
+            AuthorityServicer(copies, Events(), demotion, holds, realized), server
         )
         port = server.add_secure_port("127.0.0.1:0", ServerCredentials(tls).credentials())
         await server.start()

@@ -101,7 +101,10 @@ not hold, whose samples may still be flowing.
 **Settings.** The adapter is given the northbound interface's URL, the monitoring component's gRPC address,
 QuestDB's REST URL and a label naming its KPIs, with the sample types it reads (every type of `SAMPLE_TYPES` where
 none are named), the window (one hour), the poll period (one second), the overlap (30 s), the timeout of each
-request (10 s) and the table. The generation's credentials travel to the northbound interface as HTTP basic
+request (10 s) and the table. They are the site's settings of the source (`nbi`, `monitoring`, `questdb`,
+`label`, `sample_types`, `window_s`, `poll_s`, `overlap_s`, `timeout_s`, `table`: `MonitoringComponent.SETTINGS`),
+which the agent host writes into the Monitoring System's runtime configuration from its site configuration and
+the runtime gives the adapter (`u6g.runtime.adapters`; decision of 2026-12-13). The generation's credentials travel to the northbound interface as HTTP basic
 authentication or a bearer token; the lab's interface and QuestDB ask for none.
 
 **What it refuses.** A failure to open raises `BindingFault` `MS-SOURCE-SILENT` with what failed: a link or a

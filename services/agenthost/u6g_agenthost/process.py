@@ -193,6 +193,7 @@ def site_of(config: AgentHostConfig) -> Site:
         telemetry=found.telemetry,
         sampling=found.sampling,
         sources=dict(found.sources),
+        adapters={ref: dict(settings) for ref, settings in found.adapters.items()},
         runtime_port=found.runtime_port,
         key_sets=found.key_sets,
     )
@@ -455,7 +456,7 @@ async def build(
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, cluster, site.namespace, clock)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, Events(), demotion, agent_host.holds), server
+        AuthorityServicer(copies, Events(), demotion, agent_host.holds, agent_host.realized), server
     )
     approvals = Approvals(copies, clock)
     authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)
