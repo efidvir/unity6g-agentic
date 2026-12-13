@@ -166,8 +166,9 @@ realization uses. The diagnosis names the step and the cause, or the binding man
 The capabilities of one deployment group share a pod; every other capability has a pod of its own. A pod holds,
 for each of its capabilities, a runtime container and a logic container (Section 22, Annex B.3):
 
-- the runtime container: the platform's runtime by digest, Python or, in the real-time class, Rust; the
-  variables of Annex B.3; its runtime configuration at `/etc/u6g`, the sockets it shares with its logic at
+- the runtime container: the platform's runtime by digest, Python or, in the real-time class, Rust
+  (`platform.runtimeImages`: `python` always, `rt` where the site has the Rust runtime; a site without it
+  refuses a real-time agent at feasibility and at realization, naming why); the variables of Annex B.3; its runtime configuration at `/etc/u6g`, the sockets it shares with its logic at
   `/run/u6g`, the SPIRE agent's socket, and the service account token in a projected volume, the only place it
   appears;
 - the logic container: the image the descriptor pins; the two sockets and its scratch volume, the only writable
@@ -931,7 +932,7 @@ assignment:
 | affinities | to a source, one of the domain's sources; to a controller, one the domain reaches (`site.controllers`); to another capability, the same tier; any other is refused |
 | bindings | each declared flow on the first kind the descriptor permits that the site achieves at its rate, freshness and delivery, with the latency the site gives for the kind (`systems.links`) |
 | loop latency | the capabilities' declared latencies, the bindings on the loop's path (its observation, insight and intent flows), the runtimes' overhead per cycle (`platform.overhead`), and per action type its mediation (the fabric's verdict latency, `site.mediation`, where the action is mediated; none under an envelope or a policy) and its verification (the catalog's typical latency of the declared method within the transaction, the declared timeout where the catalog gives none, none where deferred); the largest over the action types |
-| class | the declared class and budget where the loop latency lies within the budget; else, where the class policy is `acceptLower`, the class whose range holds the latency with the latency as the budget, `lowered`; else a refusal. A real-time agent's every action type is authorized by an envelope or a policy and verified later |
+| class | the declared class and budget where the loop latency lies within the budget; else, where the class policy is `acceptLower`, the class whose range holds the latency with the latency as the budget, `lowered`; else a refusal. A real-time agent's every action type is authorized by an envelope or a policy and verified later, and it runs on the Rust runtime, which the site offers where `platform.runtimeImages.rt` names its image |
 | fixed placement | the effective class and budget, each pod's tier, and each term scaled by the budget over the loop latency: each capability's deadline at least its declared latency, the mediation deadline, and each flow's latency, the loop's terms filling the budget |
 
 The domain's facts that the resolution of the runtime configurations needs (each source kind's source, the

@@ -121,7 +121,9 @@ async def bench_of(
         reports,
         MemoryDescriptors({REQUEST.descriptor_ref: DESCRIPTOR}),
         AnsweredPlacements(reports.answers) if answered else MemoryPlacements({(str(NAME), 4): PLACEMENT}),
-        Facts(["edge", "regional", "central"], ["tfs"], w.host.links, 0.005, 0.05),
+        Facts(
+            ["edge", "regional", "central"], ["tfs"], w.host.links, 0.005, 0.05, frozenset({"python", "rt"})
+        ),
         GateRunner(w.cluster, SITE.namespace, copies, runtimes, reports, lambda: NOW, 5.0),
     )
     endpoint.append(lifecycle)

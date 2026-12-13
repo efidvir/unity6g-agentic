@@ -19,7 +19,8 @@ domain's facts, and the placement it fixes for the instantiation of the generati
 - The class: the declared class and budget where the loop's latency lies within the declared budget; else,
   where the class policy accepts a lower class, the class whose range holds the latency, with the latency as
   the budget; else the agent is refused. A real-time agent's every action type is authorized by an envelope or
-  a policy and verified later.
+  a policy and verified later, and it runs on the Rust runtime, which the site offers where its configuration
+  names that runtime's image.
 - The fixed placement: each pod's tier, and each term scaled by the effective budget over the loop's latency,
   so that each capability's deadline is at least its declared latency and the loop's terms fill the budget.
   The runtime configuration of each capability is resolved with it, so that a domain fact the realization
@@ -49,6 +50,7 @@ from u6g_agenthost.configuration import (
     realized,
     resolve,
 )
+from u6g_agenthost.objects import runtime_problem
 from u6g_agenthost.ports import Links
 from u6g_agenthost.realization import pods_of
 
@@ -64,13 +66,15 @@ ACCEPT_LOWER = "acceptLower"
 class Facts:
     """The domain's facts the answer needs beside its site's: the tiers the site offers, the controllers the
     domain reaches, what each kind of binding achieves at the site, the runtimes' overhead per cycle and the
-    fabric's verdict latency, both at the 99th percentile, in seconds."""
+    fabric's verdict latency, both at the 99th percentile, in seconds, and the kinds of runtime whose image
+    the site names (python, and rt where it has the Rust runtime)."""
 
     tiers: Sequence[str]
     controllers: Sequence[str]
     links: Links
     overhead: float
     mediation: float
+    runtimes: frozenset[str]
 
 
 def seconds(value: float) -> str:
@@ -241,6 +245,9 @@ def answer(
                 f"the loop latency {loop:g} s exceeds the loop budget {operations['loopBudget']}, and {held} "
                 "keeps the declared class"
             )
+    unrun = runtime_problem(effective_class, facts.runtimes)
+    if unrun is not None:
+        found.problem(unrun)
     if effective_class == "realTime":
         for action in descriptor.get("actionSpace") or []:
             reference = action["actionType"]

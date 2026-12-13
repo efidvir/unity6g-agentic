@@ -65,8 +65,19 @@ from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements, FileRefused
 from u6g_agenthost.holds import Holds
 from u6g_agenthost.lifecycle import AnsweredPlacements
-from u6g_agenthost.memory import Faults, MemoryCluster, MemoryReports
-from u6g_agenthost.process import ConfigRefused, Forward, build, catalog_of, load, materials_of, run, serve
+from u6g_agenthost.memory import Faults, MemoryCluster, MemoryLinks, MemoryReports
+from u6g_agenthost.process import (
+    ConfigRefused,
+    Forward,
+    build,
+    catalog_of,
+    facts_of,
+    load,
+    materials_of,
+    platform_of,
+    run,
+    serve,
+)
 from u6g_agenthost.realized import Realized
 from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors
 from u6g_agenthost.service import AuthorityServicer, Events
@@ -201,6 +212,24 @@ def test_a_configuration_that_holds_is_read_and_validates_against_its_schema(tmp
     assert [e.message for e in schema.iter_errors(yaml.safe_load(path.read_text()))] == []
     placement = yaml.safe_load((tmp_path / "placements" / f"{RESOURCE}-g4.yaml").read_text())
     assert [e.message for e in validator("agenthost/placement.schema.json").iter_errors(placement)] == []
+
+
+def test_a_site_without_the_rust_runtime_offers_its_python_runtime_alone(tmp_path: Path) -> None:
+    """platform.runtimeImages.rt may be left out: the platform then holds the Python runtime's image alone,
+    and the feasibility answers take the Python runtime as the only one the site runs."""
+    config = config_of(tmp_path)
+    images = dict(config["platform"]["runtimeImages"])
+    both = AgentHostConfig.model_validate(config)
+    assert platform_of(both).runtime_images == images
+    assert facts_of(both, MemoryLinks(Faults(), {}, {})).runtimes == {"python", "rt"}
+    del config["platform"]["runtimeImages"]["rt"]
+    schema = validator("agenthost/agenthost-config.schema.json")
+    assert [e.message for e in schema.iter_errors(config)] == []
+    python = AgentHostConfig.model_validate(config)
+    assert platform_of(python).runtime_images == {"python": images["python"]}
+    assert facts_of(python, MemoryLinks(Faults(), {}, {})).runtimes == {"python"}
+    del config["platform"]["runtimeImages"]["python"]
+    assert [e.json_path for e in schema.iter_errors(config)] == ["$.platform.runtimeImages"]
 
 
 def test_a_configuration_is_refused_with_every_problem(tmp_path: Path) -> None:

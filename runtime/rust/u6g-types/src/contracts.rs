@@ -2817,12 +2817,15 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostPlatformLogicSeccomp {
             })
     }
 }
-///The runtime's image of each kind, by digest.
+///The runtime's image of each kind, by digest: python for every latency class but the real-time one, rt for the real-time class. A site without rt answers a feasibility request of a real-time agent infeasible and refuses its realization.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentHostPlatformRuntimeImages {
+    ///The Python runtime's image.
     pub python: AgentHostImage,
-    pub rt: AgentHostImage,
+    ///The Rust runtime's image, where the site offers it.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub rt: ::std::option::Option<AgentHostImage>,
 }
 ///The runtime container's requests and limits.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

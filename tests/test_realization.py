@@ -632,6 +632,27 @@ def test_a_request_that_cannot_be_realized_is_refused_with_every_problem_before_
     assert raised.value.diagnosis[0] == "the descriptor's content hash is not the one it carries"
 
 
+def test_a_real_time_agent_is_refused_where_the_site_names_no_rust_runtime() -> None:
+    """A site whose configuration names no image of the Rust runtime refuses an agent placed in the real-time
+    class before anything is created, naming why; a site with it raises no such problem."""
+    placement = replace(PLACEMENT, latency_class="realTime")
+    problem = (
+        "an agent of the latency class realTime runs on the Rust runtime, and the site names no image of it "
+        "(platform.runtimeImages.rt)"
+    )
+    w = world()
+    python_only = replace(PLATFORM, runtime_images={"python": PLATFORM.runtime_images["python"]})
+    with pytest.raises(RealizationFailed) as raised:
+        asyncio.run(realize(replace(w.host, platform=python_only), replace(REQUEST, placement=placement)))
+    assert problem in raised.value.diagnosis
+    assert w.faults.count == 0 and held(w) == NOTHING
+    w = world()
+    with pytest.raises(RealizationFailed) as raised:  # the declared class refuses it, the runtime is there
+        asyncio.run(realize(w.host, replace(REQUEST, placement=placement)))
+    assert problem not in raised.value.diagnosis and raised.value.diagnosis
+    assert held(w) == NOTHING
+
+
 def test_fw_3_8_a_lowered_class_is_a_warning_of_the_resolved_configuration() -> None:
     """[FW] 3.8: an agent its class policy lets run in a lower class is realized with the lowering recorded as
     a warning in the resolved configuration; one whose policy keeps the declared class is refused, and so is a

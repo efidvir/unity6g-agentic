@@ -206,10 +206,26 @@ def site_of(config: AgentHostConfig) -> Site:
     )
 
 
+def facts_of(config: AgentHostConfig, links: Links) -> Facts:
+    """The domain's facts its feasibility answers take: the site's tiers and controllers, its links, the
+    runtimes' overhead, the fabric's verdict latency, and the kinds of runtime whose image the site names."""
+    return Facts(
+        tiers=list(config.site.tiers),
+        controllers=list(config.site.controllers),
+        links=links,
+        overhead=duration_seconds(config.platform.overhead),
+        mediation=duration_seconds(config.site.mediation),
+        runtimes=frozenset(platform_of(config).runtime_images),
+    )
+
+
 def platform_of(config: AgentHostConfig) -> Platform:
     found = config.platform
+    images = {"python": found.runtime_images.python}
+    if found.runtime_images.rt is not None:
+        images["rt"] = found.runtime_images.rt
     return Platform(
-        runtime_images={"python": found.runtime_images.python, "rt": found.runtime_images.rt},
+        runtime_images=images,
         runtime_resources={"cpu": found.runtime_resources.cpu, "memory": found.runtime_resources.memory},
         spiffe_socket=found.spiffe_socket,
         collector=found.collector,
@@ -446,13 +462,7 @@ async def build(
         retry=duration_seconds(config.operator.retry),
         sweep_interval=duration_seconds(config.operator.sweep_interval),
     )
-    facts = Facts(
-        tiers=list(config.site.tiers),
-        controllers=list(config.site.controllers),
-        links=systems.links,
-        overhead=duration_seconds(config.platform.overhead),
-        mediation=duration_seconds(config.site.mediation),
-    )
+    facts = facts_of(config, systems.links)
     placements = systems.placements or AnsweredPlacements(reports.answers)
     runtimes = FlowRuntimes(service_address(site.namespace, RUNTIME_PORT), config.authority.tls)
     gate = GateRunner(

@@ -8,7 +8,7 @@ capability's Capability, Service and Kafka user after the capability, its runtim
 capability and the generation (de-g4), a Binding and its network policies after the flow."""
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -41,7 +41,8 @@ class Platform:
     chart gives the site (Annex B.3, Section 22)."""
 
     runtime_images: Mapping[str, str]
-    """The runtime's image of each kind, python and rt, by digest: <repository>@sha256:<hex>."""
+    """The runtime's image of each kind the site offers, python always and rt where the site has the Rust
+    runtime, by digest: <repository>@sha256:<hex>."""
     runtime_resources: Mapping[str, str]
     spiffe_socket: str
     collector: str
@@ -168,6 +169,19 @@ def runtime_config(
 def runtime_kind(latency_class: str) -> str:
     """The runtime a capability runs under: the Rust runtime in the real-time class, Python otherwise."""
     return "rt" if latency_class == "realTime" else "python"
+
+
+def runtime_problem(latency_class: str, kinds: Collection[str]) -> str | None:
+    """Why an agent of the latency class cannot run at a site offering the runtimes of these kinds; None where
+    it can."""
+    kind = runtime_kind(latency_class)
+    if kind in kinds:
+        return None
+    runtime = "the Rust runtime" if kind == "rt" else "the Python runtime"
+    return (
+        f"an agent of the latency class {latency_class} runs on {runtime}, and the site names no image of it "
+        f"(platform.runtimeImages.{kind})"
+    )
 
 
 def _env(pairs: Sequence[tuple[str, str]]) -> list[dict[str, str]]:
