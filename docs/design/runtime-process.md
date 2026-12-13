@@ -63,8 +63,10 @@ it holds, and closes everything in the reverse order.
    2026-12-13).
 4. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
    the Open Inference Protocol.
-5. The runtimes' SVIDs on a site: the SPIRE entries of each capability's pods, which the agent host creates
-   through SPIRE's Server API (the owner's word of 2026-12-13).
+5. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
+   through its entry service (`u6g_agenthost.spire`), with the DNS names its peers dial; the lab's SPIRE, its
+   server, the entries' parent and the agents' attestors, comes with the laptop session's report (the owner's
+   word of 2026-12-13).
 
 ## The identity
 

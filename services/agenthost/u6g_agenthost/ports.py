@@ -101,8 +101,9 @@ class Cluster(Protocol):
 class Identities(Protocol):
     """The registration entries of the SPIRE server of the domain's trust domain (Section 22)."""
 
-    async def register(self, spiffe_id: str, selectors: Sequence[str]) -> str:
-        """Creates the entry, or finds the one held for this identity and these selectors; its identity."""
+    async def register(self, spiffe_id: str, selectors: Sequence[str], dns_names: Sequence[str]) -> str:
+        """Creates the entry, with the DNS names its SVID names for the peers that dial it, or finds the one
+        held for this identity and these selectors; its identity."""
         ...
 
     async def remove(self, spiffe_id: str) -> None:

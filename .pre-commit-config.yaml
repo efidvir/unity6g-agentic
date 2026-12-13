@@ -1,6 +1,7 @@
 # ruff, buf lint, end-of-file and size checks (guide Section 26.1); mypy runs in make check
-# Generated code is checked by the regeneration check of make check, so the hooks leave it alone.
-exclude: ^(runtime/python/u6g/generated/|runtime/python/u6g/(common|logic|fabric|impl)/v[0-9]+/|runtime/rust/u6g-types/src/(contracts\.rs|proto/))
+# Generated code is checked by the regeneration check of make check, so the hooks leave it alone, and the
+# vendored definitions stand as their projects publish them (proto/u6g/vendor), with the code made from them.
+exclude: ^(runtime/python/u6g/generated/|runtime/python/u6g/(common|logic|fabric|impl)/v[0-9]+/|runtime/rust/u6g-types/src/(contracts\.rs|proto/)|proto/u6g/vendor/|runtime/python/u6g/vendor/)
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6

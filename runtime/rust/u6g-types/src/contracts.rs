@@ -3983,6 +3983,141 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostSiteTrustDomain {
             })
     }
 }
+///The SPIRE server of the domain's trust domain, whose entry service registers each runtime's identity at realization and removes it at termination (Section 22).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostSpire {
+    pub kind: ::serde_json::Value,
+    ///The SPIFFE ID the runtimes' entries are delegated to: the node alias or the agents' node identity of the site's SPIRE deployment.
+    #[serde(rename = "parentId")]
+    pub parent_id: AgentHostSpireParentId,
+    ///The server's admin socket, unix:///<path>, or its address, <host>:<port>, a host its certificate names.
+    pub server: AgentHostSpireServer,
+    ///The agent host's files for the server's address, its SPIFFE ID one of the server's admin identities; null for the admin socket.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub tls: ::std::option::Option<AgentHostTls>,
+}
+///The SPIFFE ID the runtimes' entries are delegated to: the node alias or the agents' node identity of the site's SPIRE deployment.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostSpireParentId(::std::string::String);
+impl ::std::ops::Deref for AgentHostSpireParentId {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostSpireParentId> for ::std::string::String {
+    fn from(value: AgentHostSpireParentId) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostSpireParentId {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostSpireParentId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^spiffe://[a-z0-9._-]+(/[A-Za-z0-9._-]+)+$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^spiffe://[a-z0-9._-]+(/[A-Za-z0-9._-]+)+$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostSpireParentId {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostSpireParentId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The server's admin socket, unix:///<path>, or its address, <host>:<port>, a host its certificate names.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostSpireServer(::std::string::String);
+impl ::std::ops::Deref for AgentHostSpireServer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostSpireServer> for ::std::string::String {
+    fn from(value: AgentHostSpireServer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostSpireServer {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostSpireServer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostSpireServer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostSpireServer {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///What serves each system the agent host acts on: the site's own, or the stand-in in the process (u6g_agenthost.memory), which keeps what it holds in memory alone.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -3990,7 +4125,8 @@ pub struct AgentHostSystems {
     ///The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.
     pub descriptors: AgentHostSystemsDescriptors,
     pub fabric: AgentHostInProcess,
-    pub identities: AgentHostInProcess,
+    ///The runtimes' registration entries: in the SPIRE server of the domain's trust domain, through its entry service, or the stand-in.
+    pub identities: AgentHostSystemsIdentities,
     ///What each kind of binding achieves at the site and the probes of the bindings: over the runtimes' flow ports, or the stand-in's measurements in the process.
     pub links: AgentHostSystemsLinks,
     pub placements: AgentHostSystemsPlacements,
@@ -4015,6 +4151,23 @@ impl ::std::convert::From<AgentHostRegistry> for AgentHostSystemsDescriptors {
 impl ::std::convert::From<AgentHostDirectory> for AgentHostSystemsDescriptors {
     fn from(value: AgentHostDirectory) -> Self {
         Self::Directory(value)
+    }
+}
+///The runtimes' registration entries: in the SPIRE server of the domain's trust domain, through its entry service, or the stand-in.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AgentHostSystemsIdentities {
+    Spire(AgentHostSpire),
+    InProcess(AgentHostInProcess),
+}
+impl ::std::convert::From<AgentHostSpire> for AgentHostSystemsIdentities {
+    fn from(value: AgentHostSpire) -> Self {
+        Self::Spire(value)
+    }
+}
+impl ::std::convert::From<AgentHostInProcess> for AgentHostSystemsIdentities {
+    fn from(value: AgentHostInProcess) -> Self {
+        Self::InProcess(value)
     }
 }
 ///What each kind of binding achieves at the site and the probes of the bindings: over the runtimes' flow ports, or the stand-in's measurements in the process.
