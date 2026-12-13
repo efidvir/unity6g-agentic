@@ -63,7 +63,7 @@ from nowhere else:
 | the catalog | each metric's type, unit, aggregation and sources; each source kind's and controller binding's adapter; each insight type's payload; each action type's parameters, operations, verification predicate and rollback; the contracts that carry the insight types and the action types |
 | the instance | its identity, its generation and the scope view bound at instantiation |
 | the realization | the grant's effective latency class, each capability's deadline and the mediation deadline of the placement |
-| the site | the addresses of the agent host, the fabric endpoint, the state store and the Collector, the trust domain, the agents' namespace, and the domain's source of each source kind |
+| the site | the addresses of the agent host, the fabric endpoint, the state store and the Collector, the trust domain, the agents' namespace, the domain's source of each source kind, and the settings of the adapter of each source kind and controller binding (`site.adapters`, decision of 2026-12-13), the credentials staying in OpenBao |
 
 The fields every capability holds:
 
@@ -82,15 +82,16 @@ Each capability's own settings:
 
 | Capability | Settings |
 | --- | --- |
-| Monitoring System | `monitoring`: the contract; each declared source named as the domain names its source of that kind, with the kind's adapter, its pattern and interval; each metric of the observation scope with the catalog's object class, type, unit (`1` for a state), aggregation, the first source the metric's entry names among the declared ones, and its window (`windows.<metric>` or `windows.default`); the bound scope view; the failure policy |
+| Monitoring System | `monitoring`: the contract; each declared source named as the domain names its source of that kind, with the kind's adapter and the site's settings of it, its pattern and interval; each metric of the observation scope with the catalog's object class, type, unit (`1` for a state), aggregation, the first source the metric's entry names among the declared ones, and its window (`windows.<metric>` or `windows.default`); the bound scope view; the failure policy |
 | Analytics Engine | `analytics`, Annex B.2: trigger, each insight type with its contract and payload, each model hook the function uses with version, digest and validity, the feature set, whether a fallback is declared, the failure policy and the input flow's freshness as `maxInputStaleness` |
 | Decision Engine | `fabric` with the mediation deadline; `gates` from the function's coverage and confidence and the failure policy's responses and re-decision budget; `stability` per action (cooldown, reversal hold, largest step, rate per target); the reason codes; `decision`: the intent contract, the insight types consumed, the insight flow's freshness, the objectives' KPIs, each action with its parameters bounded as the action space bounds them, the constraints, the intent's validity, the urgency levels and the policy, whose safe intent takes the action's one parameter and the one declared reason code of the family `DEC-SAFE-` |
-| Actuator | `stability`, the rate per target; `actuation`: the controller binding with its adapter and accepted versions, the audience (the Actuator's SPIFFE identity), the domain's fabric issuer and its key set, the read-back at the agent's Monitoring System, and each action with its parameters, the operations the catalog lists for the binding, the preconditions, the verification (method, window, and the catalog's predicate with each metric by its name), idempotence and rollback; the failure policy |
+| Actuator | `stability`, the rate per target; `actuation`: the controller binding with its adapter, the site's settings of it and the accepted versions, the audience (the Actuator's SPIFFE identity), the domain's fabric issuer and its key set, the read-back at the agent's Monitoring System, and each action with its parameters, the operations the catalog lists for the binding, the preconditions, the verification (method, window, and the catalog's predicate with each metric by its name), idempotence and rollback; the failure policy |
 
 The deadlines come from the placement, which the domain's feasibility answer fixes (below). The resolution keeps
 [FW] 3.7.3: each capability's deadline at least its declared latency (`operations.capabilityLatencyP99`), the
 four together within the loop budget. Anything that cannot be resolved (a source kind the domain has no source
-of, a metric no declared source serves, a bound the action type lacks, an entry the catalog lacks or of another
+of, a source kind or controller binding whose adapter the site gives no settings, a metric no declared source
+serves, a bound the action type lacks, an entry the catalog lacks or of another
 kind, a deadline below its latency or beyond the budget, a safe intent without its one reason code, a logic
 without its image, a model hook the descriptor lacks, an input flow without its freshness) is a problem, and
 every problem is reported at once. The result validates against `schemas/runtime/runtime-config.schema.json`.
@@ -208,6 +209,11 @@ For each declared flow, `u6g_agenthost.bindings.Manager`:
    global agents;
 4. probes the binding: the probe must arrive, validate and meet the latency demand (BND-PROBE);
 5. records the binding with its measured latency, and its Binding resource turns `Recorded`.
+
+What the kind realized goes into the Binding resource's `status.realized` as the binding is opened, before the
+check and the probe, with `status.version`: a version above every other binding's of the instance, whatever
+their generation. The runtimes at its ends watch it on `WatchBindings` and open it, so that the probe arrives
+(The enforced copy and its service, below).
 
 The access lists on the stream layer are one KafkaUser per capability, named as the site's principal-mapping
 rules name the capability's workload identity, holding what the bindings in the record need: write and describe
@@ -355,6 +361,23 @@ held target (The holds, below), hands the event to the demotion engine, and ackn
 version, that of the lowered copy where the event lowered it. A runtime sends
 each event until it is acknowledged, so an event may arrive again: a repeat of one of the latest thousand
 events kept, by its id, is acknowledged and counts for nothing.
+
+WatchBindings serves each runtime the bindings realized for its capability (decision of 2026-12-13;
+`u6g_agenthost.realized`): every Binding of the instance's generation whose producer or consumer is the
+capability, once its realization is written, each with its name as the runtime configurations give it, its
+flow, its kind, its endpoint or stream and the workload identity of the capability at its other end. A set's
+version is the highest of its bindings' `status.version`, so it increases with every binding realized, the
+first time or again, and holds across the agent host's restarts. The watch sends the current set and then each
+later version once, until the agent host holds the generation no more; the operator wakes the watchers at every
+change of a Binding. A watch without its instance, a capability of the four or its generation is refused with
+INVALID_ARGUMENT and ING-SCHEMA, naming every problem, and one of a generation the agent host does not hold with
+FAILED_PRECONDITION and GEN-STALE. The tests (`tests/test_bindings_watch.py`): the versions of a realization
+above a binding of the instance's earlier generation; each capability's set, a binding over the Data Continuum
+with its stream, and the bindings not yet realized or of another generation left out; a binding realized again
+reaching the runtime's client within the generation, and the watch ending once the agent host holds another
+generation; each version sent once; the watches refused; and
+`test_fw_8_1_2_the_runtime_ends_with_the_bindings_the_agent_host_realized_last_whatever_the_stream_loses`
+over generated realizations and losses of the stream.
 
 `u6g_agenthost.demotion.DemotionEngine` lowers a copy at once where the thresholds its grant declares hold
 (Section 15.5; [FW] 9.4; the grant above). It reads the thresholds from the grant of the instance's
@@ -535,13 +558,14 @@ process. `run()` runs Kopf in the agents' namespace with these handlers:
 | `on.create` and `on.resume` | an AgentInstance the operator finds, as it appears or as the operator starts | one still `Realizing` stopped with the agent host: it turns `Failed` (reason `agentHostStopped`), is reported failed, and what it created is swept ([FW] 3.5.20); one still `Terminating` is terminated again ([FW] 3.5.1) |
 | `timer`, while the phase is `Failed` | a Failed AgentInstance | what its realization left is swept at an interval; once nothing is left, the AgentInstance goes |
 | `on.event` | every change of an AuthorityCopy | the runtimes watching the copy read it again (`Copies.notify`), whoever changed it |
+| `on.event` | every change of a Binding | the runtimes watching their bindings read them again (`Realized.notify`), whoever changed it |
 | `on.create` and `on.resume` | a Hold the operator finds, as it appears or as the operator starts | applied, unless released (`Holds.apply`); one without its form is logged with every problem and left |
 | `on.delete`, with the finalizer | a Hold being deleted | released, each copy restored where no other standing hold withdraws the entry (`Holds.release`) |
 
 Kopf logs in as the agent host does, and keeps its state in annotations under `agents.unity6g.io`; it writes
-no status, which stays the agent host's alone. It watches the AgentInstances, the AuthorityCopies and the Holds
-of the agents' namespace, which its role lets it watch (`u6g_agenthost.kube.WATCHED`), and one process of it
-runs in the namespace (standalone). An AgentInstance names its instance by its grant: the grant's subject,
+no status, which stays the agent host's alone. It watches the AgentInstances, the AuthorityCopies, the Bindings
+and the Holds of the agents' namespace, which its role lets it watch (`u6g_agenthost.kube.WATCHED`), and one
+process of it runs in the namespace (standalone). An AgentInstance names its instance by its grant: the grant's subject,
 which must be the instance the resource's name derives from.
 
 `u6g_agenthost.kube.KubeCluster` is the `Cluster` port over the API, built from Kopf's credentials
@@ -843,9 +867,10 @@ The access is the cluster's calls and the operator's watches, nothing more (`u6g
 to `files/rules-agents.yaml` and `files/rules-stream.yaml`): in the agents' namespace, the kinds the agent host
 creates there (ConfigMaps, service accounts, Services, Deployments, network policies and its custom resources)
 to read, list, apply, replace and delete, the status of its custom resources, the watches of the
-AgentInstances and the AuthorityCopies, and the events Kopf posts; in the stream layer's, its KafkaTopics and
-KafkaUsers. The cluster lists each kind in the namespace it creates that kind in, so the access to list stops
-at those namespaces too, and Kopf, with its scanning off, asks nothing of the cluster beyond them.
+AgentInstances, the AuthorityCopies, the Bindings and the Holds, and the events Kopf posts; in the stream
+layer's, its KafkaTopics and KafkaUsers. The cluster lists each kind in the namespace it creates that kind in,
+so the access to list stops at those namespaces too, and Kopf, with its scanning off, asks nothing of the
+cluster beyond them.
 
 The network policy's peers are the site's, as the cluster's policies see them: the nodes' address blocks for
 the probes, the API server's address and port (the endpoint behind the Service of the API, on most networks),

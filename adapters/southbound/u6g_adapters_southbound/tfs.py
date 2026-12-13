@@ -256,6 +256,9 @@ class TfsAdapter:
     generation's credentials where the interface asks for them (the tfs-api of v7.0.0 asks for none)."""
 
     binding = BINDING
+    SETTINGS = ("endpoint", "timeout_s", "version_path")
+    """The parameters a site sets, from the runtime configuration's settings of the binding
+    (u6g.runtime.adapters); the credentials come from the process, the others are the tests'."""
 
     def __init__(
         self,

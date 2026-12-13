@@ -43,6 +43,12 @@ class AuthorityServiceStub:
     (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
     refused with INVALID_ARGUMENT and ING-SCHEMA.
     """
+    WatchBindings: _grpc.UnaryStreamMultiCallable[_authority_pb2.WatchBindingsRequest, _authority_pb2.RealizedBindings]
+    """The capability's realized bindings, the current set first and then every change, so that a binding
+    realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
+    its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
+    ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
+    """
 
 @_typing.type_check_only
 class AuthorityServiceAsyncStub(AuthorityServiceStub):
@@ -55,6 +61,12 @@ class AuthorityServiceAsyncStub(AuthorityServiceStub):
     """Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
     (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
     refused with INVALID_ARGUMENT and ING-SCHEMA.
+    """
+    WatchBindings: _aio.UnaryStreamMultiCallable[_authority_pb2.WatchBindingsRequest, _authority_pb2.RealizedBindings]  # type: ignore[assignment]
+    """The capability's realized bindings, the current set first and then every change, so that a binding
+    realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
+    its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
+    ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
     """
 
 class AuthorityServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -77,6 +89,18 @@ class AuthorityServiceServicer(metaclass=_abc_1.ABCMeta):
         """Each event of a runtime, sent in order until acknowledged; a repeat of an event counted already
         (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
         refused with INVALID_ARGUMENT and ING-SCHEMA.
+        """
+
+    @_abc_1.abstractmethod
+    def WatchBindings(
+        self,
+        request: _authority_pb2.WatchBindingsRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_abc.Iterator[_authority_pb2.RealizedBindings], _abc.AsyncIterator[_authority_pb2.RealizedBindings]]:
+        """The capability's realized bindings, the current set first and then every change, so that a binding
+        realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
+        its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
+        ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
         """
 
 def add_AuthorityServiceServicer_to_server(servicer: AuthorityServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

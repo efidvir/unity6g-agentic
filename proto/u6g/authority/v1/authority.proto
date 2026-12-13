@@ -18,6 +18,11 @@ service AuthorityService {
   // (its id) is acknowledged and counted once. An event without its id, capability, kind or time is
   // refused with INVALID_ARGUMENT and ING-SCHEMA.
   rpc ReportEvent (RuntimeEvent) returns (Ack);
+  // The capability's realized bindings, the current set first and then every change, so that a binding
+  // realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
+  // its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
+  // ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
+  rpc WatchBindings (WatchBindingsRequest) returns (stream RealizedBindings);
 }
 
 service ApprovalService {
@@ -84,6 +89,32 @@ message RuntimeEvent {
 }
 
 message Ack { uint64 version = 1; }            // the version of the copy when the event was recorded
+
+message WatchBindingsRequest {
+  string instance = 1;
+  string capability = 2;                       // ms, ae, de or act
+  uint64 generation = 3;
+}
+
+message RealizedBindings {                     // the bindings of one capability realized so far
+  string instance = 1;
+  uint64 generation = 2;
+  string capability = 3;
+  repeated RealizedBinding bindings = 4;       // by name
+  uint64 version = 5;                          // increases with every binding realized, the first time or again
+}
+
+message RealizedBinding {                      // Annex A.4's Binding as its runtimes open it
+  string binding = 1;                          // b-<number>-<producer>-<consumer>, as the configuration names it
+  string flow = 2;                             // the declared flow
+  Kind kind = 3;
+  enum Kind { KIND_UNSPECIFIED = 0; LOCAL = 1; DIRECT = 2; DATA_CONTINUUM = 3; }
+  oneof realized {
+    string endpoint = 4;                       // unix://<socket> of a local binding, host:port of a direct one
+    string stream = 5;                         // the stream of a binding over the Data Continuum
+  }
+  string peer = 6;                             // the workload identity of the capability at the other end
+}
 
 message Recommendation {
   string instance = 1;

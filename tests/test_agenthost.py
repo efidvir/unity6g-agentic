@@ -63,6 +63,12 @@ SITE = Site(
         "transport/source/sdn-device-state@1.0.0": "sdn-device-state",
         "transport/source/radio-counters@1.3.0": "radio-counters",
     },
+    adapters={
+        "transport/source/sdn-monitoring@1.0.0": CONFIGS["ms"]["monitoring"]["sources"][0]["settings"],
+        "transport/source/sdn-device-state@1.0.0": {"nbi": "http://nbiservice.tfs.svc:8080"},
+        "transport/source/radio-counters@1.3.0": {},
+        "transport/binding/tfs-nbi@2.0.0": CONFIGS["act"]["actuation"]["settings"],
+    },
 )
 INSTANCE = Instance(NAME, 4, CONFIGS["ms"]["monitoring"]["scope"])
 PLACEMENT = Placement(
@@ -103,7 +109,7 @@ FIELDS = {
     ),
     "Binding": (
         {"instance", "flow", "kind", "producer", "consumer", "schema", "delivery", "demands"},
-        {"state", "realized", "measured", "error"},
+        {"state", "realized", "version", "measured", "error"},
     ),
     "AuthorityCopy": (
         {
@@ -403,6 +409,7 @@ def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
         "adapter": "u6g_adapters_sources.tfs:DeviceStateSource",
         "pattern": "poll",
         "interval": "PT5S",
+        "settings": {"nbi": "http://nbiservice.tfs.svc:8080"},
     }
     assert monitoring["sources"][2] == {
         **expected["sources"][1],
@@ -440,6 +447,14 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         site = Site(
             **{**SITE.__dict__, "sources": {k: v for k, v in SITE.sources.items() if "radio" not in k}}
         )
+    elif change in (
+        "a source kind without its adapter's settings",
+        "a binding without its adapter's settings",
+    ):
+        dropped = "radio-counters" if change.startswith("a source") else "tfs-nbi"
+        site = Site(
+            **{**SITE.__dict__, "adapters": {k: v for k, v in SITE.adapters.items() if dropped not in k}}
+        )
     elif change == "a metric no declared source serves":
         descriptor["functions"]["ms"]["sources"] = descriptor["functions"]["ms"]["sources"][:1]
     elif change == "a bound the action type lacks":
@@ -469,6 +484,16 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
     ("change", "expected"),
     [
         ("a source kind without its source in the domain", "the domain has no source of the kind"),
+        (
+            "a source kind without its adapter's settings",
+            "the site gives no settings of the adapter of the source kind "
+            "transport/source/radio-counters@1.3.0",
+        ),
+        (
+            "a binding without its adapter's settings",
+            "the site gives no settings of the adapter of the controller binding "
+            "transport/binding/tfs-nbi@2.0.0",
+        ),
         (
             "a metric no declared source serves",
             "no source the agent declares serves transport/metric/modulation@1.0.0",

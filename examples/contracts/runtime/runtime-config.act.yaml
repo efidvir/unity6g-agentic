@@ -27,6 +27,7 @@ stability:
 actuation:
   binding: transport/binding/tfs-nbi@2.0.0
   adapter: "u6g_adapters_southbound.tfs:TfsAdapter"
+  settings: { endpoint: "http://nbiservice.tfs.svc:8080" }   # the site's, from the agent host's site configuration
   versions: ">=7.0 <8.0"
   audience: "spiffe://unity6g.example/d/tx-1/agent/link-assurance-i-0042/act"
   issuers:

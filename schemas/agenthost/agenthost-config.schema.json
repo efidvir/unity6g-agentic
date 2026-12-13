@@ -74,6 +74,7 @@
         "telemetry",
         "sampling",
         "sources",
+        "adapters",
         "runtimePort",
         "keySets",
         "tiers",
@@ -128,6 +129,13 @@
           "additionalProperties": {
             "type": "string",
             "minLength": 1
+          }
+        },
+        "adapters": {
+          "description": "The site's settings of the adapter of each source kind and controller binding the domain reaches, by the catalog reference of the kind or the binding, which the agent host writes into each runtime configuration that names the kind or the binding.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "../common/defs.schema.json#/$defs/AdapterSettings"
           }
         },
         "runtimePort": {

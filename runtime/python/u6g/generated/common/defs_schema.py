@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 type CommonDefinitions = Annotated[Any, Field(title='Common definitions')]
 """
@@ -236,9 +236,23 @@ class OperandRef(BaseModel):
     feature: Annotated[str | None, Field(min_length=1)] = None
 
 
+type AdapterSetting = float | str | bool | list[float | str]
+"""
+The value of one setting: a number, a string, a truth value, or a list of numbers or strings.
+"""
+
+
 type Operand = float | str | bool | OperandRef
 """
 A literal, or a reference to a parameter, a metric or a feature named in the descriptor.
+"""
+
+
+type AdapterSettings = dict[
+    Annotated[str, StringConstraints(pattern=r'^[a-z_][a-z0-9_]*$')], AdapterSetting
+]
+"""
+The site's settings of an adapter, by the keyword parameter of its factory each one sets: its endpoints, its labels and the like. The credentials stay in OpenBao.
 """
 
 

@@ -279,12 +279,14 @@ def test_a_held_target_holds_only_as_an_actuators_with_its_target_and_transactio
 
 async def serve_holding(copies: Copies, holds: Holds) -> tuple[grpc.aio.Server, str]:
     from u6g_agenthost.demotion import DemotionEngine
+    from u6g_agenthost.realized import Realized
     from u6g_agenthost.service import AuthorityServicer
 
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
+    realized = Realized(copies.cluster, copies.namespace, "unity6g.example")
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, Events(), demotion, holds), server
+        AuthorityServicer(copies, Events(), demotion, holds, realized), server
     )
     port = server.add_insecure_port("127.0.0.1:0")
     await server.start()

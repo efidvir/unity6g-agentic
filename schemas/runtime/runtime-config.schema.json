@@ -420,7 +420,8 @@
         "name",
         "kind",
         "adapter",
-        "pattern"
+        "pattern",
+        "settings"
       ],
       "properties": {
         "name": {
@@ -448,6 +449,10 @@
         "interval": {
           "description": "The period of each object's records, for the patterns whose windows have an expected count: periodicStream, poll and activeProbe.",
           "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "settings": {
+          "description": "The site's settings of the adapter, as the agent host's site configuration gives them for the source kind.",
+          "$ref": "../common/defs.schema.json#/$defs/AdapterSettings"
         }
       }
     },
@@ -957,6 +962,7 @@
       "required": [
         "binding",
         "adapter",
+        "settings",
         "versions",
         "audience",
         "issuers",
@@ -979,6 +985,10 @@
           "description": "The southbound adapter of the binding, as its catalog entry names it: module:attribute.",
           "type": "string",
           "pattern": "^[a-z_][a-z0-9_]*(?:\\.[a-z_][a-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "settings": {
+          "description": "The site's settings of the adapter, as the agent host's site configuration gives them for the controller binding.",
+          "$ref": "../common/defs.schema.json#/$defs/AdapterSettings"
         },
         "versions": {
           "description": "The controller interface versions the descriptor accepts, as comparisons separated by spaces, for example >=7.0 <8.0.",

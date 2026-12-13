@@ -163,6 +163,103 @@ pub struct Ack {
     #[prost(uint64, tag = "1")]
     pub version: u64,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WatchBindingsRequest {
+    #[prost(string, tag = "1")]
+    pub instance: ::prost::alloc::string::String,
+    /// ms, ae, de or act
+    #[prost(string, tag = "2")]
+    pub capability: ::prost::alloc::string::String,
+    #[prost(uint64, tag = "3")]
+    pub generation: u64,
+}
+/// the bindings of one capability realized so far
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct RealizedBindings {
+    #[prost(string, tag = "1")]
+    pub instance: ::prost::alloc::string::String,
+    #[prost(uint64, tag = "2")]
+    pub generation: u64,
+    #[prost(string, tag = "3")]
+    pub capability: ::prost::alloc::string::String,
+    /// by name
+    #[prost(message, repeated, tag = "4")]
+    pub bindings: ::prost::alloc::vec::Vec<RealizedBinding>,
+    /// increases with every binding realized, the first time or again
+    #[prost(uint64, tag = "5")]
+    pub version: u64,
+}
+/// Annex A.4's Binding as its runtimes open it
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct RealizedBinding {
+    /// b-<number>-<producer>-<consumer>, as the configuration names it
+    #[prost(string, tag = "1")]
+    pub binding: ::prost::alloc::string::String,
+    /// the declared flow
+    #[prost(string, tag = "2")]
+    pub flow: ::prost::alloc::string::String,
+    #[prost(enumeration = "realized_binding::Kind", tag = "3")]
+    pub kind: i32,
+    /// the workload identity of the capability at the other end
+    #[prost(string, tag = "6")]
+    pub peer: ::prost::alloc::string::String,
+    #[prost(oneof = "realized_binding::Realized", tags = "4, 5")]
+    pub realized: ::core::option::Option<realized_binding::Realized>,
+}
+/// Nested message and enum types in `RealizedBinding`.
+pub mod realized_binding {
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        PartialOrd,
+        Ord,
+        ::prost::Enumeration
+    )]
+    #[repr(i32)]
+    pub enum Kind {
+        Unspecified = 0,
+        Local = 1,
+        Direct = 2,
+        DataContinuum = 3,
+    }
+    impl Kind {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "KIND_UNSPECIFIED",
+                Self::Local => "LOCAL",
+                Self::Direct => "DIRECT",
+                Self::DataContinuum => "DATA_CONTINUUM",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "KIND_UNSPECIFIED" => Some(Self::Unspecified),
+                "LOCAL" => Some(Self::Local),
+                "DIRECT" => Some(Self::Direct),
+                "DATA_CONTINUUM" => Some(Self::DataContinuum),
+                _ => None,
+            }
+        }
+    }
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Realized {
+        /// unix://<socket> of a local binding, host:port of a direct one
+        #[prost(string, tag = "4")]
+        Endpoint(::prost::alloc::string::String),
+        /// the stream of a binding over the Data Continuum
+        #[prost(string, tag = "5")]
+        Stream(::prost::alloc::string::String),
+    }
+}
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Recommendation {
     #[prost(string, tag = "1")]

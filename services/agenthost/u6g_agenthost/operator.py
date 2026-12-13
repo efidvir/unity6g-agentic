@@ -15,6 +15,8 @@ its realization, its termination and what the handlers do. The handlers:
 - An AgentInstance Failed: what its realization could not close is swept at an interval, and once nothing is
   left the AgentInstance goes.
 - Every change of an AuthorityCopy, whoever made it: the runtimes watching the copy read it again.
+- Every change of a Binding, whoever made it: the runtimes watching their bindings read them again
+  (u6g_agenthost.realized).
 - A Hold the operator finds, as it starts or as the Hold appears: its entry is withdrawn from every copy whose
   control scope holds its object, unless it was released (u6g_agenthost.holds); a Hold being deleted is
   released, each copy restored where no other standing hold withdraws the entry.
@@ -38,6 +40,7 @@ from u6g_agenthost.copies import Copies
 from u6g_agenthost.holds import HoldRefused, Holds, standing
 from u6g_agenthost.kube import Login
 from u6g_agenthost.realization import Host, Request, TerminationIncomplete, sweep, terminate
+from u6g_agenthost.realized import Realized
 from u6g_agenthost.record import Record, record_id
 
 GROUP = "agents.unity6g.io"
@@ -78,10 +81,12 @@ class AgentHost:
     sweep_interval: float
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)
     holds: Holds = field(init=False)
+    realized: Realized = field(init=False)
 
     def __post_init__(self) -> None:
         host = self.host
         self.holds = Holds(host.cluster, self.copies, host.site.namespace, host.clock, host.holding)
+        self.realized = Realized(host.cluster, host.site.namespace, host.site.trust_domain)
 
     @property
     def namespace(self) -> str:
@@ -230,6 +235,10 @@ def registry_of(agent_host: AgentHost, login: Login) -> kopf.OperatorRegistry:
     @kopf.on.event(GROUP, VERSION, "authoritycopies", registry=registry)
     async def copy_changed(**_: Any) -> None:
         await agent_host.copies.notify()
+
+    @kopf.on.event(GROUP, VERSION, "bindings", registry=registry)
+    async def binding_changed(**_: Any) -> None:
+        await agent_host.realized.notify()
 
     @kopf.on.resume(GROUP, VERSION, "holds", id="held", registry=registry, backoff=agent_host.retry)
     @kopf.on.create(GROUP, VERSION, "holds", id="placed", registry=registry, backoff=agent_host.retry)

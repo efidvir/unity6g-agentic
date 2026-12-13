@@ -11,7 +11,9 @@ the environment and the configuration, refusing them with every problem found, a
 4. the capability's runtime and its pipeline, the fault log handing each fault to the reporter and the
    runtime's situations going to it too;
 5. the flow port on U6G_PORT: the FlowService with GateCheck;
-6. the bindings, each input delivered to the pipeline and each output published on its binding.
+6. the bindings, each input delivered to the pipeline and each output published on its binding, the binding
+   layer following each set of the bindings the agent host realized for the capability, which the process
+   watches on WatchBindings from the start (u6g.authority.bindings; decision of 2026-12-13).
 
 The site's systems come as ports (Systems): the identity that gives the clients' credentials and serves the
 flow port, the binding layer, a Monitoring System's source adapters and their credentials, a Decision Engine's
@@ -23,15 +25,17 @@ port; an Actuator resumes the transactions its state store holds.
 
 The process is ready once its copy is known, its state store answers and its fabric serves where the
 capability has them, the logic answered Describe with the build the descriptor pins, and its bindings are
-open; each change of readiness goes to the agent host as READINESS_CHANGED, with DEM-FAIL-CLOSED where the
+open, the binding layer following a set that holds every binding the configuration names; each change of
+readiness goes to the agent host as READINESS_CHANGED, with DEM-FAIL-CLOSED where the
 copy's stream, the state store or the fabric binding was lost, and the fabric's loss also as a BINDING_FAULT,
-once each time. stop closes the bindings, so that no input arrives and the cycles in flight end, then the flow
+once each time. stop takes no more sets of the realized bindings, lets the binding layer end the one it is
+following, and closes the bindings, so that no input arrives and the cycles in flight end, then the flow
 port, gives the reporter the rest of the grace to send what it holds, and closes the rest in the reverse order
 of the start.
 
 The identity is u6g.identity.WorkloadIdentity, from the node's SPIRE agent; every channel the process opens
-follows its rotation (u6g.identity.channel_of). The image's entrypoint follows with the site's settings of the
-adapters."""
+follows its rotation (u6g.identity.channel_of). The adapters come from the configuration's settings of each
+source and of the controller binding (u6g.runtime.adapters); the image's entrypoint follows."""
 
 import asyncio
 import contextlib
@@ -50,6 +54,7 @@ from pydantic import ValidationError
 from u6g.act import ActuatorRuntime, GrpcReadBack, SouthboundAdapter
 from u6g.act import check_settings as actuation_settings
 from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
+from u6g.authority.bindings import BindingsClient, RealizedSet
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
 from u6g.binding.v1 import binding_pb2_grpc
@@ -218,10 +223,14 @@ Deliver = Callable[[Inbound], Awaitable[Cycle | None]]
 
 class BindingLayer(Protocol):
     """The bindings the binding manager realized for the capability: open delivers each input message to
-    deliver, and answers the side that publishes the outputs; close stops the inputs and waits for the
-    deliveries in flight."""
+    deliver, and answers the side that publishes the outputs; follow takes each set of the realized bindings,
+    opening each binding it does not hold open, opening again each whose realization changed and closing each
+    the set left, its failures going to the agent host as BINDING_FAULT; close stops the inputs and waits for
+    the deliveries in flight."""
 
     async def open(self, config: RuntimeConfig, deliver: Deliver) -> Bindings: ...
+
+    async def follow(self, realized: RealizedSet) -> None: ...
 
     async def close(self) -> None: ...
 
@@ -326,6 +335,9 @@ class RuntimeProcess:
         self.faults = FaultLog()
         self.reporter: EventReporter | None = None
         self.authority: AuthorityClient | None = None
+        self.realized: BindingsClient | None = None
+        self._followed: RealizedSet | None = None
+        self._following: asyncio.Task[None] | None = None
         self.logic: LogicClient | None = None
         self.store: StateStore | None = None
         self._fabric: GrpcFabric | None = None
@@ -367,6 +379,15 @@ class RuntimeProcess:
             credentials=credentials,
         )
         self._tasks.append(asyncio.ensure_future(self.authority.run()))
+        self.realized = BindingsClient(
+            address,
+            instance=env.instance,
+            capability=env.capability,
+            generation=env.generation,
+            retry=self._retry,
+            credentials=credentials,
+        )
+        self._tasks.append(asyncio.ensure_future(self.realized.run()))
         self.logic = LogicClient(env.logic_socket)
         servicer = await self._assemble(self.reporter, self.authority, self.logic)
         self.server = grpc.aio.server()
@@ -375,6 +396,8 @@ class RuntimeProcess:
         await self.server.start()
         self._accepting = True
         self._outputs.bindings = await self.systems.bindings.open(config, self._deliver)
+        self._following = asyncio.ensure_future(self._follow_bindings(self.realized))
+        self._tasks.append(self._following)
         self._tasks.append(asyncio.ensure_future(self._watch_readiness()))
         logger.info("%s of %s generation %d started", env.capability, env.instance, env.generation)
 
@@ -501,6 +524,23 @@ class RuntimeProcess:
             delay = first
             await asyncio.sleep(delay)
 
+    async def _follow_bindings(self, realized: BindingsClient) -> None:
+        """Hands each set of the realized bindings to the binding layer, as the agent host sends them."""
+        async for found in realized.sets():
+            await self.systems.bindings.follow(found)
+            self._followed = found
+            logger.info(
+                "%s follows the bindings of version %d: %s",
+                self.env.capability,
+                found.version,
+                ", ".join(sorted(found.bindings)) or "none",
+            )
+
+    def _unrealized(self) -> list[str]:
+        """The bindings the configuration names that the set the binding layer follows lacks."""
+        named = [str(b.binding) for b in self.config.inputs] + [str(b.binding) for b in self.config.outputs]
+        return named if self._followed is None else self._followed.lacks(named)
+
     async def _deliver(self, inbound: Inbound) -> Cycle | None:
         """One input message through the pipeline; none once the process stops taking inputs."""
         if not self._accepting or self.pipeline is None:
@@ -537,6 +577,9 @@ class RuntimeProcess:
             reasons.append(build)
         if self._outputs.bindings is None:
             reasons.append("the bindings are not open")
+        unrealized = self._unrealized()
+        if unrealized:
+            reasons.append(f"the agent host has not realized the bindings {', '.join(unrealized)}")
         ready = not reasons
         if self._stopping:
             return False
@@ -601,9 +644,15 @@ class RuntimeProcess:
     async def stop(self, grace_s: float) -> bool:
         """Stops in the reverse order of the start within the grace; True where the reporter sent every event
         it held."""
-        until = asyncio.get_running_loop().time() + grace_s
+        loop = asyncio.get_running_loop()
+        until = loop.time() + grace_s
         self._stopping = True
         self._accepting = False
+        if self.realized is not None:
+            await self.realized.stop()
+        if self._following is not None:
+            await asyncio.wait({self._following}, timeout=max(0.0, until - loop.time()))
+            self._following.cancel()
         await self.systems.bindings.close()
         if isinstance(self.runtime, MonitoringRuntime):
             await self.runtime.stop()

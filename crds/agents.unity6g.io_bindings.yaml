@@ -137,6 +137,10 @@ spec:
                     type: string
                   subscription:
                     type: string
+              version:
+                type: integer
+                minimum: 1
+                description: the realization's version, above every other binding's of the instance
               measured:
                 type: object
                 properties:

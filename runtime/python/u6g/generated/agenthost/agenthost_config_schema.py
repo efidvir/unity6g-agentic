@@ -216,71 +216,6 @@ class AgentHostBasicAuth(BaseModel):
     """
 
 
-class AgentHostSite(BaseModel):
-    """
-    What the agent host knows of its domain's site, and gives each runtime it configures.
-    """
-
-    model_config = ConfigDict(
-        extra='forbid',
-        populate_by_name=True,
-    )
-    domain: Annotated[str, Field(pattern='^[a-z0-9]+(?:-[a-z0-9]+)*$')]
-    """
-    The domain's name, the first part of its instances' identities.
-    """
-    trust_domain: Annotated[str, Field(alias='trustDomain', pattern='^[a-z0-9.-]+$')]
-    """
-    The SPIFFE trust domain of the domain's workloads.
-    """
-    namespace: Annotated[str, Field(min_length=1)]
-    """
-    The agents' namespace.
-    """
-    authority: Annotated[str, Field(min_length=1)]
-    """
-    The address the runtimes reach the AuthorityService at, host:port.
-    """
-    lease: defs_schema.Duration
-    fabric: Annotated[str, Field(min_length=1)]
-    """
-    The address of the domain's fabric endpoint, host:port.
-    """
-    state: Annotated[str, Field(min_length=1)]
-    """
-    The URL of the domain's state store.
-    """
-    telemetry: Annotated[str, Field(min_length=1)]
-    """
-    The endpoint the runtimes export their traces and metrics to.
-    """
-    sampling: defs_schema.Ratio
-    sources: dict[str, SourcesAdditionalProperty]
-    """
-    The domain's source of each source kind, by the kind's catalog reference.
-    """
-    runtime_port: Annotated[int, Field(alias='runtimePort', ge=1, le=65535)]
-    """
-    The port each runtime container serves its flows on.
-    """
-    key_sets: Annotated[str, Field(alias='keySets', min_length=1)]
-    """
-    The directory the runtimes read the fabric's key sets from.
-    """
-    tiers: Annotated[list[defs_schema.Name], Field(min_length=1)]
-    """
-    The tiers the site offers, which the feasibility answer places an agent's pods at.
-    """
-    controllers: list[Controller]
-    """
-    The controllers the domain reaches, by the names the descriptors' affinities use.
-    """
-    mediation: defs_schema.Duration
-    """
-    The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).
-    """
-
-
 class RuntimeImages(BaseModel):
     """
     The runtime's image of each kind, by digest.
@@ -466,6 +401,75 @@ class AgentHostRegistry(BaseModel):
     auth: AgentHostAnonymous | AgentHostBasicAuth
     """
     How the agent host authenticates to the registry.
+    """
+
+
+class AgentHostSite(BaseModel):
+    """
+    What the agent host knows of its domain's site, and gives each runtime it configures.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    domain: Annotated[str, Field(pattern='^[a-z0-9]+(?:-[a-z0-9]+)*$')]
+    """
+    The domain's name, the first part of its instances' identities.
+    """
+    trust_domain: Annotated[str, Field(alias='trustDomain', pattern='^[a-z0-9.-]+$')]
+    """
+    The SPIFFE trust domain of the domain's workloads.
+    """
+    namespace: Annotated[str, Field(min_length=1)]
+    """
+    The agents' namespace.
+    """
+    authority: Annotated[str, Field(min_length=1)]
+    """
+    The address the runtimes reach the AuthorityService at, host:port.
+    """
+    lease: defs_schema.Duration
+    fabric: Annotated[str, Field(min_length=1)]
+    """
+    The address of the domain's fabric endpoint, host:port.
+    """
+    state: Annotated[str, Field(min_length=1)]
+    """
+    The URL of the domain's state store.
+    """
+    telemetry: Annotated[str, Field(min_length=1)]
+    """
+    The endpoint the runtimes export their traces and metrics to.
+    """
+    sampling: defs_schema.Ratio
+    sources: dict[str, SourcesAdditionalProperty]
+    """
+    The domain's source of each source kind, by the kind's catalog reference.
+    """
+    adapters: dict[str, defs_schema.AdapterSettings]
+    """
+    The site's settings of the adapter of each source kind and controller binding the domain reaches, by the catalog reference of the kind or the binding, which the agent host writes into each runtime configuration that names the kind or the binding.
+    """
+    runtime_port: Annotated[int, Field(alias='runtimePort', ge=1, le=65535)]
+    """
+    The port each runtime container serves its flows on.
+    """
+    key_sets: Annotated[str, Field(alias='keySets', min_length=1)]
+    """
+    The directory the runtimes read the fabric's key sets from.
+    """
+    tiers: Annotated[list[defs_schema.Name], Field(min_length=1)]
+    """
+    The tiers the site offers, which the feasibility answer places an agent's pods at.
+    """
+    controllers: list[Controller]
+    """
+    The controllers the domain reaches, by the names the descriptors' affinities use.
+    """
+    mediation: defs_schema.Duration
+    """
+    The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).
     """
 
 

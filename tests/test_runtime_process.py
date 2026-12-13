@@ -47,12 +47,14 @@ from test_act_runtime import BASE as ACT_BASE
 from test_act_runtime import ISSUER, KEYS, LINKS, MS_BASE, Controller, Translate
 from test_act_runtime import intent as signed_intent
 from test_ae_runtime import BASE as AE_BASE
+from test_agenthost import SITE
 from test_copies import INSTANCE, realized, record, serve, until
 from test_de_runtime import BASE as DE_BASE
 from test_de_runtime import Clock, States, endpoint, insight, proposal
 from test_identity import Authority, WorkloadStandin
 from test_identity import agent as workload_agent
 from test_realization import RESOURCE, found
+from u6g.authority.bindings import RealizedSet
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.de import ApprovalsUnavailable
@@ -78,6 +80,7 @@ from u6g.sdk.logic import serve as serve_logic
 from u6g_agenthost.approvals import Approvals, Recommended
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
+from u6g_agenthost.realized import Realized
 from u6g_agenthost.service import AuthorityServicer, Events
 from u6g_agenthost.tls import ServerCredentials
 
@@ -217,16 +220,21 @@ class Plaintext:
 
 
 class MemoryBindings:
-    """The bindings of one runtime in memory: each input fed to the pipeline, each output kept."""
+    """The bindings of one runtime in memory: each input fed to the pipeline, each output kept, each set of
+    the realized bindings followed kept."""
 
     def __init__(self) -> None:
         self.deliver: Any = None
         self.published: list[tuple[str, Mapping[str, Any]]] = []
+        self.followed: list[RealizedSet] = []
         self.closed = False
 
     async def open(self, config: Any, deliver: Any) -> Bindings:
         self.deliver = deliver
         return self
+
+    async def follow(self, realized: RealizedSet) -> None:
+        self.followed.append(realized)
 
     async def publish(self, binding: str, document: Mapping[str, Any]) -> None:
         self.published.append((binding, document))
@@ -430,6 +438,7 @@ def test_a_process_holds_mutual_tls_with_the_agent_host_through_its_svid(
                 events,
                 DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock),
                 Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock()),
+                Realized(copies.cluster, copies.namespace, SITE.trust_domain),
             ),
             server,
         )
@@ -500,12 +509,14 @@ def test_before_it_starts_the_process_is_not_ready_for_each_reason(sockets: Path
         "the authority is unknown: no client",
         "the logic is not reached yet",
         "the bindings are not open",
+        "the agent host has not realized the bindings b-0042-ms-ae, b-0042-ae-de",
     )
 
 
 def test_a_copy_the_agent_host_does_not_hold_keeps_the_process_from_being_ready(sockets: Path) -> None:
     """The agent host holds the reference agent's generation 4 alone: a process of generation 5 is not
-    ready, and the events it reports wait for a copy, unsent at the end of the grace."""
+    ready, its copy unknown and its bindings unrealized, and the events it reports wait for a copy, unsent at
+    the end of the grace."""
     _, copies = realized()
     events = Events()
 
@@ -534,7 +545,10 @@ def test_a_copy_the_agent_host_does_not_hold_keeps_the_process_from_being_ready(
         return found, sent, process.reporter.pending if process.reporter else -1
 
     found, sent, pending = asyncio.run(scenario())
-    assert found == ("the authority is unknown: no snapshot of the enforced copy yet",)
+    assert found == (
+        "the authority is unknown: no snapshot of the enforced copy yet",
+        "the agent host has not realized the bindings b-0042-ms-ae, b-0042-ae-de",
+    )
     assert not sent and pending == 1 and events.counts == {}
 
 
@@ -543,8 +557,9 @@ async def serve_on(copies: Any, events: Events, port: int) -> tuple[grpc.aio.Ser
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
     holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
+    realized = Realized(copies.cluster, copies.namespace, SITE.trust_domain)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, events, demotion, holds), server
+        AuthorityServicer(copies, events, demotion, holds, realized), server
     )
     bound = server.add_insecure_port(f"127.0.0.1:{port}")
     await server.start()

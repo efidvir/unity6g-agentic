@@ -51,6 +51,7 @@ from u6g.runtime.events import EventReporter, Origin, event_of_situation, events
 from u6g.state import StateStore
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
+from u6g_agenthost.realized import Realized
 from u6g_agenthost.service import AuthorityServicer, Events
 
 Event = authority_pb2.RuntimeEvent
@@ -303,7 +304,7 @@ def bounds(n: int) -> Fault:
 
 
 def test_the_events_go_in_order_each_until_acknowledged_under_one_identity() -> None:
-    agent = Agent("unavailable", "ok", "unknown", "unknown", "ok", "ok")
+    agent = Agent("unavailable", "ok", "unknown", "unknown", "ok", "ok")  # type: ignore[abstract]
 
     async def scenario() -> EventReporter:
         async with serving(agent) as target, reporting(reporter_of(target)) as reporter:
@@ -321,7 +322,7 @@ def test_the_events_go_in_order_each_until_acknowledged_under_one_identity() -> 
 
 
 def test_an_event_refused_for_its_form_is_dropped_and_the_next_goes() -> None:
-    agent = Agent("refused", "ok")
+    agent = Agent("refused", "ok")  # type: ignore[abstract]
 
     async def scenario() -> EventReporter:
         async with serving(agent) as target, reporting(reporter_of(target)) as reporter:
@@ -336,7 +337,7 @@ def test_an_event_refused_for_its_form_is_dropped_and_the_next_goes() -> None:
 
 
 def test_a_full_queue_drops_its_oldest_event_waiting_and_the_event_being_sent_goes_on() -> None:
-    agent = Agent("held")
+    agent = Agent("held")  # type: ignore[abstract]
 
     async def scenario() -> EventReporter:
         async with serving(agent) as target:
@@ -371,7 +372,7 @@ def test_drain_returns_once_the_time_passes_while_the_agent_host_is_out_of_reach
 
 
 def test_the_authority_clients_authority_unknown_goes_the_same_way() -> None:
-    agent = Agent()
+    agent = Agent()  # type: ignore[abstract]
 
     async def scenario() -> None:
         async with serving(agent) as target, reporting(reporter_of(target)) as reporter:
@@ -411,6 +412,7 @@ class Lossy(AuthorityServicer):
             events,
             DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock),
             Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock()),
+            Realized(copies.cluster, copies.namespace, "unity6g.example"),
         )
         self.fates = list(fates)
 

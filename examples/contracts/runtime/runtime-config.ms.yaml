@@ -4,7 +4,8 @@
 # its windows, the observation scope, the failure policy) and from the catalog's source kinds and metrics.
 # The source sdn-telemetry is TeraFlowSDN's monitoring component, of the source kind
 # transport/source/sdn-monitoring@1.0.0, which the radio metrics' versions of the contract link-observation@2.2.0
-# name among their sources.
+# name among their sources. Each source's settings are the site's settings of its adapter, from the agent host's
+# site configuration; the credentials stay in OpenBao.
 instance: tx-1/example.link-assurance/i-0042
 capability: ms
 generation: 4
@@ -22,10 +23,18 @@ outputs:
 monitoring:
   contract: transport/contract/link-observation@2.2.0
   sources:
-    - { name: sdn-telemetry, kind: transport/source/sdn-monitoring@1.0.0,
-        adapter: "u6g_adapters_sources.tfs:MonitoringComponent", pattern: periodicStream, interval: PT1S }
+    - name: sdn-telemetry
+      kind: transport/source/sdn-monitoring@1.0.0
+      adapter: "u6g_adapters_sources.tfs:MonitoringComponent"
+      pattern: periodicStream
+      interval: PT1S
+      settings:
+        nbi: "http://nbiservice.tfs.svc:8080"
+        monitoring: "monitoringservice.tfs.svc:7070"
+        questdb: "http://questdb-public.qdb.svc:9000"
+        label: u6g-tx-1
     - { name: radio-counters, kind: transport/source/radio-counters@1.3.0,
-        adapter: "u6g_adapters_sources.restconf:RadioCounters", pattern: poll, interval: PT15S }
+        adapter: "u6g_adapters_sources.restconf:RadioCounters", pattern: poll, interval: PT15S, settings: {} }
   metrics:
     - { metric: transport/metric/rsl@1.3.0, objectClass: mw-link, type: gauge, unit: dBm, aggregation: mean,
         source: sdn-telemetry, window: PT10S }

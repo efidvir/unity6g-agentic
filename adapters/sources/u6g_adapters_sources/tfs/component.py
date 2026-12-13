@@ -209,6 +209,20 @@ class MonitoringComponent:
     monitoring component for the KPIs, QuestDB for their samples."""
 
     kind = KIND
+    SETTINGS = (
+        "nbi",
+        "monitoring",
+        "questdb",
+        "label",
+        "sample_types",
+        "window_s",
+        "poll_s",
+        "overlap_s",
+        "timeout_s",
+        "table",
+    )
+    """The parameters a site sets, from the runtime configuration's settings of the source
+    (u6g.runtime.adapters); the others are the tests'."""
 
     def __init__(
         self,

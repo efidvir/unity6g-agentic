@@ -23,6 +23,8 @@ INSTANCE = "agents.unity6g.io/instance"
 GENERATION = "agents.unity6g.io/generation"
 CAPABILITY = "agents.unity6g.io/capability"
 POD = "agents.unity6g.io/pod"
+BINDING = "agents.unity6g.io/binding"
+"""The label of a Binding resource that names its binding as the runtime configurations do."""
 MANAGED = {"app.kubernetes.io/managed-by": "u6g-agenthost", "app.kubernetes.io/part-of": "unity6g"}
 STRIMZI = "kafka.strimzi.io/v1beta2"
 RUNTIME_PORT = 8443
@@ -405,7 +407,7 @@ def binding_resource(
     demands: Mapping[str, str],
 ) -> dict[str, Any]:
     found_labels = labels(instance, generation)
-    found_labels["agents.unity6g.io/binding"] = binding
+    found_labels[BINDING] = binding
     return {
         "apiVersion": API_VERSION,
         "kind": "Binding",

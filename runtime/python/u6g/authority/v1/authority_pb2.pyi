@@ -265,6 +265,129 @@ class Ack(_message.Message):
 Global___Ack: _TypeAlias = Ack  # noqa: Y015
 
 @_typing.final
+class WatchBindingsRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INSTANCE_FIELD_NUMBER: _builtins.int
+    CAPABILITY_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    instance: _builtins.str
+    capability: _builtins.str
+    """ms, ae, de or act"""
+    generation: _builtins.int
+    def __init__(
+        self,
+        *,
+        instance: _builtins.str = ...,
+        capability: _builtins.str = ...,
+        generation: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["capability", b"capability", "generation", b"generation", "instance", b"instance"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___WatchBindingsRequest: _TypeAlias = WatchBindingsRequest  # noqa: Y015
+
+@_typing.final
+class RealizedBindings(_message.Message):
+    """the bindings of one capability realized so far"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INSTANCE_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    CAPABILITY_FIELD_NUMBER: _builtins.int
+    BINDINGS_FIELD_NUMBER: _builtins.int
+    VERSION_FIELD_NUMBER: _builtins.int
+    instance: _builtins.str
+    generation: _builtins.int
+    capability: _builtins.str
+    version: _builtins.int
+    """increases with every binding realized, the first time or again"""
+    @_builtins.property
+    def bindings(self) -> _containers.RepeatedCompositeFieldContainer[Global___RealizedBinding]:
+        """by name"""
+
+    def __init__(
+        self,
+        *,
+        instance: _builtins.str = ...,
+        generation: _builtins.int = ...,
+        capability: _builtins.str = ...,
+        bindings: _abc.Iterable[Global___RealizedBinding] | None = ...,
+        version: _builtins.int = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["bindings", b"bindings", "capability", b"capability", "generation", b"generation", "instance", b"instance", "version", b"version"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___RealizedBindings: _TypeAlias = RealizedBindings  # noqa: Y015
+
+@_typing.final
+class RealizedBinding(_message.Message):
+    """Annex A.4's Binding as its runtimes open it"""
+
+    DESCRIPTOR: _descriptor.Descriptor
+
+    class _Kind:
+        ValueType = _typing.NewType("ValueType", _builtins.int)
+        V: _TypeAlias = ValueType  # noqa: Y015
+
+    class _KindEnumTypeWrapper(_enum_type_wrapper._EnumTypeWrapper[RealizedBinding._Kind.ValueType], _builtins.type):
+        DESCRIPTOR: _descriptor.EnumDescriptor
+        KIND_UNSPECIFIED: RealizedBinding._Kind.ValueType  # 0
+        LOCAL: RealizedBinding._Kind.ValueType  # 1
+        DIRECT: RealizedBinding._Kind.ValueType  # 2
+        DATA_CONTINUUM: RealizedBinding._Kind.ValueType  # 3
+
+    class Kind(_Kind, metaclass=_KindEnumTypeWrapper): ...
+    KIND_UNSPECIFIED: RealizedBinding.Kind.ValueType  # 0
+    LOCAL: RealizedBinding.Kind.ValueType  # 1
+    DIRECT: RealizedBinding.Kind.ValueType  # 2
+    DATA_CONTINUUM: RealizedBinding.Kind.ValueType  # 3
+
+    BINDING_FIELD_NUMBER: _builtins.int
+    FLOW_FIELD_NUMBER: _builtins.int
+    KIND_FIELD_NUMBER: _builtins.int
+    ENDPOINT_FIELD_NUMBER: _builtins.int
+    STREAM_FIELD_NUMBER: _builtins.int
+    PEER_FIELD_NUMBER: _builtins.int
+    binding: _builtins.str
+    """b-<number>-<producer>-<consumer>, as the configuration names it"""
+    flow: _builtins.str
+    """the declared flow"""
+    kind: Global___RealizedBinding.Kind.ValueType
+    endpoint: _builtins.str
+    """unix://<socket> of a local binding, host:port of a direct one"""
+    stream: _builtins.str
+    """the stream of a binding over the Data Continuum"""
+    peer: _builtins.str
+    """the workload identity of the capability at the other end"""
+    def __init__(
+        self,
+        *,
+        binding: _builtins.str = ...,
+        flow: _builtins.str = ...,
+        kind: Global___RealizedBinding.Kind.ValueType = ...,
+        endpoint: _builtins.str = ...,
+        stream: _builtins.str = ...,
+        peer: _builtins.str = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["endpoint", b"endpoint", "realized", b"realized", "stream", b"stream"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "endpoint", b"endpoint", "flow", b"flow", "kind", b"kind", "peer", b"peer", "realized", b"realized", "stream", b"stream"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    _WhichOneofReturnType_realized: _TypeAlias = _typing.Literal["endpoint", "stream"]  # noqa: Y015
+    _WhichOneofArgType_realized: _TypeAlias = _typing.Literal["realized", b"realized"]  # noqa: Y015
+    def WhichOneof(self, oneof_group: _WhichOneofArgType_realized) -> _WhichOneofReturnType_realized | None: ...
+
+Global___RealizedBinding: _TypeAlias = RealizedBinding  # noqa: Y015
+
+@_typing.final
 class Recommendation(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 
