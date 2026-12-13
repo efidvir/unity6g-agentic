@@ -3402,6 +3402,15 @@ pub struct AgentHostSite {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub feature_store: ::std::option::Option<FeatureStore>,
+    ///What the pod of an Analytics Engine that reads the site's feature store reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the AI/ML domain's feature server and registry server. The name service and the platform's namespace are reached already. Required with featureStore.
+    #[serde(
+        rename = "featureStoreReach",
+        default,
+        skip_serializing_if = "::std::vec::Vec::is_empty"
+    )]
+    pub feature_store_reach: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
     ///The directory the runtimes read the fabric's key sets from.
     #[serde(rename = "keySets")]
     pub key_sets: AgentHostSiteKeySets,

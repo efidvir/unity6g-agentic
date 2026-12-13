@@ -19,7 +19,7 @@ Every value comes from one of six places, and from nowhere else:
 
 A value that none of them holds is a problem, and the resolution reports every problem at once."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -103,6 +103,9 @@ class Site:
     feature_store: Mapping[str, Any] | None = None
     """The feature store the site's agents read their feature sets from, in the form of the runtime
     configuration; None where the site gives none."""
+    feature_store_reach: Sequence[Mapping[str, Any]] = ()
+    """What the pod of an Analytics Engine that reads the feature store reaches of it, as the egress rules
+    of a network policy."""
 
 
 @dataclass(frozen=True)

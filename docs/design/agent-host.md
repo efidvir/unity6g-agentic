@@ -63,7 +63,7 @@ from nowhere else:
 | the catalog | each metric's type, unit, aggregation and sources; each source kind's and controller binding's adapter; each insight type's payload; each action type's parameters, operations, verification predicate and rollback; the contracts that carry the insight types and the action types |
 | the instance | its identity, its generation and the scope view bound at instantiation |
 | the realization | the grant's effective latency class, each capability's deadline and the mediation deadline of the placement |
-| the site | the addresses of the agent host, the fabric endpoint, the state store and the Collector, the trust domain, the agents' namespace, the domain's source of each source kind, and the settings of the adapter of each source kind and controller binding (`site.adapters`, decision of 2026-12-13), the credentials staying in OpenBao; the feature store the site's agents read their feature sets from, on Feast's HTTP interfaces (`site.featureStore`, decision of 2026-12-13) |
+| the site | the addresses of the agent host, the fabric endpoint, the state store and the Collector, the trust domain, the agents' namespace, the domain's source of each source kind, and the settings of the adapter of each source kind and controller binding (`site.adapters`, decision of 2026-12-13), the credentials staying in OpenBao; the feature store the site's agents read their feature sets from, on Feast's HTTP interfaces (`site.featureStore`, decision of 2026-12-13), with the egress rules by which a pod reaches it (`site.featureStoreReach`, required with it) |
 
 The fields every capability holds:
 
@@ -187,7 +187,8 @@ its own, 8443 and the next ones, given as `U6G_PORT` (a change request to Annex 
 
 A baseline policy lets every pod of the instance reach the name service and the platform's namespace, and
 nothing else. Each service of the tree names what its capability's runtime must reach, and a policy of the pod
-allows it. Each call between runtimes has its pair of policies, the serving pod's ingress from the calling pod
+allows it; the pod of an Analytics Engine that reads the site's feature store reaches it by the rules of
+`site.featureStoreReach`. Each call between runtimes has its pair of policies, the serving pod's ingress from the calling pod
 on the serving runtime's port and the calling pod's egress to it: one pair per direct binding, and one for the
 Actuator's read-back at the Monitoring System.
 

@@ -1049,6 +1049,13 @@
           "description": "The feature store of the AI/ML domain the site's agents read their feature sets from, which the agent host writes into each Analytics Engine's configuration that pins a feature set; a site without one refuses such an agent's realization, naming it.",
           "$ref": "#/definitions/FeatureStore"
         },
+        "featureStoreReach": {
+          "description": "What the pod of an Analytics Engine that reads the site's feature store reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the AI/ML domain's feature server and registry server. The name service and the platform's namespace are reached already. Required with featureStore.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
         "runtimePort": {
           "description": "The port each runtime container serves its flows on.",
           "type": "integer",
@@ -1080,6 +1087,11 @@
           "description": "The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).",
           "$ref": "#/definitions/Duration"
         }
+      },
+      "dependencies": {
+        "featureStore": [
+          "featureStoreReach"
+        ]
       }
     },
     "AgentHostSpire": {

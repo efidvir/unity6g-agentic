@@ -203,9 +203,9 @@ their ends apart from any group; the configurations refused. `tests/test_aiml_ch
 Service's and the policy's rule, a domain without features opening none, and the refusal of features without
 readers.
 
-Left for later: the Analytics Engines' pods reach the feature service across namespaces once the agent host
-lets a pod reach the services its feature set needs; Feast itself, where the lab's resources allow (register
-A-43).
+The pods of the Analytics Engines that read it reach it by the rules of their agent host's
+`site.featureStoreReach` (`docs/design/agent-host.md`). Left for later: Feast itself, where the lab's resources
+allow (register A-43).
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 

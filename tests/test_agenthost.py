@@ -70,6 +70,12 @@ SITE = Site(
         "transport/binding/tfs-nbi@2.0.0": CONFIGS["act"]["actuation"]["settings"],
     },
     feature_store=CONFIGS["ae"]["analytics"]["featureStore"],
+    feature_store_reach=[
+        {
+            "to": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "u6g-aiml"}}}],
+            "ports": [{"protocol": "TCP", "port": 6566}, {"protocol": "TCP", "port": 6572}],
+        }
+    ],
 )
 INSTANCE = Instance(NAME, 4, CONFIGS["ms"]["monitoring"]["scope"])
 PLACEMENT = Placement(

@@ -503,6 +503,12 @@ class AgentHostSite(BaseModel):
     """
     The feature store of the AI/ML domain the site's agents read their feature sets from, which the agent host writes into each Analytics Engine's configuration that pins a feature set; a site without one refuses such an agent's realization, naming it.
     """
+    feature_store_reach: Annotated[
+        list[dict[str, Any]] | None, Field(alias='featureStoreReach')
+    ] = None
+    """
+    What the pod of an Analytics Engine that reads the site's feature store reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the AI/ML domain's feature server and registry server. The name service and the platform's namespace are reached already. Required with featureStore.
+    """
     runtime_port: Annotated[int, Field(alias='runtimePort', ge=1, le=65535)]
     """
     The port each runtime container serves its flows on.

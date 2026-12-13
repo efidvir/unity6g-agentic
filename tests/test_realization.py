@@ -390,7 +390,10 @@ def test_the_network_policies_allow_the_calls_the_resolved_configuration_lists()
     assert baseline["podSelector"] == {"matchLabels": {INSTANCE: RESOURCE}}
     assert baseline["policyTypes"] == ["Ingress", "Egress"] and "ingress" not in baseline
     assert policies[f"{RESOURCE}-act-reach"]["spec"]["egress"] == REACH["controllerBinding"]
-    assert policies[f"{RESOURCE}-ms-ae-reach"]["spec"]["egress"] == REACH["subscription"] * 3
+    assert policies[f"{RESOURCE}-ms-ae-reach"]["spec"]["egress"] == [
+        *REACH["subscription"] * 3,
+        *SITE.feature_store_reach,  # the Analytics Engine reads the site's feature store
+    ]
 
     def call(name: str) -> tuple[str, str, int]:
         inbound = policies[f"{RESOURCE}-{name}-in"]["spec"]

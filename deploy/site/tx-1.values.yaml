@@ -76,6 +76,16 @@ config:
       project: unity6g
       entityKey: link_id
       refresh: PT10S
+    featureStoreReach:              # how an Analytics Engine's pod reaches it
+      - to:
+          - namespaceSelector:
+              matchLabels:
+                kubernetes.io/metadata.name: u6g-aiml
+        ports:
+          - protocol: TCP
+            port: 6566
+          - protocol: TCP
+            port: 6572
     runtimePort: 8443
     keySets: /etc/u6g/keys
     tiers: [edge, regional, central]
