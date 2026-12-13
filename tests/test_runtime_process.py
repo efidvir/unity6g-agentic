@@ -40,6 +40,7 @@ import grpc
 import grpc.aio
 import pytest
 import yaml
+from cryptography.hazmat.primitives import serialization
 from google.protobuf import json_format
 from redis_server import Server, running
 from test_act_runtime import BASE as ACT_BASE
@@ -49,12 +50,16 @@ from test_ae_runtime import BASE as AE_BASE
 from test_copies import INSTANCE, realized, record, serve, until
 from test_de_runtime import BASE as DE_BASE
 from test_de_runtime import Clock, States, endpoint, insight, proposal
+from test_identity import Authority, WorkloadStandin
+from test_identity import agent as workload_agent
 from test_realization import RESOURCE, found
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.de import ApprovalsUnavailable
 from u6g.fabric.v1 import fabric_pb2, fabric_pb2_grpc
+from u6g.generated.agenthost.agenthost_config_schema import AgentHostTls
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.identity import WorkloadIdentity
 from u6g.logic.v1 import logic_pb2
 from u6g.ms import Liveness, SourceRecord
 from u6g.process import (
@@ -74,6 +79,7 @@ from u6g_agenthost.approvals import Approvals, Recommended
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.holds import Holds
 from u6g_agenthost.service import AuthorityServicer, Events
+from u6g_agenthost.tls import ServerCredentials
 
 Event = authority_pb2.RuntimeEvent
 FEATURES = (
@@ -200,6 +206,8 @@ def test_a_configuration_unread_out_of_its_schema_or_of_another_deployment_is_re
 
 class Plaintext:
     """An identity without TLS, for the tests alone: the flow port on a free local port."""
+
+    version = 0
 
     def channel_credentials(self) -> grpc.ChannelCredentials | None:
         return None
@@ -387,6 +395,72 @@ def test_an_analytics_engines_process_is_ready_answers_the_gate_and_stops(socket
     assert answer.passed, answer.evidence
     assert sent and bindings.closed
     assert readiness(events) == [("true", ""), ("false", "stopping")]
+
+
+def test_a_process_holds_mutual_tls_with_the_agent_host_through_its_svid(
+    sockets: Path, tmp_path: Path
+) -> None:
+    """The runtime's identity from the Workload API (u6g.identity): the AuthorityService of the agent host
+    takes the runtime's SVID for its watch and its events, over mutual TLS with the agent host's files; a
+    runtime of another trust domain is refused at the handshake and stays not ready."""
+    _, copies = realized()
+    domain = Authority()
+    key, certificate = domain.issue("spiffe://example.org/ns/u6g-system/sa/agenthost")
+    files = {
+        "certificate": certificate.public_bytes(serialization.Encoding.PEM),
+        "key": key.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+        ),
+        "ca": domain.certificate.public_bytes(serialization.Encoding.PEM),
+    }
+    for name, content in files.items():
+        (tmp_path / f"{name}.pem").write_bytes(content)
+    tls = AgentHostTls(
+        certificate=str(tmp_path / "certificate.pem"),
+        key=str(tmp_path / "key.pem"),
+        ca=str(tmp_path / "ca.pem"),
+    )
+
+    async def scenario(trusted: Authority) -> tuple[bool, list[str]]:
+        events = Events()
+        server = grpc.aio.server()
+        authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
+            AuthorityServicer(
+                copies,
+                events,
+                DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock),
+                Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock()),
+            ),
+            server,
+        )
+        port = server.add_secure_port("localhost:0", ServerCredentials(tls).credentials())
+        await server.start()
+        standin = WorkloadStandin()  # type: ignore[abstract]
+        agent_server = await workload_agent(tmp_path / f"agent-{id(trusted)}.sock", standin)
+        identity = WorkloadIdentity(f"unix://{tmp_path / f'agent-{id(trusted)}.sock'}", retry=(0.01, 0.05))
+        await standin.answers.put(trusted.answer(f"spiffe://example.org/ns/u6g-agents/sa/{RESOURCE}/c/ae"))
+        await identity.start(5)
+        env = read_environment(environ(sockets, "ae"))
+        configured(AE_BASE, sockets, authority={"address": f"localhost:{port}", "lease": "PT5S"})
+        systems = Systems(identity=identity, bindings=MemoryBindings(), gateway=Gateway())
+        process = RuntimeProcess(env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.02)
+        try:
+            async with logic_serving(Analyst(), "ae", sockets / "logic.sock", pinned(AE_BASE, models=True)):
+                await process.start()
+                with contextlib.suppress(AssertionError):
+                    await until(lambda: process.ready, 3.0)
+                ready = process.ready
+                await process.stop(1.0)
+        finally:
+            await identity.stop()
+            await agent_server.stop(None)
+            await server.stop(None)
+        return ready, [r for r, _ in readiness(events)]
+
+    ready, seen = asyncio.run(scenario(domain))
+    assert ready and seen[:1] == ["true"]
+    ready, seen = asyncio.run(scenario(Authority("example.org")))  # another authority: no trust in common
+    assert not ready and seen == []
 
 
 def test_a_process_that_stops_stays_not_ready_while_its_events_wait(sockets: Path) -> None:

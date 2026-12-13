@@ -11,5 +11,10 @@ lint:
     - RPC_REQUEST_STANDARD_NAME
     - RPC_RESPONSE_STANDARD_NAME
     - RPC_REQUEST_RESPONSE_UNIQUE
+  # SPIFFE's Workload API stands as SPIFFE publishes it: the SPIRE agent serves its service without a package.
+  ignore:
+    - proto/u6g/vendor
 breaking:
   use: [FILE]
+  ignore:
+    - proto/u6g/vendor
