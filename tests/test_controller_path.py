@@ -1285,6 +1285,89 @@ def test_a_post_of_the_setup_without_an_answer_is_reported_with_its_late_effect(
     ) in printed
 
 
+def test_sigint_during_the_teardown_is_noted_and_the_teardown_goes_to_its_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SIGINT, as from a person in the pod, while the teardown removes the link: noted, and the removals, the
+    lists and the summary follow."""
+    import os
+    import signal
+
+    nbi = Standin()
+    sent: list[str] = []
+
+    def interrupt(method: str, path: str) -> None:
+        if method == "DELETE" and path.startswith("/tfs-api/link/") and not sent:
+            sent.append(path)
+            os.kill(os.getpid(), signal.SIGINT)
+
+    nbi.listeners.append(interrupt)
+    before = signal.getsignal(signal.SIGINT)
+    code, printed = lab_check(tmp_path, monkeypatch, nbi)
+    assert code == 0 and sent, printed
+    assert "SIGINT during the teardown, which goes on" in printed
+    assert checked(printed)[-1].startswith("PASS teardown:")
+    assert json.loads(printed[-1]) == {"checks": 15, "failed": []}
+    assert nbi.devices == {} and nbi.links == {}
+    assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_sigterm_during_a_post_of_the_setup_reports_its_late_effect(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """SIGTERM while the setup's POST of the radios waits for its answer: the POST may still reach
+    TeraFlowSDN, so the check says how late a radio can come, and removes what it added."""
+    import os
+    import signal
+
+    nbi = Standin()
+    sent: list[str] = []
+
+    def terminate(method: str, path: str) -> None:
+        if method == "POST" and path == "/tfs-api/devices" and not sent:
+            sent.append(path)
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.3)
+
+    nbi.listeners.append(terminate)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        code, printed = lab_check(tmp_path, monkeypatch, nbi)
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    late = (
+        "a POST of the setup went without an answer: TeraFlowSDN can still add a radio up to 600 s later; "
+        "GET /tfs-api/device_ids and /tfs-api/link_ids show it"
+    )
+    assert code == 1 and sent
+    assert "FAIL the run: stopped by a signal before its end; the teardown runs" in printed
+    assert late in printed and printed.index(late) < printed.index(checked(printed)[-1])
+    assert checked(printed)[-1].startswith("PASS teardown:")
+
+
+def test_a_late_effect_is_reported_where_the_teardown_cannot_read_the_lists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A POST of the setup without an answer, then lists the interface does not give: the teardown fails, and
+    the check still says how late a radio can come."""
+    nbi = Standin()
+    removed: list[str] = []
+
+    def slow_then_unlisted(method: str, path: str) -> None:
+        if method == "POST" and path == "/tfs-api/devices":
+            time.sleep(0.6)
+        if method == "DELETE":
+            removed.append(path)
+        if method == "GET" and path.endswith("_ids") and removed:
+            raise RuntimeError("the lists are not given")
+
+    nbi.listeners.append(slow_then_unlisted)
+    code, printed = lab_check(tmp_path, monkeypatch, nbi, "--nbi-timeout", "0.3")
+    assert code == 1 and removed
+    assert any(line.startswith("a POST of the setup went without an answer") for line in printed)
+    assert checked(printed)[-1].startswith("FAIL teardown:") and "the lists" in checked(printed)[-1]
+
+
 def test_sigterm_ends_the_checks_and_the_teardown_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -148,7 +148,10 @@ is an update, answered 200; a device a link holds refuses its removal.
   `__main__.serve()` as its process runs.
 - The lab check, run as in the lab over TCP through the proxy's process: it passes and leaves nothing; it needs
   the context and topology `admin`; it leaves objects it finds before its setup; a removal the controller refuses
-  fails the teardown and the other removals are made; SIGTERM ends the checks and the teardown runs.
+  fails the teardown and the other removals are made; SIGTERM ends the checks and the teardown runs; SIGINT
+  during the teardown is noted and the teardown goes on; a POST of the setup that a signal or a timeout leaves
+  without an answer is reported with how late a radio can still come, also where the teardown cannot read the
+  lists.
 - The image's build backend is locked with its hashes, in versions the four packages' build requirements accept.
 
 **The lab check's teardown.** The check sends its setup, its removals and its last look straight to the northbound
@@ -158,7 +161,10 @@ the queue of the identifier it is given and frees the queue of the device's UUID
 two, in memory, so after a restart of the device service a removal by name leaves the name's queue held and the
 next removal by that name waits for good. The teardown is a check of its own: it passes when the interface's lists
 hold none of the three. The check handles SIGTERM, which process 1 of a container ignores without a handler, so the
-Job's deadline and `kubectl delete` end its checks and leave the teardown to run within the pod's grace period.
+Job's deadline and `kubectl delete` end its checks and leave the teardown to run within the pod's grace period,
+360 s for a teardown of about 330 s at the longest; from the teardown on it holds SIGTERM and SIGINT. A POST of the
+setup counts as unanswered from its sending until its answer, since TeraFlowSDN goes on with a request whose
+client gave up, and the teardown says so first.
 
 ## What the work found
 

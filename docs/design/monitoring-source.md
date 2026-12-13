@@ -151,7 +151,9 @@ the replay read, with the kind `sdn-monitoring@1.0.0`.
   System's runtime of item 1.4 acquires from the adapter on three links and publishes their windows.
 - The lab check, over TCP against the stand-ins on the emulated driver: it passes and leaves nothing; it needs the
   context and topology `admin`; it leaves objects it finds before its setup; a radio that stays keeps the KPIs and
-  fails the teardown; SIGTERM ends the checks and the teardown runs.
+  fails the teardown; SIGTERM ends the checks and the teardown runs; SIGINT during the teardown is noted and the
+  teardown goes on; a POST of the setup that a signal leaves without an answer is reported with how late a radio
+  can still come. The Job's grace period, 420 s, holds a teardown of about 400 s at the longest.
 
 The stand-ins follow the fork: `SetKpi`'s identity of a KPI, a device service that forgets its devices' keys at
 its restart, the Ceragon driver's subscriptions and the emulated driver's jobs, and a northbound interface that

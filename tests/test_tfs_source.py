@@ -1042,6 +1042,57 @@ def test_a_post_of_the_source_checks_setup_without_an_answer_is_reported() -> No
     )
 
 
+def test_sigint_during_the_source_checks_teardown_is_noted_and_the_teardown_goes_to_its_end() -> None:
+    """SIGINT while the teardown removes the link: noted, and the removals, the KPIs' deletion and the summary
+    follow."""
+    import os
+    import signal
+
+    nbi, monitoring, questdb = emulated_lab()
+    sent: list[str] = []
+
+    def interrupt(method: str, path: str) -> None:
+        if method == "DELETE" and path.startswith("/tfs-api/link/") and not sent:
+            sent.append(path)
+            os.kill(os.getpid(), signal.SIGINT)
+
+    nbi.listeners.append(interrupt)
+    before = signal.getsignal(signal.SIGINT)
+    code, printed = source_check(nbi, monitoring, questdb)
+    assert code == 0 and sent, printed
+    assert "SIGINT during the teardown, which goes on" in printed
+    assert checked(printed)[-1].startswith("PASS teardown:")
+    assert nbi.devices == {} and nbi.links == {} and monitoring.descriptors == {}
+    assert signal.getsignal(signal.SIGINT) is before
+
+
+def test_sigterm_during_a_post_of_the_source_checks_setup_reports_its_late_effect() -> None:
+    """SIGTERM while the setup's POST of the radios waits for its answer: the check says how late a radio can
+    come, and removes what it added."""
+    import os
+    import signal
+
+    nbi, monitoring, questdb = emulated_lab()
+    sent: list[str] = []
+
+    def terminate(method: str, path: str) -> None:
+        if method == "POST" and path == "/tfs-api/devices" and not sent:
+            sent.append(path)
+            os.kill(os.getpid(), signal.SIGTERM)
+            time.sleep(0.3)
+
+    nbi.listeners.append(terminate)
+    before = signal.getsignal(signal.SIGTERM)
+    try:
+        code, printed = source_check(nbi, monitoring, questdb)
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    late = [line for line in printed if line.startswith("a POST of the setup went without an answer")]
+    assert code == 1 and sent and late
+    assert printed.index(late[0]) < printed.index(checked(printed)[-1])
+    assert checked(printed)[-1].startswith("PASS teardown:")
+
+
 def test_sigterm_ends_the_source_checks_and_the_teardown_runs() -> None:
     """SIGTERM, as at the Job's deadline, while the adapter opens its session: the teardown removes the
     objects and the KPIs."""

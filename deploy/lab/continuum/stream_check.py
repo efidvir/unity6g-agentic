@@ -14,11 +14,15 @@ subscribes to the topic, so its start waits for the topic's partitions; a consum
 knows none, since the client's bootstrap asks the broker for no topic. The observations are of the object
 u6g-check-object, which no agent's scope holds; the third carries a new version of the metric, whose records
 keep the key and the partition of the first two. Each check prints PASS or FAIL with what it found, the
-summary follows on every path, and the exit status is 0 where every check passes."""
+summary follows on every path, and the exit status is 0 where every check passes. SIGTERM, at the Job's
+deadline, and SIGINT end the checks as a failed run; the two clients then stop, each within --timeout, and the
+summary comes."""
 
 import argparse
 import asyncio
+import functools
 import json
+import signal
 import sys
 import time
 import uuid
@@ -91,6 +95,33 @@ async def reachable(bootstrap: str, wait_s: float) -> None:
             return
 
 
+class Signals:
+    """SIGTERM cancels the running task, as SIGINT does under asyncio.run, so the Job's deadline and kubectl
+    delete end the checks and the clients stop: process 1 of a container ignores a signal it has no handler
+    for. While the clients stop, SIGTERM and SIGINT are noted and the stops go to their end; SIGKILL, after
+    the pod's grace period, is the one that ends them. SIGINT's earlier handler, asyncio.run's, is restored
+    after the stops."""
+
+    def __init__(self) -> None:
+        self.loop = asyncio.get_running_loop()
+        task = asyncio.current_task()
+        if task is None:
+            raise RuntimeError("the signals are handled from within the task they cancel")
+        self.loop.add_signal_handler(signal.SIGTERM, task.cancel)
+        self.interrupt = signal.getsignal(signal.SIGINT)
+
+    def hold(self) -> None:
+        self.interrupt = signal.getsignal(signal.SIGINT)
+        for held in (signal.SIGTERM, signal.SIGINT):
+            note = functools.partial(print, f"{held.name} while the clients stop, which goes on", flush=True)
+            self.loop.add_signal_handler(held, note)
+
+    def close(self) -> None:
+        self.loop.remove_signal_handler(signal.SIGTERM)
+        if self.loop.remove_signal_handler(signal.SIGINT):
+            signal.signal(signal.SIGINT, self.interrupt)
+
+
 async def stop(name: str, client: Any, limit_s: float) -> None:
     """Stops a client within the limit. A client that does not stop is reported, and the check goes on to
     its summary: the process ends with it."""
@@ -160,6 +191,7 @@ async def exchange(
 
 async def run(args: argparse.Namespace) -> int:
     check = Check()
+    signals = Signals()
     consumer: AIOKafkaConsumer | None = None
     producer: KafkaProducer | None = None
     try:
@@ -182,11 +214,18 @@ async def run(args: argparse.Namespace) -> int:
                     args.bootstrap, client_id="u6g-continuum-check", delivery="atLeastOnce"
                 )
                 await exchange(check, args, consumer, producer, partitions)
+    except asyncio.CancelledError:
+        task = asyncio.current_task()
+        if task is not None:
+            task.uncancel()
+        check.report("the run", False, "stopped by a signal before its end; the clients stop")
     except Exception as err:  # every failure of the check is reported as the check's
         check.report("the stream layer", False, f"{type(err).__name__}: {err}")
     finally:
+        signals.hold()
         await stop("producer", producer, args.timeout)
         await stop("consumer", consumer, args.timeout)
+        signals.close()
     failed = [name for name, passed in check.results if not passed]
     print(json.dumps({"checks": len(check.results), "failed": failed}), flush=True)
     return 1 if failed else 0
