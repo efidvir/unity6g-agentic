@@ -594,6 +594,12 @@ class Analytics(BaseModel):
     feature_set: Annotated[
         defs_schema.FeatureSetRef | None, Field(alias='featureSet')
     ] = None
+    feature_store: Annotated[
+        defs_schema.FeatureStore | None, Field(alias='featureStore')
+    ] = None
+    """
+    The feature store the feature set is read from, with the feature set: the admitting AI/ML domain's, as the agent host's site configuration gives it. The runtime refuses a feature set without it.
+    """
     fallback_declared: Annotated[bool, Field(alias='fallbackDeclared')]
     """
     Whether the descriptor declares a fallback heuristic; a response that runs the fallback needs one.

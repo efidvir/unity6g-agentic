@@ -464,6 +464,12 @@ class AgentHostSite(BaseModel):
     """
     The site's settings of the adapter of each source kind and controller binding the domain reaches, by the catalog reference of the kind or the binding, which the agent host writes into each runtime configuration that names the kind or the binding.
     """
+    feature_store: Annotated[
+        defs_schema.FeatureStore | None, Field(alias='featureStore')
+    ] = None
+    """
+    The feature store of the AI/ML domain the site's agents read their feature sets from, which the agent host writes into each Analytics Engine's configuration that pins a feature set; a site without one refuses such an agent's realization, naming it.
+    """
     runtime_port: Annotated[int, Field(alias='runtimePort', ge=1, le=65535)]
     """
     The port each runtime container serves its flows on.

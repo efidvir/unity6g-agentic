@@ -226,6 +226,37 @@ class FeatureSetRef(BaseModel):
     version: Annotated[int, Field(ge=1)]
 
 
+class FeatureStore(BaseModel):
+    """
+    A feature store on Feast's HTTP interfaces (decision of 2026-12-13): its feature server, whose get-online-features gives the values of a feature service's features by entity, and its registry server, whose feature services carry their version in the tag version. The entities are named by one join key, the subjects' identities.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    online: Annotated[str, Field(pattern='^https?://[^\\s]+$')]
+    """
+    The feature server's URL: the runtime posts to <online>/get-online-features.
+    """
+    registry: Annotated[str, Field(pattern='^https?://[^\\s]+$')]
+    """
+    The registry server's REST URL: the runtime reads <registry>/api/v1/feature_services/<service>?project=<project>.
+    """
+    project: Annotated[str, Field(min_length=1)]
+    """
+    The feature store's project.
+    """
+    entity_key: Annotated[str, Field(alias='entityKey', min_length=1)]
+    """
+    The join key the feature services' entities take: the subjects' identities, the managed objects.
+    """
+    refresh: Duration
+    """
+    How often the runtime reads the features of the subjects it holds.
+    """
+
+
 class OperandRef(BaseModel):
     model_config = ConfigDict(
         extra='forbid',

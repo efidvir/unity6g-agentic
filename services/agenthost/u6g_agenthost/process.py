@@ -198,6 +198,11 @@ def site_of(config: AgentHostConfig) -> Site:
         adapters={ref: dict(settings) for ref, settings in found.adapters.items()},
         runtime_port=found.runtime_port,
         key_sets=found.key_sets,
+        feature_store=(
+            found.feature_store.model_dump(by_alias=True, mode="json")
+            if found.feature_store is not None
+            else None
+        ),
     )
 
 

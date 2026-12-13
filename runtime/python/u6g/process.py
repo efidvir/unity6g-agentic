@@ -54,6 +54,7 @@ from pydantic import ValidationError
 from u6g.act import ActuatorRuntime, GrpcReadBack, SouthboundAdapter
 from u6g.act import check_settings as actuation_settings
 from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
+from u6g.ae.features import FeatureReads
 from u6g.authority.bindings import BindingsClient, RealizedSet
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
@@ -77,6 +78,7 @@ from u6g.runtime import CapabilityPipeline, Fault, FaultKind, FaultLog, Inbound
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.events import CAPABILITIES, EventReporter, Origin
 from u6g.runtime.gate import GateServicer
+from u6g.runtime.gateway import RuntimeGatewayServicer, serve_gateway
 from u6g.runtime.logic import BuildCheck, LogicClient, LogicError, check_build
 from u6g.runtime.pipeline import Bindings, Cycle
 from u6g.state import StateStore, StoreUnavailable
@@ -259,6 +261,9 @@ class Systems:
     """The feature gateway, for an Analytics Engine where it reads features."""
     gateway: ModelGateway | None = None
     """The model and feature gateways' confirmation for the activation gate, for an Analytics Engine."""
+    feature_reads: FeatureReads | None = None
+    """The reads of the feature set the descriptor pins, which the logic's GetFeatures goes through, for an
+    Analytics Engine that pins one."""
     adapter: SouthboundAdapter | None = None
     """An Actuator's adapter of its controller binding."""
     outcomes: OutcomeSink | None = None
@@ -354,6 +359,8 @@ class RuntimeProcess:
         self.pipeline: CapabilityPipeline | None = None
         self.server: grpc.aio.Server | None = None
         self.port: int | None = None
+        self.gateway: grpc.aio.Server | None = None
+        """The runtime's gateway on the gateway socket, the logic's route out."""
 
     @property
     def ready(self) -> bool:
@@ -396,6 +403,7 @@ class RuntimeProcess:
             credentials=credentials,
         )
         self._tasks.append(asyncio.ensure_future(self.realized.run()))
+        self.gateway = await self._serve_gateway()
         self.logic = LogicClient(env.logic_socket)
         servicer = await self._assemble(self.reporter, self.authority, self.logic)
         self.server = grpc.aio.server()
@@ -409,6 +417,23 @@ class RuntimeProcess:
         self._tasks.append(self._following)
         self._tasks.append(asyncio.ensure_future(self._watch_readiness()))
         logger.info("%s of %s generation %d started", env.capability, env.instance, env.generation)
+
+    async def _serve_gateway(self) -> grpc.aio.Server:
+        """The runtime's gateway on its socket: the feature set the descriptor pins, where the capability
+        reads one."""
+        analytics = self.config.analytics
+        pinned = analytics.feature_set if analytics is not None else None
+        store = analytics.feature_store if analytics is not None else None
+        reads = self.systems.feature_reads
+        within = duration_seconds(str(store.refresh)) if store is not None else 0.0
+        servicer = RuntimeGatewayServicer(reads, str(pinned.service) if pinned is not None else None, within)
+        try:
+            return await serve_gateway(servicer, self.env.gateway_socket)
+        except (RuntimeError, OSError) as err:
+            socket = self.env.gateway_socket
+            raise ProcessRefused(
+                [f"U6G_GATEWAY_SOCKET: the socket {socket} cannot be served: {err}"]
+            ) from err
 
     async def _assemble(
         self, reporter: EventReporter, authority: AuthorityClient, logic: LogicClient
@@ -681,6 +706,8 @@ class RuntimeProcess:
             self._report_readiness(False, ["stopping"])
         if self.server is not None:
             await self.server.stop(max(0.0, until - asyncio.get_running_loop().time()) / 2)
+        if self.gateway is not None:
+            await self.gateway.stop(max(0.0, until - asyncio.get_running_loop().time()) / 2)
         sent = True
         if self.reporter is not None:
             sent = await self.reporter.drain(max(0.0, until - asyncio.get_running_loop().time()))

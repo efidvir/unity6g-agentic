@@ -618,6 +618,10 @@
         "featureSet": {
           "$ref": "../common/defs.schema.json#/$defs/FeatureSetRef"
         },
+        "featureStore": {
+          "description": "The feature store the feature set is read from, with the feature set: the admitting AI/ML domain's, as the agent host's site configuration gives it. The runtime refuses a feature set without it.",
+          "$ref": "../common/defs.schema.json#/$defs/FeatureStore"
+        },
         "fallbackDeclared": {
           "description": "Whether the descriptor declares a fallback heuristic; a response that runs the fallback needs one.",
           "type": "boolean"

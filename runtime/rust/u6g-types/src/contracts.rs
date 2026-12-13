@@ -3393,6 +3393,12 @@ pub struct AgentHostSite {
     pub domain: AgentHostSiteDomain,
     ///The address of the domain's fabric endpoint, host:port.
     pub fabric: AgentHostSiteFabric,
+    ///The feature store of the AI/ML domain the site's agents read their feature sets from, which the agent host writes into each Analytics Engine's configuration that pins a feature set; a site without one refuses such an agent's realization, naming it.
+    #[serde(
+        rename = "featureStore",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub feature_store: ::std::option::Option<FeatureStore>,
     ///The directory the runtimes read the fabric's key sets from.
     #[serde(rename = "keySets")]
     pub key_sets: AgentHostSiteKeySets,
@@ -5289,6 +5295,12 @@ pub struct Analytics {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub feature_set: ::std::option::Option<FeatureSetRef>,
+    ///The feature store the feature set is read from, with the feature set: the admitting AI/ML domain's, as the agent host's site configuration gives it. The runtime refuses a feature set without it.
+    #[serde(
+        rename = "featureStore",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub feature_store: ::std::option::Option<FeatureStore>,
     #[serde(rename = "insightTypes")]
     pub insight_types: ::std::vec::Vec<InsightTypeSetting>,
     ///The model hooks the capability uses, pinned by version and digest.
@@ -10529,6 +10541,246 @@ pub struct FeasibilityPod {
 pub struct FeatureSetRef {
     pub service: Name,
     pub version: ::std::num::NonZeroU64,
+}
+///A feature store on Feast's HTTP interfaces (decision of 2026-12-13): its feature server, whose get-online-features gives the values of a feature service's features by entity, and its registry server, whose feature services carry their version in the tag version. The entities are named by one join key, the subjects' identities.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureStore {
+    ///The join key the feature services' entities take: the subjects' identities, the managed objects.
+    #[serde(rename = "entityKey")]
+    pub entity_key: FeatureStoreEntityKey,
+    ///The feature server's URL: the runtime posts to <online>/get-online-features.
+    pub online: FeatureStoreOnline,
+    ///The feature store's project.
+    pub project: FeatureStoreProject,
+    ///How often the runtime reads the features of the subjects it holds.
+    pub refresh: Duration,
+    ///The registry server's REST URL: the runtime reads <registry>/api/v1/feature_services/<service>?project=<project>.
+    pub registry: FeatureStoreRegistry,
+}
+///The join key the feature services' entities take: the subjects' identities, the managed objects.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct FeatureStoreEntityKey(::std::string::String);
+impl ::std::ops::Deref for FeatureStoreEntityKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<FeatureStoreEntityKey> for ::std::string::String {
+    fn from(value: FeatureStoreEntityKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for FeatureStoreEntityKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for FeatureStoreEntityKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FeatureStoreEntityKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for FeatureStoreEntityKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The feature server's URL: the runtime posts to <online>/get-online-features.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct FeatureStoreOnline(::std::string::String);
+impl ::std::ops::Deref for FeatureStoreOnline {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<FeatureStoreOnline> for ::std::string::String {
+    fn from(value: FeatureStoreOnline) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for FeatureStoreOnline {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for FeatureStoreOnline {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FeatureStoreOnline {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for FeatureStoreOnline {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The feature store's project.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct FeatureStoreProject(::std::string::String);
+impl ::std::ops::Deref for FeatureStoreProject {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<FeatureStoreProject> for ::std::string::String {
+    fn from(value: FeatureStoreProject) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for FeatureStoreProject {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for FeatureStoreProject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FeatureStoreProject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for FeatureStoreProject {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The registry server's REST URL: the runtime reads <registry>/api/v1/feature_services/<service>?project=<project>.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct FeatureStoreRegistry(::std::string::String);
+impl ::std::ops::Deref for FeatureStoreRegistry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<FeatureStoreRegistry> for ::std::string::String {
+    fn from(value: FeatureStoreRegistry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for FeatureStoreRegistry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for FeatureStoreRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for FeatureStoreRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for FeatureStoreRegistry {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///One of the four logical flows of a tuple.
 #[derive(

@@ -116,6 +116,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "sampling": SITE.sampling,
             "sources": dict(SITE.sources),
             "adapters": {ref: dict(settings) for ref, settings in SITE.adapters.items()},
+            "featureStore": dict(SITE.feature_store or {}),
             "runtimePort": SITE.runtime_port,
             "keySets": SITE.key_sets,
             "tiers": ["edge", "regional", "central"],

@@ -58,12 +58,13 @@ it holds, and closes everything in the reverse order.
 1. A binding over the Data Continuum: the stream layer's client of the binding layer, and the stream layer's
    address, which reaches the runtime with it.
 2. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-3. The Decision Engine's current state of the targets: the context broker, or a read through the agent's
-   Monitoring System like `VerifyRead` (asked of the owner, 2026-12-13).
-4. An Analytics Engine's model and feature gateways: the feature gateway on the stand-in feature service's
-   interface, Feast's, follows with the reference agent on the lab.
-5. The runtimes' SVIDs on a site: the SPIRE entries of each capability's pods (asked of the owner,
+3. The Decision Engine's current state of the targets: a read through the agent's Monitoring System like
+   `VerifyRead`, the device state's adapter giving the control parameters' current values (the owner's word of
    2026-12-13).
+4. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
+   the Open Inference Protocol.
+5. The runtimes' SVIDs on a site: the SPIRE entries of each capability's pods, which the agent host creates
+   through SPIRE's Server API (the owner's word of 2026-12-13).
 
 ## The identity
 
@@ -185,6 +186,32 @@ SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
   them again where the realization changed and closes those the set left. A binding over the Data Continuum
   is reported waiting for the stream layer's client (the open point 1).
 
+## The feature gateway and the runtime's gateway
+
+An Analytics Engine that pins a feature set reads it from the admitting AI/ML domain's feature store, on
+Feast's HTTP interfaces (decision of 2026-12-13). The agent host writes the store into the runtime
+configuration from its site configuration (`site.featureStore`, refusing the realization of such an agent where
+the site names none): the feature server's URL, the registry server's, the project, the join key of the
+entities and the refresh. `u6g.ae.features.FeatureGateway`, which the entrypoint gives the capability, holds
+three roles:
+
+- the reads: `get-online-features` of the pinned feature service for the entities under the join key, a value
+  for each feature and entity whose status is `PRESENT`, the join key's column left out; another status, an
+  answer whose columns do not hold together, or no answer is refused;
+- the runtime's own reads for the validity check of a model, which are synchronous: the values the last read
+  gave for each subject asked for, read again at each refresh, and dropped after three reads without them;
+- the activation gate's model check: the version of the feature service, from the tag `version` of its record
+  in the registry server (`/api/v1/feature_services/<service>?project=<project>`), compared with the pin; a
+  registry that cannot answer is named in the check's mismatches.
+
+The process serves the runtime's gateway (`RuntimeGateway`, Annex A.2) on the gateway socket of the pod's
+shared volume, the logic's only route out: `GetFeatures` reads the pinned feature set through the feature
+gateway within the call's deadline, refusing another feature service (`PERMISSION_DENIED`), a request without
+entities (`INVALID_ARGUMENT`) and, where the capability reads no feature set or has no feature gateway,
+answering `UNIMPLEMENTED`; a store that does not answer gives `UNAVAILABLE`. The source, model and tool
+gateways and the logic's own key space answer `UNIMPLEMENTED` until their items. A gateway socket that cannot
+be served refuses the process.
+
 ## The adapters' settings
 
 The catalog names the adapter of each source kind and controller binding (`module:attribute`, its factory). The
@@ -245,4 +272,9 @@ bindings, the digest its verdict binds holding at the Actuator's end. `tests/tes
 host's side of the probe: a probe that arrives once the calling end has started and both ends took the
 realization, the refusals and the time running out, the configuration of the kind `flows`, and
 `test_14_3_a_probe_asks_again_while_unsettled_and_ends_with_the_first_answer_that_settles_it` over generated
-answers of the calling end.
+answers of the calling end. `tests/test_features.py` tests the feature gateway: Feast's answers read and
+refused, the reads of the configured store, the refresh of the subjects asked for, the gate's model check by
+the registry's version tag, `test_15_4_the_model_check_passes_the_feature_set_at_the_pinned_version_alone` over
+generated records of the registry, the logic's `GetFeatures` and the gateway's refusals, the process serving
+its gateway, the entrypoint's feature gateway closed after, and the agent host writing the site's feature
+store or refusing the realization without one.

@@ -214,6 +214,44 @@
         }
       }
     },
+    "FeatureStore": {
+      "description": "A feature store on Feast's HTTP interfaces (decision of 2026-12-13): its feature server, whose get-online-features gives the values of a feature service's features by entity, and its registry server, whose feature services carry their version in the tag version. The entities are named by one join key, the subjects' identities.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "online",
+        "registry",
+        "project",
+        "entityKey",
+        "refresh"
+      ],
+      "properties": {
+        "online": {
+          "description": "The feature server's URL: the runtime posts to <online>/get-online-features.",
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$"
+        },
+        "registry": {
+          "description": "The registry server's REST URL: the runtime reads <registry>/api/v1/feature_services/<service>?project=<project>.",
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$"
+        },
+        "project": {
+          "description": "The feature store's project.",
+          "type": "string",
+          "minLength": 1
+        },
+        "entityKey": {
+          "description": "The join key the feature services' entities take: the subjects' identities, the managed objects.",
+          "type": "string",
+          "minLength": 1
+        },
+        "refresh": {
+          "description": "How often the runtime reads the features of the subjects it holds.",
+          "$ref": "#/$defs/Duration"
+        }
+      }
+    },
     "Condition": {
       "description": "A condition in the fixed structure of [FW]: a group (all, any, not) over conditions, or a comparison of one named operand. The condition evaluator checks the structure, the declared operands and the depth (work item 0.3); a constraint names itself with id.",
       "type": "object",

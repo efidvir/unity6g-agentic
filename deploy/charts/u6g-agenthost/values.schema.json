@@ -1044,6 +1044,10 @@
             "$ref": "#/definitions/AdapterSettings"
           }
         },
+        "featureStore": {
+          "description": "The feature store of the AI/ML domain the site's agents read their feature sets from, which the agent host writes into each Analytics Engine's configuration that pins a feature set; a site without one refuses such an agent's realization, naming it.",
+          "$ref": "#/definitions/FeatureStore"
+        },
         "runtimePort": {
           "description": "The port each runtime container serves its flows on.",
           "type": "integer",
@@ -1209,6 +1213,44 @@
       "type": "string",
       "minLength": 3,
       "pattern": "^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\\.[0-9]+)?[HMS])+)?$"
+    },
+    "FeatureStore": {
+      "description": "A feature store on Feast's HTTP interfaces (decision of 2026-12-13): its feature server, whose get-online-features gives the values of a feature service's features by entity, and its registry server, whose feature services carry their version in the tag version. The entities are named by one join key, the subjects' identities.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "online",
+        "registry",
+        "project",
+        "entityKey",
+        "refresh"
+      ],
+      "properties": {
+        "online": {
+          "description": "The feature server's URL: the runtime posts to <online>/get-online-features.",
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$"
+        },
+        "registry": {
+          "description": "The registry server's REST URL: the runtime reads <registry>/api/v1/feature_services/<service>?project=<project>.",
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$"
+        },
+        "project": {
+          "description": "The feature store's project.",
+          "type": "string",
+          "minLength": 1
+        },
+        "entityKey": {
+          "description": "The join key the feature services' entities take: the subjects' identities, the managed objects.",
+          "type": "string",
+          "minLength": 1
+        },
+        "refresh": {
+          "description": "How often the runtime reads the features of the subjects it holds.",
+          "$ref": "#/definitions/Duration"
+        }
+      }
     },
     "Name": {
       "description": "A lower-case name made of words joined by hyphens: object classes, KPI names, flows, hooks and bindings.",

@@ -1,7 +1,8 @@
 # The runtime configuration of an Analytics Engine: the form of guide Annex F.11, with the settings of Chapter 6
 # the agent host resolves from the descriptor (examples/contracts/descriptor/link-assurance.yaml: the analytics
-# function, the failure policy, the model hook, the freshness of the flow obs-links) and from the catalog (the
-# insight type's payload). Written at /etc/u6g/runtime.yaml, one per capability and generation.
+# function, the failure policy, the model hook, the freshness of the flow obs-links), from the catalog (the
+# insight type's payload) and from its site configuration (the feature store). Written at /etc/u6g/runtime.yaml,
+# one per capability and generation.
 instance: tx-1/example.link-assurance/i-0042
 capability: ae
 generation: 4
@@ -29,6 +30,10 @@ analytics:
       validity:
         all: [ { feature: rain-rate-mm-h, lt: 80 }, { feature: rsl-dbm-mean-10s, between: [-75, -25] } ]
   featureSet: { service: link-fade-v3, version: 3 }
+  # The admitting AI/ML domain's feature store, on Feast's HTTP interfaces, from the agent host's site
+  # configuration.
+  featureStore: { online: "http://features.u6g-aiml.svc:6566", registry: "http://features.u6g-aiml.svc:6572",
+                  project: unity6g, entityKey: link_id, refresh: PT10S }
   fallbackDeclared: true
   policy: { staleInput: noInsight, minInputCoverage: 0.6, maxInputStaleness: PT2S, outsideValidity: publishFlagged,
             modelUnavailable: fallback, drift: signalAndFallback }

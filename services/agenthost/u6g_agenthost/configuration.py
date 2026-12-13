@@ -100,6 +100,9 @@ class Site:
     reference: the keyword parameters of its factory a site sets, its endpoints and labels among them."""
     runtime_port: int = 8443
     key_sets: str = "/etc/u6g/fabric"
+    feature_store: Mapping[str, Any] | None = None
+    """The feature store the site's agents read their feature sets from, in the form of the runtime
+    configuration; None where the site gives none."""
 
 
 @dataclass(frozen=True)
@@ -473,6 +476,14 @@ class _Resolver:
             found["models"] = models
         if "featureSet" in function:
             found["featureSet"] = function["featureSet"]
+            feature_set = function["featureSet"]
+            if self.site.feature_store is None:
+                self.problems.append(
+                    f"the Analytics Engine pins the feature set {feature_set.get('service')} version "
+                    f"{feature_set.get('version')}, and the site names no feature store"
+                )
+            else:
+                found["featureStore"] = dict(self.site.feature_store)
         found["fallbackDeclared"] = bool((function.get("fallback") or {}).get("declared", False))
         found["policy"] = policy
         return found
