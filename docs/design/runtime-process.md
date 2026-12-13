@@ -14,7 +14,7 @@ what each capability needs beside its configuration, and what is still open.
 | `U6G_INSTANCE`, `U6G_CAPABILITY`, `U6G_GENERATION` | the deployment's identity: they must be the configuration's |
 | `U6G_PORT` | the port of the runtime's flows, 8443 for the first capability of a pod and the next ports for the others |
 | `U6G_LOGIC_SOCKET`, `U6G_GATEWAY_SOCKET` | the logic's socket and the runtime's gateway socket on the shared volume |
-| `SPIFFE_ENDPOINT_SOCKET` | the node's SPIRE Workload API |
+| `SPIFFE_ENDPOINT_SOCKET` | the node's SPIRE Workload API, `unix:///<path>` or `tcp://<IP address>:<port>` as the SPIFFE Workload Endpoint gives it |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | the node's Collector |
 | `U6G_LOG_LEVEL` | the level of the structured logs |
 
@@ -60,8 +60,12 @@ it holds, and closes everything in the reverse order.
 2. The agent host's side of the probe: its `Links.probe` asking the runtime at the binding's calling end on its
    flow port (below), again while the runtime has not taken the binding's realization yet.
 3. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-4. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
-   `VerifyRead`.
+4. The Decision Engine's current state of the targets: the context broker, or a read through the agent's
+   Monitoring System like `VerifyRead` (asked of the owner, 2026-12-13).
+5. An Analytics Engine's model and feature gateways: the feature gateway on the stand-in feature service's
+   interface, Feast's, follows with the reference agent on the lab.
+6. The runtimes' SVIDs on a site: the SPIRE entries of each capability's pods (asked of the owner,
+   2026-12-13).
 
 ## The identity
 
@@ -111,6 +115,29 @@ resource (`u6g_agenthost.bindings`, Annex A.4). A runtime watches its capability
   binding the set holds that it does not, opens again each whose realization changed and closes each the set
   left; a binding the configuration names that the set the layer follows lacks keeps the process from being
   ready.
+
+## The image and its entrypoint
+
+`runtime/python/Dockerfile` builds the runtime's image, which the agent host names in each runtime container
+(`platform.runtimeImages.python`): the third-party packages of `uv.lock` with their hashes
+(`runtime/python/requirements.lock`, written by `uv export` for the two packages of adapters, which take the
+runtime's), and the runtime and its source and southbound adapters built from the repository with the
+platform's lock of its build backend; pip's index comes from the build arguments `PIP_INDEX_URL` and
+`PIP_TRUSTED_HOST` where a site names one. It runs as the user 10001 and its entrypoint is `python -m u6g`
+(`u6g.entrypoint`):
+
+1. the pod's environment and the runtime configuration, refused with every problem (exit status 2);
+2. the identity from the node's SPIRE agent within 30 s (exit status 1 without it);
+3. the systems of the capability: the binding layer, a Monitoring System's source adapters and an Actuator's
+   adapter of its controller binding made from their settings (adapters refused: exit status 2);
+4. the process, until SIGTERM or SIGINT; then its stop within 25 s, inside the pod's grace of 30 s, the
+   adapters closed after (exit status 0).
+
+The image gives no capability yet the generation's credentials from OpenBao (the adapters take none, as the
+lab's TeraFlowSDN asks none), an Actuator's domain outcome stream (its feedback goes on its outcome bindings),
+an Analytics Engine's model and feature gateways (its model check at the gate names their absence), or a
+Decision Engine's current state of its targets, without which the process refuses a Decision Engine, naming it
+(the open points).
 
 ## The flows of the bindings
 
@@ -197,7 +224,9 @@ tests the realized bindings: their versions, each capability's set, a binding re
 generation, each version sent once, the sets a runtime takes, the watches refused, a property test naming
 [FW] 8.1.2 over generated realizations and losses of the stream, and a process ready once the agent host
 realized its bindings. `tests/test_runtime_adapters.py` tests the adapters made from the settings and every
-refusal. `tests/test_flows.py` tests the flows: observations over a local binding from the subscription, insights
+refusal. `tests/test_runtime_image.py` tests the image's locks and build, and the entrypoint: its exit
+statuses, each capability's systems and adapters closed after, an Analytics Engine's process run until stopped
+and a Decision Engine refused. `tests/test_flows.py` tests the flows: observations over a local binding from the subscription, insights
 over a direct one resumed after a loss and after the producer started again, intents sent until answered and
 taken once, the refusals of the serving end, the probe, the sets followed, `test_14_5_each_message_delivered_at_least_once_reaches_the_consumer_once_in_order`
 over generated losses and repeats of the stream, and a Decision Engine's process taking its insight and sending

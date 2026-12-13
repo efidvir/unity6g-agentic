@@ -70,7 +70,7 @@ from u6g.de import (
 )
 from u6g.fabric.v1 import fabric_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
-from u6g.identity import channel_of
+from u6g.identity import channel_of, target_of
 from u6g.ms import Credentials, FlowServicer, MonitoringRuntime, SourceAdapter
 from u6g.names import InstanceName
 from u6g.runtime import CapabilityPipeline, Fault, FaultKind, FaultLog, Inbound
@@ -151,9 +151,13 @@ def read_environment(environ: Mapping[str, str]) -> Environment:
         else:
             bound = "from 1" if highest is None else f"from 1 to {highest}"
             problems.append(f"{name} {text!r} is not a whole number {bound}")
-    for name in ("U6G_LOGIC_SOCKET", "U6G_GATEWAY_SOCKET", "SPIFFE_ENDPOINT_SOCKET"):
+    for name in ("U6G_LOGIC_SOCKET", "U6G_GATEWAY_SOCKET"):
         if not environ[name].startswith("/"):
             problems.append(f"{name} {environ[name]!r} is not the absolute path of a socket")
+    try:
+        target_of(environ["SPIFFE_ENDPOINT_SOCKET"])
+    except ValueError as err:
+        problems.append(f"SPIFFE_ENDPOINT_SOCKET: {err}")
     if environ["U6G_LOG_LEVEL"] not in LOG_LEVELS:
         problems.append(f"U6G_LOG_LEVEL {environ['U6G_LOG_LEVEL']!r} is none of {', '.join(LOG_LEVELS)}")
     if problems:
