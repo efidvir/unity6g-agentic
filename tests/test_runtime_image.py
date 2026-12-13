@@ -100,6 +100,123 @@ def test_the_images_packages_are_built_with_the_locked_backend() -> None:
     assert 'ENTRYPOINT ["python", "-m", "u6g"]' in dockerfile and "USER 10001" in dockerfile
 
 
+IMAGE_ONLY = r"""
+import importlib, importlib.abc, importlib.machinery, importlib.metadata, importlib.util, json, os, pkgutil
+import re, site, sys, sysconfig
+
+locked, packages, scripts, generators = json.loads(sys.argv[1])
+roots = [os.path.realpath(folder) for folder in packages.values()]
+paths = sysconfig.get_paths()
+python = [os.path.realpath(paths[k]) for k in ("stdlib", "platstdlib")]
+installed = [os.path.realpath(p) for p in [*site.getsitepackages(), paths["purelib"], paths["platlib"]]]
+
+
+def norm(name):
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def under(origin, folders):
+    return any(origin.startswith(folder + os.sep) for folder in folders)
+
+
+owner = {}
+for dist in importlib.metadata.distributions():
+    base = os.path.realpath(dist.locate_file(""))
+    for file in dist.files or ():
+        owner[os.path.normpath(os.path.join(base, str(file)))] = norm(dist.metadata["Name"])
+
+
+class Image(importlib.abc.MetaPathFinder):
+    # A module the image would lack: neither Python's own, nor one of the image's packages, nor a package of
+    # its lock. Raised as the image would raise it, so that an optional import falls back as it would there.
+    def find_spec(self, name, path=None, target=None):
+        if name.partition(".")[0] in sys.stdlib_module_names:
+            return None
+        spec = importlib.machinery.PathFinder.find_spec(name, path)
+        if spec is None or spec.origin is None:
+            return None
+        origin = os.path.realpath(spec.origin)
+        if under(origin, python) and not under(origin, installed):
+            return None
+        if under(origin, roots) or owner.get(origin) in locked:
+            return None
+        raise ModuleNotFoundError(f"No module named {name!r} in the image", name=name)
+
+
+sys.meta_path.insert(0, Image())
+failed = []
+for top in packages:
+    package = importlib.import_module(top)
+    unimported = lambda name: failed.append(f"{name}: the package cannot be imported")
+    for found in pkgutil.walk_packages(package.__path__, top + ".", onerror=unimported):
+        if any(found.name == g or found.name.startswith(g + ".") for g in generators):
+            continue
+        try:
+            importlib.import_module(found.name)
+        except ImportError as err:
+            failed.append(f"{found.name}: {err}")
+for number, script in enumerate(scripts):
+    spec = importlib.util.spec_from_file_location(f"u6g_image_script_{number}", script)
+    try:
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+    except ImportError as err:
+        failed.append(f"{script}: {err}")
+print(json.dumps(failed))
+"""
+
+IMAGES = ("runtime/python", "services/agenthost", "services/aiml", "services/faultproxy")
+GENERATORS = ["u6g.tools", "u6g_adapters_sources.tfs.gen"]
+"""The generators that make gen runs, with the development dependencies."""
+
+
+@pytest.mark.parametrize("image", IMAGES)
+def test_the_modules_of_an_image_import_with_the_packages_of_its_lock_alone(image: str) -> None:
+    """An image builds each package of the repository that its packages take, and each module of those
+    packages, and each script it copies, imports with Python's own modules, those packages and the packages
+    of the image's requirements.lock alone, as in the image: a dependency its packages do not declare is
+    missing there. The packages, the lock and the scripts are read from the image's Dockerfile."""
+    import json
+    import re
+    import sys
+    import tomllib
+
+    from packaging.requirements import Requirement
+
+    members = {}
+    for pattern in tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]["members"]:
+        for found_path in ROOT.glob(f"{pattern}/pyproject.toml"):
+            name = tomllib.loads(found_path.read_text())["project"]["name"]
+            members[name] = found_path.parent.relative_to(ROOT).as_posix()
+    dockerfile = (ROOT / image / "Dockerfile").read_text()
+    wheel = dockerfile.split("RUN pip wheel")[1].split("\n\n")[0]
+    folders = re.findall(r"/src/(\S+)", wheel)
+    packages = {}
+    for folder in folders:
+        project = tomllib.loads((ROOT / folder / "pyproject.toml").read_text())
+        for name in project["tool"]["hatch"]["build"]["targets"]["wheel"]["packages"]:
+            packages[name] = str(ROOT / folder / name)
+        for text in project["project"]["dependencies"]:
+            taken = Requirement(text).name
+            assert members.get(taken, folders[0]) in folders, f"{folder} takes {taken}, which {image} lacks"
+    (lock_path,) = re.findall(r"^COPY (\S+requirements\.lock) /tmp/requirements\.lock$", dockerfile, re.M)
+    locked = sorted(
+        re.sub(r"[-_.]+", "-", line.split("==")[0]).lower()
+        for line in (ROOT / lock_path).read_text().splitlines()
+        if line and not line.startswith(("#", " "))
+    )
+    scripts = [str(ROOT / s) for s in re.findall(r"^COPY (\S+\.py) /opt/u6g/\S+$", dockerfile, re.M)]
+    assert folders and packages and locked
+    found = subprocess.run(  # noqa: S603 - this interpreter, isolated
+        [sys.executable, "-I", "-c", IMAGE_ONLY, json.dumps([locked, packages, scripts, GENERATORS])],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=ROOT,
+    )
+    failed = json.loads(found.stdout)
+    assert failed == [], "\n".join(failed)
+
+
 # The entrypoint
 
 

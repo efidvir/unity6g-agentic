@@ -2,4 +2,5 @@
 
 from u6g.entrypoint import entry
 
-entry()
+if __name__ == "__main__":
+    entry()

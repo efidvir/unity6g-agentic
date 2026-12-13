@@ -133,6 +133,12 @@ platform's lock of its build backend; pip's index comes from the build arguments
 4. the process, until SIGTERM or SIGINT; then its stop within 25 s, inside the pod's grace of 30 s, the
    adapters closed after (exit status 0).
 
+An image holds the packages its Dockerfile builds and those of its lock, so each package declares every
+package it imports (the runtime declares `jsonschema`, which the Analytics Engine's runtime takes), and an image
+builds each package of the repository that its packages take (the AI/ML domain's image builds the mediator,
+which the command line's package takes). `tests/test_runtime_image.py` checks both for the four images, each
+module and each copied script imported with Python's own modules, the image's packages and its lock's alone.
+
 The image gives no capability yet the generation's credentials from OpenBao (the adapters take none, as the
 lab's TeraFlowSDN asks none), an Actuator's domain outcome stream (its feedback goes on its outcome bindings),
 an Analytics Engine's model and feature gateways (its model check at the gate names their absence), or a
