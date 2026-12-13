@@ -69,6 +69,7 @@ SITE = Site(
         "transport/source/radio-counters@1.3.0": {},
         "transport/binding/tfs-nbi@2.0.0": CONFIGS["act"]["actuation"]["settings"],
     },
+    feature_store=CONFIGS["ae"]["analytics"]["featureStore"],
 )
 INSTANCE = Instance(NAME, 4, CONFIGS["ms"]["monitoring"]["scope"])
 PLACEMENT = Placement(

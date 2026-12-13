@@ -138,6 +138,10 @@
             "$ref": "../common/defs.schema.json#/$defs/AdapterSettings"
           }
         },
+        "featureStore": {
+          "description": "The feature store of the AI/ML domain the site's agents read their feature sets from, which the agent host writes into each Analytics Engine's configuration that pins a feature set; a site without one refuses such an agent's realization, naming it.",
+          "$ref": "../common/defs.schema.json#/$defs/FeatureStore"
+        },
         "runtimePort": {
           "description": "The port each runtime container serves its flows on.",
           "type": "integer",

@@ -66,6 +66,12 @@ config:
       transport/source/radio-counters@1.3.0: {}
       transport/binding/tfs-nbi@2.0.0:
         endpoint: http://nbiservice.tfs.svc:8080
+    featureStore:                   # the AI/ML domain's feature store, on Feast's HTTP interfaces
+      online: http://features.u6g-aiml.svc:6566
+      registry: http://features.u6g-aiml.svc:6572
+      project: unity6g
+      entityKey: link_id
+      refresh: PT10S
     runtimePort: 8443
     keySets: /etc/u6g/keys
     tiers: [edge, regional, central]

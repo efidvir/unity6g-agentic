@@ -3,15 +3,16 @@ its pod (u6g.process; docs/design/runtime-process.md).
 
 It reads the pod's environment and the runtime configuration, refusing them with every problem found; takes
 the runtime's identity from the node's SPIRE agent within IDENTITY_S (u6g.identity); makes the capability's
-adapters from the configuration's settings (u6g.runtime.adapters); and starts the process with the binding
-layer (u6g.binding.flows) and the site's systems the capability takes. On SIGTERM or SIGINT it stops the
-process within GRACE_S, inside the pod's grace of 30 s, closes the adapters and ends.
+adapters from the configuration's settings (u6g.runtime.adapters), and an Analytics Engine's feature gateway
+on the feature store its configuration names (u6g.ae.features); and starts the process with the binding layer
+(u6g.binding.flows) and the site's systems the capability takes. On SIGTERM or SIGINT it stops the process
+within GRACE_S, inside the pod's grace of 30 s, closes the adapters and the feature gateway, and ends.
 
 What the image gives no capability yet (the design note's open points): the generation's credentials from
 OpenBao, so the adapters take none, as the lab's TeraFlowSDN asks none; an Actuator's domain outcome stream,
-so its feedback goes on its outcome bindings alone; an Analytics Engine's model and feature gateways, whose
-absence its model check at the gate names; and a Decision Engine's current state of its targets, without which
-the process refuses a Decision Engine, naming it.
+so its feedback goes on its outcome bindings alone; an Analytics Engine's model gateway, whose absence its
+model check at the gate names for a model served outside the logic; and a Decision Engine's current state of
+its targets, without which the process refuses a Decision Engine, naming it.
 
 The exit status is 0 after a stop; 2 for an environment, a configuration or adapters refused, each problem
 printed; 1 where the identity does not come within IDENTITY_S."""
@@ -24,6 +25,7 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from u6g.ae.features import FeatureGateway
 from u6g.binding.flows import FlowBindings
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import IdentityUnavailable, WorkloadIdentity
@@ -48,7 +50,8 @@ logger = logging.getLogger("u6g")
 
 async def systems_of(capability: str, config: RuntimeConfig, identity: WorkloadIdentity) -> Systems:
     """The site's systems the image gives the capability: the identity, the binding layer, and a Monitoring
-    System's source adapters or an Actuator's adapter of its controller binding."""
+    System's source adapters, an Actuator's adapter of its controller binding, or an Analytics Engine's
+    feature gateway on the feature store of its configuration, reading from now on."""
     bindings = FlowBindings(identity)
     if capability == "ms":
         return Systems(
@@ -56,11 +59,18 @@ async def systems_of(capability: str, config: RuntimeConfig, identity: WorkloadI
         )
     if capability == "act":
         return Systems(identity=identity, bindings=bindings, adapter=await controller(config, None))
+    analytics = config.analytics if capability == "ae" else None
+    if analytics is not None and analytics.feature_set is not None and analytics.feature_store is not None:
+        features = FeatureGateway(analytics.feature_store, analytics.feature_set)
+        await features.start()
+        return Systems(
+            identity=identity, bindings=bindings, features=features, gateway=features, feature_reads=features
+        )
     return Systems(identity=identity, bindings=bindings)
 
 
 async def close(systems: Systems) -> None:
-    """Closes the adapters the systems hold."""
+    """Closes the adapters and the feature gateway the systems hold."""
     for adapter in (systems.sources or {}).values():
         closer = getattr(adapter, "aclose", None)
         if closer is not None:
@@ -68,6 +78,8 @@ async def close(systems: Systems) -> None:
     closing = getattr(systems.adapter, "close", None)
     if closing is not None:
         await closing()
+    if isinstance(systems.feature_reads, FeatureGateway):
+        await systems.feature_reads.aclose()
 
 
 async def serve(

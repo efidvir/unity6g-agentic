@@ -94,10 +94,14 @@ FeatureSource = Callable[[str], Mapping[str, Any]]
 """The feature values of a subject, from the feature gateway (guide Section 6.4)."""
 
 
+class GatewayUnavailable(Exception):
+    """A model or feature gateway that could not answer, with what it met."""
+
+
 class ModelGateway(Protocol):
     """What the runtime's model gateway and feature gateway confirm at the activation gate: the digest of the
     model the endpoint of a hook serves, and the version of a feature set the feature service serves; None
-    where they serve none."""
+    where they serve none, GatewayUnavailable where they cannot answer."""
 
     async def model(self, hook: str) -> str | None: ...
 
@@ -124,6 +128,10 @@ def check_settings(config: RuntimeConfig) -> Analytics:
     if len(models) > 1:
         problems.append(
             "one model hook per Analytics Engine: an insight does not name the hook that produced it"
+        )
+    if settings.feature_set is not None and settings.feature_store is None:
+        problems.append(
+            f"the feature set {settings.feature_set.service} needs the feature store it is read from"
         )
     if problems:
         raise ConfigurationError("; ".join(problems))
@@ -401,7 +409,11 @@ class AnalyticsRuntime:
             if self._gateway is None:
                 problems.append(f"the logic loads no model {hook}, and no model gateway serves one")
                 continue
-            served = await self._gateway.model(hook)
+            try:
+                served = await self._gateway.model(hook)
+            except GatewayUnavailable as err:
+                problems.append(f"the model gateway could not answer for {hook}: {err}")
+                continue
             if served != digest:
                 found = served or "no model"
                 problems.append(f"the model gateway serves {found} for {hook}, the descriptor pins {digest}")
@@ -410,7 +422,13 @@ class AnalyticsRuntime:
             if self._gateway is None:
                 problems.append(f"no feature gateway serves the feature set {feature.service}")
             else:
-                version = await self._gateway.feature_set(str(feature.service))
+                try:
+                    version = await self._gateway.feature_set(str(feature.service))
+                except GatewayUnavailable as err:
+                    problems.append(
+                        f"the feature gateway could not read the feature set {feature.service}: {err}"
+                    )
+                    return problems
                 if version != feature.version:
                     found = "no version" if version is None else f"version {version}"
                     problems.append(
@@ -468,6 +486,7 @@ __all__ = [
     "AnalyticsSituation",
     "ConfigurationError",
     "FeatureSource",
+    "GatewayUnavailable",
     "ModelGateway",
     "ModelHealth",
     "check_settings",
