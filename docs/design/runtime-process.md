@@ -53,17 +53,36 @@ it holds, and closes everything in the reverse order.
 
 ## Open points
 
-1. The bindings: how a runtime learns the bindings the binding manager realized for it (the question of
-   2026-12-08): the AuthorityService's WatchBindings, or each binding's stream or endpoint written into the
-   runtime configuration once the binding manager chose its kind before the capabilities are deployed.
-2. The identity: the runtime's X.509 SVID from the Workload API needs a client of SPIRE's Workload API, from
-   its published interface or a library; until one is chosen, the process takes its identity as a port.
-3. The site's settings of each source adapter and controller binding (endpoints, the label of a monitoring
-   component's KPIs): proposed, the agent host writes them into the runtime configuration from its site
-   configuration, as it writes the state store's and the fabric's addresses.
-4. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-5. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
+1. The bindings: the AuthorityService's WatchBindings, a stream of the capability's realized bindings
+   (decision of 2026-12-13), follows.
+2. The site's settings of each source adapter and controller binding (endpoints, the label of a monitoring
+   component's KPIs): the agent host writes them into the runtime configuration from its site configuration,
+   as it writes the state store's and the fabric's addresses (decision of 2026-12-13); follows.
+3. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
+4. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
    `VerifyRead`.
+
+## The identity
+
+The runtime takes its identity from the node's SPIRE agent (Annex B, `SPIFFE_ENDPOINT_SOCKET`):
+`u6g.identity.WorkloadIdentity` is a client of SPIFFE's Workload API, written from SPIFFE's own definition of
+it (`proto/u6g/vendor/spiffe`, Apache-2.0; decision of 2026-12-13).
+
+- It follows `FetchX509SVID`, with the header the Workload API requires on every call
+  (`workload.spiffe.io: true`), and holds the first SVID of each answer, the workload's default: its SPIFFE
+  ID, its chain, its key, and the authorities of its trust domain with the federated ones. An answer that
+  does not hold together (no SVID, a SPIFFE ID other than the leaf's, a chain, bundle or key that cannot be
+  read, a key other than the leaf's, an SVID already expired) is refused with each problem, and the SVID
+  held stays. A lost stream is followed again after a delay that doubles up to the ceiling.
+- The endpoint is `unix:///<path>` or `tcp://<IP address>:<port>`, as the SPIFFE Workload Endpoint has it.
+- Each SVID held has a version. The flow port's credentials take the current SVID at the next handshake once
+  the version changed, and require the peer's certificate; a client's channel (`RotatingChannel`) opens again
+  with the current credentials once the version changed, the calls in flight ending on the channel they began
+  on, which closes after a grace of 30 s. The authority's watch, the events, the fabric, the approvals and the
+  read-back all open their channels so.
+- A peer's SPIFFE ID is the `peer_spiffe_id` gRPC gives from the session. A client checks the server's
+  certificate against the name it dials, as gRPC does: a capability's SPIRE entry names the DNS names its
+  peers dial, the agent host's Service among them.
 
 ## What is built
 
@@ -76,11 +95,14 @@ System opens its sources as it starts, serves `VerifyRead` beside `GateCheck`, a
 Actuator reads back through the Monitoring System its configuration names, resumes the transactions its state
 store holds, and stops its engine as it stops. A Decision Engine follows the decisions of the agent host's
 approval service from its start (`WatchDecisions`), watching again once a watch ends, and after a failed one
-after a delay that doubles up to the ceiling of the process's retries. The image's entrypoint follows with the identity's client and
-the site's settings of the adapters (the open points 2 and 3).
+after a delay that doubles up to the ceiling of the process's retries. The image's entrypoint follows with the
+identity (above) and the site's settings of the adapters (the open point 2).
 
 The tests (`tests/test_runtime_process.py`) run the processes against the agent host's AuthorityService: an
 Analytics Engine's lifecycle and readiness, a copy not held or lost beyond its lease, a logic of another build,
 a Decision Engine's intent through the reference mediator, an advisory Decision Engine's intent leaving once an
-approver approves it at the agent host, its watch of the decisions starting again, and a Monitoring System's
-process with an Actuator's, the Actuator verifying its execution through the other's flow port.
+approver approves it at the agent host, its watch of the decisions starting again, a Monitoring System's
+process with an Actuator's, the Actuator verifying its execution through the other's flow port, and an
+Analytics Engine's process holding mutual TLS with the agent host through its SVID, a runtime of another trust
+domain refused. `tests/test_identity.py` tests the identity: the endpoint's forms, the answers read and refused,
+the SVID followed and its stream again, and mutual TLS with rotation on both sides.

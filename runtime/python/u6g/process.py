@@ -29,8 +29,9 @@ once each time. stop closes the bindings, so that no input arrives and the cycle
 port, gives the reporter the rest of the grace to send what it holds, and closes the rest in the reverse order
 of the start.
 
-The image's entrypoint follows with the client of the Workload API, which gives the identity, and the site's
-settings of the adapters."""
+The identity is u6g.identity.WorkloadIdentity, from the node's SPIRE agent; every channel the process opens
+follows its rotation (u6g.identity.channel_of). The image's entrypoint follows with the site's settings of the
+adapters."""
 
 import asyncio
 import contextlib
@@ -63,6 +64,7 @@ from u6g.de import (
 )
 from u6g.fabric.v1 import fabric_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.identity import channel_of
 from u6g.ms import Credentials, FlowServicer, MonitoringRuntime, SourceAdapter
 from u6g.names import InstanceName
 from u6g.runtime import CapabilityPipeline, Fault, FaultKind, FaultLog, Inbound
@@ -194,10 +196,16 @@ def read_configuration(env: Environment) -> RuntimeConfig:
 
 
 class Identity(Protocol):
-    """The runtime's identity: the credentials of its clients, and the port it serves its flows on."""
+    """The runtime's identity: the credentials of its clients, and the port it serves its flows on
+    (u6g.identity.WorkloadIdentity, from the Workload API)."""
+
+    @property
+    def version(self) -> int:
+        """Changes when the credentials do: a client's channel opens again with the new ones."""
+        ...
 
     def channel_credentials(self) -> grpc.ChannelCredentials | None:
-        """The credentials of a client's channel; None for a channel without TLS."""
+        """The credentials of a client's channel as they stand; None for a channel without TLS."""
         ...
 
     def serve_port(self, server: grpc.aio.Server, address: str) -> int:
@@ -337,12 +345,7 @@ class RuntimeProcess:
         return self._readiness.reasons
 
     def _channel(self, address: str) -> grpc.aio.Channel:
-        credentials = self.systems.identity.channel_credentials()
-        channel = (
-            grpc.aio.secure_channel(address, credentials)
-            if credentials is not None
-            else grpc.aio.insecure_channel(address)
-        )
+        channel = channel_of(address, self.systems.identity)
         self._channels.append(channel)
         return channel
 
@@ -350,7 +353,7 @@ class RuntimeProcess:
 
     async def start(self) -> None:
         config, env = self.config, self.env
-        credentials = self.systems.identity.channel_credentials()
+        credentials = self.systems.identity
         address = str(config.authority.address)
         self.reporter = EventReporter(address, self.origin, credentials=credentials, retry=self._retry)
         self._tasks.append(asyncio.ensure_future(self.reporter.run()))

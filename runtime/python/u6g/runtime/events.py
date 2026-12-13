@@ -47,6 +47,7 @@ from google.protobuf import struct_pb2, timestamp_pb2
 from opentelemetry import trace
 
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
+from u6g.identity import Credentials, channel_of
 from u6g.runtime.faults import Fault, FaultKind
 
 Event = authority_pb2.RuntimeEvent
@@ -180,7 +181,7 @@ class EventReporter:
         target: str,
         origin: Origin,
         *,
-        credentials: grpc.ChannelCredentials | None = None,
+        credentials: Credentials | grpc.ChannelCredentials | None = None,
         keep: int = KEEP,
         deadline_s: float = DEADLINE_S,
         retry: tuple[float, float] = (0.05, 2.0),
@@ -239,11 +240,7 @@ class EventReporter:
 
     async def run(self) -> None:
         """Sends the queued events until stopped, each until acknowledged or refused for its form."""
-        channel = (
-            grpc.aio.secure_channel(self._target, self._credentials)
-            if self._credentials is not None
-            else grpc.aio.insecure_channel(self._target)
-        )
+        channel = channel_of(self._target, self._credentials)
         stub = authority_pb2_grpc.AuthorityServiceStub(channel)
         delay = self._retry[0]
         try:

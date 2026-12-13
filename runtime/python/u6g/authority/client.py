@@ -23,6 +23,7 @@ from google.protobuf import json_format, struct_pb2, timestamp_pb2
 
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.common.v1 import common_pb2
+from u6g.identity import Credentials, channel_of
 
 AuthorityState = common_pb2.AuthorityState
 DECIDING_STATES = frozenset(
@@ -193,7 +194,7 @@ class AuthorityClient:
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
         retry: tuple[float, float] = (0.05, 2.0),
-        credentials: grpc.ChannelCredentials | None = None,
+        credentials: Credentials | grpc.ChannelCredentials | None = None,
     ) -> None:
         self._copy = AuthorityCopy(
             instance=instance,
@@ -232,11 +233,7 @@ class AuthorityClient:
             self._lease_check.cancel()
 
     async def _watch_once(self) -> bool:
-        channel = (
-            grpc.aio.secure_channel(self._target, self._credentials)
-            if self._credentials is not None
-            else grpc.aio.insecure_channel(self._target)
-        )
+        channel = channel_of(self._target, self._credentials)
         received = False
         request = authority_pb2.WatchRequest(
             instance=self._copy.instance,
