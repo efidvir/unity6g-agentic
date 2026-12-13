@@ -2313,6 +2313,16 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostDirectoryPath {
             })
     }
 }
+///What each kind of binding achieves at the site, by the platform's own measurements, and the probe of each binding by the runtime at its calling end, through FlowService.Probe on its flow port (Section 14.3).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostFlowLinks {
+    pub achievable: ::std::collections::HashMap<
+        ::std::string::String,
+        AgentHostAchievable,
+    >,
+    pub kind: ::serde_json::Value,
+}
 ///An image by digest: <repository>@sha256:<hex>.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
@@ -3972,7 +3982,8 @@ pub struct AgentHostSystems {
     pub descriptors: AgentHostSystemsDescriptors,
     pub fabric: AgentHostInProcess,
     pub identities: AgentHostInProcess,
-    pub links: AgentHostLinks,
+    ///What each kind of binding achieves at the site and the probes of the bindings: over the runtimes' flow ports, or the stand-in's measurements in the process.
+    pub links: AgentHostSystemsLinks,
     pub placements: AgentHostSystemsPlacements,
     pub secrets: AgentHostInProcess,
     pub services: AgentHostServices,
@@ -3995,6 +4006,23 @@ impl ::std::convert::From<AgentHostRegistry> for AgentHostSystemsDescriptors {
 impl ::std::convert::From<AgentHostDirectory> for AgentHostSystemsDescriptors {
     fn from(value: AgentHostDirectory) -> Self {
         Self::Directory(value)
+    }
+}
+///What each kind of binding achieves at the site and the probes of the bindings: over the runtimes' flow ports, or the stand-in's measurements in the process.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AgentHostSystemsLinks {
+    FlowLinks(AgentHostFlowLinks),
+    Links(AgentHostLinks),
+}
+impl ::std::convert::From<AgentHostFlowLinks> for AgentHostSystemsLinks {
+    fn from(value: AgentHostFlowLinks) -> Self {
+        Self::FlowLinks(value)
+    }
+}
+impl ::std::convert::From<AgentHostLinks> for AgentHostSystemsLinks {
+    fn from(value: AgentHostLinks) -> Self {
+        Self::Links(value)
     }
 }
 ///`AgentHostSystemsPlacements`

@@ -51,6 +51,7 @@ from u6g.generated.agenthost.agenthost_config_schema import (
     AgentHostCatalogSnapshot,
     AgentHostConfig,
     AgentHostDirectory,
+    AgentHostFlowLinks,
     AgentHostRegistry,
 )
 from u6g.generated.bus.message_schema import BusMessage
@@ -68,6 +69,7 @@ from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
 from u6g_agenthost.gate import FlowRuntimes, GateRunner, service_address
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces, connection
 from u6g_agenthost.lifecycle import AnsweredPlacements, Answers, BusReports, Lifecycle
+from u6g_agenthost.links import FlowLinks
 from u6g_agenthost.memory import (
     Faults,
     MemoryBus,
@@ -80,7 +82,7 @@ from u6g_agenthost.memory import (
 )
 from u6g_agenthost.objects import RUNTIME_PORT, Platform
 from u6g_agenthost.operator import AgentHost
-from u6g_agenthost.ports import Achievable, Bus, Descriptors
+from u6g_agenthost.ports import Achievable, Bus, Descriptors, Links
 from u6g_agenthost.realization import Host, Timeouts
 from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors, credentials
 from u6g_agenthost.service import AuthorityServicer, Events
@@ -324,7 +326,8 @@ class Systems:
     topics: Bus
     identities: MemoryIdentities
     services: MemoryServices
-    links: MemoryLinks
+    links: Links
+    """The probes over the runtimes' flow ports, or the stand-in's measurements."""
     secrets: MemorySecrets
     fabric: MemoryFabric
     transactions: MemoryTransactions
@@ -348,11 +351,16 @@ def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
         kind: Achievable(found.rate, found.latency_p99, frozenset(found.deliveries))
         for kind, found in named.links.achievable.items()
     }
+    links: Links = (
+        FlowLinks(achievable, service_address(config.site.namespace, RUNTIME_PORT), config.authority.tls)
+        if isinstance(named.links, AgentHostFlowLinks)
+        else MemoryLinks(faults, achievable, dict(named.links.measured))
+    )
     return Systems(
         topics=on_bus,
         identities=MemoryIdentities(faults),
         services=MemoryServices(faults, named.services.reach),
-        links=MemoryLinks(faults, achievable, dict(named.links.measured)),
+        links=links,
         secrets=MemorySecrets(faults, []),
         fabric=MemoryFabric(faults, []),
         transactions=MemoryTransactions(faults, []),

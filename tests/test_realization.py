@@ -446,6 +446,15 @@ def test_the_binding_manager_binds_each_flow() -> None:
         "agents.unity6g.io/principal": NAME.workload_identity("unity6g.example", "act")
     }
     assert sorted(w.links.probed) == sorted(bindings)
+    for probe in w.links.probes:
+        resource = bindings[probe.resource]
+        spec = resource["spec"]
+        intents = spec["flow"] == "int-actions"
+        assert probe.caller == (spec["producer"] if intents else spec["consumer"])["capability"]
+        assert (probe.instance, probe.generation, probe.kind) == (NAME, 4, spec["kind"])
+        assert probe.binding == resource["metadata"]["labels"][objects.BINDING]
+        assert probe.version == resource["status"]["version"]
+    assert len({p.version for p in w.links.probes}) == len(bindings)
 
 
 def test_a_flow_between_pods_goes_over_the_stream_layer_where_the_descriptor_permits() -> None:

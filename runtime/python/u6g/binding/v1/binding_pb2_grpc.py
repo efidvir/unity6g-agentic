@@ -101,7 +101,8 @@ class FlowServiceServicer:
         consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
         published. A subscription of a binding the runtime does not produce for the flow, or on another
         transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
-        not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+        not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE; one of a binding the
+        runtime has not taken the realization of yet with UNAVAILABLE.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -128,7 +129,9 @@ class FlowServiceServicer:
 
     def Probe(self, request, context):
         """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
-        binding that must arrive and validate within the deadline, and its latency.
+        binding that must arrive and validate within the deadline, and its latency. The runtime answers pending
+        while it holds no realization of the version the request names, or while the serving end does not answer
+        yet, and the agent host asks again within the probe's time.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')

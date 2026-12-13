@@ -255,6 +255,18 @@ def service_address(namespace: str, port: int) -> Callable[[InstanceName, str], 
     return address
 
 
+def flow_channel(target: str, files: AgentHostTls | None) -> grpc.aio.Channel:
+    """A channel to a runtime's flow port: over mutual TLS with the agent host's files where given, read now
+    so that renewed ones serve; ConnectionError where they cannot be read."""
+    if files is None:
+        return grpc.aio.insecure_channel(target)
+    try:
+        certificate, key, ca = tls.read(files)
+    except tls.TlsRefused as err:
+        raise ConnectionError(f"the agent host's TLS files: {err}") from err
+    return grpc.aio.secure_channel(target, grpc.ssl_channel_credentials(ca, key, certificate))
+
+
 class FlowRuntimes:
     """The runtimes' flow ports over gRPC, at the address each capability's Service gives it, over mutual TLS
     with the agent host's files where given, read at each call so that renewed ones serve."""
@@ -266,16 +278,7 @@ class FlowRuntimes:
     async def gate_check(
         self, instance: InstanceName, capability: str, request: binding_pb2.GateCheckRequest, within: float
     ) -> binding_pb2.GateCheckResponse:
-        target = self.address(instance, capability)
-        if self.files is None:
-            channel = grpc.aio.insecure_channel(target)
-        else:
-            try:
-                certificate, key, ca = tls.read(self.files)
-            except tls.TlsRefused as err:
-                raise ConnectionError(f"the agent host's TLS files: {err}") from err
-            credentials = grpc.ssl_channel_credentials(ca, key, certificate)
-            channel = grpc.aio.secure_channel(target, credentials)
+        channel = flow_channel(self.address(instance, capability), self.files)
         async with channel:
             stub = binding_pb2_grpc.FlowServiceStub(channel)
             try:

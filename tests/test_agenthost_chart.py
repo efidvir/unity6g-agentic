@@ -182,7 +182,8 @@ def test_the_example_values_hold_a_configuration_the_agent_host_reads_from_its_m
     config_file.write_text(yaml.safe_dump(values["config"]))
     config = load(config_file)
     assert config.site.authority == "agenthost.u6g-system.svc:8443"
-    assert config.systems.links.measured["local"] == 0.00005
+    links = config.systems.links
+    assert links.kind == "flows" and links.achievable["local"].latency_p99 == 0.00005
     named = [found.key_set for found in config.aiml_domains.values()]
     descriptors = config.systems.descriptors
     if isinstance(descriptors, AgentHostDirectory):
@@ -209,11 +210,11 @@ def test_the_example_values_hold_a_configuration_the_agent_host_reads_from_its_m
 
 def test_a_configuration_with_numbers_as_helms_to_yaml_writes_them_is_read(tmp_path: Path) -> None:
     values = example()
-    text = yaml.safe_dump(values["config"]).replace("local: 5.0e-05", "local: 5e-05")
-    assert "local: 5e-05" in text
+    text = yaml.safe_dump(values["config"]).replace("latencyP99: 5.0e-05", "latencyP99: 5e-05")
+    assert "latencyP99: 5e-05" in text
     config_file = tmp_path / "agenthost.yaml"
     config_file.write_text(text)
-    assert load(config_file).systems.links.measured["local"] == 0.00005
+    assert load(config_file).systems.links.achievable["local"].latency_p99 == 0.00005
 
 
 # The access

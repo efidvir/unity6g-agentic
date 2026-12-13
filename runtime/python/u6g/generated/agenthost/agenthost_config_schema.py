@@ -333,6 +333,19 @@ class AgentHostAuthority(BaseModel):
     """
 
 
+class AgentHostFlowLinks(BaseModel):
+    """
+    What each kind of binding achieves at the site, by the platform's own measurements, and the probe of each binding by the runtime at its calling end, through FlowService.Probe on its flow port (Section 14.3).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['flows']
+    achievable: dict[str, AgentHostAchievable]
+
+
 class AgentHostLinks(BaseModel):
     """
     What each kind of binding achieves at the site, and the latency a probe of each kind measures, in the process.
@@ -488,7 +501,10 @@ class AgentHostSystems(BaseModel):
     """
     identities: AgentHostInProcess
     services: AgentHostServices
-    links: AgentHostLinks
+    links: AgentHostFlowLinks | AgentHostLinks
+    """
+    What each kind of binding achieves at the site and the probes of the bindings: over the runtimes' flow ports, or the stand-in's measurements in the process.
+    """
     secrets: AgentHostInProcess
     fabric: AgentHostInProcess
     transactions: AgentHostInProcess

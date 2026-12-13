@@ -8,8 +8,10 @@ docs/design/runtime-process.md).
 - Intents: each sent until a receipt answers it, taken once, a repeat answered DUPLICATE and a rejected one
   REFUSED with its code; one unanswered within its validity reported as a binding's fault.
 - The serving end refuses a binding it does not serve for the flow, another generation, another transport than
-  the binding's, a caller other than the binding's peer, and a binding not realized for it.
-- The probe at a binding's calling end: arrived with its latency, or why not.
+  the binding's and a caller other than the binding's peer, and answers a binding whose realization it has not
+  taken yet as unavailable.
+- The probe at a binding's calling end: arrived with its latency, or why not; pending while the runtime holds
+  the realized bindings of an earlier version than the probe names, or the serving end does not answer.
 - follow: a binding realized again elsewhere is subscribed there, one that left the set closed, one over the
   Data Continuum reported as waiting for the stream layer's client.
 - Section 14.5: whatever the stream loses or sends again, each message of a binding delivered at least once
@@ -410,20 +412,20 @@ def test_a_call_the_serving_end_does_not_serve_is_refused(sockets: Path) -> None
     found = asyncio.run(scenario())
     denied, stale = grpc.StatusCode.PERMISSION_DENIED, grpc.StatusCode.FAILED_PRECONDITION
     assert [(code, reason) for code, reason, _ in found] == [
-        (denied, "ING-ORIGIN"),
+        (grpc.StatusCode.UNAVAILABLE, None),
         (denied, "ING-ORIGIN"),
         (stale, "GEN-STALE"),
         (denied, "ING-ORIGIN"),
         (denied, "ING-ORIGIN"),
     ]
-    assert "has not realized b-0042-ae-de" in found[0][2]
+    assert found[0][2] == "the runtime holds no realization of b-0042-ae-de yet"
     assert "serves no observation binding b-0042-ae-de" in found[1][2]
     assert f"the caller {identity_of('ms')} is not b-0042-ae-de's peer {identity_of('de')}" in found[3][2]
     assert "b-0042-ae-de is a local binding, called as direct" in found[4][2]
 
 
 def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None:
-    async def scenario() -> list[tuple[bool, str]]:
+    async def scenario() -> list[tuple[bool, bool, str]]:
         found = []
         async with identities(sockets, "ae", "de", "act", "agenthost") as ids:
             ae, de, act = Runtime("ae", ids["ae"]), Runtime("de", ids["de"]), Runtime("act", ids["act"])
@@ -445,37 +447,53 @@ def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None
             async with grpc.aio.secure_channel(f"localhost:{de_port}", credentials) as channel:
                 stub = binding_pb2_grpc.FlowServiceStub(channel)
 
-                async def probe(binding: str, deadline_s: float = 2.0) -> binding_pb2.ProbeResult:
+                async def probe(
+                    binding: str, deadline_s: float = 2.0, version: int = 4
+                ) -> binding_pb2.ProbeResult:
                     deadline = duration_pb2.Duration()
                     deadline.FromMilliseconds(int(deadline_s * 1000))
                     request = binding_pb2.ProbeRequest(
-                        instance=INSTANCE, generation=4, binding=binding, deadline=deadline
+                        instance=INSTANCE, generation=4, binding=binding, deadline=deadline, version=version
                     )
                     return await stub.Probe(request, timeout=5)
 
                 for binding in ("b-0042-ae-de", "b-0042-de-act"):
                     result = await probe(binding)
-                    found.append((result.arrived, result.detail))
+                    found.append((result.arrived, result.pending, result.detail))
                     assert result.latency.ToNanoseconds() > 0
+                result = await probe("b-0042-ae-de", version=5)
+                found.append((result.arrived, result.pending, result.detail))
                 await act_server.stop(None)
                 result = await probe("b-0042-de-act", 0.5)
-                found.append((result.arrived, result.detail))
-                with pytest.raises(grpc.aio.AioRpcError) as raised:
-                    await stub.Probe(
-                        binding_pb2.ProbeRequest(instance=INSTANCE, generation=4, binding="b-0042-ae-de"),
-                        timeout=2,
-                    )
-                found.append((False, f"{raised.value.code().name} {reason_of(raised.value)}"))
+                found.append((result.arrived, result.pending, result.detail))
+                for request in (
+                    binding_pb2.ProbeRequest(
+                        instance=INSTANCE, generation=4, binding="b-0042-ae-de", version=4
+                    ),
+                    binding_pb2.ProbeRequest(
+                        instance=INSTANCE,
+                        generation=4,
+                        binding="b-0042-ae-de",
+                        deadline=duration_pb2.Duration(seconds=1),
+                    ),
+                ):
+                    with pytest.raises(grpc.aio.AioRpcError) as raised:
+                        await stub.Probe(request, timeout=2)
+                    found.append((False, False, f"{raised.value.code().name} {reason_of(raised.value)}"))
             async with grpc.aio.secure_channel(f"localhost:{ae_port}", credentials) as channel:
                 deadline = duration_pb2.Duration(seconds=1)
                 with pytest.raises(grpc.aio.AioRpcError) as raised:
                     await binding_pb2_grpc.FlowServiceStub(channel).Probe(
                         binding_pb2.ProbeRequest(
-                            instance=INSTANCE, generation=4, binding="b-0042-ae-de", deadline=deadline
+                            instance=INSTANCE,
+                            generation=4,
+                            binding="b-0042-ae-de",
+                            deadline=deadline,
+                            version=2,
                         ),
                         timeout=2,
                     )
-                found.append((False, f"{raised.value.code().name} {reason_of(raised.value)}"))
+                found.append((False, False, f"{raised.value.code().name} {reason_of(raised.value)}"))
             for each in (ae, de, act):
                 await each.layer.close()
             for server in (ae_server, de_server):
@@ -483,9 +501,14 @@ def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None
         return found
 
     found = asyncio.run(scenario())
-    assert found[:2] == [(True, ""), (True, "")]
-    assert found[2][0] is False and found[2][1]
-    assert found[3:] == [(False, "INVALID_ARGUMENT ING-SCHEMA"), (False, "PERMISSION_DENIED ING-ORIGIN")]
+    assert found[:2] == [(True, False, ""), (True, False, "")]
+    assert found[2] == (False, True, "the runtime holds the realized bindings of version 4, below 5")
+    assert found[3][:2] == (False, True) and found[3][2].startswith("the serving end: UNAVAILABLE")
+    assert found[4:] == [
+        (False, False, "INVALID_ARGUMENT ING-SCHEMA"),
+        (False, False, "INVALID_ARGUMENT ING-SCHEMA"),
+        (False, False, "PERMISSION_DENIED ING-ORIGIN"),
+    ]
 
 
 def test_the_layer_follows_each_set_of_the_realized_bindings(sockets: Path) -> None:
@@ -669,6 +692,7 @@ def test_a_decision_engines_process_takes_its_insight_and_sends_its_intent_over_
                             generation=4,
                             binding="b-0042-ae-de",
                             deadline=Duration(seconds=2),
+                            version=1,
                         )
                         probed = await binding_pb2_grpc.FlowServiceStub(channel).Probe(request, timeout=5)
                     await ae.layer.close()

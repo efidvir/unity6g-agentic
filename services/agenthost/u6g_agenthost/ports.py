@@ -40,6 +40,26 @@ class Achievable:
     deliveries: frozenset[str]
 
 
+@dataclass(frozen=True)
+class Probe:
+    """The probe of an opened binding (Section 14.3): the runtime at its calling end sends one message over
+    it, the consumer's of a stream and the Decision Engine's of intents."""
+
+    instance: InstanceName
+    generation: int
+    binding: str
+    """The binding's name, as the runtime configurations give it."""
+    resource: str
+    """The name of its Binding resource."""
+    kind: str
+    """local, direct or dataContinuum."""
+    caller: str
+    """The capability at the binding's calling end."""
+    version: int
+    """The version of the binding's realization (its Binding's status.version), which the runtimes take on
+    WatchBindings before the probe can arrive."""
+
+
 class Cluster(Protocol):
     """The Kubernetes API of the domain's cluster: the agents' namespace, and the stream layer's for the
     topics and users its operators watch. An object is named by its kind, its namespace and its name; each
@@ -119,9 +139,9 @@ class Links(Protocol):
         """What the kind achieves at the site, None where the site offers it not."""
         ...
 
-    async def probe(self, binding: Mapping[str, Any], within: float) -> float:
-        """Sends an authenticated message over the binding and returns its latency in seconds once it arrived
-        and validated; ProbeFailed otherwise."""
+    async def probe(self, probe: Probe, within: float) -> float:
+        """Sends an authenticated message over the binding within the time given and returns its latency in
+        seconds once it arrived and validated; ProbeFailed otherwise."""
         ...
 
 

@@ -322,9 +322,12 @@ class ProbeRequest(_message.Message):
     GENERATION_FIELD_NUMBER: _builtins.int
     BINDING_FIELD_NUMBER: _builtins.int
     DEADLINE_FIELD_NUMBER: _builtins.int
+    VERSION_FIELD_NUMBER: _builtins.int
     instance: _builtins.str
     generation: _builtins.int
     binding: _builtins.str
+    version: _builtins.int
+    """the version of the binding's realization, its Binding's status.version"""
     @_builtins.property
     def deadline(self) -> _duration_pb2.Duration:
         """within which the probe arrives and validates"""
@@ -336,10 +339,11 @@ class ProbeRequest(_message.Message):
         generation: _builtins.int = ...,
         binding: _builtins.str = ...,
         deadline: _duration_pb2.Duration | None = ...,
+        version: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["deadline", b"deadline"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "deadline", b"deadline", "generation", b"generation", "instance", b"instance"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "deadline", b"deadline", "generation", b"generation", "instance", b"instance", "version", b"version"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 
@@ -352,10 +356,13 @@ class ProbeResult(_message.Message):
     ARRIVED_FIELD_NUMBER: _builtins.int
     LATENCY_FIELD_NUMBER: _builtins.int
     DETAIL_FIELD_NUMBER: _builtins.int
+    PENDING_FIELD_NUMBER: _builtins.int
     arrived: _builtins.bool
     """the probe arrived and validated within the deadline"""
     detail: _builtins.str
     """why it did not arrive"""
+    pending: _builtins.bool
+    """the runtime holds no realization of the version yet, or the"""
     @_builtins.property
     def latency(self) -> _duration_pb2.Duration:
         """from its sending to its arrival, validated, where it arrived"""
@@ -366,10 +373,11 @@ class ProbeResult(_message.Message):
         arrived: _builtins.bool = ...,
         latency: _duration_pb2.Duration | None = ...,
         detail: _builtins.str = ...,
+        pending: _builtins.bool = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["latency", b"latency"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["arrived", b"arrived", "detail", b"detail", "latency", b"latency"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["arrived", b"arrived", "detail", b"detail", "latency", b"latency", "pending", b"pending"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     def WhichOneof(self, oneof_group: _Never) -> None: ...
 

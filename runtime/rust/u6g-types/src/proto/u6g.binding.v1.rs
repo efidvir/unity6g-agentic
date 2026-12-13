@@ -178,6 +178,9 @@ pub struct ProbeRequest {
     /// within which the probe arrives and validates
     #[prost(message, optional, tag = "4")]
     pub deadline: ::core::option::Option<::prost_types::Duration>,
+    /// the version of the binding's realization, its Binding's status.version
+    #[prost(uint64, tag = "5")]
+    pub version: u64,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ProbeResult {
@@ -190,4 +193,7 @@ pub struct ProbeResult {
     /// why it did not arrive
     #[prost(string, tag = "3")]
     pub detail: ::prost::alloc::string::String,
+    /// the runtime holds no realization of the version yet, or the
+    #[prost(bool, tag = "4")]
+    pub pending: bool,
 }
