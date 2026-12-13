@@ -1,8 +1,9 @@
-"""Generate the Python code of monitoring.proto beside it: python -m u6g_adapters_sources.tfs.gen.
+"""Generate the Python code of monitoring.proto and device.proto beside them: python -m
+u6g_adapters_sources.tfs.gen.
 
-The protoc that grpcio-tools bundles and the plugins of mypy-protobuf write monitoring_pb2 and
-monitoring_pb2_grpc, with their type stubs; the import of the messages in the gRPC module is made relative to
-this package. A test compares the checked-in modules with a fresh generation."""
+The protoc that grpcio-tools bundles and the plugins of mypy-protobuf write each file's _pb2 and _pb2_grpc,
+with their type stubs; the import of the messages in the gRPC module is made relative to this package. A test
+compares the checked-in modules with a fresh generation."""
 
 import re
 import shutil
@@ -11,8 +12,9 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUTPUTS = ("monitoring_pb2.py", "monitoring_pb2.pyi", "monitoring_pb2_grpc.py", "monitoring_pb2_grpc.pyi")
-RELATIVE = re.compile(r"^import monitoring_pb2( as \w+)?$", re.MULTILINE)
+PROTOS = ("monitoring", "device")
+SUFFIXES = ("_pb2.py", "_pb2.pyi", "_pb2_grpc.py", "_pb2_grpc.pyi")
+RELATIVE = re.compile(r"^import (monitoring|device)_pb2( as \w+)?$", re.MULTILINE)
 
 
 def generate(into: Path) -> list[Path]:
@@ -28,13 +30,13 @@ def generate(into: Path) -> list[Path]:
         f"--grpc_python_out={into}",
         f"--mypy_out={into}",
         f"--mypy_grpc_out={into}",
-        str(HERE / "monitoring.proto"),
+        *(str(HERE / f"{name}.proto") for name in PROTOS),
     ]
     if protoc.main(args) != 0:
         raise SystemExit("gen: protoc failed")
-    written = [into / name for name in OUTPUTS]
+    written = [into / f"{name}{suffix}" for name in PROTOS for suffix in SUFFIXES]
     for path in written:
-        text = RELATIVE.sub(r"from . import monitoring_pb2\1", path.read_text())
+        text = RELATIVE.sub(r"from . import \1_pb2\2", path.read_text())
         path.write_text(text)
     return written
 

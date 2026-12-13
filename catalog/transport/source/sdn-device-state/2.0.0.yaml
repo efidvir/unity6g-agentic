@@ -1,0 +1,27 @@
+kind: SourceKind
+id: transport/source/sdn-device-state
+version: 2.0.0
+owner: transport-domain
+description: A device's state as the transport SDN controller's device service reads it from the device at each poll
+deprecated: false
+protocol: 'TeraFlowSDN''s device service (gRPC DeviceService GetInitialConfig): the configuration rules the device''s
+  driver composes from the device as it reads it at the call, among them the RFC 8561 view /microwave-radio-link with
+  each radio carrier''s oper-status (ietf-interfaces), up while the driver holds an active link on the carrier''s
+  sector, and its radio performance; the links'' ends and the names of their endpoints read on the northbound
+  interface (tfs-api GET /tfs-api/link/<uuid> and /tfs-api/device/<uuid>), whose rules hold those of the device''s
+  addition'
+readOnly: true
+patterns:
+- poll
+adapter: u6g_adapters_sources.tfs:DeviceStateSource
+provenance:
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@dac7446: proto/device.proto DeviceService GetInitialConfig; src/device/service/DeviceServiceServicerImpl.py
+    GetInitialConfig; src/device/service/Tools.py populate_initial_config_rules'
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@dac7446: src/device/service/drivers/ceragon/CeragonDriver.py GetInitialConfig; src/device/service/drivers/ceragon/Tools.py
+    compose_initial_config and compose_rfc8561_view'
+- source: teraflowsdn
+  ref: 'efidvir/teraflowsdn@dac7446: src/nbi/service/tfs_api/__init__.py routes /link/<path:link_uuid> and /device/<path:device_uuid>'
+- source: ietf
+  ref: RFC 8343, module ietf-interfaces, leaf oper-status; RFC 8561, module ietf-microwave-radio-link
