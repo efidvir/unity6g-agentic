@@ -133,8 +133,9 @@ The configuration (`schemas/aiml/aiml-config.schema.json`; `examples/aiml/aiml-c
 domain, the address, the signing key's file, placed there at run time from OpenBao, the file where the process
 writes the key's public key set for the DMOs' agent hosts, the bus, the OCI registry of the descriptors with its
 credentials' files, the catalog, the publishers' trust store, the trust service's stand-in (the limit of each
-publisher it trusts), the fabric's stand-in, the policy, the platform's services with their versions, and the
-timeouts of the feasibility answer and the relay. Every field is required, and a configuration with problems,
+publisher it trusts), the fabric's stand-in, the policy, the platform's services with their versions, the
+timeouts of the feasibility answer and the relay, and the stand-in feature service, or null (below). Every field
+is required, and a configuration with problems,
 in its form, its durations or its files, is refused with every problem before anything connects. Admission
 reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<topic>`, the registry the agents'
 topics in `u6g-registry.<domain>.<topic>`. The registry's store and the requests' records live in the process
@@ -144,8 +145,8 @@ The process's image is `services/aiml/Dockerfile`, the agent host's base and the
 backend, the third-party packages of `uv.lock` with their hashes; its chart is `deploy/charts/u6g-aiml`, one pod
 that Recreate replaces with no token of the cluster, its Service named after the release, the key set written
 into a directory of the pod's own, its network policy, and `deploy/site/aiml-1.values.yaml` the example of a
-site's values. The policy lets in the clients of the HTTP interface and the kubelet's probes on its port, and
-out the name service and the egress rules the site's values name to the bus and the registry of the
+site's values. The policy lets in the clients of the HTTP interface and the kubelet's probes on its port, the
+feature service's readers on its ports, and out the name service and the egress rules the site's values name to the bus and the registry of the
 descriptors; nothing else. The values' schema is written from the configuration's (`python -m u6g_aiml
 chart`), with what the platform's charts share in `u6g.charts`, the network policy's peers and rules among
 them.
@@ -158,6 +159,53 @@ the bus stopped run again when posted again; and an unknown publisher refused th
 refused without what a site names, the network policy's values refused without their clients, probes or
 rules, or with a peer of both kinds or a port without its protocol, the chart rendered, its network policy
 among its objects, and refused by Helm in the pipeline, and the image's locked packages and build.
+
+## The stand-in feature service (`u6g_aiml.features`)
+
+An agent's descriptor pins a feature set, a feature service and its version, which the Analytics Engine's
+feature gateway reads from the admitting AI/ML domain's feature store on Feast's HTTP interfaces
+(`u6g.ae.features`): the validity checks read the values, and the activation gate's model check reads the
+version. Until Feast runs in the domain, the process serves a stand-in on those interfaces where its
+configuration names `features` (decision of 2026-12-13), and nothing where it is null.
+
+| Interface | What it answers |
+| --- | --- |
+| `POST /get-online-features` on `features.online` | for a feature service the configuration names, the values of its features for the entities asked under the join key: the join key's column first, then a column a feature in the configuration's order, a row an entity; each value PRESENT where its source holds one no older than `maxAge`, OUTSIDE_MAX_AGE where it is older, NOT_FOUND, its value null, where it holds none; 400 for a request of another form, 404 for another service |
+| `GET /health` on `features.online` | 200 |
+| `GET /api/v1/feature_services/<name>?project=<project>` on `features.registry` | the service's record, its spec with its name, project, features and the tag version the configuration gives; 404 for another name or project |
+
+Each feature names its source. A feature of a metric (`{metric: transport/metric/rsl}`) takes the latest window
+of that metric observed of the entity, the observation's object, at the window's end: the process reads the
+domains' observation topics on the bus's stream layer from their ends at the start, each record as the Monitoring
+Systems publish it (`docs/design/data-continuum.md`), apart from any consumer group, and reads them again five
+seconds after the stream layer fails. A window that ends before the one held, a gap without a value, and a
+record that is no observation stay out. The reference agent's `rsl-dbm-mean-10s` is so the received level's
+10 s window, whose aggregation is the mean. A feature of the scenario (`{scenario: rain-rate-mm-h}`) takes the
+series of the scenario file for the entity at the request's time: its points, seconds from the scenario's start
+and the value, joined by straight lines, the first point's value before it and the last point's after it,
+repeating every period where the scenario has one. `examples/aiml/scenario.yaml` holds the reference replay's
+rain cell over link-0041 and its shower over link-0057, again every 20 minutes.
+
+The scenario is read with the other files before anything connects: a scenario with problems, in its start,
+its period, its series or its points, and a feature of a series the scenario does not hold, refuse the
+configuration with every problem, as do a `maxAge` that is no positive duration and a topic named twice. The
+chart opens the two ports on the pod and its Service, and the network policy lets in the readers
+`networkPolicy.featureClients` names, the Analytics Engines' runtimes by their namespaces; the chart refuses
+features without readers, as an ingress rule without peers lets everyone in. The site's agent hosts name the
+release's Service in their `featureStore` (`deploy/site/tx-1.values.yaml`).
+
+`tests/test_aiml_features.py`: the scenario's series and its refusals; the latest window of each metric and
+object; the feature server's columns and statuses, its refusals and its health, the registry server's record;
+the Analytics Engine's feature gateway reading both end to end; a property test over generated entities,
+windows of generated ages and moments of the scenario, each column a row an entity and a value PRESENT only
+within its age; the observations followed and read again after the stream layer fails, the topics read from
+their ends apart from any group; the configurations refused. `tests/test_aiml_chart.py` renders the ports, the
+Service's and the policy's rule, a domain without features opening none, and the refusal of features without
+readers.
+
+Left for later: the Analytics Engines' pods reach the feature service across namespaces once the agent host
+lets a pod reach the services its feature set needs; Feast itself, where the lab's resources allow (register
+A-43).
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 

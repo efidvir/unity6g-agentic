@@ -29,12 +29,17 @@ mounts:
   - name: trust
     configMap: u6g-publishers
     path: /etc/u6g/trust
+  - name: features
+    configMap: aiml-1-feature-scenario
+    path: /etc/u6g/features
 # The peers of the process's network policy: who calls its HTTP interface, the nodes the kubelet probes from, the
 # bus of config.bus.bootstrap and the registry of the descriptors.
 networkPolicy:
   clients:
     - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: aiml-orchestrator } }
     - ipBlock: { cidr: 198.51.100.0/24 }
+  featureClients:                 # the Analytics Engines' runtimes, in the sites' agents' namespaces
+    - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: u6g-agents } }
   probes:
     - ipBlock: { cidr: 10.0.0.0/24 }
   egress:
@@ -94,3 +99,17 @@ config:
   timeouts:
     feasibility: PT10S
     relay: PT1S
+  features:                       # the stand-in feature service, on Feast's HTTP interfaces until Feast
+    online: 0.0.0.0:6566
+    registry: 0.0.0.0:6572
+    project: unity6g
+    entityKey: link_id
+    maxAge: PT30S
+    observations: [u6g.observations.tx-1]
+    scenario: /etc/u6g/features/scenario.yaml
+    services:
+      link-fade-v3:
+        version: 3
+        features:
+          rain-rate-mm-h: { scenario: rain-rate-mm-h }
+          rsl-dbm-mean-10s: { metric: transport/metric/rsl }

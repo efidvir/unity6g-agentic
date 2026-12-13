@@ -49,7 +49,7 @@ COPY catalog /opt/u6g/catalog
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin u6g
 USER 10001
-EXPOSE 8080
+EXPOSE 8080 6566 6572
 ENTRYPOINT ["python", "-m", "u6g_aiml"]
 CMD ["run", "--config", "/etc/u6g/aiml.yaml"]
 

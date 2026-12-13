@@ -48,6 +48,14 @@ spec:
             - name: http
               containerPort: {{ include "aiml.port" .Values.config.listen }}
               protocol: TCP
+            {{- with .Values.config.features }}
+            - name: features
+              containerPort: {{ include "aiml.port" .online }}
+              protocol: TCP
+            - name: feature-reg
+              containerPort: {{ include "aiml.port" .registry }}
+              protocol: TCP
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /v1/health

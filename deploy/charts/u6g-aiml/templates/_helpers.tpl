@@ -33,10 +33,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-What the values' schema cannot check: the key set is written into a directory of its own below the root, and no
-mount covers the configuration's file, /tmp or that directory.
+What the values' schema cannot check: the key set is written into a directory of its own below the root, no
+mount covers the configuration's file, /tmp or that directory, and the feature service names its readers, as
+an ingress rule without peers would let everyone in.
 */}}
 {{- define "aiml.checks" -}}
+{{- if and .Values.config.features (not .Values.networkPolicy.featureClients) -}}
+{{- fail "networkPolicy.featureClients: config.features serves the feature service, and its readers are named" -}}
+{{- end -}}
 {{- $keys := include "aiml.keyDirectory" . -}}
 {{- if or (not (isAbs .Values.config.keySetOut)) (eq $keys "/") (eq $keys "/tmp") (hasPrefix "/tmp/" $keys) -}}
 {{- fail (printf "config.keySetOut is %q: the key set is written into a directory of its own, an absolute path below / and apart from /tmp" .Values.config.keySetOut) -}}
