@@ -282,6 +282,9 @@ def test_the_reference_agent_realizes() -> None:
         f"k8s:sa:{RESOURCE}-ms-ae",
         "k8s:container-name:ae-runtime",
     ]
+    assert w.identities.dns_names[NAME.workload_identity("unity6g.example", "ae")] == [
+        f"{RESOURCE}-ae.u6g-agents.svc"
+    ]
     assert [s["kind"] for s in w.services.services.values()] == [
         s["kind"] for s in DESCRIPTOR["serviceTree"]["services"]
     ]

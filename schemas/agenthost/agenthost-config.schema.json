@@ -452,6 +452,43 @@
         }
       }
     },
+    "AgentHostSpire": {
+      "description": "The SPIRE server of the domain's trust domain, whose entry service registers each runtime's identity at realization and removes it at termination (Section 22).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "server",
+        "parentId",
+        "tls"
+      ],
+      "properties": {
+        "kind": {
+          "const": "spire"
+        },
+        "server": {
+          "description": "The server's admin socket, unix:///<path>, or its address, <host>:<port>, a host its certificate names.",
+          "type": "string",
+          "minLength": 1
+        },
+        "parentId": {
+          "description": "The SPIFFE ID the runtimes' entries are delegated to: the node alias or the agents' node identity of the site's SPIRE deployment.",
+          "type": "string",
+          "pattern": "^spiffe://[a-z0-9._-]+(/[A-Za-z0-9._-]+)+$"
+        },
+        "tls": {
+          "description": "The agent host's files for the server's address, its SPIFFE ID one of the server's admin identities; null for the admin socket.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostTls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "AgentHostSystems": {
       "description": "What serves each system the agent host acts on: the site's own, or the stand-in in the process (u6g_agenthost.memory), which keeps what it holds in memory alone.",
       "type": "object",
@@ -480,7 +517,15 @@
           ]
         },
         "identities": {
-          "$ref": "#/$defs/AgentHostInProcess"
+          "description": "The runtimes' registration entries: in the SPIRE server of the domain's trust domain, through its entry service, or the stand-in.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostSpire"
+            },
+            {
+              "$ref": "#/$defs/AgentHostInProcess"
+            }
+          ]
         },
         "services": {
           "$ref": "#/$defs/AgentHostServices"

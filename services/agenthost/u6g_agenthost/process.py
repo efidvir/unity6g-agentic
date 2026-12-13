@@ -53,13 +53,14 @@ from u6g.generated.agenthost.agenthost_config_schema import (
     AgentHostDirectory,
     AgentHostFlowLinks,
     AgentHostRegistry,
+    AgentHostSpire,
 )
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.runtime.config import duration_seconds
 from u6g_adapters_idmo.bus import Handler, ManagementBus
 from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 
-from u6g_agenthost import operator
+from u6g_agenthost import operator, tls
 from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies
@@ -82,10 +83,11 @@ from u6g_agenthost.memory import (
 )
 from u6g_agenthost.objects import RUNTIME_PORT, Platform
 from u6g_agenthost.operator import AgentHost
-from u6g_agenthost.ports import Achievable, Bus, Descriptors, Links
+from u6g_agenthost.ports import Achievable, Bus, Descriptors, Identities, Links
 from u6g_agenthost.realization import Host, Timeouts
 from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors, credentials
 from u6g_agenthost.service import AuthorityServicer, Events
+from u6g_agenthost.spire import SpireIdentities, check_target, spiffe_id_of
 from u6g_agenthost.tls import ClientContext, ServerCredentials
 
 GRACE = 5.0
@@ -335,6 +337,15 @@ def materials_of(config: AgentHostConfig) -> Materials:
             credentials(named.auth)  # read again at each pull, so that renewed ones serve
         except DescriptorRefused as err:
             problems.append(f"systems.descriptors.auth: {err}")
+    spire = config.systems.identities
+    if isinstance(spire, AgentHostSpire):
+        try:
+            check_target(spire.server, spire.tls)
+            spiffe_id_of(spire.parent_id)
+            if spire.tls is not None:
+                tls.read(spire.tls)  # read again at each call, so that renewed ones serve
+        except (ValueError, tls.TlsRefused) as err:
+            problems.append(f"systems.identities: {err}")
     if problems or catalog is None:
         raise ConfigRefused(problems)
     return Materials(keys, catalog, bus_tls, authority_tls)
@@ -345,7 +356,8 @@ class Systems:
     """The systems the agent host acts on, as the configuration names them."""
 
     topics: Bus
-    identities: MemoryIdentities
+    identities: Identities
+    """The SPIRE server's entry service, or the stand-in."""
     services: MemoryServices
     links: Links
     """The probes over the runtimes' flow ports, or the stand-in's measurements."""
@@ -379,7 +391,11 @@ def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
     )
     return Systems(
         topics=on_bus,
-        identities=MemoryIdentities(faults),
+        identities=(
+            SpireIdentities(named.identities.server, named.identities.parent_id, named.identities.tls)
+            if isinstance(named.identities, AgentHostSpire)
+            else MemoryIdentities(faults)
+        ),
         services=MemoryServices(faults, named.services.reach),
         links=links,
         secrets=MemorySecrets(faults, []),
@@ -483,11 +499,11 @@ async def build(
     )
     approvals = Approvals(copies, clock)
     authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)
-    tls = materials.authority_tls
+    secure = materials.authority_tls
     port = (
         server.add_insecure_port(config.authority.listen)
-        if tls is None
-        else server.add_secure_port(config.authority.listen, tls)
+        if secure is None
+        else server.add_secure_port(config.authority.listen, secure)
     )
     return Process(config, agent_host, lifecycle, bus, topics, cluster, login, server, port, approvals)
 

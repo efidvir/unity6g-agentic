@@ -97,6 +97,33 @@ class AgentHostTls(BaseModel):
     """
 
 
+class AgentHostSpire(BaseModel):
+    """
+    The SPIRE server of the domain's trust domain, whose entry service registers each runtime's identity at realization and removes it at termination (Section 22).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['spire']
+    server: Annotated[str, Field(min_length=1)]
+    """
+    The server's admin socket, unix:///<path>, or its address, <host>:<port>, a host its certificate names.
+    """
+    parent_id: Annotated[
+        str,
+        Field(alias='parentId', pattern='^spiffe://[a-z0-9._-]+(/[A-Za-z0-9._-]+)+$'),
+    ]
+    """
+    The SPIFFE ID the runtimes' entries are delegated to: the node alias or the agents' node identity of the site's SPIRE deployment.
+    """
+    tls: AgentHostTls | None
+    """
+    The agent host's files for the server's address, its SPIFFE ID one of the server's admin identities; null for the admin socket.
+    """
+
+
 class AgentHostInProcess(BaseModel):
     """
     The stand-in in the process.
@@ -511,7 +538,10 @@ class AgentHostSystems(BaseModel):
     """
     The agents' topics: on the bus, through its administration, or the stand-in.
     """
-    identities: AgentHostInProcess
+    identities: AgentHostSpire | AgentHostInProcess
+    """
+    The runtimes' registration entries: in the SPIRE server of the domain's trust domain, through its entry service, or the stand-in.
+    """
     services: AgentHostServices
     links: AgentHostFlowLinks | AgentHostLinks
     """

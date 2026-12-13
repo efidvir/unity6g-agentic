@@ -133,7 +133,7 @@ each step creates what it names and reports its progress (AgentInstantiationStat
 | --- | --- |
 | `instanceCreated` | the AgentInstance, phase `Realizing`, its status naming the resolved configuration |
 | `topicOpened` | the agent's topic on the bus, `unity6g.agent.<resource name>`, with its policy |
-| `identitiesAssigned` | each capability's SPIRE registration entry: its SPIFFE identity, selected by the namespace, the pod's service account and the runtime container's name, so that no entry selects a logic container |
+| `identitiesAssigned` | each capability's SPIRE registration entry: its SPIFFE identity, selected by the namespace, the pod's service account and the runtime container's name, so that no entry selects a logic container, with the DNS name of its runtime's Service, `<resource name>-<capability>.<namespace>.svc`, which its peers and the agent host dial |
 | `serviceTreeRealized` | each service of the tree through the DMO, in the tree's order ([FW] 3.5.20) |
 | `capabilitiesDeployed` | each pod's service account and Deployment, each capability's runtime configuration (an immutable ConfigMap), the network policies, each capability's Service and Capability resource; then each Deployment is ready within its time, and each Capability ready |
 | `flowsBound` | each flow's binding (below) |
@@ -278,7 +278,7 @@ overruns or 3 unverified outcomes.
 | Port | What it stands for |
 | --- | --- |
 | `Cluster` | the Kubernetes API: the agents' namespace, and the stream layer's for its topics and users (`u6g_agenthost.kube`) |
-| `Identities` | the SPIRE server's registration entries |
+| `Identities` | the SPIRE server's registration entries: its entry service (`u6g_agenthost.spire`) or the stand-in |
 | `Bus` | the agent's topic on the bus |
 | `Services` | the DMO's services of the tree, each naming what its capability's runtime must reach |
 | `Links` | what each kind of binding achieves at the site, and the probe of a binding |
@@ -835,10 +835,17 @@ are read from files the pod mounts (`u6g_agenthost.files`), each as `sha256-<hex
 reference. The placements are the ones the agent host's own feasibility answers fixed (below), or, for
 development, files as `<resource name>-g<generation>.yaml` in the form of
 `schemas/agenthost/placement.schema.json`; a file that cannot be read or does not hold refuses the request with
-its problem. SPIRE's entries, the DMO's services, OpenBao's leases, the fabric endpoint and the Actuator's
-transactions are the stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they
-hold in memory alone, inject no fault and keep no log. The probes of the bindings go to the runtimes' flow
-ports where `systems.links` is of the kind `flows` (The binding manager, above).
+its problem. The DMO's services, OpenBao's leases, the fabric endpoint and the Actuator's transactions are the
+stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they hold in memory alone,
+inject no fault and keep no log. The probes of the bindings go to the runtimes' flow ports where
+`systems.links` is of the kind `flows` (The binding manager, above). The runtimes' registration entries go to
+the SPIRE server where `systems.identities` is of the kind `spire` (`u6g_agenthost.spire`): its entry service
+at the server's admin socket, `unix:///<path>`, where SPIRE takes every local caller as an administrator, or at
+its address over mutual TLS with the agent host's files, its SPIFFE ID one of the server's admin identities and
+the server's certificate naming the host dialed, as gRPC checks it; the entries' parent is the site's
+`parentId`. A registration SPIRE holds already is found again (ALREADY_EXISTS), and termination removes every
+entry of the identity, page by page, an entry gone meanwhile no error; any other answer of the server refuses
+the step with its code and message.
 
 The tests (`tests/test_process.py`): a configuration that holds validates against its schema and is read; one
 that does not is refused with every problem, durations of no fixed length among them, and ends the process with

@@ -605,12 +605,18 @@ def _steps(
                     f"k8s:sa:{objects.name_of(instance, objects.pod_name(pod))}",
                     f"k8s:container-name:{capability}-runtime",
                 ]
+                dns_names = [f"{objects.name_of(instance, capability)}.{namespace}.svc"]
 
-                async def act(spiffe: str = spiffe, selectors: list[str] = selectors) -> None:
-                    await host.identities.register(spiffe, selectors)
+                async def act(
+                    spiffe: str = spiffe, selectors: list[str] = selectors, dns_names: list[str] = dns_names
+                ) -> None:
+                    await host.identities.register(spiffe, selectors, dns_names)
 
                 await procedure.open(
-                    "identity", spiffe, {"capability": capability, "selectors": selectors}, act
+                    "identity",
+                    spiffe,
+                    {"capability": capability, "selectors": selectors, "dnsNames": dns_names},
+                    act,
                 )
 
     reach: dict[str, list[dict[str, Any]]] = {}
