@@ -5094,6 +5094,9 @@ pub struct AimlConfig {
     ///The AI/ML domain's identifier at the IDMO, its registry's name: the issuer of its grants and authority records.
     pub domain: Name,
     pub fabric: AimlFabric,
+    ///The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast (decision of 2026-12-13); null where the domain serves no feature store.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub features: ::std::option::Option<AimlFeatures>,
     ///Where the process writes the AI/ML domain's public key set, a JWKS, for the agent hosts of the DMOs.
     #[serde(rename = "keySetOut")]
     pub key_set_out: AimlConfigKeySetOut,
@@ -5413,6 +5416,500 @@ impl<'de> ::serde::Deserialize<'de> for AimlConfigTrustStore {
 #[serde(deny_unknown_fields)]
 pub struct AimlFabric {
     pub kind: ::serde_json::Value,
+}
+///Where a feature's value comes from: the latest window of a metric observed of the entity, or a series of the scenario.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+pub enum AimlFeature {
+    #[serde(rename = "metric")]
+    Metric(AimlFeatureMetric),
+    #[serde(rename = "scenario")]
+    Scenario(AimlFeatureScenario),
+}
+impl ::std::convert::From<AimlFeatureMetric> for AimlFeature {
+    fn from(value: AimlFeatureMetric) -> Self {
+        Self::Metric(value)
+    }
+}
+impl ::std::convert::From<AimlFeatureScenario> for AimlFeature {
+    fn from(value: AimlFeatureScenario) -> Self {
+        Self::Scenario(value)
+    }
+}
+///The metric's catalog identity, without its version: transport/metric/rsl.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeatureMetric(::std::string::String);
+impl ::std::ops::Deref for AimlFeatureMetric {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeatureMetric> for ::std::string::String {
+    fn from(value: AimlFeatureMetric) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeatureMetric {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeatureMetric {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z0-9-]+(/[a-z0-9-]+)+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z0-9-]+(/[a-z0-9-]+)+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeatureMetric {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeatureMetric {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The scenario's series.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeatureScenario(::std::string::String);
+impl ::std::ops::Deref for AimlFeatureScenario {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeatureScenario> for ::std::string::String {
+    fn from(value: AimlFeatureScenario) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeatureScenario {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeatureScenario {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeatureScenario {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeatureScenario {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///A feature service: the version the tag of its record gives, and the source of each feature by its name.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlFeatureService {
+    pub features: ::std::collections::HashMap<::std::string::String, AimlFeature>,
+    pub version: ::std::num::NonZeroU64,
+}
+///The feature server's get-online-features and the registry server's record of each feature service, each on its address; the features of metrics from the latest windows of the domains' observation topics, the others from a scenario.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlFeatures {
+    ///The join key of the entities, the managed objects' identities: link_id for the links.
+    #[serde(rename = "entityKey")]
+    pub entity_key: AimlFeaturesEntityKey,
+    ///The greatest age of a value the feature server answers PRESENT; an older one is OUTSIDE_MAX_AGE.
+    #[serde(rename = "maxAge")]
+    pub max_age: Duration,
+    ///The domains' topics of observations on the stream layer of config.bus, read from their ends at the start.
+    pub observations: ::std::vec::Vec<AimlFeaturesObservationsItem>,
+    ///The address of the feature server's interface, host:port.
+    pub online: AimlFeaturesOnline,
+    ///The project of the feature services, which the registry server's requests name.
+    pub project: AimlFeaturesProject,
+    ///The address of the registry server's interface, host:port.
+    pub registry: AimlFeaturesRegistry,
+    ///The file of the scenario (YAML): its start, its period, and the points of each series for each entity, seconds from the start and the value.
+    pub scenario: AimlFeaturesScenario,
+    ///The feature services by name.
+    pub services: ::std::collections::HashMap<::std::string::String, AimlFeatureService>,
+}
+///The join key of the entities, the managed objects' identities: link_id for the links.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeaturesEntityKey(::std::string::String);
+impl ::std::ops::Deref for AimlFeaturesEntityKey {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeaturesEntityKey> for ::std::string::String {
+    fn from(value: AimlFeaturesEntityKey) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeaturesEntityKey {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeaturesEntityKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeaturesEntityKey {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeaturesEntityKey {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`AimlFeaturesObservationsItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeaturesObservationsItem(::std::string::String);
+impl ::std::ops::Deref for AimlFeaturesObservationsItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeaturesObservationsItem> for ::std::string::String {
+    fn from(value: AimlFeaturesObservationsItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeaturesObservationsItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeaturesObservationsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeaturesObservationsItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeaturesObservationsItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The address of the feature server's interface, host:port.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeaturesOnline(::std::string::String);
+impl ::std::ops::Deref for AimlFeaturesOnline {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeaturesOnline> for ::std::string::String {
+    fn from(value: AimlFeaturesOnline) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeaturesOnline {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeaturesOnline {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[^:\\s]+:[0-9]{1,5}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[^:\\s]+:[0-9]{1,5}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeaturesOnline {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeaturesOnline {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The project of the feature services, which the registry server's requests name.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeaturesProject(::std::string::String);
+impl ::std::ops::Deref for AimlFeaturesProject {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeaturesProject> for ::std::string::String {
+    fn from(value: AimlFeaturesProject) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeaturesProject {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeaturesProject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeaturesProject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeaturesProject {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The address of the registry server's interface, host:port.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeaturesRegistry(::std::string::String);
+impl ::std::ops::Deref for AimlFeaturesRegistry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeaturesRegistry> for ::std::string::String {
+    fn from(value: AimlFeaturesRegistry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeaturesRegistry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeaturesRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[^:\\s]+:[0-9]{1,5}$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[^:\\s]+:[0-9]{1,5}$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeaturesRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeaturesRegistry {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The file of the scenario (YAML): its start, its period, and the points of each series for each entity, seconds from the start and the value.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlFeaturesScenario(::std::string::String);
+impl ::std::ops::Deref for AimlFeaturesScenario {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlFeaturesScenario> for ::std::string::String {
+    fn from(value: AimlFeaturesScenario) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlFeaturesScenario {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlFeaturesScenario {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlFeaturesScenario {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlFeaturesScenario {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

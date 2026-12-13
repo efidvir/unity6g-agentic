@@ -16,12 +16,12 @@ from u6g.charts import DRAFT_7, IMAGE, MOUNTED, POLICY_DEFINITIONS, RESOURCES, W
 NETWORK_POLICY = {
     "description": (
         "The peers of the process's network policy, which lets its pod no traffic but this: the clients of "
-        "its HTTP interface and the kubelet's probes on its port, the name service of kube-system, and the "
-        "egress rules given here."
+        "its HTTP interface and the kubelet's probes on its port, the feature service's readers on its "
+        "ports, the name service of kube-system, and the egress rules given here."
     ),
     "type": "object",
     "additionalProperties": False,
-    "required": ["clients", "probes", "egress"],
+    "required": ["clients", "featureClients", "probes", "egress"],
     "properties": {
         "clients": {
             "description": (
@@ -30,6 +30,15 @@ NETWORK_POLICY = {
             ),
             "type": "array",
             "minItems": 1,
+            "items": {"$ref": "#/definitions/ChartPeer"},
+        },
+        "featureClients": {
+            "description": (
+                "Who reads the feature service of config.features on its two ports: the Analytics Engines' "
+                "runtimes, by the namespaces of the sites' agents. Empty where config.features is null; the "
+                "chart refuses features without them."
+            ),
+            "type": "array",
             "items": {"$ref": "#/definitions/ChartPeer"},
         },
         "probes": {

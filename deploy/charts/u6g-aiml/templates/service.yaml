@@ -14,3 +14,13 @@ spec:
       port: {{ include "aiml.port" .Values.config.listen }}
       targetPort: http
       protocol: TCP
+    {{- with .Values.config.features }}
+    - name: features
+      port: {{ include "aiml.port" .online }}
+      targetPort: features
+      protocol: TCP
+    - name: feature-reg
+      port: {{ include "aiml.port" .registry }}
+      targetPort: feature-reg
+      protocol: TCP
+    {{- end }}

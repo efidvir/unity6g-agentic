@@ -86,6 +86,7 @@ def config_of(
         },
         "platform": {"platform/runtime": "1.2.0", "platform/fabric": "1.0.0"},
         "timeouts": {"feasibility": "PT5S", "relay": "PT0.05S"},
+        "features": None,
     }
     for key_path, value in (changes or {}).items():
         *parents, last = key_path.split(".")

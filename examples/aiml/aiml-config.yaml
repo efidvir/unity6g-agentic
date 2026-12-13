@@ -51,3 +51,20 @@ platform:
 timeouts:
   feasibility: PT10S
   relay: PT1S
+# The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast: the feature
+# service the reference agent pins, its mean received level from the domain's observations and its rain rate
+# from the scenario (examples/aiml/scenario.yaml).
+features:
+  online: 0.0.0.0:6566
+  registry: 0.0.0.0:6572
+  project: unity6g
+  entityKey: link_id
+  maxAge: PT30S
+  observations: [u6g.observations.tx-1]
+  scenario: /etc/u6g/features/scenario.yaml
+  services:
+    link-fade-v3:
+      version: 3
+      features:
+        rain-rate-mm-h: { scenario: rain-rate-mm-h }
+        rsl-dbm-mean-10s: { metric: transport/metric/rsl }

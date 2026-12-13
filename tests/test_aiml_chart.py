@@ -76,6 +76,8 @@ def test_the_sites_example_holds_and_names_each_file_under_a_mount(tmp_path: Pat
         named += [config.descriptors.auth.username, config.descriptors.auth.password]
     assert isinstance(config.catalog, AgentHostCatalogSnapshot)
     named += [config.catalog.snapshot, config.catalog.signature, config.catalog.key]
+    assert config.features is not None
+    named.append(config.features.scenario)
     mounted = [m["path"] for m in values["mounts"]]
     for path in named:
         assert any(path.startswith(f"{m}/") for m in mounted), f"{path} lies under no mount"
@@ -103,7 +105,7 @@ def test_values_without_what_a_site_names_are_refused() -> None:
     found = problems(values)
     assert any(p.startswith("config: 'platform' is a required property") for p in found), found
     assert any(p.startswith("config/policy/validity") for p in found), found
-    assert any(p.startswith("mounts/4") for p in found), found
+    assert any(p.startswith(f"mounts/{len(values['mounts']) - 1}") for p in found), found
 
 
 def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
@@ -113,6 +115,11 @@ def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
         assert problems(values) == [f"networkPolicy/{key}: [] should be non-empty"]
         del values["networkPolicy"][key]
         assert problems(values) == [f"networkPolicy: '{key}' is a required property"]
+    values = example()
+    values["networkPolicy"]["featureClients"] = []  # the schema takes it; the chart refuses it with features
+    assert problems(values) == []
+    del values["networkPolicy"]["featureClients"]
+    assert problems(values) == ["networkPolicy: 'featureClients' is a required property"]
     for key in ("bus", "descriptors"):
         values = example()
         values["networkPolicy"]["egress"][key] = []
@@ -175,7 +182,11 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
     assert len(spec["template"]["metadata"]["annotations"]["checksum/config"]) == 64
     (container,) = pod["containers"]
     assert container["image"] == values["image"] and container["args"] == ["run", "--config", CONFIG_FILE]
-    assert container["ports"] == [{"name": "http", "containerPort": 8080, "protocol": "TCP"}]
+    assert container["ports"] == [
+        {"name": "http", "containerPort": 8080, "protocol": "TCP"},
+        {"name": "features", "containerPort": 6566, "protocol": "TCP"},
+        {"name": "feature-reg", "containerPort": 6572, "protocol": "TCP"},
+    ]
     assert container["livenessProbe"]["httpGet"] == {"path": "/v1/health", "port": "http"}
     assert container["readinessProbe"]["httpGet"] == {"path": "/v1/health", "port": "http"}
     assert container["resources"] == values["resources"]
@@ -197,9 +208,11 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
     assert policy["policyTypes"] == ["Ingress", "Egress"]
     http = [{"protocol": "TCP", "port": "http"}]
     named = values["networkPolicy"]
+    features = [{"protocol": "TCP", "port": "features"}, {"protocol": "TCP", "port": "feature-reg"}]
     assert policy["ingress"] == [
         {"from": named["clients"], "ports": http},
         {"from": named["probes"], "ports": http},
+        {"from": named["featureClients"], "ports": features},
     ]
     names = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}}}
     assert policy["egress"] == [
@@ -210,7 +223,20 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
 
     service = by_kind["Service"][0]
     assert service["metadata"]["name"] == "aiml-1"
-    assert service["spec"]["ports"][0]["port"] == 8080 and service["spec"]["ports"][0]["targetPort"] == "http"
+    assert [(p["name"], p["port"], p["targetPort"]) for p in service["spec"]["ports"]] == [
+        ("http", 8080, "http"),
+        ("features", 6566, "features"),
+        ("feature-reg", 6572, "feature-reg"),
+    ]
+
+    values["config"]["features"] = None  # a domain without the feature service opens no port of it
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode == 0, found.stderr
+    objects = [o for o in yaml.safe_load_all(found.stdout) if o]
+    (deployment,) = [o for o in objects if o["kind"] == "Deployment"]
+    assert [p["name"] for p in deployment["spec"]["template"]["spec"]["containers"][0]["ports"]] == ["http"]
+    (policy_found,) = [o for o in objects if o["kind"] == "NetworkPolicy"]
+    assert len(policy_found["spec"]["ingress"]) == 2
 
 
 def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
@@ -224,6 +250,10 @@ def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
     values["config"]["keySetOut"] = "/tmp/aiml-1.jwks.json"  # noqa: S108 - a path the chart refuses
     found = rendered(binary, values, tmp_path)
     assert found.returncode != 0 and "a directory of its own" in found.stderr, found.stderr
+    values = example()
+    values["networkPolicy"]["featureClients"] = []  # an ingress rule without peers lets everyone in
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode != 0 and "networkPolicy.featureClients" in found.stderr, found.stderr
     found = rendered(binary, {}, tmp_path)
     assert found.returncode != 0 and "image" in found.stderr, found.stderr
 

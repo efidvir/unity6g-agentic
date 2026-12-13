@@ -46,6 +46,45 @@ class AimlFabric(BaseModel):
     kind: Literal['inProcess']
 
 
+type Observation = Annotated[str, Field(min_length=1)]
+
+
+class AimlFeature1(BaseModel):
+    """
+    Where a feature's value comes from: the latest window of a metric observed of the entity, or a series of the scenario.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    metric: Annotated[str, Field(pattern='^[a-z0-9-]+(/[a-z0-9-]+)+$')]
+    """
+    The metric's catalog identity, without its version: transport/metric/rsl.
+    """
+
+
+class AimlFeature2(BaseModel):
+    """
+    Where a feature's value comes from: the latest window of a metric observed of the entity, or a series of the scenario.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    scenario: Annotated[str, Field(min_length=1)]
+    """
+    The scenario's series.
+    """
+
+
+type AimlFeature = AimlFeature1 | AimlFeature2
+"""
+Where a feature's value comes from: the latest window of a metric observed of the entity, or a series of the scenario.
+"""
+
+
 class AimlAssessment(BaseModel):
     """
     A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
@@ -73,6 +112,19 @@ class AimlTimeouts(BaseModel):
     """
 
 
+class AimlFeatureService(BaseModel):
+    """
+    A feature service: the version the tag of its record gives, and the source of each feature by its name.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    version: Annotated[int, Field(ge=1)]
+    features: Annotated[dict[str, AimlFeature], Field(min_length=1)]
+
+
 class AimlPolicy(BaseModel):
     """
     What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).
@@ -96,6 +148,49 @@ class AimlPolicy(BaseModel):
     validity: defs_schema.Duration
     """
     How long a grant holds from its issue.
+    """
+
+
+class AimlFeatures(BaseModel):
+    """
+    The feature server's get-online-features and the registry server's record of each feature service, each on its address; the features of metrics from the latest windows of the domains' observation topics, the others from a scenario.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    online: Annotated[str, Field(pattern='^[^:\\s]+:[0-9]{1,5}$')]
+    """
+    The address of the feature server's interface, host:port.
+    """
+    registry: Annotated[str, Field(pattern='^[^:\\s]+:[0-9]{1,5}$')]
+    """
+    The address of the registry server's interface, host:port.
+    """
+    project: Annotated[str, Field(min_length=1)]
+    """
+    The project of the feature services, which the registry server's requests name.
+    """
+    entity_key: Annotated[str, Field(alias='entityKey', min_length=1)]
+    """
+    The join key of the entities, the managed objects' identities: link_id for the links.
+    """
+    max_age: Annotated[defs_schema.Duration, Field(alias='maxAge')]
+    """
+    The greatest age of a value the feature server answers PRESENT; an older one is OUTSIDE_MAX_AGE.
+    """
+    observations: Annotated[list[Observation], Field(min_length=1)]
+    """
+    The domains' topics of observations on the stream layer of config.bus, read from their ends at the start.
+    """
+    scenario: Annotated[str, Field(min_length=1)]
+    """
+    The file of the scenario (YAML): its start, its period, and the points of each series for each entity, seconds from the start and the value.
+    """
+    services: Annotated[dict[str, AimlFeatureService], Field(min_length=1)]
+    """
+    The feature services by name.
     """
 
 
@@ -151,3 +246,7 @@ class AimlConfig(BaseModel):
     The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.
     """
     timeouts: AimlTimeouts
+    features: AimlFeatures | None
+    """
+    The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast (decision of 2026-12-13); null where the domain serves no feature store.
+    """

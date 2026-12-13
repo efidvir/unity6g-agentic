@@ -1,7 +1,8 @@
 {{- /*
 The process's own network policy (Section 22): its pod takes the clients of its HTTP interface and the kubelet's
-probes on its port, and reaches the name service of kube-system and what the site's values name: the bus and the
-registry of the descriptors. Nothing else comes in or goes out.
+probes on its port, and the feature service's readers on its two ports where config.features names it, and
+reaches the name service of kube-system and what the site's values name: the bus and the registry of the
+descriptors. Nothing else comes in or goes out.
 */}}
 {{- $policy := .Values.networkPolicy }}
 apiVersion: networking.k8s.io/v1
@@ -29,6 +30,15 @@ spec:
       ports:
         - protocol: TCP
           port: http
+    {{- if .Values.config.features }}
+    - from:
+        {{- toYaml $policy.featureClients | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: features
+        - protocol: TCP
+          port: feature-reg
+    {{- end }}
   egress:
     - to:
         - namespaceSelector:

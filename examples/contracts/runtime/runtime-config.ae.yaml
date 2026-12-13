@@ -32,7 +32,7 @@ analytics:
   featureSet: { service: link-fade-v3, version: 3 }
   # The admitting AI/ML domain's feature store, on Feast's HTTP interfaces, from the agent host's site
   # configuration.
-  featureStore: { online: "http://features.u6g-aiml.svc:6566", registry: "http://features.u6g-aiml.svc:6572",
+  featureStore: { online: "http://aiml-1.u6g-aiml.svc:6566", registry: "http://aiml-1.u6g-aiml.svc:6572",
                   project: unity6g, entityKey: link_id, refresh: PT10S }
   fallbackDeclared: true
   policy: { staleInput: noInsight, minInputCoverage: 0.6, maxInputStaleness: PT2S, outsideValidity: publishFlagged,

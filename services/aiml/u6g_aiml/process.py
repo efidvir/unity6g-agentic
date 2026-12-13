@@ -6,15 +6,18 @@ found, then serves in one event loop:
   exchange with the DMOs on the bus in the consumer groups u6g-admission.<domain>.<topic>;
 - the registry (u6g_registry) and its relay, the agents' topics read in the groups
   u6g-registry.<domain>.<topic>;
-- the HTTP interface (u6g_aiml.app) on the address the configuration gives.
+- the HTTP interface (u6g_aiml.app) on the address the configuration gives;
+- where the configuration names features, the stand-in feature service (u6g_aiml.features): the feature
+  server's and the registry server's interfaces on their addresses, the domains' observation topics read on
+  the bus's stream layer.
 
 The files the configuration names, the signing key, the trust store, the catalog and the bus's TLS files, are
-read before anything connects, and every problem found in them refuses the configuration. The public key set
-of the signing key is written where the configuration says, for the agent hosts of the DMOs. The registry's
-store and the records of the requests are kept in the process: a process started again holds neither, until
-the registry's PostgreSQL store. The trust service and the fabric's endpoint are the stand-ins of
-u6g_admission.memory until their clients. SIGTERM and SIGINT stop the HTTP interface, then the relay, then the
-bus's clients."""
+read before anything connects, and every problem found in them refuses the configuration, as does the
+scenario of the feature service. The public key set of the signing key is written where the configuration
+says, for the agent hosts of the DMOs. The registry's store and the records of the requests are kept in the
+process: a process started again holds neither, until the registry's PostgreSQL store. The trust service and
+the fabric's endpoint are the stand-ins of u6g_admission.memory until their clients. SIGTERM and SIGINT stop
+the HTTP interfaces, then the relay and the reading of the observations, then the bus's clients."""
 
 import asyncio
 import contextlib
@@ -33,7 +36,7 @@ import yaml
 from pydantic import ValidationError
 from u6g.fabric.token import KeySet, LocalSigner
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostBasicAuth, AgentHostCatalogSnapshot
-from u6g.generated.aiml.aiml_config_schema import AimlConfig
+from u6g.generated.aiml.aiml_config_schema import AimlConfig, AimlFeature2, AimlFeatures
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.integrity import IntegrityError, TrustStore
 from u6g.runtime.config import duration_seconds
@@ -50,6 +53,8 @@ from u6g_cli.descriptor.catalog import CatalogError, CatalogView
 from u6g_registry.memory import MemoryStore
 from u6g_registry.registry import Registry
 from u6g_registry.relay import Relay
+
+from u6g_aiml.features import FeatureService, Observed, Scenario, ScenarioRefused, TopicEnds, follow
 
 logger = logging.getLogger(__name__)
 
@@ -93,11 +98,17 @@ def load(path: Path) -> AimlConfig:
             [f"{'.'.join(str(p) for p in e['loc']) or 'the whole'}: {e['msg']}" for e in err.errors()]
         ) from err
     problems = []
-    for name, value in (
+    durations = [
         ("policy.validity", config.policy.validity),
         ("timeouts.feasibility", config.timeouts.feasibility),
         ("timeouts.relay", config.timeouts.relay),
-    ):
+    ]
+    if config.features is not None:
+        durations.append(("features.maxAge", config.features.max_age))
+        topics = config.features.observations
+        if len(set(topics)) != len(topics):
+            problems.append(f"features.observations: a topic named twice in {topics}")
+    for name, value in durations:
         try:
             if duration_seconds(value) <= 0:
                 problems.append(f"{name}: {value} is no positive duration")
@@ -116,10 +127,13 @@ class Materials:
     trust_store: TrustStore
     catalog: CatalogView
     bus_tls: ssl.SSLContext | None
+    scenario: Scenario | None = None
+    """The feature service's scenario, where the configuration names features."""
 
 
 def materials_of(config: AimlConfig) -> Materials:
-    """The signing key, the trust store, the catalog and the bus's TLS; ConfigRefused with every problem."""
+    """The signing key, the trust store, the catalog, the bus's TLS and the feature service's scenario;
+    ConfigRefused with every problem."""
     problems: list[str] = []
     signer: LocalSigner | None = None
     trust_store: TrustStore | None = None
@@ -143,9 +157,27 @@ def materials_of(config: AimlConfig) -> Materials:
             bus_tls.load_cert_chain(config.bus.tls.certificate, config.bus.tls.key)
         except (OSError, ValueError) as err:  # ssl.SSLError is an OSError
             problems.append(f"bus.tls: {err}")
+    scenario: Scenario | None = None
+    if config.features is not None:
+        try:
+            scenario = Scenario.load(Path(config.features.scenario))
+        except ScenarioRefused as err:
+            problems += [f"features.scenario: {problem}" for problem in err.problems]
+        else:
+            problems += unknown_series(config.features, scenario)
     if problems or signer is None or trust_store is None or catalog is None:
         raise ConfigRefused(problems)
-    return Materials(signer, trust_store, catalog, bus_tls)
+    return Materials(signer, trust_store, catalog, bus_tls, scenario)
+
+
+def unknown_series(features: AimlFeatures, scenario: Scenario) -> list[str]:
+    """The features of the scenario whose series the scenario does not hold."""
+    return [
+        f"features.services.{service}.features.{name}: the scenario holds no series {feature.scenario}"
+        for service, found in features.services.items()
+        for name, feature in found.features.items()
+        if isinstance(feature, AimlFeature2) and feature.scenario not in scenario.series
+    ]
 
 
 def catalog_of(config: AimlConfig) -> CatalogView:
@@ -287,15 +319,35 @@ async def run(config: AimlConfig, materials: Materials) -> None:
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stopping.set)
-    serving = asyncio.create_task(server.serve(), name="http")
+    servers = [server]
+    tasks = [relay]
+    features = config.features
+    if features is not None and materials.scenario is not None:
+        observed = Observed()
+        service = FeatureService(features, materials.scenario, observed)
+        topics = TopicEnds(
+            config.bus.bootstrap,
+            features.observations,
+            client_id=f"{config.bus.client_id}.features",
+            ssl_context=materials.bus_tls,
+        )
+        tasks.append(asyncio.create_task(follow(observed, topics), name="observations"))
+        for address, served in ((features.online, service.online()), (features.registry, service.registry())):
+            at, on = address.rsplit(":", 1)
+            servers.append(Server(uvicorn.Config(served, host=at, port=int(on), log_config=None)))
+            logger.info("the feature service serves on %s", address)
+    serving = [asyncio.create_task(s.serve(), name="http") for s in servers]
     logger.info("the AI/ML domain %s serves on %s", config.domain, config.listen)
-    await asyncio.wait([serving, asyncio.create_task(stopping.wait())], return_when=asyncio.FIRST_COMPLETED)
-    server.should_exit = True
-    with contextlib.suppress(asyncio.CancelledError):
-        await serving
-    relay.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await relay
+    await asyncio.wait([*serving, asyncio.create_task(stopping.wait())], return_when=asyncio.FIRST_COMPLETED)
+    for each in servers:
+        each.should_exit = True
+    for task in serving:
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+    for task in tasks:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
     for bus in made:
         await bus.stop()
 
@@ -310,5 +362,6 @@ __all__ = [
     "parts_of",
     "registry_name",
     "run",
+    "unknown_series",
     "write_key_set",
 ]

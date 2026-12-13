@@ -1,0 +1,10 @@
+# The scenario of the stand-in feature service (u6g_aiml.features): a rain cell crossing link-0041 and a light
+# shower over link-0057, as in the reference replay, again every 20 minutes from its start. Each series gives the
+# points of each entity, seconds from the start and the value, joined by straight lines.
+start: 2026-12-14T08:00:00Z
+period: PT20M
+series:
+  rain-rate-mm-h:
+    link-0041: [[0, 0.0], [120, 0.0], [300, 45.0], [420, 45.0], [540, 0.0]]
+    link-0042: [[0, 0.0]]
+    link-0057: [[0, 0.0], [240, 0.0], [270, 5.0], [450, 5.0], [480, 0.0]]
