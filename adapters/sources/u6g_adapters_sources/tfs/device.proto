@@ -1,0 +1,41 @@
+// The part of TeraFlowSDN's device.proto that the source adapter of the devices' state uses, from the fork
+// efidvir/teraflowsdn at dac7446 (proto/device.proto, with the messages of proto/context.proto it needs). The
+// package, the service, the method and every field's number and wire type are TeraFlowSDN's, so the messages are
+// TeraFlowSDN's on the wire; the messages of context.proto live in this one file, and a configuration rule's
+// other kinds than custom are left out. Copyright 2022-2026 ETSI SDG TeraFlowSDN (TFS), Apache License 2.0.
+syntax = "proto3";
+package device;
+
+service DeviceService {
+  rpc GetInitialConfig (DeviceId) returns (DeviceConfig) {}
+}
+
+message Uuid {
+  string uuid = 1;
+}
+
+message DeviceId {
+  Uuid device_uuid = 1;
+}
+
+enum ConfigActionEnum {
+  CONFIGACTION_UNDEFINED = 0;
+  CONFIGACTION_SET       = 1;
+  CONFIGACTION_DELETE    = 2;
+}
+
+message ConfigRule_Custom {
+  string resource_key   = 1;
+  string resource_value = 2;
+}
+
+message ConfigRule {
+  ConfigActionEnum action = 1;
+  oneof config_rule {
+    ConfigRule_Custom custom = 2;
+  }
+}
+
+message DeviceConfig {
+  repeated ConfigRule config_rules = 1;
+}
