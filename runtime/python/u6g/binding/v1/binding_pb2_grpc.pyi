@@ -55,7 +55,8 @@ class FlowServiceStub:
     consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
     published. A subscription of a binding the runtime does not produce for the flow, or on another
     transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
-    not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+    not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE; one of a binding the
+    runtime has not taken the realization of yet with UNAVAILABLE.
     """
     Insights: _grpc.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]
     Feedback: _grpc.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]
@@ -63,7 +64,9 @@ class FlowServiceStub:
     """An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is."""
     Probe: _grpc.UnaryUnaryMultiCallable[_binding_pb2.ProbeRequest, _binding_pb2.ProbeResult]
     """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
-    binding that must arrive and validate within the deadline, and its latency.
+    binding that must arrive and validate within the deadline, and its latency. The runtime answers pending
+    while it holds no realization of the version the request names, or while the serving end does not answer
+    yet, and the agent host asks again within the probe's time.
     """
 
 @_typing.type_check_only
@@ -88,7 +91,8 @@ class FlowServiceAsyncStub(FlowServiceStub):
     consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
     published. A subscription of a binding the runtime does not produce for the flow, or on another
     transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
-    not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+    not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE; one of a binding the
+    runtime has not taken the realization of yet with UNAVAILABLE.
     """
     Insights: _aio.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]  # type: ignore[assignment]
     Feedback: _aio.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]  # type: ignore[assignment]
@@ -96,7 +100,9 @@ class FlowServiceAsyncStub(FlowServiceStub):
     """An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is."""
     Probe: _aio.UnaryUnaryMultiCallable[_binding_pb2.ProbeRequest, _binding_pb2.ProbeResult]  # type: ignore[assignment]
     """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
-    binding that must arrive and validate within the deadline, and its latency.
+    binding that must arrive and validate within the deadline, and its latency. The runtime answers pending
+    while it holds no realization of the version the request names, or while the serving end does not answer
+    yet, and the agent host asks again within the probe's time.
     """
 
 class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -136,7 +142,8 @@ class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
         consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
         published. A subscription of a binding the runtime does not produce for the flow, or on another
         transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
-        not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+        not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE; one of a binding the
+        runtime has not taken the realization of yet with UNAVAILABLE.
         """
 
     @_abc_1.abstractmethod
@@ -168,7 +175,9 @@ class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
         context: _ServicerContext,
     ) -> _typing.Union[_binding_pb2.ProbeResult, _abc.Awaitable[_binding_pb2.ProbeResult]]:
         """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
-        binding that must arrive and validate within the deadline, and its latency.
+        binding that must arrive and validate within the deadline, and its latency. The runtime answers pending
+        while it holds no realization of the version the request names, or while the serving end does not answer
+        yet, and the agent host asks again within the probe's time.
         """
 
 def add_FlowServiceServicer_to_server(servicer: FlowServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

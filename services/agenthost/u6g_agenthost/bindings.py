@@ -7,7 +7,9 @@ for each declared flow the agent host
    between the two runtimes for a direct one, the stream u6g.flow.<resource name>.<flow> with its access lists
    for one over the Data Continuum;
 3. checks schema compatibility between the producer's version and the consumer's pinned range (BND-SCHEMA);
-4. probes with an authenticated message that must arrive, validate and meet the latency demand (BND-PROBE);
+4. probes with an authenticated message that must arrive, validate and meet the latency demand (BND-PROBE),
+   sent by the runtime at the binding's calling end over the realization of its version
+   (u6g_agenthost.links);
 5. records the binding in the resolved configuration with its measured status.
 
 What a binding's kind realized goes into its Binding resource before the probe, with a version above every
@@ -29,7 +31,7 @@ from u6g.runtime.config import duration_seconds
 from u6g_agenthost import objects
 from u6g_agenthost.configuration import Site, binding_name
 from u6g_agenthost.objects import Platform
-from u6g_agenthost.ports import Cluster, Links, ProbeFailed
+from u6g_agenthost.ports import Cluster, Links, Probe, ProbeFailed
 from u6g_agenthost.record import OPEN, Entry, Record
 
 PERMITTED = {"localRuntime": "local", "direct": "direct", "dataContinuum": "dataContinuum"}
@@ -291,21 +293,29 @@ class Manager:
         for obj in opened:
             await self.cluster.apply(obj)
         await self.stream_users()
+        numbered = await self.next_version()
         await self.cluster.status(
             "Binding",
             self.site.namespace,
             resource["metadata"]["name"],
-            {"state": "Checking", "realized": realized, "version": await self.next_version()},
+            {"state": "Checking", "realized": realized, "version": numbered},
         )
         if not compatible(version, accepts_of(version)):
             raise BindingFailed("BND-SCHEMA", f"{subject}@{version} lies outside {accepts_of(version)}")
         await self.cluster.status(
             "Binding", self.site.namespace, resource["metadata"]["name"], {"state": "Probing"}
         )
+        probe = Probe(
+            instance=self.instance,
+            generation=self.generation,
+            binding=name,
+            resource=resource["metadata"]["name"],
+            kind=kind,
+            caller=serving(flow)[1],
+            version=numbered,
+        )
         try:
-            measured = await self.links.probe(
-                {**resource, "status": {"realized": realized}}, self.probe_within
-            )
+            measured = await self.links.probe(probe, self.probe_within)
         except ProbeFailed as err:
             raise BindingFailed("BND-PROBE", f"the probe of flow {flow.id} over {kind}: {err}") from err
         if measured > duration_seconds(latency):

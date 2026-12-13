@@ -57,14 +57,12 @@ it holds, and closes everything in the reverse order.
 
 1. A binding over the Data Continuum: the stream layer's client of the binding layer, and the stream layer's
    address, which reaches the runtime with it.
-2. The agent host's side of the probe: its `Links.probe` asking the runtime at the binding's calling end on its
-   flow port (below), again while the runtime has not taken the binding's realization yet.
-3. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-4. The Decision Engine's current state of the targets: the context broker, or a read through the agent's
+2. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
+3. The Decision Engine's current state of the targets: the context broker, or a read through the agent's
    Monitoring System like `VerifyRead` (asked of the owner, 2026-12-13).
-5. An Analytics Engine's model and feature gateways: the feature gateway on the stand-in feature service's
+4. An Analytics Engine's model and feature gateways: the feature gateway on the stand-in feature service's
    interface, Feast's, follows with the reference agent on the lab.
-6. The runtimes' SVIDs on a site: the SPIRE entries of each capability's pods (asked of the owner,
+5. The runtimes' SVIDs on a site: the SPIRE entries of each capability's pods (asked of the owner,
    2026-12-13).
 
 ## The identity
@@ -172,10 +170,15 @@ SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
   `REFUSED` with the code of the check that rejected it.
 - The serving end refuses a binding it does not serve for the flow, another transport than the binding's
   realization, and a caller other than the binding's peer with `PERMISSION_DENIED` and `ING-ORIGIN`, and
-  another generation with `FAILED_PRECONDITION` and `GEN-STALE`.
+  another generation with `FAILED_PRECONDITION` and `GEN-STALE`; it answers a binding whose realization it has
+  not taken yet with `UNAVAILABLE`, as the calling end may take it first.
 - The probe (Section 14.3): the agent host calls `Probe` on the flow port of the runtime at the binding's
-  calling end, which sends one probe over the binding (a subscription asking for one, or an intent marked as
-  one) and answers whether it arrived and validated within the deadline, with the time from sending to arrival.
+  calling end (`u6g_agenthost.links`), which sends one probe over the binding (a subscription asking for one, or
+  an intent marked as one) and answers whether it arrived and validated within the deadline, with the time from
+  sending to arrival. The request names the version of the binding's realization: the runtime answers it
+  pending while the realized bindings it holds are of an earlier version, or while the serving end answers
+  `UNAVAILABLE`, and the agent host asks again within the probe's time. A probe that names no deadline or no
+  version is refused with `INVALID_ARGUMENT` and `ING-SCHEMA`.
 - The process serves the capability's checks and the layer's flows on its flow port (`FlowPort`), reports the
   layer's faults as `BINDING_FAULT` events, and hands the layer each set of its realized bindings; the layer
   opens a local binding's socket where it serves it and subscribes to each server stream it consumes, opens
@@ -230,10 +233,16 @@ tests the realized bindings: their versions, each capability's set, a binding re
 generation, each version sent once, the sets a runtime takes, the watches refused, a property test naming
 [FW] 8.1.2 over generated realizations and losses of the stream, and a process ready once the agent host
 realized its bindings. `tests/test_runtime_adapters.py` tests the adapters made from the settings and every
-refusal. `tests/test_runtime_image.py` tests the image's locks and build, and the entrypoint: its exit
-statuses, each capability's systems and adapters closed after, an Analytics Engine's process run until stopped
-and a Decision Engine refused. `tests/test_flows.py` tests the flows: observations over a local binding from the subscription, insights
-over a direct one resumed after a loss and after the producer started again, intents sent until answered and
-taken once, the refusals of the serving end, the probe, the sets followed, `test_14_5_each_message_delivered_at_least_once_reaches_the_consumer_once_in_order`
-over generated losses and repeats of the stream, and a Decision Engine's process taking its insight and sending
-its intent over local bindings, the digest its verdict binds holding at the Actuator's end.
+refusal. `tests/test_runtime_image.py` tests the image's locks and build, each image's modules imported with
+its lock's packages alone, and the entrypoint: its exit statuses, each capability's systems and adapters closed
+after, an Analytics Engine's process run until stopped and a Decision Engine refused. `tests/test_flows.py`
+tests the flows: observations over a local binding from the subscription, insights over a direct one resumed
+after a loss and after the producer started again, intents sent until answered and taken once, the refusals of
+the serving end, the probe and its pending answers, the sets followed,
+`test_14_5_each_message_delivered_at_least_once_reaches_the_consumer_once_in_order` over generated losses and
+repeats of the stream, and a Decision Engine's process taking its insight and sending its intent over local
+bindings, the digest its verdict binds holding at the Actuator's end. `tests/test_probe.py` tests the agent
+host's side of the probe: a probe that arrives once the calling end has started and both ends took the
+realization, the refusals and the time running out, the configuration of the kind `flows`, and
+`test_14_3_a_probe_asks_again_while_unsettled_and_ends_with_the_first_answer_that_settles_it` over generated
+answers of the calling end.

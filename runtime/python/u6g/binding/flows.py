@@ -24,11 +24,15 @@ already, REFUSED with the code of the check that rejected it.
 
 The serving end refuses a call of a binding it does not serve for the flow, one on another transport than the
 binding's realization, and one whose caller is not the binding's peer, with PERMISSION_DENIED and ING-ORIGIN,
-and one of another generation with FAILED_PRECONDITION and GEN-STALE.
+one of another generation with FAILED_PRECONDITION and GEN-STALE, and one of a binding whose realization it
+has not taken yet with UNAVAILABLE, as the calling end may take it first.
 
 The probe (Section 14.3): the agent host asks the runtime at a binding's calling end, which sends one probe
 over the binding, a subscription asking for one or an intent marked as one, and answers whether it arrived and
-validated within the deadline, with its latency.
+validated within the deadline, with its latency. The probe names the version of the binding's realization;
+the runtime answers it pending while the set of the realized bindings it holds is of an earlier version, or
+while the serving end does not answer yet (UNAVAILABLE), and the agent host asks again
+(u6g_agenthost.links).
 
 follow(realized) opens what a set of the realized bindings holds and the layer does not, opens again a
 binding whose realization changed, and closes one the set left; a binding over the Data Continuum waits for
@@ -52,7 +56,7 @@ from google.protobuf import duration_pb2, timestamp_pb2
 
 from u6g.authority.bindings import RealizedBinding, RealizedSet
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
-from u6g.errors import ServiceError, abort
+from u6g.errors import ServiceError, abort, reason_of
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import Credentials, channel_of, peer_of
 from u6g.runtime.gate import GateServicer
@@ -335,6 +339,8 @@ class FlowBindings:
         self._inboxes: dict[str, _Inbox] = {}
         self._intents: dict[str, _Seen] = {}
         self._sockets: dict[str, grpc.aio.Server] = {}
+        self._version = 0
+        """The version of the set of the realized bindings the layer holds."""
         self._closed = False
 
     # The BindingLayer of the process
@@ -373,6 +379,7 @@ class FlowBindings:
                 await self._serve_socket(name, found)
             if not end.produces and end.flow in STREAMS:
                 self._inboxes[name] = _Inbox(self, name, end.flow, found)
+        self._version = realized.version
 
     async def close(self) -> None:
         self._closed = True
@@ -479,7 +486,9 @@ class FlowBindings:
             message = f"generation {generation}, the runtime runs {self.generation}"
             await _refuse(context, "GEN-STALE", message, grpc.StatusCode.FAILED_PRECONDITION)
         if realized is None:
-            await _refuse(context, "ING-ORIGIN", f"the agent host has not realized {binding} for the runtime")
+            await _end(
+                context, grpc.StatusCode.UNAVAILABLE, f"the runtime holds no realization of {binding} yet"
+            )
         if realized.kind != transport:
             await _refuse(
                 context, "ING-ORIGIN", f"{binding} is a {realized.kind} binding, called as {transport}"
@@ -543,24 +552,44 @@ class FlowBindings:
             message = f"generation {request.generation}, the runtime runs {self.generation}"
             await _refuse(context, "GEN-STALE", message, grpc.StatusCode.FAILED_PRECONDITION)
         end = self._ends.get(request.binding)
-        realized = self._realized.get(request.binding)
         if end is None or end.serves:
             await _refuse(context, "ING-ORIGIN", f"the runtime is not the calling end of {request.binding}")
-        if realized is None:
-            return binding_pb2.ProbeResult(
-                arrived=False, detail="the agent host has not realized it for the runtime"
-            )
         deadline = request.deadline.ToNanoseconds() / 1e9 if request.HasField("deadline") else 0.0
         if deadline <= 0:
             await _refuse(
                 context, "ING-SCHEMA", "the probe names no deadline", grpc.StatusCode.INVALID_ARGUMENT
             )
+        if request.version == 0:
+            await _refuse(
+                context,
+                "ING-SCHEMA",
+                "the probe names no version of the binding's realization",
+                grpc.StatusCode.INVALID_ARGUMENT,
+            )
+        if self._version < request.version:
+            held = self._version
+            detail = f"the runtime holds the realized bindings of version {held}, below {request.version}"
+            return binding_pb2.ProbeResult(arrived=False, pending=True, detail=detail)
+        realized = self._realized.get(request.binding)
+        if realized is None:
+            detail = f"the realized bindings of version {self._version} hold no realization of it"
+            return binding_pb2.ProbeResult(arrived=False, detail=detail)
+        if realized.kind not in (LOCAL, DIRECT):
+            detail = f"a binding over the {realized.kind} waits for the stream layer's client"
+            return binding_pb2.ProbeResult(arrived=False, detail=detail)
         started = time.monotonic()
         try:
             await asyncio.wait_for(self._probe(end, realized), deadline)
-        except (TimeoutError, grpc.aio.AioRpcError, ValueError) as err:
-            detail = "no answer within the deadline" if isinstance(err, TimeoutError) else str(err)
-            return binding_pb2.ProbeResult(arrived=False, detail=detail)
+        except TimeoutError:
+            return binding_pb2.ProbeResult(arrived=False, detail="no answer within the deadline")
+        except grpc.aio.AioRpcError as err:
+            said = " ".join(p for p in (err.code().name, reason_of(err), err.details()) if p)
+            detail = f"the serving end: {said}"
+            return binding_pb2.ProbeResult(
+                arrived=False, pending=err.code() == grpc.StatusCode.UNAVAILABLE, detail=detail
+            )
+        except ValueError as err:
+            return binding_pb2.ProbeResult(arrived=False, detail=str(err))
         latency = duration_pb2.Duration()
         latency.FromNanoseconds(int((time.monotonic() - started) * 1e9))
         return binding_pb2.ProbeResult(arrived=True, latency=latency)

@@ -481,7 +481,15 @@
           "$ref": "#/$defs/AgentHostServices"
         },
         "links": {
-          "$ref": "#/$defs/AgentHostLinks"
+          "description": "What each kind of binding achieves at the site and the probes of the bindings: over the runtimes' flow ports, or the stand-in's measurements in the process.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostFlowLinks"
+            },
+            {
+              "$ref": "#/$defs/AgentHostLinks"
+            }
+          ]
         },
         "secrets": {
           "$ref": "#/$defs/AgentHostInProcess"
@@ -566,6 +574,26 @@
             "items": {
               "type": "object"
             }
+          }
+        }
+      }
+    },
+    "AgentHostFlowLinks": {
+      "description": "What each kind of binding achieves at the site, by the platform's own measurements, and the probe of each binding by the runtime at its calling end, through FlowService.Probe on its flow port (Section 14.3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "achievable"
+      ],
+      "properties": {
+        "kind": {
+          "const": "flows"
+        },
+        "achievable": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AgentHostAchievable"
           }
         }
       }

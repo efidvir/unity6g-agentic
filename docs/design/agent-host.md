@@ -19,7 +19,7 @@ its placement. The gate, the demotion engine, the holds' reach and approvals fol
 | the resolved configuration | `services/agenthost/u6g_agenthost/record.py` |
 | the grant and its verification | `services/agenthost/u6g_agenthost/grant.py` |
 | the objects realization creates | `services/agenthost/u6g_agenthost/objects.py` |
-| the binding manager | `services/agenthost/u6g_agenthost/bindings.py` |
+| the binding manager | `services/agenthost/u6g_agenthost/bindings.py`; its probes over the runtimes' flow ports, `links.py` |
 | realization and termination | `services/agenthost/u6g_agenthost/realization.py` |
 | the systems they act on, and their stand-ins | `services/agenthost/u6g_agenthost/ports.py`, `memory.py` |
 | the cluster over the Kubernetes API | `services/agenthost/u6g_agenthost/kube.py` |
@@ -32,7 +32,7 @@ its placement. The gate, the demotion engine, the holds' reach and approvals fol
 | the bus's message schemas | `schemas/bus/` |
 | the process: its configuration, its systems and its parts served together | `services/agenthost/u6g_agenthost/process.py`, `registry.py`, `files.py`, `tls.py`; `schemas/agenthost/` |
 | the deployment: the chart, its access and the image | `deploy/charts/u6g-agenthost/`, its parts written by `services/agenthost/u6g_agenthost/chart.py`; `services/agenthost/Dockerfile`; `deploy/site/tx-1.values.yaml` |
-| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_feasibility.py`, `tests/test_process.py`, `tests/test_agenthost_chart.py` |
+| the tests | `tests/test_agenthost.py`, `tests/test_realization.py`, `tests/test_copies.py`, `tests/test_operator.py`, with a stand-in of the API server (`tests/kube_standin.py`); `tests/test_bus.py`, `tests/test_lifecycle.py`, `tests/test_feasibility.py`, `tests/test_process.py`, `tests/test_agenthost_chart.py`; the probe over the runtimes' flow ports, `tests/test_probe.py` |
 
 ## The custom resources
 
@@ -209,6 +209,17 @@ For each declared flow, `u6g_agenthost.bindings.Manager`:
    global agents;
 4. probes the binding: the probe must arrive, validate and meet the latency demand (BND-PROBE);
 5. records the binding with its measured latency, and its Binding resource turns `Recorded`.
+
+The probe (`Links.probe`) names the binding, its instance and generation, the capability at its calling end
+(the consumer of a stream, the Decision Engine of intents) and the version of its realization.
+`u6g_agenthost.links.FlowLinks` asks the runtime at the calling end through `FlowService.Probe` on its flow
+port, over mutual TLS with the agent host's files read at each call; that runtime sends one message over the
+binding and answers whether it arrived and validated within the deadline, with its latency. While the runtime
+holds the realized bindings of an earlier version, the binding's serving end does not answer yet, or the
+runtime itself does not answer, its pod still starting, the agent host asks again every 0.2 s, each time with
+the deadline that is left, until `timeouts.probe` runs out; any other answer settles the probe. The
+configuration's `systems.links` names it (`kind: flows`) with the site's measurements of each kind; the
+stand-in (`kind: inProcess`) answers each probe with the latency the configuration gives for its kind.
 
 What the kind realized goes into the Binding resource's `status.realized` as the binding is opened, before the
 check and the probe, with `status.version`: a version above every other binding's of the instance, whatever
@@ -823,9 +834,10 @@ are read from files the pod mounts (`u6g_agenthost.files`), each as `sha256-<hex
 reference. The placements are the ones the agent host's own feasibility answers fixed (below), or, for
 development, files as `<resource name>-g<generation>.yaml` in the form of
 `schemas/agenthost/placement.schema.json`; a file that cannot be read or does not hold refuses the request with
-its problem. SPIRE's entries, the DMO's services, the measurements of the bindings, OpenBao's leases, the fabric
-endpoint and the Actuator's transactions are the stand-ins of `u6g_agenthost.memory` until their site sides are
-built: they keep what they hold in memory alone, inject no fault and keep no log.
+its problem. SPIRE's entries, the DMO's services, OpenBao's leases, the fabric endpoint and the Actuator's
+transactions are the stand-ins of `u6g_agenthost.memory` until their site sides are built: they keep what they
+hold in memory alone, inject no fault and keep no log. The probes of the bindings go to the runtimes' flow
+ports where `systems.links` is of the kind `flows` (The binding manager, above).
 
 The tests (`tests/test_process.py`): a configuration that holds validates against its schema and is read; one
 that does not is refused with every problem, durations of no fixed length among them, and ends the process with

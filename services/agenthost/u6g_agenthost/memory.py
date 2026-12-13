@@ -11,7 +11,7 @@ from u6g.binding.v1 import binding_pb2
 from u6g.names import InstanceName
 
 from u6g_agenthost.configuration import Placement
-from u6g_agenthost.ports import Achievable, Conflict, NotReady
+from u6g_agenthost.ports import Achievable, Conflict, NotReady, Probe
 
 
 class Injected(Exception):
@@ -167,15 +167,17 @@ class MemoryLinks:
         self.table = dict(achievable)
         self.measured = dict(measured)
         self.probed: list[str] = []
+        """The Binding resources probed, by name."""
+        self.probes: list[Probe] = []
 
     def achievable(self, kind: str) -> Achievable | None:
         return self.table.get(kind)
 
-    async def probe(self, binding: Mapping[str, Any], within: float) -> float:
-        name = binding["metadata"]["name"]
-        self.faults.check(f"probe {name}")
-        self.probed.append(name)
-        return self.measured[binding["spec"]["kind"]]
+    async def probe(self, probe: Probe, within: float) -> float:
+        self.faults.check(f"probe {probe.resource}")
+        self.probed.append(probe.resource)
+        self.probes.append(probe)
+        return self.measured[probe.kind]
 
 
 class MemorySecrets:

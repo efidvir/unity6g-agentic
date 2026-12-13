@@ -133,11 +133,11 @@ config:
               - protocol: TCP
                 port: 8080
     links:
-      kind: inProcess
+      kind: flows
       achievable:
         local:
           rate: 10000.0
-          latencyP99: 0.0001
+          latencyP99: 0.00005
           deliveries: [atLeastOnce, atMostOnce, exactlyOnce]
         direct:
           rate: 1000.0
@@ -147,10 +147,6 @@ config:
           rate: 5000.0
           latencyP99: 0.03
           deliveries: [atLeastOnce, atMostOnce, exactlyOnce]
-      measured:
-        local: 0.00005
-        direct: 0.003
-        dataContinuum: 0.02
     secrets:
       kind: inProcess
     fabric:

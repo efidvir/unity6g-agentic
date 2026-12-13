@@ -28,14 +28,17 @@ service FlowService {
   // consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
   // published. A subscription of a binding the runtime does not produce for the flow, or on another
   // transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
-  // not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+  // not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE; one of a binding the
+  // runtime has not taken the realization of yet with UNAVAILABLE.
   rpc Observations (Subscribe) returns (stream FlowMessage);
   rpc Insights (Subscribe) returns (stream FlowMessage);
   rpc Feedback (Subscribe) returns (stream FlowMessage);
   // An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is.
   rpc Intent (FlowMessage) returns (IntentReceipt);
   // The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
-  // binding that must arrive and validate within the deadline, and its latency.
+  // binding that must arrive and validate within the deadline, and its latency. The runtime answers pending
+  // while it holds no realization of the version the request names, or while the serving end does not answer
+  // yet, and the agent host asks again within the probe's time.
   rpc Probe (ProbeRequest) returns (ProbeResult);
 }
 
@@ -103,10 +106,13 @@ message ProbeRequest {
   uint64 generation = 2;
   string binding = 3;
   google.protobuf.Duration deadline = 4;       // within which the probe arrives and validates
+  uint64 version = 5;                          // the version of the binding's realization, its Binding's status.version
 }
 
 message ProbeResult {
   bool arrived = 1;                            // the probe arrived and validated within the deadline
   google.protobuf.Duration latency = 2;        // from its sending to its arrival, validated, where it arrived
   string detail = 3;                           // why it did not arrive
+  bool pending = 4;                            // the runtime holds no realization of the version yet, or the
+                                               // serving end does not answer yet: the agent host asks again
 }
