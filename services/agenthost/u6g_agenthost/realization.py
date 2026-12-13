@@ -442,6 +442,9 @@ async def realize(host: Host, request: Request) -> Record:
     problems += flow_problems(flows, capabilities, request.placement)
     class_problems, warnings = assignment(descriptor, request.placement)
     problems += class_problems
+    unrun = objects.runtime_problem(request.placement.latency_class, host.platform.runtime_images)
+    if unrun is not None:
+        problems.append(unrun)
     existing = await host.cluster.get("AgentInstance", namespace, instance.resource_name)
     if existing is not None and (existing.get("status") or {}).get("phase") in RUNNING:
         problems.append(f"{name} is realized already, at generation {existing['spec']['generation']}")

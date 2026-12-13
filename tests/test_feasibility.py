@@ -15,6 +15,7 @@
 
 import copy
 import math
+from dataclasses import replace
 from typing import Any
 
 from hypothesis import given, settings
@@ -36,6 +37,7 @@ FACTS = Facts(
     links=MemoryLinks(Faults(), ACHIEVABLE, MEASURED),
     overhead=0.005,
     mediation=0.05,
+    runtimes=frozenset({"python", "rt"}),
 )
 VALUES = {"scope": SCOPE}
 
@@ -150,8 +152,8 @@ def test_fw_3_8_the_class_assignment_holds_the_loop_latency(
 
     descriptor = changed(declare)
     achievable = {**ACHIEVABLE, "direct": Achievable(1000.0, direct, ACHIEVABLE["direct"].deliveries)}
-    facts = Facts(
-        FACTS.tiers, FACTS.controllers, MemoryLinks(Faults(), achievable, MEASURED), overhead, mediation
+    facts = replace(
+        FACTS, links=MemoryLinks(Faults(), achievable, MEASURED), overhead=overhead, mediation=mediation
     )
     response, fixed = answer(descriptor, VALUES, NAME, 4, CATALOG, SITE, facts)
     assert response.latency is not None
@@ -185,7 +187,7 @@ def test_what_the_domain_cannot_realize_is_refused_with_every_problem() -> None:
         descriptor["operations"]["classPolicy"] = "requireDeclared"
 
     links = MemoryLinks(Faults(), {"local": ACHIEVABLE["local"]}, MEASURED)
-    facts = Facts(FACTS.tiers, FACTS.controllers, links, FACTS.overhead, FACTS.mediation)
+    facts = replace(FACTS, links=links)
     response, fixed = answer(changed(everything), VALUES, NAME, 4, CATALOG, SITE, facts)
     assert not response.feasible and fixed is None and response.fixed is None
     problems = response.diagnosis
@@ -224,10 +226,25 @@ def test_what_the_domain_cannot_realize_is_refused_with_every_problem() -> None:
         {kind: Achievable(1e4, 0.0001, found.deliveries) for kind, found in ACHIEVABLE.items()},
         MEASURED,
     )
-    quick = Facts(FACTS.tiers, FACTS.controllers, links, 0.0001, 0.0001)
+    quick = replace(FACTS, links=links, overhead=0.0001, mediation=0.0001)
     response, _ = answer(changed(mediated_real_time), VALUES, NAME, 4, CATALOG, SITE, quick)
     assert not response.feasible
     assert any("authorized by mediation" in p for p in response.diagnosis), response.diagnosis
+
+    def real_time_kept(descriptor: dict[str, Any]) -> None:
+        mediated_real_time(descriptor)
+        for action in descriptor["actionSpace"]:
+            action["authorization"] = "envelope"
+
+    response, fixed = answer(changed(real_time_kept), VALUES, NAME, 4, CATALOG, SITE, quick)
+    assert response.feasible and fixed is not None and fixed.latency_class == "realTime", response.diagnosis
+    no_rt = replace(quick, runtimes=frozenset({"python"}))
+    response, fixed = answer(changed(real_time_kept), VALUES, NAME, 4, CATALOG, SITE, no_rt)
+    assert not response.feasible and fixed is None
+    assert response.diagnosis == [
+        "ADM-FEASIBILITY: an agent of the latency class realTime runs on the Rust runtime, and the site "
+        "names no image of it (platform.runtimeImages.rt)"
+    ]
 
     response, _ = answer(DESCRIPTOR, {}, NAME, 4, CATALOG, SITE, FACTS)
     assert response.diagnosis == ["ADM-FEASIBILITY: the values bound at instantiation hold no scope"]

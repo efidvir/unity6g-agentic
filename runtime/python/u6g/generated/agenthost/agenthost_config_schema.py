@@ -218,7 +218,7 @@ class AgentHostBasicAuth(BaseModel):
 
 class RuntimeImages(BaseModel):
     """
-    The runtime's image of each kind, by digest.
+    The runtime's image of each kind, by digest: python for every latency class but the real-time one, rt for the real-time class. A site without rt answers a feasibility request of a real-time agent infeasible and refuses its realization.
     """
 
     model_config = ConfigDict(
@@ -226,7 +226,13 @@ class RuntimeImages(BaseModel):
         populate_by_name=True,
     )
     python: AgentHostImage
-    rt: AgentHostImage
+    """
+    The Python runtime's image.
+    """
+    rt: AgentHostImage | None = None
+    """
+    The Rust runtime's image, where the site offers it.
+    """
 
 
 class AgentHostPlatform(BaseModel):
@@ -240,7 +246,7 @@ class AgentHostPlatform(BaseModel):
     )
     runtime_images: Annotated[RuntimeImages, Field(alias='runtimeImages')]
     """
-    The runtime's image of each kind, by digest.
+    The runtime's image of each kind, by digest: python for every latency class but the real-time one, rt for the real-time class. A site without rt answers a feasibility request of a real-time agent infeasible and refuses its realization.
     """
     runtime_resources: Annotated[RuntimeResources, Field(alias='runtimeResources')]
     """

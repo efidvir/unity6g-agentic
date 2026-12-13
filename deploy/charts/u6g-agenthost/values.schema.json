@@ -813,18 +813,19 @@
       ],
       "properties": {
         "runtimeImages": {
-          "description": "The runtime's image of each kind, by digest.",
+          "description": "The runtime's image of each kind, by digest: python for every latency class but the real-time one, rt for the real-time class. A site without rt answers a feasibility request of a real-time agent infeasible and refuses its realization.",
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "python",
-            "rt"
+            "python"
           ],
           "properties": {
             "python": {
+              "description": "The Python runtime's image.",
               "$ref": "#/definitions/AgentHostImage"
             },
             "rt": {
+              "description": "The Rust runtime's image, where the site offers it.",
               "$ref": "#/definitions/AgentHostImage"
             }
           }
