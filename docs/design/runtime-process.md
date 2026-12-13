@@ -55,12 +55,12 @@ it holds, and closes everything in the reverse order.
 
 ## Open points
 
-1. The binding layer's transports: a local binding's socket, a direct binding's streams and calls of the
-   FlowService (observations, insights and feedback as server streams, intents as unary calls) and their probe,
-   and the stream layer's client of a binding over the Data Continuum, whose stream layer's address reaches the
-   runtime with them.
-2. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-3. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
+1. A binding over the Data Continuum: the stream layer's client of the binding layer, and the stream layer's
+   address, which reaches the runtime with it.
+2. The agent host's side of the probe: its `Links.probe` asking the runtime at the binding's calling end on its
+   flow port (below), again while the runtime has not taken the binding's realization yet.
+3. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
+4. The Decision Engine's current state of the targets: the context broker, or the Monitoring System's
    `VerifyRead`.
 
 ## The identity
@@ -112,6 +112,43 @@ resource (`u6g_agenthost.bindings`, Annex A.4). A runtime watches its capability
   left; a binding the configuration names that the set the layer follows lacks keeps the process from being
   ready.
 
+## The flows of the bindings
+
+`u6g.binding.flows.FlowBindings` is the binding layer (Sections 14.2 and 14.5, Annex A.1). Each binding has a
+serving end and a calling end: observations, insights and feedback are server streams of the producer's
+runtime (`Observations`, `Insights`, `Feedback`), which the consumer's subscribes to; an intent is a unary call
+of the Decision Engine's runtime to the Actuator's (`Intent`). A local binding is served on its socket on the
+pod's shared volume without TLS, a direct one on the serving runtime's flow port over mutual TLS, the caller's
+SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
+
+- A message is a `FlowMessage`: a fresh identity, the producer's generation, the contract, the document's JSON
+  form as the stream layer's records carry it, its egress, and its place in the producer's epoch. The JSON form
+  keeps the document as the producer wrote it: the digest a verdict binds (`u6g.fabric.token.intent_digest`)
+  holds at the Actuator, which a document passed through the Protocol Buffers form of the semantic objects does
+  not keep (its timestamps and whole numbers are written again).
+- The producing end keeps the latest 1000 messages of each server stream. A subscription of a binding delivered
+  at least once receives those after the last its consumer processed (`Subscribe`: the producer's epoch and the
+  message's place; from the oldest kept where the producer started again), then each one published; one
+  delivered at most once receives those published from then on.
+- The consuming end subscribes from the last message it processed, again after a loss with a delay that doubles
+  up to the ceiling, each loss reported once as a `BINDING_FAULT`, and delivers each message of its binding and
+  generation whose identity is none of the latest 1000 it took.
+- The Decision Engine's runtime sends the intents of each binding in order, each again with the same identity
+  until a receipt answers it, or the intent's validity ends, which counts as a `BINDING_FAULT`. The Actuator's
+  runtime answers `ACCEPTED` once it delivered the intent, `DUPLICATE` for an identity it took already, and
+  `REFUSED` with the code of the check that rejected it.
+- The serving end refuses a binding it does not serve for the flow, another transport than the binding's
+  realization, and a caller other than the binding's peer with `PERMISSION_DENIED` and `ING-ORIGIN`, and
+  another generation with `FAILED_PRECONDITION` and `GEN-STALE`.
+- The probe (Section 14.3): the agent host calls `Probe` on the flow port of the runtime at the binding's
+  calling end, which sends one probe over the binding (a subscription asking for one, or an intent marked as
+  one) and answers whether it arrived and validated within the deadline, with the time from sending to arrival.
+- The process serves the capability's checks and the layer's flows on its flow port (`FlowPort`), reports the
+  layer's faults as `BINDING_FAULT` events, and hands the layer each set of its realized bindings; the layer
+  opens a local binding's socket where it serves it and subscribes to each server stream it consumes, opens
+  them again where the realization changed and closes those the set left. A binding over the Data Continuum
+  is reported waiting for the stream layer's client (the open point 1).
+
 ## The adapters' settings
 
 The catalog names the adapter of each source kind and controller binding (`module:attribute`, its factory). The
@@ -160,4 +197,8 @@ tests the realized bindings: their versions, each capability's set, a binding re
 generation, each version sent once, the sets a runtime takes, the watches refused, a property test naming
 [FW] 8.1.2 over generated realizations and losses of the stream, and a process ready once the agent host
 realized its bindings. `tests/test_runtime_adapters.py` tests the adapters made from the settings and every
-refusal.
+refusal. `tests/test_flows.py` tests the flows: observations over a local binding from the subscription, insights
+over a direct one resumed after a loss and after the producer started again, intents sent until answered and
+taken once, the refusals of the serving end, the probe, the sets followed, `test_14_5_each_message_delivered_at_least_once_reaches_the_consumer_once_in_order`
+over generated losses and repeats of the stream, and a Decision Engine's process taking its insight and sending
+its intent over local bindings, the digest its verdict binds holding at the Actuator's end.

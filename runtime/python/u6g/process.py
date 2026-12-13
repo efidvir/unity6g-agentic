@@ -57,6 +57,7 @@ from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
 from u6g.authority.bindings import BindingsClient, RealizedSet
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
+from u6g.binding.flows import DIRECT, FlowPort, Flows, Report
 from u6g.binding.v1 import binding_pb2_grpc
 from u6g.de import (
     ApprovalsUnavailable,
@@ -222,15 +223,18 @@ Deliver = Callable[[Inbound], Awaitable[Cycle | None]]
 
 
 class BindingLayer(Protocol):
-    """The bindings the binding manager realized for the capability: open delivers each input message to
-    deliver, and answers the side that publishes the outputs; follow takes each set of the realized bindings,
-    opening each binding it does not hold open, opening again each whose realization changed and closing each
-    the set left, its failures going to the agent host as BINDING_FAULT; close stops the inputs and waits for
-    the deliveries in flight."""
+    """The bindings the binding manager realized for the capability (u6g.binding.flows): open delivers each
+    input message to deliver, and answers the side that publishes the outputs, each failure of a binding going
+    to report; follow takes each set of the realized bindings, opening each binding it does not hold open,
+    opening again each whose realization changed and closing each the set left; flows serves the bindings the
+    runtime serves on its flow port, where the layer serves any; close stops the inputs and waits for the
+    deliveries in flight."""
 
-    async def open(self, config: RuntimeConfig, deliver: Deliver) -> Bindings: ...
+    async def open(self, config: RuntimeConfig, deliver: Deliver, report: Report) -> Bindings: ...
 
     async def follow(self, realized: RealizedSet) -> None: ...
+
+    def flows(self) -> Flows | None: ...
 
     async def close(self) -> None: ...
 
@@ -391,11 +395,12 @@ class RuntimeProcess:
         self.logic = LogicClient(env.logic_socket)
         servicer = await self._assemble(self.reporter, self.authority, self.logic)
         self.server = grpc.aio.server()
-        binding_pb2_grpc.add_FlowServiceServicer_to_server(servicer, self.server)
+        port = FlowPort(servicer, self.systems.bindings.flows(), DIRECT)
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(port, self.server)
         self.port = self.systems.identity.serve_port(self.server, f"[::]:{env.port}")
         await self.server.start()
         self._accepting = True
-        self._outputs.bindings = await self.systems.bindings.open(config, self._deliver)
+        self._outputs.bindings = await self.systems.bindings.open(config, self._deliver, self._binding_fault)
         self._following = asyncio.ensure_future(self._follow_bindings(self.realized))
         self._tasks.append(self._following)
         self._tasks.append(asyncio.ensure_future(self._watch_readiness()))
@@ -535,6 +540,14 @@ class RuntimeProcess:
                 found.version,
                 ", ".join(sorted(found.bindings)) or "none",
             )
+
+    def _binding_fault(self, binding: str, detail: str) -> None:
+        """A failure of one of the bindings, to the agent host as a BINDING_FAULT."""
+        if self.reporter is None:
+            return
+        fault = authority_pb2.RuntimeEvent.BINDING_FAULT
+        detail_of = {"binding": binding, "detail": detail}
+        self.reporter.report(self.origin.event(fault, "", self._wall(), detail_of))
 
     def _unrealized(self) -> list[str]:
         """The bindings the configuration names that the set the binding layer follows lacks."""

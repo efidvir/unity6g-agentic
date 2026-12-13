@@ -240,12 +240,12 @@ def at(target: str) -> Callable[[InstanceName, str], str]:
 def test_the_runtimes_are_reached_on_their_flow_ports_over_grpc() -> None:
     async def scenario() -> list[str]:
         server = grpc.aio.server()
-        port = FlowPort(0.0)
+        port = FlowPort(0.0)  # type: ignore[abstract]
         binding_pb2_grpc.add_FlowServiceServicer_to_server(port, server)
         bound = server.add_insecure_port("127.0.0.1:0")
         await server.start()
         late = grpc.aio.server()
-        binding_pb2_grpc.add_FlowServiceServicer_to_server(FlowPort(2.0), late)
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(FlowPort(2.0), late)  # type: ignore[abstract]
         late_port = late.add_insecure_port("127.0.0.1:0")
         await late.start()
         seen: list[str] = []

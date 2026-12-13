@@ -66,3 +66,128 @@ pub struct GateCheckResponse {
     #[prost(message, optional, tag = "4")]
     pub at: ::core::option::Option<::prost_types::Timestamp>,
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FlowMessage {
+    /// b-<number>-<producer>-<consumer>
+    #[prost(string, tag = "1")]
+    pub binding: ::prost::alloc::string::String,
+    /// unique on the binding: a repeat within the window runs once
+    #[prost(string, tag = "2")]
+    pub id: ::prost::alloc::string::String,
+    /// the producer's, fenced at ingress
+    #[prost(uint64, tag = "3")]
+    pub generation: u64,
+    /// the flow's contract, subject@version
+    #[prost(string, tag = "4")]
+    pub schema: ::prost::alloc::string::String,
+    /// the document's JSON form, UTF-8, as a record of the flow's stream
+    #[prost(bytes = "vec", tag = "5")]
+    pub payload: ::prost::alloc::vec::Vec<u8>,
+    /// when it left the producer
+    #[prost(message, optional, tag = "6")]
+    pub egress: ::core::option::Option<::prost_types::Timestamp>,
+    /// the producer's start, which the sequence counts within
+    #[prost(string, tag = "7")]
+    pub epoch: ::prost::alloc::string::String,
+    /// the message's place on the binding within the epoch, from 1
+    #[prost(uint64, tag = "8")]
+    pub sequence: u64,
+    /// a probe of the binding: validated and delivered to no logic
+    #[prost(bool, tag = "9")]
+    pub probe: bool,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Subscribe {
+    #[prost(string, tag = "1")]
+    pub binding: ::prost::alloc::string::String,
+    #[prost(uint64, tag = "2")]
+    pub generation: u64,
+    /// the producer's epoch of the last message processed; empty for none
+    #[prost(string, tag = "3")]
+    pub epoch: ::prost::alloc::string::String,
+    /// the sequence of the last message processed within that epoch
+    #[prost(uint64, tag = "4")]
+    pub after: u64,
+    /// asks the producer for one probe message, and the stream ends
+    #[prost(bool, tag = "5")]
+    pub probe: bool,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct IntentReceipt {
+    #[prost(enumeration = "intent_receipt::Result", tag = "1")]
+    pub result: i32,
+    /// a refusal's: the failed check's
+    #[prost(string, tag = "2")]
+    pub reason_code: ::prost::alloc::string::String,
+    #[prost(string, tag = "3")]
+    pub detail: ::prost::alloc::string::String,
+}
+/// Nested message and enum types in `IntentReceipt`.
+pub mod intent_receipt {
+    #[derive(
+        Clone,
+        Copy,
+        Debug,
+        PartialEq,
+        Eq,
+        Hash,
+        PartialOrd,
+        Ord,
+        ::prost::Enumeration
+    )]
+    #[repr(i32)]
+    pub enum Result {
+        Unspecified = 0,
+        Accepted = 1,
+        Duplicate = 2,
+        Refused = 3,
+    }
+    impl Result {
+        /// String value of the enum field names used in the ProtoBuf definition.
+        ///
+        /// The values are not transformed in any way and thus are considered stable
+        /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+        pub fn as_str_name(&self) -> &'static str {
+            match self {
+                Self::Unspecified => "RESULT_UNSPECIFIED",
+                Self::Accepted => "ACCEPTED",
+                Self::Duplicate => "DUPLICATE",
+                Self::Refused => "REFUSED",
+            }
+        }
+        /// Creates an enum from field names used in the ProtoBuf definition.
+        pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+            match value {
+                "RESULT_UNSPECIFIED" => Some(Self::Unspecified),
+                "ACCEPTED" => Some(Self::Accepted),
+                "DUPLICATE" => Some(Self::Duplicate),
+                "REFUSED" => Some(Self::Refused),
+                _ => None,
+            }
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ProbeRequest {
+    #[prost(string, tag = "1")]
+    pub instance: ::prost::alloc::string::String,
+    #[prost(uint64, tag = "2")]
+    pub generation: u64,
+    #[prost(string, tag = "3")]
+    pub binding: ::prost::alloc::string::String,
+    /// within which the probe arrives and validates
+    #[prost(message, optional, tag = "4")]
+    pub deadline: ::core::option::Option<::prost_types::Duration>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ProbeResult {
+    /// the probe arrived and validated within the deadline
+    #[prost(bool, tag = "1")]
+    pub arrived: bool,
+    /// from its sending to its arrival, validated, where it arrived
+    #[prost(message, optional, tag = "2")]
+    pub latency: ::core::option::Option<::prost_types::Duration>,
+    /// why it did not arrive
+    #[prost(string, tag = "3")]
+    pub detail: ::prost::alloc::string::String,
+}

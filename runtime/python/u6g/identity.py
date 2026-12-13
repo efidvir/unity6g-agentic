@@ -431,6 +431,12 @@ def channel_of(target: str, credentials: Credentials | grpc.ChannelCredentials |
     return RotatingChannel(target, credentials)
 
 
+def peer_of(context: "grpc.aio.ServicerContext[Any, Any]") -> str | None:
+    """The SPIFFE ID of the peer of a call that mutual TLS authenticated; None for a call without it."""
+    found = next(iter(context.auth_context().get("peer_spiffe_id") or ()), None)
+    return bytes(found).decode() if found is not None else None
+
+
 __all__ = [
     "GRACE_S",
     "HEADER",
@@ -442,6 +448,7 @@ __all__ = [
     "WorkloadIdentity",
     "channel_of",
     "ders",
+    "peer_of",
     "svid_of",
     "target_of",
 ]

@@ -3,9 +3,9 @@
 isort:skip_file
 proto/u6g/binding/v1/binding.proto
 Provisional: the FlowService of the specification's Annex A, with the call the Monitoring System serves for
-the Actuator's read-back (Section 9.6) and the call each runtime serves the gate runner of the agent host
-(Section 15.4). The streams of the flows (Observations, Insights, Feedback) and the calls Intent and Probe
-follow with the binding manager of the agent host (work item 1.9). Until [IMPL] or a design note settles it.
+the Actuator's read-back (Section 9.6), the call each runtime serves the gate runner of the agent host
+(Section 15.4), and the flows of the bindings (Section 14.2; docs/design/runtime-process.md). Until [IMPL] or
+a design note settles it.
 """
 
 from collections import abc as _abc
@@ -49,6 +49,22 @@ class FlowServiceStub:
     where it failed, the check's reason code. The Actuator stays inhibited while the copy is
     admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
     """
+    Observations: _grpc.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]
+    """The flows the runtime produces, as server streams to the runtime that consumes them, on its flow port for a
+    direct binding and on the binding's socket for a local one (Section 14.2): the messages after the last the
+    consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
+    published. A subscription of a binding the runtime does not produce for the flow, or on another
+    transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
+    not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+    """
+    Insights: _grpc.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]
+    Feedback: _grpc.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]
+    Intent: _grpc.UnaryUnaryMultiCallable[_binding_pb2.FlowMessage, _binding_pb2.IntentReceipt]
+    """An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is."""
+    Probe: _grpc.UnaryUnaryMultiCallable[_binding_pb2.ProbeRequest, _binding_pb2.ProbeResult]
+    """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
+    binding that must arrive and validate within the deadline, and its latency.
+    """
 
 @_typing.type_check_only
 class FlowServiceAsyncStub(FlowServiceStub):
@@ -65,6 +81,22 @@ class FlowServiceAsyncStub(FlowServiceStub):
     deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
     where it failed, the check's reason code. The Actuator stays inhibited while the copy is
     admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
+    """
+    Observations: _aio.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]  # type: ignore[assignment]
+    """The flows the runtime produces, as server streams to the runtime that consumes them, on its flow port for a
+    direct binding and on the binding's socket for a local one (Section 14.2): the messages after the last the
+    consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
+    published. A subscription of a binding the runtime does not produce for the flow, or on another
+    transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
+    not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+    """
+    Insights: _aio.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]  # type: ignore[assignment]
+    Feedback: _aio.UnaryStreamMultiCallable[_binding_pb2.Subscribe, _binding_pb2.FlowMessage]  # type: ignore[assignment]
+    Intent: _aio.UnaryUnaryMultiCallable[_binding_pb2.FlowMessage, _binding_pb2.IntentReceipt]  # type: ignore[assignment]
+    """An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is."""
+    Probe: _aio.UnaryUnaryMultiCallable[_binding_pb2.ProbeRequest, _binding_pb2.ProbeResult]  # type: ignore[assignment]
+    """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
+    binding that must arrive and validate within the deadline, and its latency.
     """
 
 class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -91,6 +123,52 @@ class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
         deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
         where it failed, the check's reason code. The Actuator stays inhibited while the copy is
         admittedNotActive; the correlated dry run begins at the Monitoring System under the request's trace.
+        """
+
+    @_abc_1.abstractmethod
+    def Observations(
+        self,
+        request: _binding_pb2.Subscribe,
+        context: _ServicerContext,
+    ) -> _typing.Union[_abc.Iterator[_binding_pb2.FlowMessage], _abc.AsyncIterator[_binding_pb2.FlowMessage]]:
+        """The flows the runtime produces, as server streams to the runtime that consumes them, on its flow port for a
+        direct binding and on the binding's socket for a local one (Section 14.2): the messages after the last the
+        consumer processed, as Subscribe names it, where the binding delivers at least once, then each one
+        published. A subscription of a binding the runtime does not produce for the flow, or on another
+        transport than the binding's, is refused with PERMISSION_DENIED and ING-ORIGIN, as is one whose peer is
+        not the binding's; one of another generation with FAILED_PRECONDITION and GEN-STALE.
+        """
+
+    @_abc_1.abstractmethod
+    def Insights(
+        self,
+        request: _binding_pb2.Subscribe,
+        context: _ServicerContext,
+    ) -> _typing.Union[_abc.Iterator[_binding_pb2.FlowMessage], _abc.AsyncIterator[_binding_pb2.FlowMessage]]: ...
+
+    @_abc_1.abstractmethod
+    def Feedback(
+        self,
+        request: _binding_pb2.Subscribe,
+        context: _ServicerContext,
+    ) -> _typing.Union[_abc.Iterator[_binding_pb2.FlowMessage], _abc.AsyncIterator[_binding_pb2.FlowMessage]]: ...
+
+    @_abc_1.abstractmethod
+    def Intent(
+        self,
+        request: _binding_pb2.FlowMessage,
+        context: _ServicerContext,
+    ) -> _typing.Union[_binding_pb2.IntentReceipt, _abc.Awaitable[_binding_pb2.IntentReceipt]]:
+        """An intent, the Decision Engine's runtime calling the Actuator's, refused as a subscription is."""
+
+    @_abc_1.abstractmethod
+    def Probe(
+        self,
+        request: _binding_pb2.ProbeRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_binding_pb2.ProbeResult, _abc.Awaitable[_binding_pb2.ProbeResult]]:
+        """The agent host asks the runtime at a binding's calling end to probe it (Section 14.3): one message over the
+        binding that must arrive and validate within the deadline, and its latency.
         """
 
 def add_FlowServiceServicer_to_server(servicer: FlowServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...
