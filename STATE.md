@@ -1820,10 +1820,11 @@
   left out of the states, every copy given one state, the two rules optional, the operator's events left
   unread (the last one survived until the operator's test read the states). make check -> pre-commit all hooks
   passed, mypy strict no issues in 291 source files, pytest 2093 passed and 4 skipped (the two charts'
-  rendering, which needs Helm), cargo test passed, make gen with no drift. Pipeline runs 49627970632 (push) and
-  49628019641 (pull request #81) failed at tests/test_agenthost_chart.py::
+  rendering, which needs Helm), cargo test passed, make gen with no drift. Pipeline runs 49627970632 (push)
+  and 49628019641 (pull request #81) failed at tests/test_agenthost_chart.py::
   test_the_chart_refuses_what_it_cannot_serve, which counted the policy's egress rules as three, the rendering
-  running only in the pipeline: the count is five with the stream layer's and the Collector's rules
+  running only in the pipeline: the count is five with the stream layer's and the Collector's rules; with the
+  count, pipeline runs 49631533546 (push) and 49631546561 (pull request #81), both success
 - 2026-12-15, branch item-1.15-fabric-export (stacked on item-1.15-agenthost-export): tests/test_mediator.py
   -> test_the_settings_name_every_field with the telemetry, each of ten spoils refused (the telemetry, its
   endpoint or its sampling missing, an unknown field, an endpoint without its scheme or with a path, a ratio
@@ -1838,8 +1839,9 @@
   fault counted once, the fault's kind left out, one registration kept, any endpoint taken, any ratio taken, a
   boolean ratio taken, an unknown telemetry field taken, the export left uninstalled, the export left running,
   the ratio left out, another service's name. make check -> pre-commit all hooks passed, mypy strict no issues
-  in 291 source files, pytest 2095 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test
-  passed, make gen with no drift
+  in 291 source files, pytest 2095 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo
+  test passed, make gen with no drift. Pipeline runs 49631590804 (push) and 49631608152 (pull request #82),
+  both success
 - 2026-12-15, branch item-1.15-fabric-dashboard (stacked on item-1.15-fabric-export):
   tests/test_telemetry_export.py -> test_a_histogram_in_seconds_has_buckets_of_seconds: the capability's
   latency of 3 ms exported with the bounds of u6g.telemetry.SECONDS and counted between 2.5 and 5 ms, a
@@ -1847,10 +1849,10 @@
   test_the_dashboards_read_what_the_platform_records: each Prometheus query of the three dashboards and their
   variables balanced and reading metrics the platform's code names, the fabric's reading the fabric endpoint's
   three; the fabric's dashboard among the titles. 7 mutations each fail a test: the view on milliseconds, no
-  view, a bound left out, a metric the code does not name, a query unbalanced, another title, the faults
-  under another name. make check -> pre-commit all hooks passed, mypy strict no issues in 291 source files,
-  pytest 2097 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen
-  with no drift
+  view, a bound left out, a metric the code does not name, a query unbalanced, another title, the faults under
+  another name. make check -> pre-commit all hooks passed, mypy strict no issues in 291 source files, pytest
+  2097 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no
+  drift. Pipeline runs 49632797061 (push) and 49632844169 (pull request #83), both success
 - 2026-12-15, branch item-1.15-holds-board (stacked on item-1.15-fabric-dashboard): tests/test_holds.py ->
   test_the_holds_board_reads_each_standing_hold_with_its_start_holder_and_agents: a manual hold affecting the
   reference agent and a held target on the board with their start, holder, kind, object, parameter where named
@@ -1863,24 +1865,25 @@
   start given in hours, the holder without its role, the parameter left out, the kind given as the reason
   code, the operator's events of the Holds left unread. make check -> pre-commit all hooks passed, mypy strict
   no issues in 291 source files, pytest 2098 passed and 4 skipped (the two charts' rendering, which needs
-  Helm), cargo test passed, make gen with no drift
+  Helm), cargo test passed, make gen with no drift. Pipeline runs 49634467303 (push) and 49634527980 (pull
+  request #84), both success
 - 2026-12-15, branch item-1.15-logs (stacked on item-1.15-holds-board): tests/test_telemetry_export.py ->
   test_a_log_record_reaches_the_collector_with_the_trace_and_span_of_its_call: an INFO and a WARNING record
   made in a span reach a Collector in the process, through the export's shutdown, with the span's trace and
-  span, the severities 9 and 13, the logger's name and the service's resource; a DEBUG record and the SDK's own
-  stay out. test_install_puts_the_handler_on_the_root_logger_and_shutdown_takes_it_off: install sets the three
-  providers and puts the handler on the root logger at INFO; the shutdown takes it off. The tests run with
-  DeprecationWarning as an error. 8 mutations each fail a test: the handler at DEBUG, the SDK's records taken,
-  a WARNING given INFO's severity, the handler left off the root logger, the handler left on after the
+  span, the severities 9 and 13, the logger's name and the service's resource; a DEBUG record and the SDK's
+  own stay out. test_install_puts_the_handler_on_the_root_logger_and_shutdown_takes_it_off: install sets the
+  three providers and puts the handler on the root logger at INFO; the shutdown takes it off. The tests run
+  with DeprecationWarning as an error. 8 mutations each fail a test: the handler at DEBUG, the SDK's records
+  taken, a WARNING given INFO's severity, the handler left off the root logger, the handler left on after the
   shutdown, the logger provider left unset, the logger's name under another key, the logs left unexported at
   the shutdown; a context passed empty proved equivalent (the SDK takes the current one), so the handler
   passes none. make check -> pre-commit all hooks passed, mypy strict no issues in 291 source files, pytest
-  2100 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with
-  no drift
+  2100 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no
+  drift. Pipeline runs 49635895589 (push) and 49635930646 (pull request #85), both success
 - 2026-12-15, branch item-1.15-agent-alerts (stacked on item-1.15-logs): tests/test_gate.py ->
   test_the_alerts_count_each_gate_recorded_by_outcome_and_each_failed_one_by_its_check: a gate failed at the
-  controller check and one passed at full authority, each counted by its outcome, the failed one by its
-  check, with the instance, its domain and generation. tests/test_demotion.py ->
+  controller check and one passed at full authority, each counted by its outcome, the failed one by its check,
+  with the instance, its domain and generation. tests/test_demotion.py ->
   test_the_alert_counts_each_lowering_by_its_trigger_and_state: five faults reduce the authority and twenty
   suspend the agent, each lowering counted once by trigger and state, a binding fault counting nothing.
   tests/test_observability.py -> test_the_alerts_read_what_the_platform_records: every alerting rule reads
@@ -1890,22 +1893,22 @@
   reason code, every lowering given the state suspended, the generation left out, an alert on a metric the
   code does not name, twice. make check -> pre-commit all hooks passed, mypy strict no issues in 291 source
   files, pytest 2103 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed,
-  make gen with no drift
+  make gen with no drift. Pipeline runs 49637341768 (push) and 49637389729 (pull request #86), both success
 - 2026-12-15, branch item-1.15-fabric-span (stacked on item-1.15-agent-alerts): tests/test_mediator.py ->
   test_the_endpoints_span_of_a_submission_joins_the_trace_the_mediation_client_sends: over gRPC, a submission
   made by u6g.de.transport.GrpcFabric in a span is the parent of the endpoint's u6g.fabric.submit, in its
   trace, with the endpoint's domain and mode, the instance, generation 4, the verdict allow and its reason
-  code; one made outside any span starts a trace of its own; a refused one carries GEN-STALE. The test
-  context in process gives the call's metadata, and tests/test_eval_verdicts.py passes one. 6 mutations each
-  fail the test: the client's context left out, the endpoint's extraction left empty, the refusal's reason
-  left out, the verdict given as its reason code, the endpoint's domain left out, another span name. The
-  first make check stopped in tests/test_kit.py: the kit's fabric in process (u6g_cli.harness.platform) gave
-  its calls a context without their metadata, and the replay waited on the error without end; its context
-  now carries the trace context current at the call, as the gRPC client sends it, and the kit's tests pass.
-  That an error of the fabric's client other than a refusal or silence stalls the kit's replay is a finding
-  to look into. make check -> pre-commit all hooks passed, mypy strict no issues in 291 source files, pytest
-  2104 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no
-  drift
+  code; one made outside any span starts a trace of its own; a refused one carries GEN-STALE. The test context
+  in process gives the call's metadata, and tests/test_eval_verdicts.py passes one. 6 mutations each fail the
+  test: the client's context left out, the endpoint's extraction left empty, the refusal's reason left out,
+  the verdict given as its reason code, the endpoint's domain left out, another span name. The first make
+  check stopped in tests/test_kit.py: the kit's fabric in process (u6g_cli.harness.platform) gave its calls a
+  context without their metadata, and the replay waited on the error without end; its context now carries the
+  trace context current at the call, as the gRPC client sends it, and the kit's tests pass. That an error of
+  the fabric's client other than a refusal or silence stalls the kit's replay is a finding to look into. make
+  check -> pre-commit all hooks passed, mypy strict no issues in 291 source files, pytest 2104 passed and 4
+  skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no drift. Pipeline
+  runs 49641103256 (push) and 49641131789 (pull request #87), both success
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
