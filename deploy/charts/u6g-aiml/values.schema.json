@@ -185,7 +185,8 @@
           "additionalProperties": false,
           "required": [
             "bus",
-            "descriptors"
+            "descriptors",
+            "store"
           ],
           "properties": {
             "bus": {
@@ -200,6 +201,13 @@
               "description": "The OCI registry of config.descriptors the descriptors are pulled from.",
               "type": "array",
               "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/ChartEgress"
+              }
+            },
+            "store": {
+              "description": "The domain's PostgreSQL of config.store. Empty where config.store keeps the registry in the process; the chart refuses a PostgreSQL store without them.",
+              "type": "array",
               "items": {
                 "$ref": "#/definitions/ChartEgress"
               }
@@ -391,6 +399,7 @@
         "trust",
         "fabric",
         "policy",
+        "store",
         "platform",
         "timeouts",
         "features"
@@ -449,6 +458,17 @@
         },
         "policy": {
           "$ref": "#/definitions/AimlPolicy"
+        },
+        "store": {
+          "description": "Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AimlPostgresStore"
+            },
+            {
+              "$ref": "#/definitions/AimlInProcessStore"
+            }
+          ]
         },
         "platform": {
           "description": "The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.",
@@ -789,6 +809,19 @@
         }
       }
     },
+    "AimlInProcessStore": {
+      "description": "The store in the process (u6g_registry.memory): what it holds is lost when the process ends.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        }
+      }
+    },
     "AimlPolicy": {
       "description": "What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).",
       "type": "object",
@@ -827,6 +860,31 @@
         "validity": {
           "description": "How long a grant holds from its issue.",
           "$ref": "#/definitions/Duration"
+        }
+      }
+    },
+    "AimlPostgresStore": {
+      "description": "The domain's PostgreSQL, through asyncpg: the store creates its tables where the database lacks them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "dsn",
+        "passwordFile"
+      ],
+      "properties": {
+        "kind": {
+          "const": "postgres"
+        },
+        "dsn": {
+          "description": "The database's address and user, postgresql://<user>@<host>:<port>/<database>, without its password.",
+          "type": "string",
+          "pattern": "^postgres(ql)?://[^:@/]+@[^/]+/[^/]+$"
+        },
+        "passwordFile": {
+          "description": "The file the user's password is placed in at run time, from OpenBao.",
+          "type": "string",
+          "minLength": 1
         }
       }
     },

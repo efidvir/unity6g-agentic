@@ -4,9 +4,10 @@
 #   helm install aiml-1 deploy/charts/u6g-aiml -n u6g-aiml -f deploy/site/aiml-1.values.yaml
 #
 # Every value is required (the chart's values.schema.json). The Secrets and ConfigMaps under mounts are the
-# site's, in the release's namespace, the signing key's and the registry's credentials placed from OpenBao; the
-# files the configuration names lie under their paths. The process writes its key set under config.keySetOut,
-# in a directory of the pod's own, and serves it at GET /v1/keys for the DMOs' agent hosts.
+# site's, in the release's namespace, the signing key's, the registry's credentials and the store's password
+# placed from OpenBao; the files the configuration names lie under their paths. The process writes its key set
+# under config.keySetOut, in a directory of the pod's own, and serves it at GET /v1/keys for the DMOs' agent
+# hosts.
 image: u6g.local/aiml:0000000
 imagePullPolicy: IfNotPresent
 resources:
@@ -23,6 +24,9 @@ mounts:
   - name: registry
     secret: aiml-1-registry-pull
     path: /run/secrets/u6g/registry
+  - name: store
+    secret: aiml-1-registry-store
+    path: /run/secrets/u6g/store
   - name: catalog
     configMap: u6g-catalog-snapshot
     path: /etc/u6g/catalog
@@ -49,6 +53,9 @@ networkPolicy:
     descriptors:
       - to: [ { ipBlock: { cidr: 192.0.2.20/32 } } ]
         ports: [ { protocol: TCP, port: 443 } ]
+    store:                        # the domain's PostgreSQL of config.store; [] where the store is the process's
+      - to: [ { podSelector: { matchLabels: { app.kubernetes.io/name: postgresql } } } ]
+        ports: [ { protocol: TCP, port: 5432 } ]
 config:
   domain: aiml-1
   listen: 0.0.0.0:8080
@@ -98,6 +105,10 @@ config:
       maxUnverifiedShare: 0.05
       maxUnresolvedConflictRate: 0.02
     validity: PT24H
+  store:                          # the registry's store; a domain without its PostgreSQL sets { kind: inProcess }
+    kind: postgres
+    dsn: postgresql://u6g_registry@postgres.u6g-aiml.svc:5432/u6g_registry
+    passwordFile: /run/secrets/u6g/store/password
   platform:
     platform/runtime: 1.0.0
     platform/fabric: 1.0.0

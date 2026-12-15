@@ -6,8 +6,8 @@ transition as written, and where the change issues an authority record, the outb
 The history and the outbox are kept as written; a record leaves the pending ones once the relay published it.
 Each instance's entry holds its latest generation, and its history every transition of every generation.
 
-Two stores serve it: u6g_registry.memory in the process, for the tests and the development kit, and the
-AI/ML domain's PostgreSQL, whose store follows."""
+Two stores serve it: u6g_registry.memory in the process, for the tests and the development kit, and
+u6g_registry.postgres on the AI/ML domain's PostgreSQL."""
 
 from collections.abc import Callable
 from dataclasses import dataclass

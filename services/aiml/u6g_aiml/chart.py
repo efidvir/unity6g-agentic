@@ -53,7 +53,7 @@ NETWORK_POLICY = {
             ),
             "type": "object",
             "additionalProperties": False,
-            "required": ["bus", "descriptors"],
+            "required": ["bus", "descriptors", "store"],
             "properties": {
                 "bus": {
                     "description": "The bus's brokers of config.bus.bootstrap.",
@@ -65,6 +65,14 @@ NETWORK_POLICY = {
                     "description": "The OCI registry of config.descriptors the descriptors are pulled from.",
                     "type": "array",
                     "minItems": 1,
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+                "store": {
+                    "description": (
+                        "The domain's PostgreSQL of config.store. Empty where config.store keeps the "
+                        "registry in the process; the chart refuses a PostgreSQL store without them."
+                    ),
+                    "type": "array",
                     "items": {"$ref": "#/definitions/ChartEgress"},
                 },
             },
