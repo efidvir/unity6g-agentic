@@ -22,8 +22,9 @@ to the evaluation's time, takes:
 The service evaluates each instance the registry holds in a state of the ladder or suspended, every period
 (run), and one instance at once (evaluate, POST /v1/evaluations); it keeps each instance's latest evaluation
 and the last KEPT evaluations by their identity. An instance admitted and not active has no window yet, and a
-terminated one none any more. Evaluation recommends a demotion and decides a promotion; the agent host's
-demotion engine lowers the copy on the grant's thresholds at once."""
+terminated one none any more. Evaluation decides a promotion; the agent host's demotion engine lowers the
+copy on the grant's thresholds at once, and the demotion evaluation recommends on divergence waits for the
+owner's answer of 2026-12-15 on the KPIs' samples."""
 
 import asyncio
 import logging

@@ -29,8 +29,12 @@ full authority, restricted at reduced authority, advisory, or observationOnly at
 gate leaves the agent admitted but not active, with nothing partly enabled, and the gate runs again when the
 cause changes. The outcome is recorded in the AgentInstance's status (gate: outcome, at, evidence,
 failedCheck) and published as ActivationGateResult on the agent's topic; the admitting AI/ML domain's registry
-then decides the first authority state by a signed record (AuthorityRecord, u6g_agenthost.lifecycle)."""
+then decides the first authority state by a signed record (AuthorityRecord, u6g_agenthost.lifecycle). A
+generation that ended while its gate ran, terminated, replaced or out of Gating, takes no result: the result
+is left unrecorded and unpublished, and logged, so that nothing of the gate follows the generation's end on
+the agent's topic."""
 
+import logging
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -49,6 +53,8 @@ from u6g_agenthost import tls
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.objects import CAPABILITY, GENERATION, INSTANCE
 from u6g_agenthost.ports import Cluster, Reports, Runtimes
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -166,9 +172,26 @@ class GateRunner:
         if failed is not None:
             result["failedCheck"] = recorded["failedCheck"] = failed.name
         result["at"] = at
+        ended = await self._ended(instance, generation)
+        if ended is not None:
+            logger.info("the gate %s of generation %d of %s is left: %s", gate, generation, instance, ended)
+            return result
         await self.cluster.status("AgentInstance", self.namespace, instance.resource_name, {"gate": recorded})
         await self.reports.gate_result(str(instance), generation, result)
         return result
+
+    async def _ended(self, instance: InstanceName, generation: int) -> str | None:
+        """Why the generation takes its gate's result no more: gone, replaced or out of Gating; None where it
+        takes it."""
+        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        if current is None:
+            return f"the agent host holds no instance {instance} any more"
+        held, phase = int(current["spec"]["generation"]), (current.get("status") or {}).get("phase")
+        if held != generation:
+            return f"{instance} holds generation {held} now"
+        if phase != "Gating":
+            return f"generation {generation} of {instance} is {phase} now"
+        return None
 
     async def _capabilities(self, instance: InstanceName, generation: int) -> set[str]:
         found = await self.cluster.labelled({INSTANCE: instance.resource_name, GENERATION: str(generation)})
