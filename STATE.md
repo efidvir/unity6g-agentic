@@ -515,7 +515,11 @@
   however often the stream delivers it, a repeat with another outcome counted as a conflict, over the span of the
   longest window evaluation evaluates; its Kafka consumer reads again from the span's first record at each start,
   apart from any consumer group, as the log is held in memory
-- Next, in this order: the agent host process test's wait for the termination's confirmation; the services'
+- A generation that ends while its gate runs takes no gate result on branch item-1.10-gate-end (pull request
+  #78, stacked on #77): the gate runner reads the AgentInstance again after its checks and leaves the result
+  unrecorded and unpublished where the generation is gone, replaced or out of Gating; the agent host process
+  test waits for the termination's confirmation among the messages after its request
+- Next, in this order: the services'
   telemetry through the OTLP exporter, then the fabric's, platform's and holds' dashboards; evaluation's KPI
   samples and its demotion on divergence once the owner answers the question of 2026-12-15; admission's
   workflow; the
@@ -1719,6 +1723,15 @@
   (its Dockerfile, its context and u6g-aiml's dependencies), which the image's import check found missing.
   make check -> pre-commit all hooks passed, mypy strict no issues in 290 source files, pytest 2087 passed and 4
   skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no drift
+- 2026-12-15, branch item-1.10-gate-end (stacked on item-1.13-service): tests/test_gate.py ->
+  test_a_generation_that_ended_while_its_gate_ran_takes_no_result, the AgentInstance deleted, replaced by
+  generation 5 and Terminating during the first runtime check, each time no result recorded or published and
+  the log saying why; tests/test_process.py's wait for the termination's confirmation among the DMO's messages
+  after its request; u6g_eval.service's docstring says the demotion on divergence waits for the owner's answer.
+  4 mutations each fail a test: the result published after the end, another generation taken, any phase but
+  Running taken, an instance gone taken. make check -> pre-commit all hooks passed, mypy strict no issues in 290
+  source files, pytest 2088 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test
+  passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its

@@ -7,13 +7,15 @@ over gRPC, through FlowService.GateCheck on a flow port served in the process.
 - A failed check stops the gate, which leaves the copy admitted but not active; a runtime that gives no answer
   in time, or answers with another code, fails its check with the check's code; the authority check fails
   where a hold withdrew part of the scope.
-- The gate refuses a generation it does not hold, and one that is not Gating.
+- The gate refuses a generation it does not hold, and one that is not Gating; a generation that ended while
+  its gate ran, deleted, replaced or out of Gating, takes no result, recorded or published.
 - [FW] 9.3: over generated sets of failing and silent checks, decisions are enabled only where every check
   passed, and the gate stops at the first failed check in order (a property test).
 - Over gRPC: the runtime's answer, a runtime that answers too late, and one that cannot be reached."""
 
 import asyncio
 import dataclasses
+import logging
 from collections.abc import Callable
 from typing import Any
 
@@ -165,6 +167,49 @@ def test_the_gate_refuses_a_generation_it_does_not_hold_and_one_that_is_not_gati
     assert refused.value.reasons == [f"generation 4 of {INSTANCE} is Running; the gate runs on Gating"]
     with pytest.raises(GateRefused):
         asyncio.run(runner.run(InstanceName.parse("tx-1/example.link-assurance/i-0043"), 4))
+
+
+class Ending(MemoryRuntimes):
+    """Runtimes during whose first check the instance's generation ends, as the end given makes it end."""
+
+    def __init__(self) -> None:
+        super().__init__(lambda: NOW)
+        self.end: Callable[[], Any] | None = None
+
+    async def gate_check(self, *args: Any, **kwargs: Any) -> Any:
+        end, self.end = self.end, None
+        if end is not None:
+            await end()
+        return await super().gate_check(*args, **kwargs)
+
+
+def test_a_generation_that_ended_while_its_gate_ran_takes_no_result(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="u6g_agenthost.gate")
+    cases = (
+        ("deleted", "the agent host holds no instance"),
+        ("replaced", "holds generation 5 now"),
+        ("terminating", "is Terminating now"),
+    )
+    for case, said in cases:
+        runtimes = Ending()
+        w, _, runner, _ = gated(runtimes)
+
+        async def end(w: World = w, case: str = case) -> None:
+            if case == "deleted":
+                await w.cluster.delete("AgentInstance", "u6g-agents", RESOURCE)
+            elif case == "replaced":
+                found(w, "AgentInstance", RESOURCE)["spec"]["generation"] = 5
+            else:
+                await w.cluster.status("AgentInstance", "u6g-agents", RESOURCE, {"phase": "Terminating"})
+
+        runtimes.end = end
+        caplog.clear()
+        result = asyncio.run(runner.run(NAME, 4))
+        assert result["checks"], case
+        assert [e for e in w.reports.events if e[0] == "gateResult"] == [], case
+        if case != "deleted":
+            assert "gate" not in (found(w, "AgentInstance", RESOURCE).get("status") or {}), case
+        assert "is left" in caplog.text and said in caplog.text, (case, caplog.text)
 
 
 # [FW] 9.3
