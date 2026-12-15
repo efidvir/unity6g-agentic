@@ -207,6 +207,10 @@ class Mediator:
     def registration(self, instance: str) -> Registered | None:
         return self._registered.get(instance)
 
+    def registrations(self) -> tuple[Registered, ...]:
+        """The registrations in force, one for each instance."""
+        return tuple(self._registered.values())
+
     # Submission
 
     def decide(self, submission: fabric_pb2.Submission, caller: str | None) -> Decision:

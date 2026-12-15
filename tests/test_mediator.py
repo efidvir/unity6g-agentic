@@ -8,6 +8,7 @@ import base64
 import copy
 import datetime
 import functools
+import itertools
 import json
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
@@ -18,6 +19,7 @@ from typing import Any
 import grpc
 import grpc.aio
 import pytest
+import u6g_mediator.__main__ as entry
 import yaml
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -26,6 +28,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import HistogramDataPoint, InMemoryMetricReader, NumberDataPoint
+from u6g import telemetry
 from u6g.common.v1 import common_pb2
 from u6g.errors import ServiceError, error_info, reason_of
 from u6g.fabric import (
@@ -905,8 +910,7 @@ def test_every_code_the_mediator_raises_is_an_entry_of_the_catalog() -> None:
     assert category == {c: "lifecycle" if c == "GEN-STALE" else "mediation" for c in codes}
 
 
-def test_the_settings_name_every_field() -> None:
-    text = """
+SETTINGS = """
 domain: tx-1
 trustDomain: unity6g.example
 platformServices: [admission, agenthost]
@@ -916,22 +920,126 @@ catalogIndex: /etc/u6g/catalog/index.json
 signingKey: /run/u6g/fabric/key.pem
 keySetOut: /run/u6g/fabric/jwks.json
 streamLayer: u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092
+telemetry: {endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1}
 """
+
+
+def test_the_settings_name_every_field() -> None:
+    text = SETTINGS
     settings_ = load_settings(text)
     assert settings_.config == CONFIG and settings_.listen == "0.0.0.0:7443"
     assert settings_.stream_layer == "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092"
+    assert (settings_.collector, settings_.sampling) == ("http://otel-collector.u6g-system.svc:4317", 0.1)
     data = yaml.safe_load(text)
     spoils: list[Callable[[dict[str, Any]], object]] = [
         lambda d: d.pop("signingKey"),
         lambda d: d.pop("streamLayer"),
         lambda d: d["tls"].pop("key"),
         lambda d: d.update(extra=1),
+        lambda d: d.pop("telemetry"),
+        lambda d: d["telemetry"].pop("sampling"),
+        lambda d: d["telemetry"].pop("endpoint"),
+        lambda d: d["telemetry"].update(extra=1),
+        lambda d: d["telemetry"].update(endpoint="otel-collector.u6g-system.svc:4317"),
+        lambda d: d["telemetry"].update(endpoint="http://otel-collector.u6g-system.svc:4317/v1"),
+        lambda d: d["telemetry"].update(sampling=1.5),
+        lambda d: d["telemetry"].update(sampling=-0.1),
+        lambda d: d["telemetry"].update(sampling=True),
+        lambda d: d["telemetry"].update(sampling="0.1"),
     ]
     for spoil in spoils:
         changed = copy.deepcopy(data)
         spoil(changed)
         with pytest.raises(ValueError):
             load_settings(yaml.safe_dump(changed))
+
+
+def test_the_endpoint_exports_its_telemetry_while_it_serves(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The process exports to its settings' Collector at their ratio, as the service u6g-fabric with the
+    endpoint's domain, installs the export before it serves, and stops the export when serving ends, on a
+    failure as well."""
+    calls: list[Any] = []
+
+    class Exported:
+        def shutdown(self) -> None:
+            calls.append("shutdown")
+
+    def exporting(
+        endpoint: str, service: str, attributes: Mapping[str, Any], *, sampling: float | None = None
+    ) -> Exported:
+        calls.append(("exporting", endpoint, service, dict(attributes), sampling))
+        return Exported()
+
+    async def serve_endpoint(settings: entry.Settings) -> None:
+        calls.append("serve")
+        raise RuntimeError("the endpoint stopped")
+
+    monkeypatch.setattr(telemetry, "exporting", exporting)
+    monkeypatch.setattr(telemetry, "install", lambda found: calls.append(("install", found)))
+    monkeypatch.setattr(entry, "serve_endpoint", serve_endpoint)
+    with pytest.raises(RuntimeError, match="stopped"):
+        run(entry.run(load_settings(SETTINGS)))
+    collector = "http://otel-collector.u6g-system.svc:4317"
+    assert calls[0] == ("exporting", collector, "u6g-fabric", {"u6g.domain": "tx-1"}, 0.1)
+    assert calls[1][0] == "install" and isinstance(calls[1][1], Exported)
+    assert calls[2:] == ["serve", "shutdown"]
+
+
+def points(reader: InMemoryMetricReader) -> dict[str, list[tuple[dict[str, Any], Any]]]:
+    """The data points of each metric the reader holds, with their attributes."""
+    found: dict[str, list[tuple[dict[str, Any], Any]]] = {}
+    data = reader.get_metrics_data()
+    for resource in data.resource_metrics if data is not None else ():
+        for scope in resource.scope_metrics:
+            for metric in scope.metrics:
+                found[metric.name] = [(dict(p.attributes or {}), p) for p in metric.data.data_points]
+    return found
+
+
+def test_the_fabrics_dashboard_reads_its_verdict_latency_registrations_and_faults() -> None:
+    """Section 23.2's verdict latency per mode, with the verdict's kind and a dry run's left out; 1 for each
+    instance registered, with its generation, until it retires; the conformance faults the endpoint detected,
+    by instance and kind; through a meter read in memory."""
+    clock, key, reader = Clock(), Ed25519PrivateKey.generate(), InMemoryMetricReader()
+    ticks = itertools.count()
+    service = FabricService(
+        mediator(clock),
+        LocalSigner(key),
+        clock=lambda: next(ticks) * 0.25,
+        meter_provider=MeterProvider(metric_readers=[reader]),
+    )
+    f = Fabric(clock, service, MemoryUsedTokens(), key)
+    assert f.submit(intent(A)).kind == fabric_pb2.Verdict.ALLOW
+    run(service.Submit(submission(intent(B), dry_run=True), Context(de(B))))  # type: ignore[arg-type]
+    for _ in range(2):
+        assert f.submit(intent(B, targets=["link-0099"]), B).reason_code == "FAB-SCOPE-EXCEEDED"
+    found = points(reader)
+    latency = {
+        p[0]["u6g.verdict"]: (p[0], p[1].count, p[1].sum)
+        for p in found["u6g_fabric_verdict_latency_seconds"]
+        if isinstance(p[1], HistogramDataPoint)
+    }
+    endpoint = {"u6g.domain": "tx-1", "u6g.mode": "domain"}
+    assert latency == {
+        "allow": ({**endpoint, "u6g.verdict": "allow"}, 1, 0.25),
+        "deny": ({**endpoint, "u6g.verdict": "deny"}, 2, 0.5),
+    }
+
+    def values(name: str) -> list[tuple[dict[str, Any], float]]:
+        return sorted(
+            ((a, p.value) for a, p in points(reader)[name] if isinstance(p, NumberDataPoint)),
+            key=lambda found: str(found[0]["u6g.instance"]),
+        )
+
+    assert values("u6g_fabric_registrations") == [
+        ({"u6g.instance": A, "u6g.domain": "tx-1", "u6g.generation": 4}, 1),
+        ({"u6g.instance": B, "u6g.domain": "tx-1", "u6g.generation": 4}, 1),
+    ]
+    assert values("u6g_conformance_faults_total") == [
+        ({"u6g.instance": B, "u6g.domain": "tx-1", "u6g.kind": "scopeExceeded"}, 2)
+    ]
+    service.mediator.retire(B, 4, ADMISSION)
+    assert [a["u6g.instance"] for a, _ in values("u6g_fabric_registrations")] == [A]
 
 
 def test_decisions_name_their_instance_and_generation() -> None:
