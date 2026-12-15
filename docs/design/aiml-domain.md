@@ -142,8 +142,9 @@ writes the key's public key set for the DMOs' agent hosts, the bus, the OCI regi
 credentials' files, the catalog, the publishers' trust store, the trust service's stand-in (the limit of each
 publisher it trusts), the fabric's stand-in, the policy, the registry's store, the platform's services with
 their versions, the timeouts of the feasibility answer and the relay, the stand-in feature service, or null
-(below), and evaluation, or null: the domains whose streams it reads, the window of its reports, its period and
-the span its logs keep (`docs/design/evaluation.md`). Every field
+(below), evaluation, or null: the domains whose streams it reads, the window of its reports, its period and
+the span its logs keep (`docs/design/evaluation.md`), and the export of its telemetry, the node's Collector and
+the ratio it samples, which its network policy reaches (`networkPolicy.egress.collector`). Every field
 is required, and a configuration with problems,
 in its form, its durations or its files, is refused with every problem before anything connects. Admission
 reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<topic>`, the registry the agents'

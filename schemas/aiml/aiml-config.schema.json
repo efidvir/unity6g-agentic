@@ -21,7 +21,8 @@
     "platform",
     "timeouts",
     "features",
-    "evaluation"
+    "evaluation",
+    "telemetry"
   ],
   "properties": {
     "domain": {
@@ -124,6 +125,10 @@
           "type": "null"
         }
       ]
+    },
+    "telemetry": {
+      "description": "The export of the process's spans and metrics over OTLP (Section 23.1): the node's Collector and the ratio of the traces started in the process it samples.",
+      "$ref": "#/$defs/AimlTelemetry"
     }
   },
   "$defs": {
@@ -433,6 +438,26 @@
         "keep": {
           "description": "The span the logs keep back from the wall clock, read again from the streams at each start: at least the window. A promotion window longer than it is covered for the span alone, and promotes nothing.",
           "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "AimlTelemetry": {
+      "description": "Where the process exports its telemetry, and the ratio it samples.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint",
+        "sampling"
+      ],
+      "properties": {
+        "endpoint": {
+          "description": "The node's Collector, http://<host>:<port> for plain HTTP/2 or https:// for TLS.",
+          "type": "string",
+          "pattern": "^https?://[^\\s/]+$"
+        },
+        "sampling": {
+          "description": "The ratio of the traces started in the process it samples; a trace that continues a remote one follows its parent.",
+          "$ref": "../common/defs.schema.json#/$defs/Ratio"
         }
       }
     }

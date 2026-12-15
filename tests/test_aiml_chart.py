@@ -123,7 +123,7 @@ def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
     assert problems(values) == []
     del values["networkPolicy"]["featureClients"]
     assert problems(values) == ["networkPolicy: 'featureClients' is a required property"]
-    for key in ("bus", "descriptors"):
+    for key in ("bus", "descriptors", "collector"):
         values = example()
         values["networkPolicy"]["egress"][key] = []
         assert problems(values) == [f"networkPolicy/egress/{key}: [] should be non-empty"]
@@ -227,6 +227,7 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         {"to": [names], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]},
         *named["egress"]["bus"],
         *named["egress"]["descriptors"],
+        *named["egress"]["collector"],
         *named["egress"]["store"],
     ]
 
@@ -252,7 +253,11 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
     found = rendered(binary, values, tmp_path)
     assert found.returncode == 0, found.stderr
     (policy_found,) = [o for o in yaml.safe_load_all(found.stdout) if o and o["kind"] == "NetworkPolicy"]
-    assert policy_found["spec"]["egress"][1:] == [*named["egress"]["bus"], *named["egress"]["descriptors"]]
+    assert policy_found["spec"]["egress"][1:] == [
+        *named["egress"]["bus"],
+        *named["egress"]["descriptors"],
+        *named["egress"]["collector"],
+    ]
 
 
 def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:

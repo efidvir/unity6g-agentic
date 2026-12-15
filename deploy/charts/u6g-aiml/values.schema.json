@@ -186,7 +186,8 @@
           "required": [
             "bus",
             "descriptors",
-            "store"
+            "store",
+            "collector"
           ],
           "properties": {
             "bus": {
@@ -199,6 +200,14 @@
             },
             "descriptors": {
               "description": "The OCI registry of config.descriptors the descriptors are pulled from.",
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/definitions/ChartEgress"
+              }
+            },
+            "collector": {
+              "description": "The node's Collector of config.telemetry, which the process exports to.",
               "type": "array",
               "minItems": 1,
               "items": {
@@ -403,7 +412,8 @@
         "platform",
         "timeouts",
         "features",
-        "evaluation"
+        "evaluation",
+        "telemetry"
       ],
       "properties": {
         "domain": {
@@ -506,6 +516,10 @@
               "type": "null"
             }
           ]
+        },
+        "telemetry": {
+          "description": "The export of the process's spans and metrics over OTLP (Section 23.1): the node's Collector and the ratio of the traces started in the process it samples.",
+          "$ref": "#/definitions/AimlTelemetry"
         }
       }
     },
@@ -932,6 +946,26 @@
           "description": "The file the user's password is placed in at run time, from OpenBao.",
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "AimlTelemetry": {
+      "description": "Where the process exports its telemetry, and the ratio it samples.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint",
+        "sampling"
+      ],
+      "properties": {
+        "endpoint": {
+          "description": "The node's Collector, http://<host>:<port> for plain HTTP/2 or https:// for TLS.",
+          "type": "string",
+          "pattern": "^https?://[^\\s/]+$"
+        },
+        "sampling": {
+          "description": "The ratio of the traces started in the process it samples; a trace that continues a remote one follows its parent.",
+          "$ref": "#/definitions/Ratio"
         }
       }
     },

@@ -5205,6 +5205,8 @@ pub struct AimlConfig {
     pub signing_key: AimlConfigSigningKey,
     ///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2), and admission the requests and their records (Section 16.1): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
     pub store: AimlConfigStore,
+    ///The export of the process's spans and metrics over OTLP (Section 23.1): the node's Collector and the ratio of the traces started in the process it samples.
+    pub telemetry: AimlTelemetry,
     pub timeouts: AimlTimeouts,
     ///The trust service's stand-in: the assessment of each publisher it trusts, by its organization; any other publisher is untrusted.
     pub trust: ::std::collections::HashMap<::std::string::String, AimlAssessment>,
@@ -6234,6 +6236,72 @@ impl ::std::convert::TryFrom<::std::string::String> for AimlPostgresStorePasswor
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AimlPostgresStorePasswordFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Where the process exports its telemetry, and the ratio it samples.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlTelemetry {
+    ///The node's Collector, http://<host>:<port> for plain HTTP/2 or https:// for TLS.
+    pub endpoint: AimlTelemetryEndpoint,
+    ///The ratio of the traces started in the process it samples; a trace that continues a remote one follows its parent.
+    pub sampling: Ratio,
+}
+///The node's Collector, http://<host>:<port> for plain HTTP/2 or https:// for TLS.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlTelemetryEndpoint(::std::string::String);
+impl ::std::ops::Deref for AimlTelemetryEndpoint {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlTelemetryEndpoint> for ::std::string::String {
+    fn from(value: AimlTelemetryEndpoint) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlTelemetryEndpoint {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlTelemetryEndpoint {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s/]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s/]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlTelemetryEndpoint {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlTelemetryEndpoint {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

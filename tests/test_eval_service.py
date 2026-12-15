@@ -28,6 +28,8 @@ from typing import Any
 import pytest
 from hypothesis import assume, given, settings
 from hypothesis import strategies as st
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_lifecycle import AGENT, DOMAIN
 from test_realization import NOW, REQUEST, SIGNER
 from test_registry import ENTRY, GRANTED, INSTANCE, ISSUER, Domain, domain_of, ended
@@ -43,7 +45,7 @@ from u6g_eval import service as service_module
 from u6g_eval.events import EventLog, Taken
 from u6g_eval.objectives import Status
 from u6g_eval.outcomes import OutcomeLog
-from u6g_eval.service import EVALUATION, EvaluationRefused, EvaluationService, Logs
+from u6g_eval.service import EVALUATION, EvaluationRefused, EvaluationService, Logs, instrument
 from u6g_eval.summary import Outcome
 from u6g_eval.verdicts import Given, VerdictLog
 from u6g_registry.store import RegistryRefused, Written
@@ -479,6 +481,31 @@ def test_the_service_keeps_its_latest_evaluations_alone(monkeypatch: pytest.Monk
             assert b.service.latest(INSTANCE) == found[-1]
 
     asyncio.run(scenario())
+
+
+def test_the_dashboards_gauges_hold_each_instances_latest_status_and_state() -> None:
+    reader = InMemoryMetricReader()
+    provider = MeterProvider(metric_readers=[reader])
+
+    async def scenario() -> None:
+        async with bench_of(statuses={"link-availability": Status.AT_RISK}) as b:
+            instrument(b.service, provider.get_meter("u6g.test"))
+            await b.service.evaluate(INSTANCE, 4)
+
+    asyncio.run(scenario())
+    data = reader.get_metrics_data()
+    assert data is not None
+    points = {
+        m.name: [
+            (dict(p.attributes or {}), p.value) for p in m.data.data_points if isinstance(p, NumberDataPoint)
+        ]
+        for rm in data.resource_metrics
+        for sm in rm.scope_metrics
+        for m in sm.metrics
+    }
+    held = {"u6g.instance": INSTANCE, "u6g.domain": "tx-1"}  # the instance's domain, as the runtimes give it
+    assert points["u6g_objective_status"] == [(held | {"kpi": "link-availability", "status": "atRisk"}, 1)]
+    assert points["u6g_assurance_state"] == [(held | {"state": "restricted"}, 1)]
 
 
 def test_the_service_refuses_a_window_its_logs_do_not_keep() -> None:

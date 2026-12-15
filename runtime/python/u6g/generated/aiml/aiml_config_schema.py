@@ -187,6 +187,25 @@ class AimlEvaluation(BaseModel):
     """
 
 
+class AimlTelemetry(BaseModel):
+    """
+    Where the process exports its telemetry, and the ratio it samples.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    endpoint: Annotated[str, Field(pattern='^https?://[^\\s/]+$')]
+    """
+    The node's Collector, http://<host>:<port> for plain HTTP/2 or https:// for TLS.
+    """
+    sampling: defs_schema.Ratio
+    """
+    The ratio of the traces started in the process it samples; a trace that continues a remote one follows its parent.
+    """
+
+
 class AimlPolicy(BaseModel):
     """
     What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).
@@ -323,4 +342,8 @@ class AimlConfig(BaseModel):
     evaluation: AimlEvaluation | None
     """
     Evaluation in the domain's process (Section 16.4): the domains whose outcome, runtime event and verdict streams it reads on the stream layer of config.bus, the window of its reports, how often it evaluates each instance, and the span its logs keep; or null, where the domain evaluates nothing.
+    """
+    telemetry: AimlTelemetry
+    """
+    The export of the process's spans and metrics over OTLP (Section 23.1): the node's Collector and the ratio of the traces started in the process it samples.
     """

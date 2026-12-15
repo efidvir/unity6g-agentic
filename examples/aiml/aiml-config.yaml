@@ -60,6 +60,7 @@ platform:
 timeouts:
   feasibility: PT10S
   relay: PT1S
+telemetry: { endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1 }
 evaluation:                         # the domains' outcome, event and verdict streams, on config.bus's stream layer
   domains: [tx-1]
   window: PT15M

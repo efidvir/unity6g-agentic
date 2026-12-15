@@ -523,8 +523,12 @@
   process that hosts a runtime installs the SDK's providers, which export its spans and metrics over OTLP/gRPC
   to the Collector of its configuration's telemetry.endpoint at telemetry.sampling, the resource the service
   u6g-<capability> with the instance's attributes and its latency class (decision log 2026-12-15)
-- Next, in this order: the services' telemetry over the same export (the agent host, the fabric endpoint, the
-  AI/ML domain's process), then the fabric's, platform's and holds' dashboards; evaluation's KPI
+- The AI/ML domain's telemetry on branch item-1.15-aiml-export (pull request #80, stacked on #79): the process
+  exports its spans and metrics over OTLP to the node's Collector its configuration's telemetry names, its
+  network policy reaching it (networkPolicy.egress.collector), and evaluation gives the dashboards'
+  u6g_objective_status and u6g_assurance_state from each instance's latest evaluation (decision log 2026-12-15)
+- Next, in this order: the services' telemetry over the same export (the agent host with the authority states
+  of the dashboards, the fabric endpoint), then the fabric's, platform's and holds' dashboards; evaluation's KPI
   samples and its demotion on divergence once the owner answers the question of 2026-12-15; admission's
   workflow; the
   global agents' admission once the agent-support module assigns their identity and generation; the images' own
@@ -1752,6 +1756,19 @@
   ratio beyond one taken, TLS toward a plain Collector, the export left uninstalled, the export left running.
   make check -> pre-commit all hooks passed, mypy strict no issues in 291 source files, pytest 2091 passed and 4
   skipped (the two charts' rendering, which needs Helm), cargo test passed, make gen with no drift
+- 2026-12-15, branch item-1.15-aiml-export (stacked on item-1.15-otlp): the configuration's telemetry first
+  (endpoint and sampling, both required), make gen, the chart's values schema written again with
+  networkPolicy.egress.collector, required and non-empty, and the policy's rule; then evaluation's gauges and the
+  process's export. tests/test_eval_service.py ->
+  test_the_dashboards_gauges_hold_each_instances_latest_status_and_state: u6g_objective_status with the kpi and
+  the status atRisk and u6g_assurance_state with the state restricted, 1 each, with the instance and its domain,
+  through a meter read in memory. tests/test_aiml_chart.py: the Collector's rules required and non-empty,
+  rendered between the descriptors' and the store's (the rendering in the pipeline, which has Helm);
+  tests/test_aiml.py's configurations name their telemetry. 5 mutations each fail a test: the state given as an
+  objective's status, the assurance state without its state, the instance given as its domain, the Collector's
+  rules optional, the Collector's rules empty. make check -> pre-commit all hooks passed, mypy strict no issues
+  in 291 source files, pytest 2092 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test
+  passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -3797,6 +3814,12 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   resource is the service u6g-<capability> with u6g.instance, u6g.generation, u6g.capability, u6g.domain and
   latency_class. The pod's OTEL_EXPORTER_OTLP_ENDPOINT names the same node's Collector (source: implementation,
   from the owner's approval of 2026-12-13) [carries out: Section 23.1]
+- 2026-12-15 Change request to Section 23.1 and Annex B (the AI/ML domain's configuration): the AI/ML domain's
+  process exports its spans and metrics over OTLP as the runtime's process does, its configuration gaining
+  telemetry {endpoint, sampling}, both required, and its chart networkPolicy.egress.collector, required and
+  non-empty; evaluation gives the dashboards' gauges u6g_objective_status (kpi, status) and u6g_assurance_state
+  (state), 1 for each held by an instance's latest evaluation, with u6g.instance and u6g.domain (source:
+  implementation) [carries out: Section 23.1; the dashboards of Section 23.5]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
