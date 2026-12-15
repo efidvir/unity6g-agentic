@@ -41,6 +41,7 @@ PACKAGES = (
     "services/mediator",
     "services/registry",
     "services/admission",
+    "services/eval",
     "services/aiml",
 )
 
@@ -330,5 +331,6 @@ def test_the_images_packages_are_built_with_the_locked_backend() -> None:
         "u6g-admission",
         "u6g-catalog",
         "u6g-cli",
+        "u6g-eval",
         "u6g-registry",
     }

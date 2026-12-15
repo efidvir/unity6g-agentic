@@ -132,14 +132,18 @@ the registry's store and admission's records, so that the two services Sections 
 | `GET /v1/history/{instance}` | the transitions of its authority state, in their order |
 | `GET /v1/keys` | the public key set of the AI/ML domain's signing key, which a site takes into the key sets of its DMOs' agent hosts |
 | `GET /v1/health` | the AI/ML domain and the requests running |
+| `POST /v1/evaluations` | an immediate evaluation of one instance at the generation the registry holds: 200 and the evaluation, its report published on the agent's topic; 409 for what evaluation does not evaluate; 422 for a body of another form; 404 where the domain evaluates nothing (`docs/design/evaluation.md`) |
+| `GET /v1/evaluations/{id}` | an evaluation by its identity |
+| `GET /v1/assurance/{instance}` | the latest evaluation of an instance, with its report |
 
 The configuration (`schemas/aiml/aiml-config.schema.json`; `examples/aiml/aiml-config.yaml`) names the AI/ML
 domain, the address, the signing key's file, placed there at run time from OpenBao, the file where the process
 writes the key's public key set for the DMOs' agent hosts, the bus, the OCI registry of the descriptors with its
 credentials' files, the catalog, the publishers' trust store, the trust service's stand-in (the limit of each
 publisher it trusts), the fabric's stand-in, the policy, the registry's store, the platform's services with
-their versions, the timeouts of the feasibility answer and the relay, and the stand-in feature service, or null
-(below). Every field
+their versions, the timeouts of the feasibility answer and the relay, the stand-in feature service, or null
+(below), and evaluation, or null: the domains whose streams it reads, the window of its reports, its period and
+the span its logs keep (`docs/design/evaluation.md`). Every field
 is required, and a configuration with problems,
 in its form, its durations or its files, is refused with every problem before anything connects. Admission
 reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<topic>`, the registry the agents'

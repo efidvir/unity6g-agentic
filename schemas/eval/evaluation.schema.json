@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Annex A names GET /v1/evaluations/{id} of evaluation, an evaluation and its result; its form stands in until the specification gives one (decision log 2026-12-15).",
+  "title": "Evaluation",
+  "description": "An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, and the promotion where the grant carries criteria.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "instance",
+    "generation",
+    "at",
+    "report",
+    "promotion"
+  ],
+  "properties": {
+    "id": {
+      "description": "The evaluation's identity, by which GET /v1/evaluations/{id} answers it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "instance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "generation": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "at": {
+      "description": "When the evaluation ran, the end of its window.",
+      "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+    },
+    "report": {
+      "description": "The AssuranceReport of schemas/bus/assurance-report.schema.json over the evaluation's window.",
+      "type": "object"
+    },
+    "promotion": {
+      "description": "The promotion over the criteria's window, or null where the grant carries no criteria.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/EvaluationPromotion"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "EvaluationPromotion": {
+      "description": "The state the copy rises to where every criterion holds, with whether the registry decided it, or null with each criterion that does not hold.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "unmet",
+        "decided"
+      ],
+      "properties": {
+        "to": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unmet": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "decided": {
+          "description": "Whether the registry decided the state by an authority record; a refusal of the registry leaves it false, with its reasons among unmet.",
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

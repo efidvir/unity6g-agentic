@@ -1,7 +1,7 @@
 [project]
 name = "u6g-aiml"
 version = "0.1.0"
-description = "The framework's process in an AI/ML domain: admission and the registry behind one HTTP interface"
+description = "The framework's process in an AI/ML domain: admission, the registry and evaluation behind one interface"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",
@@ -12,6 +12,7 @@ dependencies = [
     "u6g-admission",
     "u6g-catalog",
     "u6g-cli",
+    "u6g-eval",
     "u6g-registry",
     "uvicorn>=0.32",
 ]
@@ -22,6 +23,7 @@ u6g-adapters-idmo = { workspace = true }
 u6g-admission = { workspace = true }
 u6g-catalog = { workspace = true }
 u6g-cli = { workspace = true }
+u6g-eval = { workspace = true }
 u6g-registry = { workspace = true }
 
 [build-system]

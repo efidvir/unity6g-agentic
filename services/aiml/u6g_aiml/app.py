@@ -12,6 +12,14 @@
                                      agent hosts of the DMOs verify its grants and records with, once a site
                                      has taken it into their key sets
 - GET  /v1/health                    the AI/ML domain and the requests running
+- POST /v1/evaluations               an immediate evaluation of one instance at the generation the registry
+                                     holds (schemas/eval/immediate-evaluation): 200 and the evaluation
+                                     (schemas/eval/evaluation), its report published on the agent's topic;
+                                     409 for an instance the registry does not hold, another generation, or
+                                     an instance evaluation does not evaluate; 422 for a body of another
+                                     form; 404 where the domain evaluates nothing
+- GET  /v1/evaluations/{id}          an evaluation by its identity
+- GET  /v1/assurance/{instance}      the latest evaluation of an instance, with its report
 
 An instance's identity, <domain>/<descriptor-id>/<local-id>, stands in the path as it is written."""
 
@@ -25,7 +33,9 @@ from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from u6g.fabric.token import KeySet
 from u6g.generated.admission.instantiation_request_schema import InstantiationRequest
+from u6g.generated.eval.immediate_evaluation_schema import ImmediateEvaluation
 from u6g_admission.admission import Admission, Conflict
+from u6g_eval.service import EvaluationRefused, EvaluationService
 from u6g_registry.registry import Registry
 
 logger = logging.getLogger(__name__)
@@ -35,7 +45,21 @@ def _json(model: BaseModel) -> Any:
     return model.model_dump(mode="json", by_alias=True, exclude_none=True)
 
 
-def create_app(admission: Admission, registry: Registry) -> FastAPI:
+def _whole(model: BaseModel) -> Any:
+    """The JSON form of a model whose schema requires every field, its nulls with it (an evaluation)."""
+    return model.model_dump(mode="json", by_alias=True)
+
+
+def _problems(err: ValidationError) -> list[str]:
+    return [
+        f"{'.'.join(str(p) for p in e['loc']) or 'the whole'}: {e['msg']}"
+        for e in err.errors(include_url=False)
+    ]
+
+
+def create_app(
+    admission: Admission, registry: Registry, evaluation: EvaluationService | None = None
+) -> FastAPI:
     app = FastAPI(title="u6g-aiml", description=__doc__)
     running: set[asyncio.Task[Any]] = set()
 
@@ -56,12 +80,8 @@ def create_app(admission: Admission, registry: Registry) -> FastAPI:
         try:
             asked = InstantiationRequest.model_validate(await request.json())
         except ValidationError as err:
-            problems = [
-                f"{'.'.join(str(p) for p in e['loc']) or 'the whole'}: {e['msg']}"
-                for e in err.errors(include_url=False)
-            ]
             return JSONResponse(
-                status_code=422, content={"message": "no instantiation request", "problems": problems}
+                status_code=422, content={"message": "no instantiation request", "problems": _problems(err)}
             )
         except ValueError as err:
             return JSONResponse(status_code=422, content={"message": f"no JSON: {err}", "problems": []})
@@ -102,6 +122,36 @@ def create_app(admission: Admission, registry: Registry) -> FastAPI:
     @app.get("/v1/health")
     async def health() -> dict[str, Any]:
         return {"status": "ok", "domain": admission.issuer, "running": len(running)}
+
+    @app.post("/v1/evaluations")
+    async def evaluate(request: Request) -> JSONResponse:
+        if evaluation is None:
+            return missing("evaluation in this AI/ML domain")
+        try:
+            asked = ImmediateEvaluation.model_validate(await request.json())
+        except ValidationError as err:
+            return JSONResponse(
+                status_code=422, content={"message": "no immediate evaluation", "problems": _problems(err)}
+            )
+        except ValueError as err:
+            return JSONResponse(status_code=422, content={"message": f"no JSON: {err}", "problems": []})
+        try:
+            found = await evaluation.evaluate(asked.instance, asked.generation)
+        except EvaluationRefused as err:
+            return JSONResponse(status_code=409, content={"message": str(err), "problems": err.reasons})
+        return JSONResponse(content=_whole(found), headers={"Location": f"/v1/evaluations/{found.id}"})
+
+    @app.get("/v1/evaluations/{evaluation_id}")
+    async def evaluated(evaluation_id: str) -> JSONResponse:
+        found = None if evaluation is None else evaluation.kept(evaluation_id)
+        return (
+            missing(f"evaluation {evaluation_id}") if found is None else JSONResponse(content=_whole(found))
+        )
+
+    @app.get("/v1/assurance/{instance:path}")
+    async def assurance(instance: str) -> JSONResponse:
+        found = None if evaluation is None else evaluation.latest(instance)
+        return missing(f"evaluation of {instance}") if found is None else JSONResponse(content=_whole(found))
 
     return app
 

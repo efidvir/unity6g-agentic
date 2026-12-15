@@ -20,7 +20,8 @@
     "store",
     "platform",
     "timeouts",
-    "features"
+    "features",
+    "evaluation"
   ],
   "properties": {
     "domain": {
@@ -107,6 +108,17 @@
       "oneOf": [
         {
           "$ref": "#/$defs/AimlFeatures"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evaluation": {
+      "description": "Evaluation in the domain's process (Section 16.4): the domains whose outcome, runtime event and verdict streams it reads on the stream layer of config.bus, the window of its reports, how often it evaluates each instance, and the span its logs keep; or null, where the domain evaluates nothing.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AimlEvaluation"
         },
         {
           "type": "null"
@@ -388,6 +400,41 @@
           }
         }
       ]
+    },
+    "AimlEvaluation": {
+      "description": "What evaluation reads and how often it evaluates; every field is required.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domains",
+        "window",
+        "period",
+        "keep"
+      ],
+      "properties": {
+        "domains": {
+          "description": "The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain> and u6g.verdicts.<domain> it reads.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "window": {
+          "description": "The window of each assurance report, ending at the evaluation's time.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "period": {
+          "description": "How often each instance the registry holds active or suspended is evaluated.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "keep": {
+          "description": "The span the logs keep back from the wall clock, read again from the streams at each start: at least the window. A promotion window longer than it is covered for the span alone, and promotes nothing.",
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
     }
   }
 }

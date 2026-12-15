@@ -14,6 +14,8 @@ history of every transition with its evidence and its decider.
   own, and leaves a change one of its records caused.
 - AgentTermination, the DMO's confirmation that the domain deactivated the instance, records the instance as
   terminated, and the registry stops reading its topic.
+- report() hands evaluation's assurance report of the generation held to the relay, which publishes it on the
+  agent's topic (decision log 2026-12-13); entry(), entries() and history() read the store.
 
 The registry takes a message addressed to its AI/ML domain only where it comes from the domain that hosts the
 instance and names the generation held, and logs any other with every reason."""
@@ -27,6 +29,7 @@ from pydantic import BaseModel
 from u6g.authority.states import RECORDED, rank
 from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
 from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.assurance_report_schema import AssuranceReport
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.generated.registry.authority_record_claims_schema import AuthorityRecordClaims
@@ -69,6 +72,31 @@ class Registry:
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), UTC)
+
+    async def entry(self, instance: str) -> RegistryEntry | None:
+        """The entry of an instance, None where the registry holds none."""
+        return await self.store.entry(instance)
+
+    async def entries(self) -> list[RegistryEntry]:
+        """The entries the registry holds."""
+        return await self.store.entries()
+
+    async def history(self, instance: str) -> list[AuthorityTransition]:
+        """The transitions of an instance's authority state, of every generation, in their order."""
+        return await self.store.history(instance)
+
+    async def report(self, entry: RegistryEntry, report: AssuranceReport) -> None:
+        """Publishes evaluation's assurance report of the entry's generation on the agent's topic, through the
+        relay; RegistryRefused where the registry holds another generation or the instance is terminated, and
+        BusUnavailable where the bus does not take it."""
+        held = await self.store.entry(entry.instance)
+        if held is None or held.generation != entry.generation or held.state == "terminated":
+            found = "nothing" if held is None else f"generation {held.generation}, {held.state}"
+            reason = (
+                f"the registry holds {found} of {entry.instance}, no report of generation {entry.generation}"
+            )
+            raise RegistryRefused([reason])
+        await self.relay.report(held, report)
 
     async def start(self) -> None:
         """Reads the topic of each instance the registry holds that is not terminated."""

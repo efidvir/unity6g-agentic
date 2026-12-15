@@ -22,6 +22,7 @@ from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibility
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.assurance_report_schema import AssuranceReport
 from u6g.generated.bus.authority_record_schema import AuthorityRecord
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.envelope_schema import BusEnvelope, BusParty
@@ -40,11 +41,15 @@ AGENT_PAYLOADS: dict[str, type[BaseModel]] = {
         AgentInstantiationRequest,
         AgentInstantiationStatus,
         AgentTermination,
+        AssuranceReport,
         AuthorityRecord,
         AuthorityStateChange,
     )
 }
 """The message types of the agent families the adapters read and write, each with its payload's model."""
+WHOLE: frozenset[type[BaseModel]] = frozenset({AssuranceReport})
+"""The payloads whose schema requires every field at every level, null where a value is not known: they travel
+whole, their nulls with them. Every other payload leaves out a field that holds nothing."""
 
 
 class MessageRefused(Exception):
@@ -146,7 +151,7 @@ def agent_message(
         generation=generation,
         idempotency_key=key,
         timestamp=now,
-        payload=payload.model_dump(mode="json", by_alias=True, exclude_none=True),
+        payload=payload.model_dump(mode="json", by_alias=True, exclude_none=type(payload) not in WHOLE),
     )
     body = envelope.model_dump(mode="json", by_alias=True, exclude_none=True)
     body["timestamp"] = stamp(now)
