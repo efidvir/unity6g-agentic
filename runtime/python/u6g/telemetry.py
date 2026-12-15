@@ -16,7 +16,9 @@ none is installed, the API records nothing and the trace context still travels.
   u6g_capability_invocations_total, u6g_deadline_overrun_total, u6g_conformance_faults_total, and the
   Actuator's u6g_act_verification_latency_seconds, u6g_loop_time_seconds, u6g_reconfiguration_time_seconds
   and u6g_cycles_without_enforcement_total; for the dashboards, u6g_outcomes_total and u6g_verdicts_total.
-  u6g_loop_time_seconds waits for the intent to carry the event time of its earliest observation."""
+  u6g_loop_time_seconds waits for the intent to carry the event time of its earliest observation.
+- The export gives every histogram in seconds the bounds of SECONDS, from 100 us to five minutes, where the
+  SDK's own bounds, made for milliseconds, would put every latency of the loop in their first bucket."""
 
 import re
 import secrets
@@ -187,6 +189,28 @@ def attributes_of(document: Mapping[str, Any]) -> dict[str, Any]:
 
 EXPORT_S = 10.0
 """How often the metrics are exported."""
+SECONDS = (
+    0.0001,
+    0.00025,
+    0.0005,
+    0.001,
+    0.0025,
+    0.005,
+    0.01,
+    0.025,
+    0.05,
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+    30.0,
+    60.0,
+    300.0,
+)
+"""The bounds of the buckets of every histogram in seconds the export gives (unit s)."""
 
 
 @dataclass(frozen=True)
@@ -214,11 +238,13 @@ def exporting(
     Collector of Section 23.1 (http://<host>:<port> for plain HTTP/2, https:// for TLS), each span and metric
     with the service's name and the attributes given as its resource. A trace started in the process is
     sampled at the ratio given, all where none; one that continues a remote trace follows its parent's
-    decision."""
+    decision. Every histogram in seconds takes the bounds of SECONDS."""
     from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.metrics import Histogram
     from opentelemetry.sdk.metrics import MeterProvider as SdkMeterProvider
     from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+    from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider as SdkTracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -236,7 +262,12 @@ def exporting(
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(endpoint=endpoint, insecure=insecure), export_interval_millis=export_s * 1000
     )
-    return Exporting(tracer, SdkMeterProvider(resource=resource, metric_readers=[reader]))
+    seconds = View(
+        instrument_type=Histogram,
+        instrument_unit="s",
+        aggregation=ExplicitBucketHistogramAggregation(boundaries=SECONDS),
+    )
+    return Exporting(tracer, SdkMeterProvider(resource=resource, metric_readers=[reader], views=[seconds]))
 
 
 def install(found: Exporting) -> None:
@@ -248,6 +279,7 @@ def install(found: Exporting) -> None:
 __all__ = [
     "ACT_STAGES",
     "EXPORT_S",
+    "SECONDS",
     "STAGES",
     "Exporting",
     "Telemetry",

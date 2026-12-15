@@ -10,14 +10,17 @@ per cycle, the loop's metrics, and the domain overview and agent detail dashboar
 | `collector/gateway.yaml` | The gateway of a site: tail sampling, metrics to Prometheus, traces to Tempo, logs to Loki |
 | `prometheus/recording-rules.yaml` | The UNITY-6G KPIs of Section 23.3 and the capabilities' latency terms |
 | `prometheus/alerting-rules.yaml` | The alerts of Section 23.5 that the running components feed |
-| `grafana/domain-overview.json`, `grafana/agent-detail.json` | The two dashboards |
+| `grafana/domain-overview.json`, `grafana/agent-detail.json` | The domain overview and agent detail dashboards |
+| `grafana/fabric.json` | The fabric: registrations, verdict latency per mode, verdicts by kind, the endpoint's faults |
 | `grafana/provisioning/datasources.yaml` | Prometheus, Tempo and Loki under the uids the dashboards name |
 
 ## What the runtimes record
 
 The runtimes record through the OpenTelemetry API (`runtime/python/u6g/telemetry.py`); the process that hosts
 a runtime installs the SDK's providers, which export over OTLP/gRPC to the Collector its configuration's
-`telemetry.endpoint` names, at its `telemetry.sampling` (`u6g.telemetry.exporting`, `u6g.entrypoint`).
+`telemetry.endpoint` names, at its `telemetry.sampling` (`u6g.telemetry.exporting`, `u6g.entrypoint`). Every
+histogram in seconds goes with the bounds of `u6g.telemetry.SECONDS`, from 100 us to five minutes, which the
+dashboards' and the recording rules' quantiles interpolate between.
 
 - A cycle is one trace. An observation's publication starts it (the span `u6g.egress` of the Monitoring System),
   its envelope carries the trace context, and each capability's stages are spans of the same trace: the
@@ -56,4 +59,8 @@ The domain's fabric endpoint (`u6g_mediator`) exports over OTLP to the node's Co
 - `u6g_conformance_faults_total`, the conformance faults the endpoint detected, with the instance, its domain
   and the fault's `u6g_kind`, beside the runtimes' own.
 
-The endpoint's span of a submission waits for the mediation client to send the cycle's trace context with it.
+The fabric's dashboard (`grafana/fabric.json`) reads them for a domain: its registrations, the verdict latency
+per mode (p50 and p99), the verdicts by kind and the faults the endpoint detected. The screening basis versions,
+escalations, implicit-conflict attributions and oscillation it lists in Section 23.5 follow with the fabric's
+screening, escalation and attribution. The endpoint's span of a submission waits for the mediation client to
+send the cycle's trace context with it.

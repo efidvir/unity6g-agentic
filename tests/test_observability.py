@@ -8,7 +8,8 @@ the loop's metrics, and the package's configurations, rules and dashboards.
   instance, generation, capability and domain.
 - The runtimes count their invocations, latency, overhead, verification and reconfiguration time.
 - The package: the recording rules name metrics the runtimes record, the dashboards and alerts are of their
-  forms, the Collector's configurations hold their pipelines."""
+  forms, each dashboard's queries are balanced and read metrics the platform's code names (the fabric's those
+  of the fabric endpoint), the Collector's configurations hold their pipelines."""
 
 import json
 import re
@@ -181,7 +182,7 @@ def test_the_recording_rules_read_what_the_runtimes_record() -> None:
 def test_the_dashboards_and_alerts_are_of_their_forms() -> None:
     dashboards = sorted((PACKAGE / "grafana").glob("*.json"))
     titles = {json.loads(d.read_text())["title"] for d in dashboards}
-    assert {"U6G domain overview", "U6G agent detail"} <= titles
+    assert {"U6G domain overview", "U6G agent detail", "U6G fabric"} <= titles
     for dashboard in dashboards:
         body = json.loads(dashboard.read_text())
         assert body["uid"] and body["panels"] and body["schemaVersion"] >= 39
@@ -191,6 +192,52 @@ def test_the_dashboards_and_alerts_are_of_their_forms() -> None:
     alerts = yaml.safe_load((PACKAGE / "prometheus" / "alerting-rules.yaml").read_text())
     names = {rule["alert"] for group in alerts["groups"] for rule in group["rules"]}
     assert {"U6GGateFailed", "U6GDemotion", "U6GTargetHeld", "U6GDeadlineOverruns"} <= names
+
+
+NAMED = re.compile(r'"(u6g_[a-z]+(?:_[a-z]+)*)"')
+"""A metric's name as the platform's code writes it, a string of its own."""
+CODE = [ROOT / "runtime" / "python" / "u6g", *sorted((ROOT / "services").glob("*/u6g_*"))]
+
+
+def named_in_code() -> set[str]:
+    """Every name of the form u6g_... that the platform's code writes as a string, its metrics among them."""
+    names: set[str] = set()
+    for source in CODE:
+        for path in source.rglob("*.py"):
+            names |= set(NAMED.findall(path.read_text()))
+    return names
+
+
+def metrics_of(expr: str) -> set[str]:
+    """The metrics a query reads, a histogram's series by its own name."""
+    found = re.findall(r"\b(u6g_[a-z_]+)\s*[{\[]", expr) + re.findall(r"label_values\((u6g_[a-z_]+)", expr)
+    return {re.sub(r"_(bucket|sum|count)$", "", n) for n in found}
+
+
+def test_the_dashboards_read_what_the_platform_records() -> None:
+    """Each Prometheus query of each dashboard, its variables' too, is balanced and reads metrics the
+    platform's code names; the fabric's dashboard reads the fabric endpoint's."""
+    known = named_in_code()
+    assert {"u6g_fabric_verdict_latency_seconds", "u6g_fabric_registrations", "u6g_objective_status"} <= known
+    read: dict[str, set[str]] = {}
+    for dashboard in sorted((PACKAGE / "grafana").glob("*.json")):
+        body = json.loads(dashboard.read_text())
+        queries = [t["expr"] for p in body["panels"] for t in p.get("targets", []) if "expr" in t]
+        queries += [v["definition"] for v in body["templating"]["list"]]
+        read[body["uid"]] = set()
+        for query in queries:
+            depth = 0
+            for ch in query:
+                depth += {"(": 1, ")": -1}.get(ch, 0)
+                assert depth >= 0, (dashboard.name, query)
+            assert depth == 0, (dashboard.name, query)
+            read[body["uid"]] |= metrics_of(query)
+        assert read[body["uid"]] and read[body["uid"]] <= known, (dashboard.name, read[body["uid"]] - known)
+    assert read["u6g-fabric"] == {
+        "u6g_fabric_registrations",
+        "u6g_fabric_verdict_latency_seconds",
+        "u6g_conformance_faults_total",
+    }
 
 
 def test_the_collector_configurations_hold_their_pipelines() -> None:
