@@ -109,6 +109,7 @@ def config_of(
         "timeouts": {"feasibility": "PT5S", "relay": "PT0.05S"},
         "features": None,
         "evaluation": None,
+        "telemetry": {"endpoint": "http://otel-collector.u6g-system.svc:4317", "sampling": 0.1},
     }
     for key_path, value in (changes or {}).items():
         *parents, last = key_path.split(".")

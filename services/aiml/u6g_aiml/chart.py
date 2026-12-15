@@ -53,7 +53,7 @@ NETWORK_POLICY = {
             ),
             "type": "object",
             "additionalProperties": False,
-            "required": ["bus", "descriptors", "store"],
+            "required": ["bus", "descriptors", "store", "collector"],
             "properties": {
                 "bus": {
                     "description": "The bus's brokers of config.bus.bootstrap.",
@@ -63,6 +63,12 @@ NETWORK_POLICY = {
                 },
                 "descriptors": {
                     "description": "The OCI registry of config.descriptors the descriptors are pulled from.",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+                "collector": {
+                    "description": "The node's Collector of config.telemetry, which the process exports to.",
                     "type": "array",
                     "minItems": 1,
                     "items": {"$ref": "#/definitions/ChartEgress"},

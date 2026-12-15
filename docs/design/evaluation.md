@@ -164,6 +164,11 @@ generation it holds alone; the report whole on the bus; the evaluations kept; an
 `tests/test_aiml.py`: the readers of the configured domains, the HTTP routes, the declared objectives fetched
 once per hash and refused for another hash, and a reader that lost the stream layer reading again.
 
+The dashboards' gauges come from the latest evaluation of each instance (`instrument`): `u6g_objective_status`,
+1 for each objective's status with its `kpi`, and `u6g_assurance_state`, 1 for the instance's assurance state,
+each with the instance and its domain; the AI/ML domain's process exports them over OTLP with its spans to the
+node's Collector of its configuration's `telemetry`.
+
 The tests (`tests/test_evaluation.py`): each direction at the edges of its bands, the holds of minimize and
 maximize, no band without a margin, a negative target, unknown without a sample, a bound target, and the
 objectives refused with their problems; an outcome read from its feedback, a provisional one and the gate's left

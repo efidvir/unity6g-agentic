@@ -30,7 +30,7 @@ import asyncio
 import logging
 import uuid
 from collections import OrderedDict
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
@@ -288,13 +288,46 @@ class EvaluationService:
             await self.round()
 
 
+GAUGES = ("u6g_objective_status", "u6g_assurance_state")
+"""The gauges of the dashboards (observability/grafana) evaluation gives."""
+
+
+def instrument(service: EvaluationService, meter: Any) -> None:
+    """The gauges of the dashboards, from each instance's latest evaluation: u6g_objective_status, 1 for each
+    objective's status with its kpi, and u6g_assurance_state, 1 for the instance's assurance state; each with
+    the instance and its domain."""
+    from opentelemetry.metrics import CallbackOptions, Observation
+
+    def attributes(evaluation: Evaluation) -> dict[str, Any]:
+        return {"u6g.instance": evaluation.instance, "u6g.domain": evaluation.instance.split("/", 1)[0]}
+
+    def objectives(options: CallbackOptions) -> Iterator[Observation]:
+        for evaluation in list(service._latest.values()):
+            for objective in evaluation.report["objectives"]:
+                found = {"kpi": objective["kpi"], "status": objective["status"]}
+                yield Observation(1, attributes(evaluation) | found)
+
+    def states(options: CallbackOptions) -> Iterator[Observation]:
+        for evaluation in list(service._latest.values()):
+            yield Observation(1, attributes(evaluation) | {"state": evaluation.report["state"]})
+
+    meter.create_observable_gauge(
+        GAUGES[0], callbacks=[objectives], description="Each objective's status, 1 where it holds"
+    )
+    meter.create_observable_gauge(
+        GAUGES[1], callbacks=[states], description="Each instance's assurance state, 1 where it holds"
+    )
+
+
 __all__ = [
     "EVALUATED",
     "EVALUATION",
+    "GAUGES",
     "KEPT",
     "EvaluationRefused",
     "EvaluationService",
     "Logs",
     "Objectives",
     "Registry",
+    "instrument",
 ]

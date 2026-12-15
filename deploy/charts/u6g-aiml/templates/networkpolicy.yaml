@@ -2,7 +2,8 @@
 The process's own network policy (Section 22): its pod takes the clients of its HTTP interface and the kubelet's
 probes on its port, and the feature service's readers on its two ports where config.features names it, and
 reaches the name service of kube-system and what the site's values name: the bus, the registry of the
-descriptors and, where config.store names it, the domain's PostgreSQL. Nothing else comes in or goes out.
+descriptors, the node's Collector and, where config.store names it, the domain's PostgreSQL. Nothing else
+comes in or goes out.
 */}}
 {{- $policy := .Values.networkPolicy }}
 apiVersion: networking.k8s.io/v1
@@ -49,7 +50,7 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    {{- range $reached := list "bus" "descriptors" "store" }}
+    {{- range $reached := list "bus" "descriptors" "collector" "store" }}
     {{- with (index $policy.egress $reached) }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

@@ -40,7 +40,9 @@ from typing import Any, Protocol
 from urllib.parse import urlparse
 
 import yaml
+from opentelemetry import metrics
 from pydantic import ValidationError
+from u6g import telemetry
 from u6g.fabric.token import KeySet, LocalSigner
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostBasicAuth, AgentHostCatalogSnapshot
 from u6g.generated.aiml.aiml_config_schema import AimlConfig, AimlFeature2, AimlFeatures, AimlPostgresStore
@@ -59,6 +61,7 @@ from u6g_admission.records import MemoryRecords, Records
 from u6g_catalog.oci import ArtifactReference
 from u6g_catalog.oci import Registry as OciClient
 from u6g_cli.descriptor.catalog import CatalogError, CatalogView
+from u6g_eval.service import instrument
 from u6g_registry.memory import MemoryStore
 from u6g_registry.postgres import PostgresStore
 from u6g_registry.registry import Registry
@@ -354,6 +357,13 @@ async def run(config: AimlConfig, materials: Materials) -> None:
         made.append(bus)
         return bus
 
+    exported = telemetry.exporting(
+        config.telemetry.endpoint,
+        "u6g-aiml",
+        {"u6g.domain": config.domain},
+        sampling=float(config.telemetry.sampling),
+    )
+    telemetry.install(exported)
     parts = parts_of(config, materials, kafka)
     write_key_set(config, materials)
     postgres = parts.store if isinstance(parts.store, PostgresStore) else None
@@ -377,6 +387,7 @@ async def run(config: AimlConfig, materials: Materials) -> None:
     servers = [server]
     tasks = [relay]
     if evaluation is not None:
+        instrument(evaluation.service, metrics.get_meter("u6g.aiml"))
         for topic, reader in evaluation.readers.items():
             tasks.append(asyncio.create_task(keep_reading(reader, topic), name=f"evaluation {topic}"))
         tasks.append(asyncio.create_task(evaluation.service.run(evaluation.period_s), name="evaluation"))
@@ -412,6 +423,7 @@ async def run(config: AimlConfig, materials: Materials) -> None:
         await bus.stop()
     if postgres is not None:
         await postgres.stop()
+    exported.shutdown()
 
 
 __all__ = [
