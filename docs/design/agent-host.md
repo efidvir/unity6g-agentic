@@ -892,7 +892,7 @@ example, its addresses placeholders.
 | the configuration | a ConfigMap, read by the agent host at `/etc/u6g/agenthost.yaml` |
 | the Deployment | one pod, which Recreate replaces, since Kopf runs standalone and a second pod would handle the same events; the liveness probe asks Kopf's endpoint and the readiness probe the AuthorityService's port; the configuration's checksum starts a new pod when it changes; the pod runs as a user of its own, with a read-only root and no capability |
 | the AuthorityService's Service | named after the address the runtimes reach it at, `config.site.authority`, which must be `<service>.<release namespace>.svc:<port>` on the port the service listens on |
-| the network policy | the pod's own: in, the runtimes of the agents' namespace on the AuthorityService's port, and the kubelet's probes from the nodes the site names; out, the name service of kube-system and the egress rules the site names to the Kubernetes API, the bus and the registry of the admitted descriptors; nothing else |
+| the network policy | the pod's own: in, the runtimes of the agents' namespace on the AuthorityService's port, and the kubelet's probes from the nodes the site names; out, the name service of kube-system and the egress rules the site names to the Kubernetes API, the bus, the registry of the admitted descriptors, the Data Continuum's stream layer (the runtime events and the probes of the bindings over it) and the node's Collector; nothing else |
 
 The access is the cluster's calls and the operator's watches, nothing more (`u6g_agenthost.kube.rules`, written
 to `files/rules-agents.yaml` and `files/rules-stream.yaml`): in the agents' namespace, the kinds the agent host
@@ -905,7 +905,8 @@ cluster beyond them.
 
 The network policy's peers are the site's, as the cluster's policies see them: the nodes' address blocks for
 the probes, the API server's address and port (the endpoint behind the Service of the API, on most networks),
-the bus's brokers and the registry, each as egress rules of a NetworkPolicy (`networkPolicy` in the values,
+the bus's brokers, the registry, the stream layer's brokers and the node's Collector, each as egress rules of a
+NetworkPolicy (`networkPolicy` in the values,
 whose peers and rules `u6g.charts` gives every chart of the platform). The runtimes' own policies let them reach
 the platform's namespace (The network policies, above), and this one takes them on the AuthorityService's port
 alone.

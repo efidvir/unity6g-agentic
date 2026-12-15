@@ -27,7 +27,7 @@ overwrites another; from the moment the instance turns Terminating, a record rai
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -148,6 +148,22 @@ class Copies:
         self.clock = clock
         self._locks: dict[str, asyncio.Lock] = {}
         self._changed = asyncio.Condition()
+        self.held: dict[str, tuple[int, str]] = {}
+        """The generation and the state of each copy, as the cluster's events and the host's changes give
+        them: the dashboards' authority states."""
+
+    def seen(self, event: Mapping[str, Any]) -> None:
+        """Takes in an event of the AuthorityCopy resources (Kopf's raw event, {type, object}): a copy listed,
+        added or changed is held with its generation and state, a copy deleted no more."""
+        body = event.get("object") or {}
+        spec = body.get("spec") or {}
+        instance = spec.get("instance")
+        if not isinstance(instance, str):
+            return
+        if event.get("type") == "DELETED":
+            self.held.pop(instance, None)
+        else:
+            self.held[instance] = (int(spec["generation"]), str(spec["state"]))
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -230,6 +246,7 @@ class Copies:
                 break
             else:
                 raise CopyRefused([f"the copy of {instance} changed meanwhile, {ATTEMPTS} times"])
+            self.held[str(spec["instance"])] = (int(spec["generation"]), str(spec["state"]))
             if spec["state"] != before:
                 await self.reports.authority_changed(
                     instance,
@@ -399,3 +416,25 @@ def _seq(spec: Mapping[str, Any]) -> int:
     with contextlib.suppress(SignatureRefused, ValueError, TypeError):
         return int(claims_of(last).get("seq", 0))
     return 0
+
+
+def instrument(copies: Copies, meter: Any) -> None:
+    """The dashboards' gauge of the authority states (observability/grafana): u6g_authority_state, 1 for the
+    state each copy the agent host holds is in, with its instance, its domain and its generation."""
+    from opentelemetry.metrics import CallbackOptions, Observation
+
+    def states(options: CallbackOptions) -> Iterator[Observation]:
+        for instance, (generation, state) in list(copies.held.items()):
+            yield Observation(
+                1,
+                {
+                    "u6g.instance": instance,
+                    "u6g.domain": instance.split("/", 1)[0],
+                    "u6g.generation": generation,
+                    "state": state,
+                },
+            )
+
+    meter.create_observable_gauge(
+        "u6g_authority_state", callbacks=[states], description="Each copy's authority state, 1 where it holds"
+    )

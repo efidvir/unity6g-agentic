@@ -43,7 +43,9 @@ from typing import Protocol
 import grpc
 import grpc.aio
 import yaml
+from opentelemetry import metrics
 from pydantic import ValidationError
+from u6g import telemetry
 from u6g.authority.v1 import authority_pb2_grpc
 from u6g.fabric.token import KeySet
 from u6g.generated.agenthost.agenthost_config_schema import (
@@ -65,7 +67,7 @@ from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 from u6g_agenthost import operator, tls
 from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.configuration import IndexCatalog, Site
-from u6g_agenthost.copies import Copies
+from u6g_agenthost.copies import Copies, instrument
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.eventstream import EventStream, MemoryEventStream, StreamEvents, events_of
 from u6g_agenthost.feasibility import Facts
@@ -635,10 +637,19 @@ def run(path: Path, *, out: Callable[[str], None] = print) -> int:
         return 2
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
+    exported = telemetry.exporting(
+        config.platform.collector,
+        "u6g-agenthost",
+        {"u6g.domain": config.site.domain},
+        sampling=float(config.site.sampling),
+    )
+    telemetry.install(exported)
+
     async def main() -> None:
         forward = Forward()
         bus, topics = clients_of(config, materials, forward)
         process = await build(config, materials, login=connection, bus=bus, forward=forward, topics=topics)
+        instrument(process.agent_host.copies, metrics.get_meter("u6g.agenthost"))
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
@@ -651,4 +662,6 @@ def run(path: Path, *, out: Callable[[str], None] = print) -> int:
         for problem in err.problems:
             out(f"the configuration {path}: {problem}")
         return 2
+    finally:
+        exported.shutdown()
     return 0

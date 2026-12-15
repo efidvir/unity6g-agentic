@@ -40,6 +40,12 @@ networkPolicy:
     descriptors:
       - to: [ { ipBlock: { cidr: 192.0.2.10/32 } } ]
         ports: [ { protocol: TCP, port: 443 } ]
+    streamLayer:                  # the runtime events and the probes of the bindings over the Data Continuum
+      - to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: u6g-aeros } } } ]
+        ports: [ { protocol: TCP, port: 9092 } ]
+    collector:                    # the node's Collector of config.platform.collector
+      - to: [ { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: u6g-system } } } ]
+        ports: [ { protocol: TCP, port: 4317 } ]
 config:
   site:
     domain: tx-1

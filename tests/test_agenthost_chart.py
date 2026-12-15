@@ -169,6 +169,12 @@ def test_the_network_policys_values_name_each_peer_and_rule_whole() -> None:
     values = example()
     del values["networkPolicy"]["egress"]["descriptors"]
     assert problems(values) == ["networkPolicy/egress: 'descriptors' is a required property"]
+    for key in ("streamLayer", "collector"):
+        values = example()
+        values["networkPolicy"]["egress"][key] = []
+        assert problems(values) == [f"networkPolicy/egress/{key}: [] should be non-empty"]
+        del values["networkPolicy"]["egress"][key]
+        assert problems(values) == [f"networkPolicy/egress: '{key}' is a required property"]
     values = example()
     del values["networkPolicy"]["probes"]
     assert problems(values) == ["networkPolicy: 'probes' is a required property"]
@@ -374,6 +380,8 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         *reached["apiServer"],
         *reached["bus"],
         *reached["descriptors"],
+        *reached["streamLayer"],
+        *reached["collector"],
     ]
     assert {p["name"] for p in container["ports"]} >= {"authority", "liveness"}
 

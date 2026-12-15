@@ -7,9 +7,10 @@ its operator (u6g_agenthost.operator), run by Kopf, against a stand-in of the AP
 - The reference agent realizes over the API object for object as against the stand-ins in memory, and its
   termination leaves its AgentInstance and its empty record.
 - The operator: an AgentInstance deleted is terminated and its record goes before the deletion finishes, while
-  the runtime watching its copy sees it suspended and then gone; a realization the agent host stopped during
-  turns Failed, is reported and swept when the operator starts; what a failed realization left is swept at an
-  interval until the AgentInstance goes.
+  the runtime watching its copy sees it suspended and then gone; the authority states the dashboards read
+  follow the copies the operator sees, and the deleted copy leaves them; a realization the agent host stopped
+  during turns Failed, is reported and swept when the operator starts; what a failed realization left is
+  swept at an interval until the AgentInstance goes.
 - A failed instance realized again keeps its AgentInstance; an AgentInstance being removed is not realized
   again until it is gone."""
 
@@ -283,6 +284,12 @@ def test_the_operator_terminates_an_agent_instance_deleted_and_its_watchers_see_
 
                 watching = asyncio.ensure_future(watch())
                 await until(lambda: seen == [common_pb2.ADMITTED_NOT_ACTIVE], "the first snapshot")
+                held = (
+                    agent_host.copies.held
+                )  # the dashboards' authority states, as the operator sees the copies
+                await until(
+                    lambda: held.get(str(NAME)) == (4, "admittedNotActive"), "the copy the operator saw"
+                )
                 await cluster.delete("AgentInstance", AGENTS, RESOURCE)
                 await until(lambda: phase(server) == "Terminating", "the termination")
                 await until(
@@ -290,6 +297,7 @@ def test_the_operator_terminates_an_agent_instance_deleted_and_its_watchers_see_
                 )
                 settling.released.set()
                 await until(lambda: server.find("AgentInstance", AGENTS, RESOURCE) is None, "the deletion")
+                await until(lambda: str(NAME) not in held, "the copy's deletion the operator saw")
                 await asyncio.wait_for(watching, 10)
             assert seen == [common_pb2.ADMITTED_NOT_ACTIVE, common_pb2.SUSPENDED]
             assert server.named(OF_INSTANCE) == [] and emptied(w)

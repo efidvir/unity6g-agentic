@@ -18,7 +18,7 @@ that lack one, with each problem (`values.schema.json`).
 | `terminationGracePeriodSeconds` | the time the pod has to stop its parts, the operator last |
 | `mounts` | the Secrets and ConfigMaps of the release's namespace that hold the files the configuration names, each mounted read only at its path |
 | `nodeSelector` | the labels of the nodes the agent host runs on, where the site chooses them (the one optional value) |
-| `networkPolicy` | the peers of the pod's network policy: `probes`, where the kubelet's probes come from (the nodes' address blocks), and `egress`, the egress rules that reach the Kubernetes API (`apiServer`), the bus (`bus`) and the registry of the admitted descriptors (`descriptors`, none where they are files) |
+| `networkPolicy` | the peers of the pod's network policy: `probes`, where the kubelet's probes come from (the nodes' address blocks), and `egress`, the egress rules that reach the Kubernetes API (`apiServer`), the bus (`bus`), the registry of the admitted descriptors (`descriptors`, none where they are files), the Data Continuum's stream layer (`streamLayer`) and the node's Collector (`collector`) |
 | `config` | the agent host's configuration (`schemas/agenthost/agenthost-config.schema.json`), written into a ConfigMap and read at `/etc/u6g/agenthost.yaml` |
 
 What the chart makes:
