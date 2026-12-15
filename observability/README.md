@@ -41,3 +41,19 @@ by an instance's latest evaluation (`u6g_eval.service.instrument`); the authorit
 host, `u6g_authority_state` with its `state`, 1 for the state each copy it holds is in, with the instance,
 domain and generation (`u6g_agenthost.copies.instrument`), exported to the node's Collector of
 `config.platform.collector`.
+
+## What the fabric endpoint records
+
+The domain's fabric endpoint (`u6g_mediator`) exports over OTLP to the node's Collector of its settings'
+`telemetry`, as the service `u6g-fabric` with its domain, and gives the fabric's dashboard its metrics
+(`u6g_mediator.service`):
+
+- `u6g_fabric_verdict_latency_seconds`, from a submission's arrival to its verdict, with the endpoint's
+  `u6g_domain`, the mode of mediation (`u6g_mode`, `domain` for a domain endpoint) and the verdict's kind
+  (`u6g_verdict`); a dry run's is left out.
+- `u6g_fabric_registrations`, 1 for each instance registered, with its `u6g_instance`, `u6g_domain` and
+  `u6g_generation`.
+- `u6g_conformance_faults_total`, the conformance faults the endpoint detected, with the instance, its domain
+  and the fault's `u6g_kind`, beside the runtimes' own.
+
+The endpoint's span of a submission waits for the mediation client to send the cycle's trace context with it.
