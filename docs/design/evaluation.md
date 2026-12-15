@@ -129,6 +129,41 @@ each at least once and in order through a loss of the stream layer and drops one
 counts, generations and the summary's rates; the records refused; and the property test
 `test_fw_9_5_the_verdicts_of_a_window_are_each_verdict_within_it_once_whatever_the_stream_delivers`.
 
+### The service (`u6g_eval.service`, in the AI/ML domain's process)
+
+Evaluation runs in the AI/ML domain's process beside admission and the registry (`u6g_aiml.evaluation`), where
+the configuration names `evaluation`: the domains whose streams it reads on the stream layer of `config.bus`,
+the window of its reports, how often it evaluates, and the span its logs keep. Each domain's three streams,
+`u6g.outcomes.<domain>`, `u6g.events.<domain>` and `u6g.verdicts.<domain>`, are read into the logs from the
+span's first record at each start, and read again after a loss of the stream layer.
+
+An evaluation of an instance, at the generation the registry holds and over its window up to the evaluation's
+time, takes the summary of its logs, the status of each objective its descriptor declares (the descriptor fetched
+by the entry's reference and checked against its content hash; each objective unknown while its KPI's samples
+are not read), and the authority, the state the registry holds, the grant's ceiling and the registry's
+transitions of the generation. Its report goes to the registry, whose relay publishes it on the agent's topic as
+AssuranceReport, addressed to the hosting domain, whole with its nulls, as its schema requires every field; a
+report the bus does not take is logged, and the next evaluation reports again. Where the grant carries promotion
+criteria, the promotion is judged over the criteria's window at the copy's current state, from the latest of the
+window's start, the span the logs keep and the generation's last transition: where every criterion holds, the
+registry decides the next state by an authority record, the decider `evaluation` and the summary its evidence, so
+each state is held through a whole window before the next. A refusal of the registry is kept among the criteria
+that do not hold.
+
+The service evaluates each instance in a state of the ladder or suspended every period, and one at once for
+`POST /v1/evaluations` (`schemas/eval/immediate-evaluation.schema.json`), which answers the evaluation
+(`schemas/eval/evaluation.schema.json`); `GET /v1/evaluations/{id}` answers an evaluation by its identity and
+`GET /v1/assurance/{instance}` an instance's latest. An instance admitted and not active, terminated, unknown or
+of another generation is refused with every reason (409). The tests (`tests/test_eval_service.py`): the report of
+a window from the logs, published on the agent's topic and kept; the authority changes; a promotion decided
+where every criterion holds, and not again before the new state held a whole window; the criteria that do not
+hold, a window shorter than the criteria's, a window beyond the logs' span and the registry's refusal kept among
+them; the refusals and a round's instances; a report the bus does not take; the registry reporting the
+generation it holds alone; the report whole on the bus; the evaluations kept; and the property test
+`test_fw_9_5_a_promotion_raises_the_copy_one_state_up_to_its_ceiling_and_only_where_every_criterion_holds`.
+`tests/test_aiml.py`: the readers of the configured domains, the HTTP routes, the declared objectives fetched
+once per hash and refused for another hash, and a reader that lost the stream layer reading again.
+
 The tests (`tests/test_evaluation.py`): each direction at the edges of its bands, the holds of minimize and
 maximize, no band without a margin, a negative target, unknown without a sample, a bound target, and the
 objectives refused with their problems; an outcome read from its feedback, a provisional one and the gate's left
@@ -169,6 +204,7 @@ topic not held, a failure while reading and a broker out of reach; and the prope
 
 ## What follows
 
-The reader of the observation stream for the KPI's samples; the requests of
-demotion and the decisions of promotion through the registry, the reports through its relay; `POST
-/v1/evaluations` and the service's process and chart.
+The KPI's samples, which wait for the owner's answer of 2026-12-15 on the metric each objective's KPI is read
+from; with them the objectives' statuses, and the demotion evaluation recommends on divergence (DEM-DIVERGENCE),
+whose threshold waits for the same answer. EvaluationRequest on the agent's topic, and the service's own process
+and chart once it parts from the AI/ML domain's.

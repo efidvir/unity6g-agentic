@@ -9,7 +9,11 @@ found, then serves in one event loop:
 - the HTTP interface (u6g_aiml.app) on the address the configuration gives;
 - where the configuration names features, the stand-in feature service (u6g_aiml.features): the feature
   server's and the registry server's interfaces on their addresses, the domains' observation topics read on
-  the bus's stream layer.
+  the bus's stream layer;
+- where the configuration names evaluation, the evaluation service (u6g_aiml.evaluation, u6g_eval.service):
+  the domains' outcome, event and verdict streams read on the bus's stream layer into its logs, each instance
+  the registry holds active or suspended evaluated each period, its report published on the agent's topic
+  and its promotion decided by the registry.
 
 The files the configuration names, the signing key, the trust store, the catalog, the bus's TLS files and the
 store's password, are read before anything connects, and every problem found in them refuses the
@@ -30,6 +34,7 @@ import ssl
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlparse
@@ -60,6 +65,7 @@ from u6g_registry.registry import Registry
 from u6g_registry.relay import Relay
 from u6g_registry.store import Store
 
+from u6g_aiml.evaluation import Evaluation, evaluation_of, kafka_records, keep_reading
 from u6g_aiml.features import FeatureService, Observed, Scenario, ScenarioRefused, TopicEnds, follow
 
 logger = logging.getLogger(__name__)
@@ -251,6 +257,7 @@ class Parts:
     admission_bus: Bus
     store: Store
     records: Records
+    evaluation: Evaluation | None
 
 
 def parts_of(
@@ -260,9 +267,11 @@ def parts_of(
     clock: Callable[[], float] = time.time,
     descriptors: Any = None,
     store: Store | None = None,
+    records_of: Callable[[str, float], Any] | None = None,
 ) -> Parts:
     """The parts: bus_of(group, handler) gives a client of the bus in a group; descriptors and store, where
-    given, stand for the configured registry's and the configured store."""
+    given, stand for the configured registry's and the configured store, and records_of(topic, since_s) for
+    the records of the stream layer evaluation reads."""
     domain = config.domain
     to_registry, to_domains = Forward(), Forward()
     registry_bus = bus_of(f"u6g-registry.{domain}", to_registry)
@@ -275,11 +284,13 @@ def parts_of(
     domains = BusDomains(admission_bus, domain, clock, duration_seconds(config.timeouts.feasibility))
     to_registry.to, to_domains.to = registry.received, domains.received
     policy = config.policy
+    descriptors = descriptors or OciDescriptors(
+        client_of(config), frozenset({registry_name(config.descriptors.url)})
+    )
     admission = Admission(
         issuer=domain,
         signer=materials.signer,
-        descriptors=descriptors
-        or OciDescriptors(client_of(config), frozenset({registry_name(config.descriptors.url)})),
+        descriptors=descriptors,
         catalog=materials.catalog,
         trust_store=materials.trust_store,
         trust=MemoryTrust({org: Assessment(True, a.limit, ()) for org, a in config.trust.items()}),
@@ -301,7 +312,14 @@ def parts_of(
         clock=clock,
         records=records,
     )
-    return Parts(admission, registry, relay, domains, registry_bus, admission_bus, store, records)
+
+    def wall() -> datetime:
+        return datetime.fromtimestamp(clock(), UTC)
+
+    evaluation = evaluation_of(
+        config, registry, descriptors, records_of or kafka_records(config, materials.bus_tls), wall
+    )
+    return Parts(admission, registry, relay, domains, registry_bus, admission_bus, store, records, evaluation)
 
 
 def write_key_set(config: AimlConfig, materials: Materials) -> None:
@@ -349,7 +367,8 @@ async def run(config: AimlConfig, materials: Materials) -> None:
     await parts.registry.start()
     relay = asyncio.create_task(parts.relay.run(), name="relay")
     host, port = config.listen.rsplit(":", 1)
-    app = create_app(parts.admission, parts.registry)
+    evaluation = parts.evaluation
+    app = create_app(parts.admission, parts.registry, None if evaluation is None else evaluation.service)
     server = Server(uvicorn.Config(app, host=host, port=int(port), log_config=None))
     stopping = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -357,6 +376,11 @@ async def run(config: AimlConfig, materials: Materials) -> None:
         loop.add_signal_handler(sig, stopping.set)
     servers = [server]
     tasks = [relay]
+    if evaluation is not None:
+        for topic, reader in evaluation.readers.items():
+            tasks.append(asyncio.create_task(keep_reading(reader, topic), name=f"evaluation {topic}"))
+        tasks.append(asyncio.create_task(evaluation.service.run(evaluation.period_s), name="evaluation"))
+        logger.info("evaluation reads %s", ", ".join(evaluation.readers))
     features = config.features
     if features is not None and materials.scenario is not None:
         observed = Observed()

@@ -2624,6 +2624,7 @@ dependencies = [
     { name = "u6g-admission" },
     { name = "u6g-catalog" },
     { name = "u6g-cli" },
+    { name = "u6g-eval" },
     { name = "u6g-registry" },
     { name = "uvicorn" },
 ]
@@ -2638,6 +2639,7 @@ requires-dist = [
     { name = "u6g-admission", editable = "services/admission" },
     { name = "u6g-catalog", editable = "services/catalog" },
     { name = "u6g-cli", editable = "cli" },
+    { name = "u6g-eval", editable = "services/eval" },
     { name = "u6g-registry", editable = "services/registry" },
     { name = "uvicorn", specifier = ">=0.32" },
 ]

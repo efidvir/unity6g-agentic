@@ -3,6 +3,7 @@
 *
 !services/aiml
 !services/admission
+!services/eval
 !services/registry
 !services/catalog
 !services/agenthost/build-requirements.lock

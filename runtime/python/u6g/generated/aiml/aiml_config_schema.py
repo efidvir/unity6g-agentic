@@ -117,6 +117,9 @@ Where a feature's value comes from: the latest window of a metric observed of th
 """
 
 
+type Domain = Annotated[str, Field(min_length=1)]
+
+
 class AimlAssessment(BaseModel):
     """
     A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
@@ -155,6 +158,33 @@ class AimlFeatureService(BaseModel):
     )
     version: Annotated[int, Field(ge=1)]
     features: Annotated[dict[str, AimlFeature], Field(min_length=1)]
+
+
+class AimlEvaluation(BaseModel):
+    """
+    What evaluation reads and how often it evaluates; every field is required.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    domains: Annotated[list[Domain], Field(min_length=1)]
+    """
+    The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain> and u6g.verdicts.<domain> it reads.
+    """
+    window: defs_schema.Duration
+    """
+    The window of each assurance report, ending at the evaluation's time.
+    """
+    period: defs_schema.Duration
+    """
+    How often each instance the registry holds active or suspended is evaluated.
+    """
+    keep: defs_schema.Duration
+    """
+    The span the logs keep back from the wall clock, read again from the streams at each start: at least the window. A promotion window longer than it is covered for the span alone, and promotes nothing.
+    """
 
 
 class AimlPolicy(BaseModel):
@@ -289,4 +319,8 @@ class AimlConfig(BaseModel):
     features: AimlFeatures | None
     """
     The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast (decision of 2026-12-13); null where the domain serves no feature store.
+    """
+    evaluation: AimlEvaluation | None
+    """
+    Evaluation in the domain's process (Section 16.4): the domains whose outcome, runtime event and verdict streams it reads on the stream layer of config.bus, the window of its reports, how often it evaluates each instance, and the span its logs keep; or null, where the domain evaluates nothing.
     """

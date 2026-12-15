@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Annex A names POST /v1/evaluations of evaluation, an immediate evaluation; its form stands in until the specification gives one (decision log 2026-12-15).",
+  "title": "ImmediateEvaluation",
+  "description": "The body of POST /v1/evaluations (specification Section 16.4, Annex A): an immediate evaluation of one instance at the generation the registry holds. It triggers an evaluation and grants nothing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "instance",
+    "generation"
+  ],
+  "properties": {
+    "instance": {
+      "description": "The instance's identity, <domain>/<descriptor-id>/<local-id>.",
+      "type": "string",
+      "minLength": 1
+    },
+    "generation": {
+      "description": "The generation the registry holds; another one is refused.",
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

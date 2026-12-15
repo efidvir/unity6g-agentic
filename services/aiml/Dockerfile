@@ -1,5 +1,5 @@
-# The image of the framework's process in an AI/ML domain u6g-aiml (specification Sections 16.1 and 16.2), which
-# its chart runs (deploy/charts/u6g-aiml). Built from the repository's root:
+# The image of the framework's process in an AI/ML domain u6g-aiml (specification Sections 16.1, 16.2 and
+# 16.4), which its chart runs (deploy/charts/u6g-aiml). Built from the repository's root:
 #
 #   docker build -f services/aiml/Dockerfile \
 #       --build-arg REVISION=$(git rev-parse HEAD) -t u6g.local/aiml:$(git rev-parse --short=7 HEAD) .
@@ -29,10 +29,11 @@ COPY cli /src/cli
 COPY services/mediator /src/services/mediator
 COPY services/registry /src/services/registry
 COPY services/admission /src/services/admission
+COPY services/eval /src/services/eval
 COPY services/aiml /src/services/aiml
 RUN pip wheel --no-deps --no-build-isolation --wheel-dir /wheels /src/runtime/python /src/adapters/idmo \
         /src/services/catalog /src/cli /src/services/mediator /src/services/registry /src/services/admission \
-        /src/services/aiml
+        /src/services/eval /src/services/aiml
 
 FROM ${BASE}
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1

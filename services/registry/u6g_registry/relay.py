@@ -8,7 +8,12 @@ leaves a record pending that the topic holds already: before its first round, an
 the relay reads the topics of the pending records and marks those it finds there by their idempotency key,
 <instance>/<generation>/<domain>/record-<seq>, so that each record reaches the agent's topic once. The record
 is signed from the claims the outbox holds, the time of the decision among them, so that a record signed
-again is the same record."""
+again is the same record.
+
+The relay also publishes evaluation's assurance reports on the agent's topic as AssuranceReport (decision log
+2026-12-13), each at once and with no outbox: a report the bus does not take raises BusUnavailable, and the
+next evaluation reports again. A report's idempotency key is <instance>/<generation>/<domain>/report-<the end
+of its window>."""
 
 import asyncio
 import contextlib
@@ -18,7 +23,9 @@ from datetime import UTC, datetime
 
 from u6g import jws
 from u6g.fabric.token import Signer
+from u6g.generated.bus.assurance_report_schema import AssuranceReport
 from u6g.generated.bus.authority_record_schema import AuthorityRecord
+from u6g.generated.registry.registry_entry_schema import RegistryEntry
 from u6g.names import InstanceName
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import BusUnavailable, ManagementBus, TopicReader
@@ -110,6 +117,23 @@ class Relay:
                 raise
             published += 1
         return published
+
+    async def report(self, entry: RegistryEntry, report: AssuranceReport) -> None:
+        """Publishes an assurance report of the entry's generation on the agent's topic, addressed to the
+        domain that hosts it; BusUnavailable where the bus does not take it."""
+        end = report.window.end.astimezone(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
+        message = agent_message(
+            report,
+            domain_id=self.issuer,
+            sender=domain_party(self.issuer),
+            recipient=domain_party(entry.domain),
+            instance=entry.instance,
+            generation=entry.generation,
+            key=idempotency_key(entry.instance, entry.generation, entry.domain, f"report-{end}"),
+            causation_id=None,
+            now=datetime.fromtimestamp(self.clock(), UTC),
+        )
+        await self.bus.publish(record_topic(entry.instance), message)
 
     def wake(self) -> None:
         """Runs a round at once: the registry wrote a record."""

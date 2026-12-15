@@ -7,6 +7,12 @@ of test_lifecycle as the DMO.
   form, its durations and its files; python -m u6g_aiml check says which. The registry's store is the one the
   configuration names, the domain's PostgreSQL with its password's file, which is read before anything
   connects, or the process's own.
+- Evaluation, where the configuration names it: the readers of each domain's outcome, event and verdict
+  streams, POST /v1/evaluations evaluating an instance at once with the objectives its descriptor declares,
+  each unknown without its samples, its report on the agent's topic, GET /v1/evaluations/{id} and
+  GET /v1/assurance/{instance} answering it, and what evaluation does not evaluate refused; a domain without
+  evaluation answers 404; a descriptor of another hash refused; a reader that lost the stream layer reads
+  again.
 - The HTTP interface end to end, on the bus in the process: POST /v1/instantiations answers 202 with the
   record in progress at its Location, GET follows the steps to admitted, the registry's entry holds the
   classification, the agent host realizes the agent and its gate passes, the registry's record raises the copy
@@ -18,6 +24,7 @@ of test_lifecycle as the DMO.
 import asyncio
 import copy
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -30,16 +37,21 @@ from test_admission import CATALOG, TRUST_STORE, AnsweringDomains
 from test_agenthost import DESCRIPTOR, NAME
 from test_lifecycle import DOMAIN, bench_of, quiet, stopped, until
 from test_realization import GRANT, KEYS, NOW, REQUEST, SIGNER
-from test_registry import copy_state
+from test_registry import ENTRY, copy_state
 from u6g import jws
 from u6g.fabric.token import KeySet
+from u6g.generated.registry.registry_entry_schema import RegistryEntry
+from u6g.stream import StreamRecord, StreamUnavailable
+from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import Handler
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
 from u6g_admission.memory import MemoryDescriptors
+from u6g_admission.ports import Fetched
 from u6g_admission.postgres import PostgresRecords
 from u6g_admission.records import MemoryRecords
 from u6g_aiml.__main__ import main
 from u6g_aiml.app import create_app
+from u6g_aiml.evaluation import DeclaredObjectives, keep_reading, objective_names
 from u6g_aiml.process import (
     ConfigRefused,
     Materials,
@@ -50,6 +62,7 @@ from u6g_aiml.process import (
     store_of,
     write_key_set,
 )
+from u6g_eval.objectives import Status
 from u6g_registry.memory import MemoryStore
 from u6g_registry.postgres import PostgresStore
 
@@ -95,6 +108,7 @@ def config_of(
         "platform": {"platform/runtime": "1.2.0", "platform/fabric": "1.0.0"},
         "timeouts": {"feasibility": "PT5S", "relay": "PT0.05S"},
         "features": None,
+        "evaluation": None,
     }
     for key_path, value in (changes or {}).items():
         *parents, last = key_path.split(".")
@@ -364,5 +378,139 @@ def test_an_unknown_publisher_is_refused_through_the_http_interface(tmp_path: Pa
             record = (await c.get("/v1/instantiations/req-0050")).json()
             assert record["state"] == "refused"
             assert [d["code"] for d in record["diagnosis"]] == ["ADM-TRUST"]
+
+    asyncio.run(scenario())
+
+
+class NoRecords:
+    """A stream that holds no record yet: its reading waits."""
+
+    def __init__(self) -> None:
+        self.asked = 0
+
+    async def records(self) -> Any:
+        self.asked += 1
+        await asyncio.Event().wait()
+        yield StreamRecord(b"", b"", ())
+
+
+EVALUATION = {"domains": [DOMAIN], "window": "PT15M", "period": "PT5M", "keep": "PT1H"}
+
+
+def test_the_http_interface_evaluates_an_instance_at_once_and_answers_its_assurance(tmp_path: Path) -> None:
+    config = load(config_of(tmp_path, changes={"evaluation": EVALUATION}))
+
+    async def scenario() -> None:
+        broker = MemoryBroker()
+
+        async def ignore(topic: str, message: Any) -> None:
+            return None
+
+        def bus_of(group: str, handler: Handler) -> MemoryBus:
+            return MemoryBus(broker, group=group, handler=ignore)
+
+        streams: dict[str, tuple[NoRecords, float]] = {}
+
+        def records_of(topic: str, since_s: float) -> NoRecords:
+            streams[topic] = (NoRecords(), since_s)
+            return streams[topic][0]
+
+        materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
+        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR})
+        parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors, records_of=records_of)
+        evaluation = parts.evaluation
+        assert evaluation is not None and evaluation.period_s == 300.0
+        assert sorted(evaluation.readers) == [f"u6g.{s}.{DOMAIN}" for s in ("events", "outcomes", "verdicts")]
+        assert {topic: since for topic, (_, since) in streams.items()} == dict.fromkeys(
+            evaluation.readers, 3600.0
+        )
+        await parts.registry.admit(ENTRY)
+        app = create_app(parts.admission, parts.registry, evaluation.service)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://aiml") as c:
+            body = {"instance": INSTANCE, "generation": 4}
+            inactive = await c.post("/v1/evaluations", json=body)
+            assert inactive.status_code == 409
+            assert inactive.json()["problems"] == [
+                f"{INSTANCE} is admittedNotActive, which evaluation does not evaluate"
+            ]
+            await parts.registry.decide(
+                INSTANCE, 4, "advisory", cause="the gate", evidence={}, decider="gate"
+            )
+            taken = await c.post("/v1/evaluations", json=body)
+            assert taken.status_code == 200, taken.text
+            found = taken.json()
+            assert taken.headers["location"] == f"/v1/evaluations/{found['id']}"
+            assert (found["instance"], found["generation"], found["promotion"]) == (INSTANCE, 4, None)
+            assert found["report"]["state"] == "restricted"
+            assert found["report"]["objectives"] == [
+                {"kpi": "link-availability", "status": "unknown"},
+                {"kpi": "link-capacity-ratio", "status": "unknown"},
+            ]
+            assert (await c.get(f"/v1/evaluations/{found['id']}")).json() == found
+            assert (await c.get(f"/v1/assurance/{INSTANCE}")).json() == found
+            reports = [
+                m
+                for m in broker.messages(topics.agent(NAME.resource_name))
+                if m.message_type == "AssuranceReport"
+            ]
+            assert len(reports) == 1
+            other = await c.post("/v1/evaluations", json=body | {"generation": 3})
+            assert other.status_code == 409 and "not 3" in other.json()["message"]
+            wrong = await c.post("/v1/evaluations", json={"instance": INSTANCE})
+            assert wrong.status_code == 422 and wrong.json()["problems"] == ["generation: Field required"]
+            assert (await c.get("/v1/evaluations/evl-none")).status_code == 404
+            assert (await c.get("/v1/assurance/tx-1/other/i-1")).status_code == 404
+        without = create_app(parts.admission, parts.registry)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=without), base_url="http://aiml") as c:
+            assert (await c.post("/v1/evaluations", json=body)).status_code == 404
+            assert (await c.get(f"/v1/assurance/{INSTANCE}")).status_code == 404
+
+    asyncio.run(scenario())
+
+
+def test_the_declared_objectives_are_the_descriptors_each_unknown_and_fetched_once_per_hash() -> None:
+    class Counting(MemoryDescriptors):
+        fetched = 0
+
+        async def fetch(self, ref: str) -> Fetched:
+            Counting.fetched += 1
+            return await super().fetch(ref)
+
+    async def scenario() -> None:
+        descriptors = Counting({REQUEST.descriptor_ref: Fetched(dict(DESCRIPTOR), ())})
+        declared = DeclaredObjectives(descriptors)
+        moment = datetime.fromtimestamp(NOW, UTC)
+        for _ in range(2):
+            found = await declared.statuses(ENTRY, moment, moment)
+            assert found == {"link-availability": Status.UNKNOWN, "link-capacity-ratio": Status.UNKNOWN}
+        assert Counting.fetched == 1
+        other = RegistryEntry.model_validate(
+            ENTRY.model_dump(mode="json", by_alias=True, exclude_none=True)
+            | {"descriptor": {"ref": REQUEST.descriptor_ref, "contentHash": "sha256:" + "c" * 64}}
+        )
+        with pytest.raises(ValueError, match="hashes to sha256:"):
+            await declared.statuses(other, moment, moment)
+
+    asyncio.run(scenario())
+    assert objective_names({"objectives": [{"kpi": "catalog://kpi/link-availability@1.0.0"}]}) == [
+        "link-availability"
+    ]
+    assert objective_names({}) == []
+
+
+def test_a_reader_that_lost_the_stream_layer_reads_again() -> None:
+    class Losing:
+        runs = 0
+
+        async def run(self) -> None:
+            Losing.runs += 1
+            if Losing.runs == 1:
+                raise StreamUnavailable("the stream layer is away")
+            await asyncio.Event().wait()
+
+    async def scenario() -> None:
+        reading = asyncio.create_task(keep_reading(Losing(), "u6g.outcomes.tx-1", pause_s=0.01))
+        await until(lambda: Losing.runs == 2, "the second reading")
+        reading.cancel()
 
     asyncio.run(scenario())

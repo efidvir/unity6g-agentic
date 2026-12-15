@@ -115,6 +115,11 @@ config:
   timeouts:
     feasibility: PT10S
     relay: PT1S
+  evaluation:                     # the domains' outcome, event and verdict streams, on config.bus's stream layer
+    domains: [tx-1]
+    window: PT15M
+    period: PT5M
+    keep: PT24H
   features:                       # the stand-in feature service, on Feast's HTTP interfaces until Feast
     online: 0.0.0.0:6566
     registry: 0.0.0.0:6572
