@@ -416,7 +416,8 @@ def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
     found = rendered(binary, values, tmp_path)
     assert found.returncode == 0, found.stderr
     objects = [o for o in yaml.safe_load_all(found.stdout) if o and o["kind"] == "NetworkPolicy"]
-    assert len(objects[0]["spec"]["egress"]) == 3  # the name service, the API server and the bus
+    # the name service, the API server, the bus, the stream layer and the Collector
+    assert len(objects[0]["spec"]["egress"]) == 5
     found = rendered(binary, {}, tmp_path)
     assert found.returncode != 0 and "image" in found.stderr, found.stderr
 

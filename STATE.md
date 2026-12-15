@@ -1789,7 +1789,10 @@
   left out of the states, every copy given one state, the two rules optional, the operator's events left
   unread (the last one survived until the operator's test read the states). make check -> pre-commit all hooks
   passed, mypy strict no issues in 291 source files, pytest 2093 passed and 4 skipped (the two charts'
-  rendering, which needs Helm), cargo test passed, make gen with no drift
+  rendering, which needs Helm), cargo test passed, make gen with no drift. Pipeline runs 49627970632 (push) and
+  49628019641 (pull request #81) failed at tests/test_agenthost_chart.py::
+  test_the_chart_refuses_what_it_cannot_serve, which counted the policy's egress rules as three, the rendering
+  running only in the pipeline: the count is five with the stream layer's and the Collector's rules
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
