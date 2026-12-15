@@ -12,6 +12,7 @@ per cycle, the loop's metrics, and the domain overview and agent detail dashboar
 | `prometheus/alerting-rules.yaml` | The alerts of Section 23.5 that the running components feed |
 | `grafana/domain-overview.json`, `grafana/agent-detail.json` | The domain overview and agent detail dashboards |
 | `grafana/fabric.json` | The fabric: registrations, verdict latency per mode, verdicts by kind, the endpoint's faults |
+| `grafana/holds.json` | The holds board: every standing hold with its kind, object, holder, start and agents affected |
 | `grafana/provisioning/datasources.yaml` | Prometheus, Tempo and Loki under the uids the dashboards name |
 
 ## What the runtimes record
@@ -43,7 +44,10 @@ observation. The objective status of the dashboards comes from evaluation in the
 by an instance's latest evaluation (`u6g_eval.service.instrument`); the authority states come from the agent
 host, `u6g_authority_state` with its `state`, 1 for the state each copy it holds is in, with the instance,
 domain and generation (`u6g_agenthost.copies.instrument`), exported to the node's Collector of
-`config.platform.collector`.
+`config.platform.collector`. The holds board reads the agent host's `u6g_hold_start_seconds`, the start of
+each standing hold, and `u6g_hold_affected`, the instances it affects, with the hold's `kind`, `object`,
+`parameter`, `holder` and `reason_code` (`u6g_agenthost.holds.instrument`); the domain overview counts the
+holds in force from it.
 
 ## What the fabric endpoint records
 

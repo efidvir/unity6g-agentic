@@ -64,7 +64,7 @@ from u6g.stream import KafkaProducer
 from u6g_adapters_idmo.bus import Handler, ManagementBus
 from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 
-from u6g_agenthost import operator, tls
+from u6g_agenthost import holds, operator, tls
 from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies, instrument
@@ -649,7 +649,9 @@ def run(path: Path, *, out: Callable[[str], None] = print) -> int:
         forward = Forward()
         bus, topics = clients_of(config, materials, forward)
         process = await build(config, materials, login=connection, bus=bus, forward=forward, topics=topics)
-        instrument(process.agent_host.copies, metrics.get_meter("u6g.agenthost"))
+        meter = metrics.get_meter("u6g.agenthost")
+        instrument(process.agent_host.copies, meter)
+        holds.instrument(process.agent_host.holds, meter, config.site.domain)
         stop = asyncio.Event()
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):

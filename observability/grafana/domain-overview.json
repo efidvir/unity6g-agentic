@@ -105,15 +105,16 @@
       },
       "targets": [
         {
-          "expr": "sum(increase(u6g_outcomes_total{u6g_domain=\"$domain\", u6g_outcome=\"unresolved\"}[$__range]))",
+          "expr": "count(u6g_hold_start_seconds{u6g_domain=\"$domain\"}) or vector(0)",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
             "uid": "u6g-prometheus"
-          }
+          },
+          "legendFormat": "holds"
         }
       ],
-      "description": "Targets the Actuators hold unresolved over the range."
+      "description": "The reserved parameters, manual holds and held targets standing now, from the agent host's Hold resources (the holds board)."
     },
     {
       "id": 4,

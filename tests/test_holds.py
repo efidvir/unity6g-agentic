@@ -12,7 +12,10 @@ HOLD-), on the reference agent realized against the stand-ins.
 - An Actuator's TARGET_HELD holds its target across the agents, named for its transaction, and the
   TARGET_RELEASED of that transaction releases it, through the agent host's AuthorityService too; another
   capability's, or one without its target and transaction, holds nothing.
-- The operator applies a Hold it finds and releases one being deleted.
+- The operator applies a Hold it finds and releases one being deleted, and the holds board follows the Holds
+  it sees.
+- The holds board's gauges: each standing hold's start and the instances it affects, with its kind, object,
+  parameter, holder and reason code; a Hold released, being deleted, deleted or without its form is off them.
 - [FW] 3.10: over generated sequences of holds, releases and realizations, every standing hold's entry is
   withdrawn from every copy whose scope holds its object, and an entry no standing hold withdraws is withdrawn
   from none; and so with holds placed and released while the agent is realized, at generated interleavings
@@ -21,6 +24,7 @@ HOLD-), on the reference agent realized against the stand-ins.
 import asyncio
 import dataclasses
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import grpc
@@ -30,13 +34,15 @@ from google.protobuf import timestamp_pb2
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from kube_standin import KubeStandin
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_copies import INSTANCE, Interleaved, realized
 from test_operator import AGENTS, operated, operator_of, until
 from test_realization import NOW, REQUEST, RESOURCE, World, found, world
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.crds import IMMUTABLE_HOLD, definition
-from u6g_agenthost.holds import API_VERSION, HoldRefused, Holds, entry_of
+from u6g_agenthost.holds import API_VERSION, HoldRefused, Holds, entry_of, instrument
 from u6g_agenthost.realization import realize
 from u6g_agenthost.service import Events
 
@@ -312,9 +318,12 @@ def test_the_operator_applies_a_hold_it_finds_and_releases_one_being_deleted() -
                 body["metadata"]["namespace"] = AGENTS
                 await cluster.apply(body)
                 await until(lambda: held() == [f"link-0041/{POWER}"], "the hold applied")
+                board = agent_host.holds.standing
+                await until(lambda: board.get("hold-power", ({}, 0))[1] == 1, "the hold on the board")
                 steps.append(held())
                 await cluster.delete("Hold", AGENTS, "hold-power")
                 await until(lambda: server.find("Hold", AGENTS, "hold-power") is None, "the hold deleted")
+                await until(lambda: "hold-power" not in board, "the hold off the board")
                 steps.append(held())
         finally:
             await cluster.close()
@@ -322,6 +331,63 @@ def test_the_operator_applies_a_hold_it_finds_and_releases_one_being_deleted() -
         return steps
 
     assert asyncio.run(scenario()) == [[f"link-0041/{POWER}"], []]
+
+
+def test_the_holds_board_reads_each_standing_hold_with_its_start_holder_and_agents() -> None:
+    w, copies = realized()
+    holds = holds_of(w, copies)
+    reader = InMemoryMetricReader()
+    instrument(holds, MeterProvider(metric_readers=[reader]).get_meter("u6g.test"), "tx-1")
+    manual = {**hold("hold-power"), "status": {"affected": [INSTANCE]}}
+    target = hold("hold-0041", parameter=None, kind="target", holder={"transaction": "txn-0041"})
+    released = {
+        **hold("hold-done"),
+        "status": {"released": {"by": "operator-1", "at": "2026-12-11T11:00:00Z"}},
+    }
+    unformed = hold("hold-bad", parameter=None)
+    bodies: list[dict[str, Any]] = [manual, target, released, unformed, {"metadata": {}}]
+    for body in bodies:
+        holds.seen({"type": "ADDED", "object": body})
+
+    def values(name: str) -> list[tuple[dict[str, Any], float]]:
+        data = reader.get_metrics_data()
+        if data is None:  # no hold stands: no data point at all
+            return []
+        found = [
+            (dict(p.attributes or {}), p.value)
+            for r in data.resource_metrics
+            for s in r.scope_metrics
+            for m in s.metrics
+            if m.name == name
+            for p in m.data.data_points
+            if isinstance(p, NumberDataPoint)
+        ]
+        return sorted(found, key=lambda point: str(point[0]["u6g.hold"]))
+
+    start = datetime(2026, 12, 11, 10, 0, tzinfo=UTC).timestamp()
+    on_target = {
+        "u6g.domain": "tx-1",
+        "u6g.hold": "hold-0041",
+        "kind": "target",
+        "object": "link-0041",
+        "holder": "transaction:txn-0041",
+        "reason_code": "HOLD-TARGET",
+    }
+    on_power = {
+        "u6g.domain": "tx-1",
+        "u6g.hold": "hold-power",
+        "kind": "manual",
+        "object": "link-0041",
+        "parameter": POWER,
+        "holder": "person:operator-1",
+        "reason_code": "HOLD-MANUAL",
+    }
+    assert values("u6g_hold_start_seconds") == [(on_target, start), (on_power, start)]
+    assert values("u6g_hold_affected") == [(on_target, 0), (on_power, 1)]
+    holds.seen({"type": "DELETED", "object": manual})
+    leaving = {**target, "metadata": {**target["metadata"], "deletionTimestamp": "2026-12-11T12:00:00Z"}}
+    holds.seen({"type": "MODIFIED", "object": leaving})
+    assert values("u6g_hold_start_seconds") == [] and holds.standing == {}
 
 
 # [FW] 3.10
