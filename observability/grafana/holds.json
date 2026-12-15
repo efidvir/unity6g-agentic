@@ -1,0 +1,236 @@
+{
+  "title": "U6G holds board",
+  "uid": "u6g-holds",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": [
+    "u6g",
+    "holds"
+  ],
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "description": "Specification Section 23.5, the holds board: every reserved parameter, manual hold and held target that stands in a domain, with its start and holder, and the agents it affects; the standing signal of [FW] 3.10 made visible. From the agent host's Hold resources (u6g_agenthost.holds).",
+  "templating": {
+    "list": [
+      {
+        "name": "domain",
+        "label": "Domain",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "u6g-prometheus"
+        },
+        "query": {
+          "query": "label_values(u6g_authority_state, u6g_domain)",
+          "refId": "V"
+        },
+        "definition": "label_values(u6g_authority_state, u6g_domain)",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Holds standing by kind",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "count by (kind) (u6g_hold_start_seconds{u6g_domain=\"$domain\"})",
+          "legendFormat": "{{kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "Reserved parameters, manual holds and held targets that stand now."
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Agents affected",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(u6g_hold_affected{u6g_domain=\"$domain\"})",
+          "legendFormat": "agents",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The copies the standing holds withdraw an entry from, counted once per hold."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Standing longest",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max(time() - u6g_hold_start_seconds{u6g_domain=\"$domain\"})",
+          "legendFormat": "longest",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "How long the oldest standing hold has stood.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Holds",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 12
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "u6g_hold_start_seconds{u6g_domain=\"$domain\"} * 1000",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "expr": "time() - u6g_hold_start_seconds{u6g_domain=\"$domain\"}",
+          "legendFormat": "",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "expr": "u6g_hold_affected{u6g_domain=\"$domain\"}",
+          "legendFormat": "",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "description": "Each standing hold with its kind, object, parameter, holder, reason code, start, how long it has stood and the agents it affects.",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "job": true,
+              "instance": true,
+              "u6g_domain": true
+            },
+            "renameByName": {
+              "u6g_hold": "Hold",
+              "kind": "Kind",
+              "object": "Object",
+              "parameter": "Parameter",
+              "holder": "Holder",
+              "reason_code": "Reason code",
+              "Value #A": "Start",
+              "Value #B": "Standing for",
+              "Value #C": "Agents affected"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Start"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dateTimeAsIso"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Standing for"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

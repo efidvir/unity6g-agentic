@@ -517,6 +517,13 @@ copy at any interleaving of the operator's handlers, the AuthorityService and a 
 with the rest of its scope: the Decision Engine's post-gate and the Actuator refuse an action on a withdrawn
 entry (`POST-SCOPE`), or the agent enters its declared degraded operation.
 
+The holds board (`observability/grafana/holds.json`, Section 23.5) reads the standing holds as the operator's
+events of the Hold resources show them (`Holds.seen`): `u6g_hold_start_seconds`, the start of each standing
+hold, and `u6g_hold_affected`, the instances it affects, each with the domain, the hold, its kind, object,
+parameter where it names one, holder (`<person|function|transaction>:<name>`) and reason code
+(`holds.instrument`, exported with the agent host's telemetry). A Hold released, being deleted or without its
+form is off the board.
+
 The tests (`tests/test_holds.py`): a hold withdrawing its entry from the reference agent's copy and from no copy
 whose scope lacks the object, applied again changing nothing; seven Holds without their form, each refused with
 its problems; a release leaving the entry while another standing hold withdraws it, then restoring it and

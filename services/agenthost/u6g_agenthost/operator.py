@@ -20,6 +20,8 @@ its realization, its termination and what the handlers do. The handlers:
 - A Hold the operator finds, as it starts or as the Hold appears: its entry is withdrawn from every copy whose
   control scope holds its object, unless it was released (u6g_agenthost.holds); a Hold being deleted is
   released, each copy restored where no other standing hold withdraws the entry.
+- Every change of a Hold, whoever made it: the holds board's gauges follow the standing holds
+  (u6g_agenthost.holds.instrument).
 
 Kopf keeps its state in annotations under agents.unity6g.io and its finalizer agents.unity6g.io/agent-host,
 and writes no status: the status of each resource is the agent host's alone. One process of the operator runs
@@ -240,6 +242,10 @@ def registry_of(agent_host: AgentHost, login: Login) -> kopf.OperatorRegistry:
     @kopf.on.event(GROUP, VERSION, "bindings", registry=registry)
     async def binding_changed(**_: Any) -> None:
         await agent_host.realized.notify()
+
+    @kopf.on.event(GROUP, VERSION, "holds", registry=registry)
+    async def hold_changed(event: kopf.RawEvent, **_: Any) -> None:
+        agent_host.holds.seen(event)
 
     @kopf.on.resume(GROUP, VERSION, "holds", id="held", registry=registry, backoff=agent_host.retry)
     @kopf.on.create(GROUP, VERSION, "holds", id="placed", registry=registry, backoff=agent_host.retry)

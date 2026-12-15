@@ -23,12 +23,16 @@ another, and a change that arrives late finds the hold as it now is.
 
 An agent continues on the rest of its scope, or enters its declared degraded operation (the runtimes'
 post-gates and last-mile checks). The fabric's registration of reserved parameters follows with the fabric's
-interface for it."""
+interface for it.
+
+The holds board (Section 23.5, observability/grafana/holds.json) reads the standing holds as the operator's
+events of the Hold resources show them (Holds.seen), through the gauges of instrument: u6g_hold_start_seconds,
+the start of each standing hold, and u6g_hold_affected, the instances it affects."""
 
 import asyncio
 import logging
 import re
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -131,6 +135,24 @@ class Holds:
         self.namespace = namespace
         self.clock = clock
         self.lock = lock
+        self.standing: dict[str, tuple[dict[str, Any], int]] = {}
+        """The standing holds by name, as the operator's events show them: each Hold's spec and the number of
+        instances it affects, for the holds board."""
+
+    def seen(self, event: Mapping[str, Any]) -> None:
+        """Takes in an event of the Hold resources (Kopf's raw event, {type, object}): a Hold listed, placed
+        or changed while it stands and holds its form is on the board with the instances it affects; one
+        released, being deleted or deleted is off it."""
+        body = event.get("object") or {}
+        name = (body.get("metadata") or {}).get("name")
+        if not isinstance(name, str):
+            return
+        spec = body.get("spec") or {}
+        if event.get("type") == "DELETED" or not standing(body) or problems_of(spec):
+            self.standing.pop(name, None)
+        else:
+            affected = (body.get("status") or {}).get("affected") or []
+            self.standing[name] = (dict(spec), len(affected))
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -272,3 +294,45 @@ class Holds:
         found = await self.cluster.get(KIND, self.namespace, name)
         if found is not None and standing(found):
             await self._release(found, f"{event.instance}/act")
+
+
+def board_of(name: str, spec: Mapping[str, Any], domain: str) -> dict[str, str]:
+    """The attributes of a hold on the board: the domain, the hold, its kind, object, parameter where it names
+    one, holder (<person|function|transaction>:<name>) and reason code."""
+    ((role, holder),) = spec["holder"].items()
+    found = {
+        "u6g.domain": domain,
+        "u6g.hold": name,
+        "kind": str(spec["kind"]),
+        "object": str(spec["object"]),
+        "holder": f"{role}:{holder}",
+        "reason_code": str(spec["cause"]["reasonCode"]),
+    }
+    if spec.get("parameter"):
+        found["parameter"] = str(spec["parameter"])
+    return found
+
+
+def instrument(holds: Holds, meter: Any, domain: str) -> None:
+    """The holds board's gauges: u6g_hold_start_seconds, the start of each standing hold in seconds since the
+    epoch, and u6g_hold_affected, the instances it affects, each with the hold's attributes (board_of)."""
+    from opentelemetry.metrics import CallbackOptions, Observation
+
+    def starts(options: CallbackOptions) -> Iterator[Observation]:
+        for name, (spec, _) in list(holds.standing.items()):
+            start = datetime.fromisoformat(str(spec["start"]))
+            yield Observation(start.timestamp(), board_of(name, spec, domain))
+
+    def affected(options: CallbackOptions) -> Iterator[Observation]:
+        for name, (spec, count) in list(holds.standing.items()):
+            yield Observation(count, board_of(name, spec, domain))
+
+    meter.create_observable_gauge(
+        "u6g_hold_start_seconds",
+        callbacks=[starts],
+        unit="s",
+        description="The start of each standing hold, in seconds since the epoch",
+    )
+    meter.create_observable_gauge(
+        "u6g_hold_affected", callbacks=[affected], description="The instances each standing hold affects"
+    )
