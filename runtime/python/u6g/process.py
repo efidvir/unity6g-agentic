@@ -17,11 +17,13 @@ the environment and the configuration, refusing them with every problem found, a
 
 The site's systems come as ports (Systems): the identity that gives the clients' credentials and serves the
 flow port, the binding layer, a Monitoring System's source adapters and their credentials, a Decision Engine's
-current state of its targets, an Actuator's controller adapter and its domain's outcome stream. A Decision
-Engine reaches its fabric on the configuration's fabric address and its approval service on the agent host's,
-whose decisions it follows from its start; an Actuator reads back through the Monitoring System the
-configuration names. A Monitoring System opens its sources as it starts and serves VerifyRead on its flow
-port; an Actuator resumes the transactions its state store holds.
+current state of its targets where its agent realizes no Monitoring System, an Actuator's controller adapter
+and its domain's outcome stream. A Decision Engine reaches its fabric on the configuration's fabric address
+and its approval service on the agent host's, whose decisions it follows from its start, and reads its
+targets' state through ReadState on the Monitoring System the configuration names (u6g.de.states; decision of
+2026-12-13); an Actuator reads back through the Monitoring System the configuration names. A Monitoring System
+opens its sources as it starts and serves VerifyRead and ReadState on its flow port; an Actuator resumes the
+transactions its state store holds.
 
 The process is ready once its copy is known, its state store answers and its fabric serves where the
 capability has them, the logic answered Describe with the build the descriptor pins, and its bindings are
@@ -67,13 +69,14 @@ from u6g.de import (
     FabricUnavailable,
     GrpcApprovals,
     GrpcFabric,
+    GrpcStateRead,
     StateSource,
 )
 from u6g.fabric.v1 import fabric_pb2
-from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.generated.runtime.runtime_config_schema import RuntimeConfig, StateRead
 from u6g.identity import channel_of, target_of
 from u6g.ms import Credentials, FlowServicer, MonitoringRuntime, SourceAdapter
-from u6g.names import InstanceName
+from u6g.names import InstanceName, catalog_identity
 from u6g.runtime import CapabilityPipeline, Fault, FaultKind, FaultLog, Inbound
 from u6g.runtime.config import duration_seconds
 from u6g.runtime.events import CAPABILITIES, EventReporter, Origin
@@ -256,7 +259,8 @@ class Systems:
     credentials: Credentials | None = None
     """The read-only credentials of a Monitoring System's sources, from OpenBao."""
     states: StateSource | None = None
-    """The current state of the targets, for a Decision Engine."""
+    """The current state of the targets, for a Decision Engine whose configuration names no Monitoring System
+    to read it from; where given, it is the state the Decision Engine reads."""
     features: FeatureSource | None = None
     """The feature gateway, for an Analytics Engine where it reads features."""
     gateway: ModelGateway | None = None
@@ -268,6 +272,18 @@ class Systems:
     """An Actuator's adapter of its controller binding."""
     outcomes: OutcomeSink | None = None
     """An Actuator's domain outcome stream."""
+
+
+def state_read(config: RuntimeConfig) -> StateRead | None:
+    """The Monitoring System a Decision Engine reads its targets' state from, where the configuration names
+    one."""
+    return config.decision.state_read if config.decision is not None else None
+
+
+def parameter_metrics(read: StateRead) -> dict[str, str]:
+    """The metric that reads back each control parameter, under the parameter's attribute: the last part of
+    its catalog identity."""
+    return {catalog_identity(str(p.parameter)).rsplit("/", 1)[-1]: str(p.metric) for p in read.parameters}
 
 
 def needs(capability: str, config: RuntimeConfig, systems: Systems) -> list[str]:
@@ -285,8 +301,11 @@ def needs(capability: str, config: RuntimeConfig, systems: Systems) -> list[str]
             problems.append(
                 f"a Monitoring System needs the adapters of its sources {missing}: the site gives none"
             )
-    if capability == "de" and systems.states is None:
-        problems.append("a Decision Engine needs the current state of its targets: the site gives none")
+    if capability == "de" and systems.states is None and state_read(config) is None:
+        problems.append(
+            "a Decision Engine needs the current state of its targets: the site gives none and the"
+            " configuration names no Monitoring System to read it from"
+        )
     if capability == "de" and config.fabric is None:
         problems.append("a Decision Engine needs the fabric's address: the configuration names none")
     if capability == "act" and config.actuation is None:
@@ -509,7 +528,15 @@ class RuntimeProcess:
                 faults=faults,
             )
             return GateServicer(analytics.gate_checks(logic))
-        states, fabric = systems.states, config.fabric
+        states, fabric, read = systems.states, config.fabric, state_read(config)
+        if states is None and read is not None:
+            states = GrpcStateRead(
+                self._channel(str(read.address)),
+                instance=self.env.instance,
+                generation=self.env.generation,
+                parameters=parameter_metrics(read),
+                timeout_s=duration_seconds(str(config.deadline)),
+            )
         if states is None or fabric is None:
             raise ProcessRefused(
                 ["a Decision Engine needs the state of its targets and the fabric's address"]

@@ -337,6 +337,19 @@ class ParameterSetting(BaseModel):
     step: Annotated[float | None, Field(gt=0.0)] = None
 
 
+class ParameterReading(BaseModel):
+    """
+    A control parameter and the metric, by name as conditions name it, whose latest reading is its current value: the parameter's readBack by msObservation in the catalog.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    parameter: defs_schema.KindPathRef
+    metric: defs_schema.Name
+
+
 class SafeIntentSetting(BaseModel):
     """
     The safe intent the descriptor declares within its action space: one parameter of an action type stepped from its current value, with the reason code it carries.
@@ -503,6 +516,25 @@ class DecisionPolicy(BaseModel):
     safe_intent: Annotated[SafeIntentSetting | None, Field(alias='safeIntent')] = None
 
 
+class StateRead(BaseModel):
+    """
+    The Monitoring System a Decision Engine reads its targets' state from, and the metric of each control parameter of its action space whose latest reading is the parameter's current value.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    address: Annotated[str, Field(min_length=1)]
+    """
+    The address of the Monitoring System's FlowService, as the agent host resolves it at realization.
+    """
+    parameters: list[ParameterReading]
+    """
+    The control parameters whose catalog entries read them back by the Monitoring System's observation; a parameter absent here has no known current value.
+    """
+
+
 class Monitoring(BaseModel):
     """
     The settings of a Monitoring System (specification Section 9), resolved by the agent host from the descriptor's monitoring function, observation scope and failure policy and from the catalog's source kinds and metrics.
@@ -652,6 +684,10 @@ class Decision(BaseModel):
     The number of urgency levels the agent orders its own intents with; urgency runs from 0 to one less.
     """
     policy: DecisionPolicy
+    state_read: Annotated[StateRead | None, Field(alias='stateRead')] = None
+    """
+    Where the runtime reads the current state of its targets (decision of 2026-12-13): ReadState on the FlowService of the agent's Monitoring System, each control parameter's current value read from the metric its catalog entry reads it back on. Absent where the agent realizes no Monitoring System; the site then gives the state.
+    """
 
 
 class ActuationAction(BaseModel):

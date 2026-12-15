@@ -53,9 +53,12 @@ from test_de_runtime import BASE as DE_BASE
 from test_de_runtime import Clock, States, endpoint, insight, proposal
 from test_identity import Authority, WorkloadStandin
 from test_identity import agent as workload_agent
+from test_ms_runtime import DEVICE_STATE, MODULATION
+from test_ms_runtime import Rig as MonitoringRig
 from test_realization import RESOURCE, found
 from u6g.authority.bindings import RealizedSet
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
+from u6g.binding.flows import DIRECT, FlowPort
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.de import ApprovalsUnavailable
 from u6g.fabric.v1 import fabric_pb2, fabric_pb2_grpc
@@ -70,8 +73,10 @@ from u6g.process import (
     ProcessRefused,
     RuntimeProcess,
     Systems,
+    parameter_metrics,
     read_configuration,
     read_environment,
+    state_read,
 )
 from u6g.runtime import Fault, FaultKind, Inbound
 from u6g.runtime.pipeline import Bindings, Cycle
@@ -304,8 +309,18 @@ def test_what_a_capability_needs_is_refused_where_it_lacks(sockets: Path) -> Non
             "de",
             DE_BASE,
             {"fabric": None},
+            ["a Decision Engine needs the fabric's address: the configuration names none"],
+        ),
+        (
+            "de",
+            DE_BASE,
+            {
+                "fabric": None,
+                "decision": {k: v for k, v in DE_BASE["decision"].items() if k != "stateRead"},
+            },
             [
-                "a Decision Engine needs the current state of its targets: the site gives none",
+                "a Decision Engine needs the current state of its targets: the site gives none and the"
+                " configuration names no Monitoring System to read it from",
                 "a Decision Engine needs the fabric's address: the configuration names none",
             ],
         ),
@@ -704,6 +719,96 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
     assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
         ("de", "POST-BOUNDS", "suppressedIntent")
     ]
+
+
+def test_the_configuration_names_the_monitoring_system_and_the_read_back_of_each_parameter() -> None:
+    config = RuntimeConfig.model_validate(DE_BASE)
+    read = state_read(config)
+    assert read is not None and read.address == "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443"
+    assert parameter_metrics(read) == {"modulation-profile": "modulation", "tx-power": "tx-power"}
+    decision = {k: v for k, v in DE_BASE["decision"].items() if k != "stateRead"}
+    assert state_read(RuntimeConfig.model_validate({**DE_BASE, "decision": decision})) is None
+
+
+def test_a_decision_engines_process_checks_on_the_state_its_monitoring_system_holds(
+    server: Server, sockets: Path
+) -> None:
+    """Item 1.6 (decision of 2026-12-13): where the site gives no state, the Decision Engine reads its
+    targets' state through ReadState on the Monitoring System its configuration names, and its post-gate
+    checks on it: the constraint on the capacity each link holds, and the largest step from the modulation
+    profile its modulation reads back."""
+    _, copies = realized()
+    events = Events()
+    bindings = MemoryBindings()
+    now = datetime.now(UTC)
+    monitoring = MonitoringRig(at=now)
+    for link, capacity in (("link-0041", 510), ("link-0042", 380)):
+        monitoring.record(link, MODULATION, "qam-256", event=now, source=DEVICE_STATE, lag=0)
+        monitoring.record(link, "transport/metric/capacity@1.2.0", capacity, event=now, lag=0)
+
+    class Decider:
+        """One proposal on the subject of each insight it has not yet answered."""
+
+        def __init__(self) -> None:
+            self.answered: set[str] = set()
+
+        async def decide(self, request: logic_pb2.DecideRequest) -> logic_pb2.DecideResponse:
+            found = []
+            for evidence in request.insights:
+                if evidence.subject not in self.answered:
+                    self.answered.add(evidence.subject)
+                    found.append(proposal(evidence.subject, insights=[evidence.envelope.id]))
+            return logic_pb2.DecideResponse(proposals=found)
+
+    async def scenario() -> list[Cycle | None]:
+        await copies.apply_record(await record(1, "closedLoopFull"))
+        host, target = await serve(copies, events)
+        flow = grpc.aio.server()
+        binding_pb2_grpc.add_FlowServiceServicer_to_server(
+            FlowPort(monitoring.runtime.servicer(), None, DIRECT), flow
+        )
+        port = flow.add_insecure_port("127.0.0.1:0")
+        await flow.start()
+        env = read_environment(environ(sockets, "de"))
+        decision = copy.deepcopy(DE_BASE["decision"])
+        decision["stateRead"]["address"] = f"127.0.0.1:{port}"
+        try:
+            async with endpoint(Clock(now)) as fabric:
+                configured(
+                    DE_BASE,
+                    sockets,
+                    authority={"address": target, "lease": "PT5S"},
+                    fabric={"address": fabric.address, "mediationDeadline": "PT0.5S"},
+                    state={"url": server.url, "prefix": f"u6g:tx-1:tx-1-de-{uuid.uuid4().hex[:12]}:"},
+                    decision=decision,
+                )
+                systems = Systems(identity=Plaintext(), bindings=bindings)
+                process = RuntimeProcess(
+                    env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.05
+                )
+                async with logic_serving(Decider(), "de", sockets / "logic.sock", pinned(DE_BASE)):
+                    await process.start()
+                    await until(lambda: process.ready)
+                    cycles = [
+                        await bindings.feed("b-0042-ae-de", insight(link, at=now))
+                        for link in ("link-0041", "link-0042")
+                    ]
+                    await process.stop(5)
+        finally:
+            await flow.stop(None)
+            await host.stop(None)
+        return cycles
+
+    cycles = asyncio.run(scenario())
+    assert all(c is not None for c in cycles)
+    [(binding, intent)] = bindings.published
+    assert binding == "b-0042-de-act" and intent["targets"] == ["link-0041"]
+    assert intent["parameters"] == {"profile": "qam-64"} and intent["envelope"]["verdict"]["kind"] == "allow"
+    faults = [e for e in events.latest[(INSTANCE, 4)] if e.kind == Event.CONFORMANCE_FAULT]
+    assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
+        ("de", "POST-CONSTRAINT", "suppressedIntent")
+    ]
+    assert monitoring.observations() == [], "the state is read and nothing is published"
 
 
 def test_a_decision_engines_process_that_loses_its_store_or_its_fabric_is_not_ready_and_says_so(

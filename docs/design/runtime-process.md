@@ -50,7 +50,7 @@ it holds, and closes everything in the reverse order.
 | --- | --- | --- |
 | Monitoring System | its metrics, its sources with their kinds, patterns, adapters' references and the site's settings of each adapter, its live observation | its sources' read-only credentials from OpenBao |
 | Analytics Engine | its analytics settings | the model and feature gateways (the AI/ML domain's serving and feature store) |
-| Decision Engine | the state store, the fabric's address, its gates, stability controls and decision settings | the state store's credentials; the current state of the targets; the approval service |
+| Decision Engine | the state store, the fabric's address, its gates, stability controls and decision settings, the Monitoring System it reads its targets' state from | the state store's credentials; the current state of the targets where its agent realizes no Monitoring System; the approval service |
 | Actuator | its actuation settings, its adapter's reference and the site's settings of it, the issuers' key sets, the read-back address | the controller's credentials; the domain's outcome stream |
 
 ## Open points
@@ -58,12 +58,9 @@ it holds, and closes everything in the reverse order.
 1. A binding over the Data Continuum: the stream layer's client of the binding layer, and the stream layer's
    address, which reaches the runtime with it.
 2. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-3. The Decision Engine's current state of the targets: a read through the agent's Monitoring System like
-   `VerifyRead`, the device state's adapter giving the control parameters' current values (the owner's word of
-   2026-12-13).
-4. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
+3. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
    the Open Inference Protocol.
-5. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
+4. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
    through its entry service (`u6g_agenthost.spire`), with the DNS names its peers dial; the lab's SPIRE, its
    server, the entries' parent and the agents' attestors, comes with the laptop session's report (the owner's
    word of 2026-12-13).
@@ -142,9 +139,9 @@ module and each copied script imported with Python's own modules, the image's pa
 
 The image gives no capability yet the generation's credentials from OpenBao (the adapters take none, as the
 lab's TeraFlowSDN asks none), an Actuator's domain outcome stream (its feedback goes on its outcome bindings),
-an Analytics Engine's model and feature gateways (its model check at the gate names their absence), or a
-Decision Engine's current state of its targets, without which the process refuses a Decision Engine, naming it
-(the open points).
+or an Analytics Engine's model and feature gateways (its model check at the gate names their absence; the open
+points). A Decision Engine reads its targets' state through the Monitoring System its configuration names; one
+whose configuration names none is refused, the problem named.
 
 ## The flows of the bindings
 
@@ -240,9 +237,11 @@ settings lack. A factory's own refusal of a value refuses too, the adapters made
 `u6g.process` reads the environment and the configuration with every problem, and starts any of the four
 capabilities in the order above with the site's systems as ports (`Systems`): the identity that gives its
 channels and the flow port's credentials, the binding layer, a Monitoring System's source adapters and their
-credentials, a Decision Engine's current state of its targets, an Actuator's controller adapter and its
-domain's outcome stream. What a capability needs and lacks refuses the process with every problem. A Monitoring
-System opens its sources as it starts, serves `VerifyRead` beside `GateCheck`, and closes them as it stops; an
+credentials, a Decision Engine's current state of its targets where its agent realizes no Monitoring System, an
+Actuator's controller adapter and its domain's outcome stream. What a capability needs and lacks refuses the
+process with every problem. A Monitoring System opens its sources as it starts, serves `VerifyRead` and
+`ReadState` beside `GateCheck`, and closes them as it stops; a Decision Engine reads its targets' state by
+`ReadState` on the Monitoring System its configuration names (`u6g.de.states`); an
 Actuator reads back through the Monitoring System its configuration names, resumes the transactions its state
 store holds, and stops its engine as it stops. A Decision Engine follows the decisions of the agent host's
 approval service from its start (`WatchDecisions`), watching again once a watch ends, and after a failed one

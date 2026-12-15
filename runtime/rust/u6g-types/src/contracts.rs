@@ -9886,6 +9886,12 @@ pub struct Decision {
     ///The agent's objectives by name, in the order of their ranks.
     pub objectives: ::std::vec::Vec<Name>,
     pub policy: DecisionPolicy,
+    ///Where the runtime reads the current state of its targets (decision of 2026-12-13): ReadState on the FlowService of the agent's Monitoring System, each control parameter's current value read from the metric its catalog entry reads it back on. Absent where the agent realizes no Monitoring System; the site then gives the state.
+    #[serde(
+        rename = "stateRead",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub state_read: ::std::option::Option<StateRead>,
     ///The number of urgency levels the agent orders its own intents with; urgency runs from 0 to one less.
     #[serde(rename = "urgencyLevels")]
     pub urgency_levels: ::std::num::NonZeroU64,
@@ -16010,6 +16016,13 @@ pub struct ParameterReadBack {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub metric: ::std::option::Option<KindPathRef>,
 }
+///A control parameter and the metric, by name as conditions name it, whose latest reading is its current value: the parameter's readBack by msObservation in the catalog.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ParameterReading {
+    pub metric: Name,
+    pub parameter: KindPathRef,
+}
 ///A parameter of an action type: its key in the intent's payload, the control parameter it sets, and its bounds: the permitted values, or a range with a step.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -18324,6 +18337,70 @@ pub struct StabilityControl {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub reversal_hold: ::std::option::Option<Duration>,
+}
+///The Monitoring System a Decision Engine reads its targets' state from, and the metric of each control parameter of its action space whose latest reading is the parameter's current value.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct StateRead {
+    ///The address of the Monitoring System's FlowService, as the agent host resolves it at realization.
+    pub address: StateReadAddress,
+    ///The control parameters whose catalog entries read them back by the Monitoring System's observation; a parameter absent here has no known current value.
+    pub parameters: ::std::vec::Vec<ParameterReading>,
+}
+///The address of the Monitoring System's FlowService, as the agent host resolves it at realization.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct StateReadAddress(::std::string::String);
+impl ::std::ops::Deref for StateReadAddress {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<StateReadAddress> for ::std::string::String {
+    fn from(value: StateReadAddress) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for StateReadAddress {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for StateReadAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for StateReadAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for StateReadAddress {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`StateStore`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

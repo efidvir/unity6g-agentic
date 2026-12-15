@@ -411,6 +411,29 @@ def test_a_capability_the_agent_does_not_realize_has_no_configuration() -> None:
     assert list(resolve(descriptor, CATALOG, INSTANCE, placement, SITE)) == ["ms", "de"]
 
 
+def test_the_decision_engine_reads_the_state_of_the_parameters_its_monitoring_system_reads_back() -> None:
+    """Decision of 2026-12-13: the Decision Engine of an agent that realizes its Monitoring System reads its
+    targets' state from it, each control parameter whose catalog entry reads it back by the Monitoring
+    System's observation under its metric's name; a parameter read back by the controller has no current value
+    there, and an agent whose Monitoring System is delegated leaves the state to its site."""
+    entries = dict(CATALOG.by_ref)
+    queried = copy.deepcopy(dict(entries["transport/param/tx-power@1.0.0"]))
+    queried["readBack"] = {"method": "controllerQuery", "metric": queried["readBack"]["metric"]}
+    catalog = IndexCatalog({**entries, "transport/param/tx-power@1.0.0": queried})
+    read = resolve(DESCRIPTOR, catalog, INSTANCE, PLACEMENT, SITE)["de"]["decision"]["stateRead"]
+    assert read == {
+        "address": service_address(NAME, "ms", SITE),
+        "parameters": [{"parameter": "transport/param/modulation-profile@1.0.0", "metric": "modulation"}],
+    }
+    descriptor = copy.deepcopy(DESCRIPTOR)
+    descriptor["tuple"]["ms"]["mode"] = "delegated"
+    descriptor["tuple"]["ae"]["mode"] = "none"
+    descriptor["tuple"]["act"]["mode"] = "none"
+    placement = replace(PLACEMENT, deadlines={"de": "PT2S"})
+    resolved = resolve(descriptor, CATALOG, INSTANCE, placement, SITE)
+    assert list(resolved) == ["de"] and "stateRead" not in resolved["de"]["decision"]
+
+
 def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
     descriptor = copy.deepcopy(DESCRIPTOR)
     placement, site = PLACEMENT, SITE

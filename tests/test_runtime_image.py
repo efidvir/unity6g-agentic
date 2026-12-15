@@ -290,8 +290,9 @@ def test_the_process_runs_until_stopped_and_stops_within_its_grace(sockets: Path
                 stop.set()
                 await asyncio.wait_for(serving, 5)
             de_env = read_environment(environ(sockets, "de"))
+            decision = {k: v for k, v in CONFIGS["de"]["decision"].items() if k != "stateRead"}
             (sockets / "runtime.yaml").write_text(
-                yaml.safe_dump({**CONFIGS["de"], "authority": config["authority"]})
+                yaml.safe_dump({**CONFIGS["de"], "authority": config["authority"], "decision": decision})
             )
             with pytest.raises(ProcessRefused) as refused:
                 await entrypoint.serve(de_env, read_configuration(de_env), identity, asyncio.Event())
@@ -307,4 +308,7 @@ def test_the_process_runs_until_stopped_and_stops_within_its_grace(sockets: Path
 
     done, problem = asyncio.run(scenario())
     assert done and ready(events) == ["true", "false"]
-    assert problem == "a Decision Engine needs the current state of its targets: the site gives none"
+    assert problem == (
+        "a Decision Engine needs the current state of its targets: the site gives none and the configuration"
+        " names no Monitoring System to read it from"
+    )

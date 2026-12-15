@@ -823,6 +823,10 @@
         },
         "policy": {
           "$ref": "#/$defs/DecisionPolicy"
+        },
+        "stateRead": {
+          "description": "Where the runtime reads the current state of its targets (decision of 2026-12-13): ReadState on the FlowService of the agent's Monitoring System, each control parameter's current value read from the metric its catalog entry reads it back on. Absent where the agent realizes no Monitoring System; the site then gives the state.",
+          "$ref": "#/$defs/StateRead"
         }
       }
     },
@@ -929,6 +933,46 @@
         },
         "safeIntent": {
           "$ref": "#/$defs/SafeIntentSetting"
+        }
+      }
+    },
+    "StateRead": {
+      "description": "The Monitoring System a Decision Engine reads its targets' state from, and the metric of each control parameter of its action space whose latest reading is the parameter's current value.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address",
+        "parameters"
+      ],
+      "properties": {
+        "address": {
+          "description": "The address of the Monitoring System's FlowService, as the agent host resolves it at realization.",
+          "type": "string",
+          "minLength": 1
+        },
+        "parameters": {
+          "description": "The control parameters whose catalog entries read them back by the Monitoring System's observation; a parameter absent here has no known current value.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ParameterReading"
+          }
+        }
+      }
+    },
+    "ParameterReading": {
+      "description": "A control parameter and the metric, by name as conditions name it, whose latest reading is its current value: the parameter's readBack by msObservation in the catalog.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "parameter",
+        "metric"
+      ],
+      "properties": {
+        "parameter": {
+          "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "metric": {
+          "$ref": "../common/defs.schema.json#/$defs/Name"
         }
       }
     },

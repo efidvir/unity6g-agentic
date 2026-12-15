@@ -560,7 +560,7 @@ class _Resolver:
         safe = self.safe_intent()
         if safe is not None:
             policy["safeIntent"] = safe
-        return {
+        found: dict[str, Any] = {
             "contract": self.intent_contract() or "",
             "consumes": list(function.get("consumes") or []),
             "maxInputStaleness": (flow or {}).get("freshness", ""),
@@ -572,6 +572,28 @@ class _Resolver:
             "maxIntentValidity": function.get("maxIntentValidity"),
             "urgencyLevels": self.descriptor["policies"]["priorityBand"].get("urgencyLevels"),
             "policy": policy,
+        }
+        read = self.state_read()
+        if read is not None:
+            found["stateRead"] = read
+        return found
+
+    def state_read(self) -> dict[str, Any] | None:
+        """Where the Decision Engine reads its targets' state: the agent's own Monitoring System, with the
+        metric whose latest reading is the current value of each control parameter of the action space that
+        its catalog entry reads back by the Monitoring System's observation (decision of 2026-12-13). None
+        where the agent realizes no Monitoring System: the site then gives the state."""
+        if "ms" not in realized(self.descriptor):
+            return None
+        metrics: dict[str, str] = {}
+        for _, entry in self.actions():
+            for ref in (entry.get("targets") or {}).get("parameters") or []:
+                back = self.entry(ref, "ControlParameter").get("readBack") or {}
+                if back.get("method") == "msObservation" and back.get("metric"):
+                    metrics.setdefault(bare_ref(ref), catalog_identity(back["metric"]).rsplit("/", 1)[-1])
+        return {
+            "address": service_address(self.instance.name, "ms", self.site),
+            "parameters": [{"parameter": ref, "metric": name} for ref, name in metrics.items()],
         }
 
     # Actuation

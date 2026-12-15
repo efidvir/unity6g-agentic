@@ -18,6 +18,11 @@ service FlowService {
   // verification by observation, its read-back and its preconditions. Each reading is published as an
   // observation, the evidence the Data Continuum keeps.
   rpc VerifyRead (VerifyReadRequest) returns (VerifyReadResponse);
+  // The Monitoring System answers the latest reading it holds of each metric of each target, at once and
+  // without publishing them: the current state of the targets for the Decision Engine of its own instance
+  // and generation (decision of 2026-12-13). A read of another instance is refused with PERMISSION_DENIED
+  // and ING-ORIGIN, one of another generation with FAILED_PRECONDITION and GEN-STALE.
+  rpc ReadState (ReadStateRequest) returns (ReadStateResponse);
   // The gate runner of the agent host asks the runtime to run one check of the activation gate within the
   // deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
   // where it failed, the check's reason code. The Actuator stays inhibited while the copy is
@@ -56,6 +61,24 @@ message VerifyReadRequest {
 message VerifyReadResponse {
   repeated u6g.impl.v1.Observation readings = 1;   // at most one per metric: the latest reading that qualifies
   repeated string missing = 2;                      // the metrics without a reading within the wait
+}
+
+message ReadStateRequest {
+  string instance = 1;                         // the instance of the Decision Engine asking: its own agent's
+  uint64 generation = 2;
+  repeated string targets = 3;                 // the managed objects
+  repeated string metrics = 4;                 // named as conditions name them; none: every metric it observes
+}
+
+message StateReading {
+  string target = 1;
+  string metric = 2;                           // by name, as conditions name it
+  google.protobuf.Value value = 3;
+  google.protobuf.Timestamp event = 4;         // the reading's event time
+}
+
+message ReadStateResponse {
+  repeated StateReading readings = 1;          // the latest held of each metric of each target; none where none is
 }
 
 message GateCheckRequest {

@@ -12,6 +12,7 @@ from u6g.de.runtime import (
     Schedule,
 )
 from u6g.de.settings import RESPONSES, Action, ConfigurationError, Settings, check_settings
+from u6g.de.states import GrpcStateRead, known_states
 from u6g.de.transport import (
     Approvals,
     ApprovalsUnavailable,
@@ -43,6 +44,7 @@ __all__ = [
     "Failure",
     "GrpcApprovals",
     "GrpcFabric",
+    "GrpcStateRead",
     "KnownState",
     "Parameter",
     "Proposal",
@@ -51,4 +53,5 @@ __all__ = [
     "Settings",
     "StateSource",
     "check_settings",
+    "known_states",
 ]

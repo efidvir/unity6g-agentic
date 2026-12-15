@@ -21,6 +21,8 @@ of the sources into records of catalog metrics, derivations included.
   (MS-SOURCE-SILENT, once per loss), and the declared response applies to its metrics: gapIndicator,
   degradeToCached, haltPublication or reducedSampling; objects without records are left to the coverage
   (publishWithCoverage).
+- ReadState (decision of 2026-12-13): the latest reading held of each metric of the targets, at once and
+  unpublished, the current state of the targets for the Decision Engine;
 - VerifyRead (Section 9.6): the latest reading of each metric of a target at or after a moment, waited for up
   to a bound, each formed as an observation, published once as evidence and answered.
 - The activation gate (Section 15.4): the live observation check, over the coverage of the latest windows of
@@ -645,6 +647,26 @@ class MonitoringRuntime:
         self._report(MonitoringEvent("verifyRead", "", detail, object=target))
         return documents, missing
 
+    # ReadState: the current state of the targets, for the Decision Engine (decision of 2026-12-13)
+
+    async def read_state(
+        self, targets: Sequence[str], metrics: Sequence[str] = ()
+    ) -> list[tuple[str, str, Any, datetime]]:
+        """The latest reading held of each named metric (every metric, where none is named) of each target, at
+        once and without publishing it: (target, metric's name, value, event time). A target outside the
+        scope, a metric without a reading or a name the configuration does not give has none."""
+        if self._pending:
+            await self.collect(self._wall())
+        names = list(dict.fromkeys(metrics)) if metrics else list(self.settings.by_name)
+        found = []
+        for target in dict.fromkeys(targets):
+            for name in names:
+                metric = self.settings.by_name.get(name)
+                last = self._last.get((target, metric.metric)) if metric is not None else None
+                if last is not None:
+                    found.append((target, name, last.value, last.event))
+        return found
+
     async def _reading(self, target: str, name: str, shaped: Shaped) -> dict[str, Any]:
         """The observation of one reading: published once, then answered again as the same evidence."""
         metric = self.settings.by_name[name]
@@ -772,11 +794,39 @@ class MonitoringRuntime:
 
 class FlowServicer(GateServicer):
     """The FlowService of a Monitoring System: VerifyRead for the Actuator of its own instance and
-    generation, and GateCheck for the checks of the activation gate it runs (Section 15.4)."""
+    generation, ReadState for its Decision Engine, and GateCheck for the checks of the activation gate it runs
+    (Section 15.4)."""
 
     def __init__(self, runtime: MonitoringRuntime) -> None:
         super().__init__(runtime.gate_checks())
         self._runtime = runtime
+
+    async def _fence(self, instance: str, generation: int, context: Any) -> None:
+        """Refuses a read of another instance (ING-ORIGIN) or another generation (GEN-STALE)."""
+        runtime = self._runtime
+        if instance != runtime.instance:
+            message = f"a read for {instance}, which this Monitoring System does not serve"
+            error = ServiceError(grpc.StatusCode.PERMISSION_DENIED, "ING-ORIGIN", message)
+            await abort(context, error, DOMAIN)
+        if generation != runtime.generation:
+            message = f"generation {generation}, the runtime runs {runtime.generation}"
+            await abort(
+                context, ServiceError(grpc.StatusCode.FAILED_PRECONDITION, "GEN-STALE", message), DOMAIN
+            )
+
+    async def ReadState(
+        self,
+        request: binding_pb2.ReadStateRequest,
+        context: grpc.aio.ServicerContext[binding_pb2.ReadStateRequest, binding_pb2.ReadStateResponse],
+    ) -> binding_pb2.ReadStateResponse:
+        await self._fence(request.instance, request.generation, context)
+        found = await self._runtime.read_state(list(request.targets), list(request.metrics))
+        answer = binding_pb2.ReadStateResponse()
+        for target, name, value, event in found:
+            reading = answer.readings.add(target=target, metric=name)
+            json_format.ParseDict(value, reading.value)
+            reading.event.FromDatetime(event)
+        return answer
 
     async def VerifyRead(
         self,
@@ -784,15 +834,7 @@ class FlowServicer(GateServicer):
         context: grpc.aio.ServicerContext[binding_pb2.VerifyReadRequest, binding_pb2.VerifyReadResponse],
     ) -> binding_pb2.VerifyReadResponse:
         runtime = self._runtime
-        if request.instance != runtime.instance:
-            message = f"a read for {request.instance}, which this Monitoring System does not serve"
-            error = ServiceError(grpc.StatusCode.PERMISSION_DENIED, "ING-ORIGIN", message)
-            await abort(context, error, DOMAIN)
-        if request.generation != runtime.generation:
-            message = f"generation {request.generation}, the runtime runs {runtime.generation}"
-            await abort(
-                context, ServiceError(grpc.StatusCode.FAILED_PRECONDITION, "GEN-STALE", message), DOMAIN
-            )
+        await self._fence(request.instance, request.generation, context)
         since = request.since.ToDatetime(UTC) if request.HasField("since") else None
         within_s = request.within.ToTimedelta().total_seconds()
         documents, missing = await runtime.verify_read(

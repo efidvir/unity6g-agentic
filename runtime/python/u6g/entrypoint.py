@@ -10,9 +10,10 @@ within GRACE_S, inside the pod's grace of 30 s, closes the adapters and the feat
 
 What the image gives no capability yet (the design note's open points): the generation's credentials from
 OpenBao, so the adapters take none, as the lab's TeraFlowSDN asks none; an Actuator's domain outcome stream,
-so its feedback goes on its outcome bindings alone; an Analytics Engine's model gateway, whose absence its
-model check at the gate names for a model served outside the logic; and a Decision Engine's current state of
-its targets, without which the process refuses a Decision Engine, naming it.
+so its feedback goes on its outcome bindings alone; and an Analytics Engine's model gateway, whose absence its
+model check at the gate names for a model served outside the logic. A Decision Engine reads its targets' state
+through the Monitoring System its configuration names (u6g.de.states); one whose configuration names none is
+refused, the problem named.
 
 The exit status is 0 after a stop; 2 for an environment, a configuration or adapters refused, each problem
 printed; 1 where the identity does not come within IDENTITY_S."""
