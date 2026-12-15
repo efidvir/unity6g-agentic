@@ -22,7 +22,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from stream_standin import MemoryStreams
 from test_eval_events import until
-from test_mediator import A, B, Clock, de, intent, mediator, submission
+from test_mediator import A, B, Clock, Context, de, intent, mediator, submission
 from u6g.fabric.token import LocalSigner
 from u6g.stream import EVENT_HEADERS, VERDICT_SCHEMA, QueuedPublisher, StreamRecord, verdict_record
 from u6g_eval.summary import Verdict, summary_of
@@ -64,7 +64,7 @@ def test_the_fabric_endpoint_hands_each_verdict_on_a_submission_to_the_stream() 
     async def run() -> list[str]:
         given = []
         for doc, dry in ((intent(A), False), (intent(A), True), (intent(A, targets=("link-0042",)), False)):
-            found = await service.Submit(submission(doc, dry_run=dry), None)  # type: ignore[arg-type]
+            found = await service.Submit(submission(doc, dry_run=dry), Context(de(A)))  # type: ignore[arg-type]
             given.append(found.verdict_id)
         return given
 

@@ -18,7 +18,12 @@ which the process exports over OTLP (u6g_mediator.__main__):
 - u6g_fabric_registrations, 1 for each instance registered, with its u6g.instance, u6g.domain and
   u6g.generation.
 - u6g_conformance_faults_total, the conformance faults the endpoint detected, with the instance, its domain
-  and the fault's u6g.kind."""
+  and the fault's u6g.kind.
+
+Each submission is a span, u6g.fabric.submit, in the trace of the cycle whose intent it carries: the mediation
+client sends the trace context of its mediation stage in the call's metadata (W3C traceparent), and a call
+without one starts a trace of its own. The span carries the endpoint's u6g.domain and u6g.mode, the instance,
+its generation and the verdict's kind and reason code, or the reason code of a refusal."""
 
 from __future__ import annotations
 
@@ -31,8 +36,9 @@ from typing import Any, Protocol
 import grpc
 import grpc.aio
 import rfc8785
-from opentelemetry import metrics
+from opentelemetry import metrics, propagate, trace
 from opentelemetry.metrics import CallbackOptions, MeterProvider, Observation
+from opentelemetry.trace import Span, TracerProvider
 from u6g.errors import ServiceError, abort
 from u6g.fabric.token import KeySet, Signer, TokenClaims, intent_digest, issue
 from u6g.fabric.v1 import fabric_pb2, fabric_pb2_grpc
@@ -95,8 +101,9 @@ class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
         clock: Callable[[], float] = time.perf_counter,
         verdicts: Verdicts | None = None,
         meter_provider: MeterProvider | None = None,
+        tracer_provider: TracerProvider | None = None,
     ) -> None:
-        """The metrics go to the meter provider given, the process's own where none is."""
+        """The metrics and the spans go to the providers given, the process's own where none is."""
         self.mediator = mediator
         self._signer = signer
         self._identify = identify
@@ -104,6 +111,7 @@ class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
         self._verdicts = verdicts
         """Where each verdict on a submission goes for evaluation: the domain's topic of verdicts."""
         self.latency = SlidingQuantile()
+        self._tracer = trace.get_tracer(SCOPE, tracer_provider=tracer_provider)
         meter = metrics.get_meter(SCOPE, meter_provider=meter_provider)
         self._verdict_latency = meter.create_histogram(
             "u6g_fabric_verdict_latency_seconds",
@@ -144,11 +152,32 @@ class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
     async def Submit(
         self, request: fabric_pb2.Submission, context: grpc.aio.ServicerContext[Any, Any]
     ) -> fabric_pb2.Verdict:
+        with self._tracer.start_as_current_span(
+            "u6g.fabric.submit",
+            context=propagate.extract(dict(context.invocation_metadata() or ())),
+            attributes={"u6g.domain": self.mediator.config.domain, "u6g.mode": MODE},
+            record_exception=False,
+            set_status_on_exception=False,
+        ) as span:
+            return await self._submit(request, context, span)
+
+    async def _submit(
+        self, request: fabric_pb2.Submission, context: grpc.aio.ServicerContext[Any, Any], span: Span
+    ) -> fabric_pb2.Verdict:
         start = self._clock()
         try:
             decision = self.mediator.decide(request, self._identify(context))
         except ServiceError as err:
+            span.set_attribute("u6g.reason", err.reason)
             await abort(context, err, ERROR_DOMAIN)
+        span.set_attributes(
+            {
+                "u6g.instance": decision.instance,
+                "u6g.generation": decision.generation,
+                "u6g.verdict": decision.kind,
+                "u6g.reason": decision.reason,
+            }
+        )
         verdict = fabric_pb2.Verdict(
             kind=KIND[decision.kind],
             verdict_id=decision.verdict_id,
