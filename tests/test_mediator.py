@@ -30,8 +30,12 @@ from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import HistogramDataPoint, InMemoryMetricReader, NumberDataPoint
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from u6g import telemetry
 from u6g.common.v1 import common_pb2
+from u6g.de.transport import FabricRefused, GrpcFabric
 from u6g.errors import ServiceError, error_info, reason_of
 from u6g.fabric import (
     AFTER_MEDIATION,
@@ -523,13 +527,18 @@ def test_fw_10_5_2_verdicts_are_deterministic_and_no_permitted_intent_is_outrank
 
 
 class Context:
-    """A servicer context in process: the caller's identity, and abort as gRPC raises it."""
+    """A servicer context in process: the caller's identity, the call's metadata, and abort as gRPC raises
+    it."""
 
-    def __init__(self, identity: str | None) -> None:
+    def __init__(self, identity: str | None, metadata: tuple[tuple[str, str], ...] = ()) -> None:
         self.identity = identity
+        self.metadata = metadata
 
     def auth_context(self) -> dict[str, list[bytes]]:
         return {"peer_spiffe_id": [self.identity.encode()]} if self.identity else {}
+
+    def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
+        return self.metadata
 
     async def abort(self, code: grpc.StatusCode, details: str = "", trailing_metadata: Any = ()) -> None:
         raise grpc.aio.AbortError(f"{code}: {details}")
@@ -1040,6 +1049,59 @@ def test_the_fabrics_dashboard_reads_its_verdict_latency_registrations_and_fault
     ]
     service.mediator.retire(B, 4, ADMISSION)
     assert [a["u6g.instance"] for a, _ in values("u6g_fabric_registrations")] == [A]
+
+
+def test_the_endpoints_span_of_a_submission_joins_the_trace_the_mediation_client_sends() -> None:
+    """Over gRPC: the Decision Engine's client (u6g.de.transport.GrpcFabric) sends the trace context current
+    at the call, and the endpoint's span u6g.fabric.submit is its child, with the endpoint's domain and mode,
+    the instance, its generation and the verdict; a call made outside any span starts a trace of its own, and
+    a refused one carries the refusal's reason code."""
+    exporter = InMemorySpanExporter()
+    tracers = TracerProvider()
+    tracers.add_span_processor(SimpleSpanProcessor(exporter))
+    service = FabricService(
+        mediator(Clock()),
+        LocalSigner(Ed25519PrivateKey.generate()),
+        identify=lambda _: de(A),
+        tracer_provider=tracers,
+    )
+
+    async def work() -> tuple[int, int]:
+        server = grpc.aio.server()
+        fabric_pb2_grpc.add_ConflictFabricServicer_to_server(service, server)
+        port = server.add_insecure_port("127.0.0.1:0")
+        await server.start()
+        channel = grpc.aio.insecure_channel(f"127.0.0.1:{port}")
+        try:
+            client = GrpcFabric(channel)
+            with tracers.get_tracer("u6g.test").start_as_current_span("u6g.mediate") as mediate:
+                await client.submit(submission(intent(A)), 5.0)
+            await client.submit(submission(intent(A, targets=("link-0042",))), 5.0)
+            with pytest.raises(FabricRefused):
+                await client.submit(submission(intent(A, generation=3)), 5.0)
+            found = mediate.get_span_context()
+            return found.trace_id, found.span_id
+        finally:
+            await channel.close()
+            await server.stop(None)
+
+    trace_id, span_id = run(work())
+    joined, alone, refused = [s for s in exporter.get_finished_spans() if s.name == "u6g.fabric.submit"]
+    assert joined.parent is not None and (joined.parent.trace_id, joined.parent.span_id) == (
+        trace_id,
+        span_id,
+    )
+    assert joined.context is not None and joined.context.trace_id == trace_id
+    assert dict(joined.attributes or {}) == {
+        "u6g.domain": "tx-1",
+        "u6g.mode": "domain",
+        "u6g.instance": A,
+        "u6g.generation": 4,
+        "u6g.verdict": "allow",
+        "u6g.reason": "FAB-NO-CONFLICT",
+    }
+    assert alone.parent is None and alone.context is not None and alone.context.trace_id != trace_id
+    assert dict(refused.attributes or {})["u6g.reason"] == "GEN-STALE"
 
 
 def test_decisions_name_their_instance_and_generation() -> None:

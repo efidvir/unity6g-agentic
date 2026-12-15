@@ -71,5 +71,7 @@ The domain's fabric endpoint (`u6g_mediator`) exports over OTLP to the node's Co
 The fabric's dashboard (`grafana/fabric.json`) reads them for a domain: its registrations, the verdict latency
 per mode (p50 and p99), the verdicts by kind and the faults the endpoint detected. The screening basis versions,
 escalations, implicit-conflict attributions and oscillation it lists in Section 23.5 follow with the fabric's
-screening, escalation and attribution. The endpoint's span of a submission waits for the mediation client to
-send the cycle's trace context with it.
+screening, escalation and attribution. Each submission is a span, `u6g.fabric.submit`, in the cycle's trace:
+the Decision Engine's client sends the trace context of its mediation stage in the call's metadata
+(`u6g.de.transport.GrpcFabric`), and the span carries the endpoint's domain and mode, the instance, its
+generation, the verdict and its reason code, or the reason code of a refusal.

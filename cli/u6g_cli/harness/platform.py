@@ -9,6 +9,7 @@ import asyncio
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any, cast
 
+from opentelemetry import propagate
 from u6g.authority import AuthorityView
 from u6g.authority.v1 import authority_pb2
 from u6g.common.v1 import common_pb2
@@ -79,10 +80,17 @@ class _Aborted(Exception):
 
 
 class _Context:
-    """The servicer context of one in-process call: the caller's identity, and abort as an exception."""
+    """The servicer context of one in-process call: the caller's identity, the call's metadata with the trace
+    context current at the call, as the gRPC client sends it, and abort as an exception."""
 
     def __init__(self, identity: str) -> None:
         self.identity = identity
+        carrier: dict[str, str] = {}
+        propagate.inject(carrier)
+        self.metadata = tuple(carrier.items())
+
+    def invocation_metadata(self) -> tuple[tuple[str, str], ...]:
+        return self.metadata
 
     async def abort(self, code: Any, message: str, trailing_metadata: Any = ()) -> None:
         raise _Aborted(code, message, trailing_metadata)
