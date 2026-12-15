@@ -24,10 +24,11 @@ that lack one, with each problem (`values.schema.json`).
 What the chart makes:
 
 - a service account with no token of the cluster, as the process calls no API of Kubernetes;
-- the Deployment, one pod that Recreate replaces, as the requests' records live in the process, and the
-  registry's store too where `config.store` says `inProcess`; its probes ask `/v1/health`, and the key set the
-  process writes lies in a directory of the pod's own (`config.keySetOut`), served at `/v1/keys` for the DMOs'
-  agent hosts;
+- the Deployment, one pod that Recreate replaces, as a request's run waits for the DMO's answers in the
+  process that asked and the relay publishes from one process, and where `config.store` says `inProcess` the
+  registry's store and admission's records are the process's too; its probes ask `/v1/health`, and the key set
+  the process writes lies in a directory of the pod's own (`config.keySetOut`), served at `/v1/keys` for the
+  DMOs' agent hosts;
 - the Service of the HTTP interface, named after the release, on the port of `config.listen`;
 - the pod's network policy, which lets nothing in or out but the clients and the kubelet's probes on the HTTP
   interface's port, the name service of kube-system, and the egress rules of `networkPolicy.egress`.

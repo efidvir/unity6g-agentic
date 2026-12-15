@@ -66,23 +66,22 @@ def create_app(admission: Admission, registry: Registry) -> FastAPI:
         except ValueError as err:
             return JSONResponse(status_code=422, content={"message": f"no JSON: {err}", "problems": []})
         try:
-            known = admission.known(asked)
+            taken = await admission.take(asked)
         except Conflict as err:
             return JSONResponse(status_code=409, content={"message": str(err)})
-        if known is not None and (known.state != "inProgress" or admission.running(asked.id)):
-            return JSONResponse(status_code=200, content=_json(known))
-        task = asyncio.create_task(admission.admit(asked), name=f"admission {asked.id}")
+        if not taken.runs:
+            return JSONResponse(status_code=200, content=_json(taken.record))
+        task = asyncio.create_task(admission.run(asked), name=f"admission {asked.id}")
         running.add(task)
         task.add_done_callback(ended)
-        await asyncio.sleep(0)
-        found = admission.record(asked.id)
-        status = 200 if known is not None else 202
         headers = {"Location": f"/v1/instantiations/{asked.id}"}
-        return JSONResponse(status_code=status, content=_json(found) if found else {}, headers=headers)
+        return JSONResponse(
+            status_code=202 if taken.new else 200, content=_json(taken.record), headers=headers
+        )
 
     @app.get("/v1/instantiations/{request_id}")
     async def instantiation(request_id: str) -> JSONResponse:
-        found = admission.record(request_id)
+        found = await admission.record(request_id)
         return missing(f"request {request_id}") if found is None else JSONResponse(content=_json(found))
 
     @app.get("/v1/entries/{instance:path}")

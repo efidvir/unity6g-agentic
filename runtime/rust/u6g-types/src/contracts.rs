@@ -5200,7 +5200,7 @@ pub struct AimlConfig {
     ///The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.
     #[serde(rename = "signingKey")]
     pub signing_key: AimlConfigSigningKey,
-    ///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+    ///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2), and admission the requests and their records (Section 16.1): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
     pub store: AimlConfigStore,
     pub timeouts: AimlTimeouts,
     ///The trust service's stand-in: the assessment of each publisher it trusts, by its organization; any other publisher is untrusted.
@@ -5450,7 +5450,7 @@ impl<'de> ::serde::Deserialize<'de> for AimlConfigSigningKey {
             })
     }
 }
-///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2), and admission the requests and their records (Section 16.1): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(untagged)]
 pub enum AimlConfigStore {
@@ -6022,7 +6022,7 @@ impl<'de> ::serde::Deserialize<'de> for AimlFeaturesScenario {
             })
     }
 }
-///The store in the process (u6g_registry.memory): what it holds is lost when the process ends.
+///The store and the records in the process (u6g_registry.memory, u6g_admission.records): what they hold is lost when the process ends.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AimlInProcessStore {
@@ -6047,7 +6047,7 @@ pub struct AimlPolicy {
     ///How long a grant holds from its issue.
     pub validity: Duration,
 }
-///The domain's PostgreSQL, through asyncpg: the store creates its tables where the database lacks them.
+///The domain's PostgreSQL, through asyncpg: the registry's store and admission's records create their tables where the database lacks them.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AimlPostgresStore {

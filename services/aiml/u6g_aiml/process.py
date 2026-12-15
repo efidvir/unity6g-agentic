@@ -14,12 +14,12 @@ found, then serves in one event loop:
 The files the configuration names, the signing key, the trust store, the catalog, the bus's TLS files and the
 store's password, are read before anything connects, and every problem found in them refuses the
 configuration, as does the scenario of the feature service. The public key set of the signing key is written
-where the configuration says, for the agent hosts of the DMOs. The registry's store is the domain's
-PostgreSQL (u6g_registry.postgres), its tables created where the database lacks them, or the process's own
-where the configuration says inProcess; the records of the requests are kept in the process, and a process
-started again holds none of them. The trust service and the fabric's endpoint are the stand-ins of
-u6g_admission.memory until their clients. SIGTERM and SIGINT stop the HTTP interfaces, then the relay and the
-reading of the observations, then the bus's clients and the store."""
+where the configuration says, for the agent hosts of the DMOs. The registry's store and admission's records of
+the requests are on the domain's PostgreSQL (u6g_registry.postgres, u6g_admission.postgres), their tables
+created where the database lacks them, or in the process where the configuration says inProcess. The trust
+service and the fabric's endpoint are the stand-ins of u6g_admission.memory until their clients. SIGTERM and
+SIGINT stop the HTTP interfaces, then the relay and the reading of the observations, then the bus's clients
+and the store."""
 
 import asyncio
 import contextlib
@@ -49,6 +49,8 @@ from u6g_admission.exchange import BusDomains
 from u6g_admission.memory import MemoryFabric, MemoryTrust
 from u6g_admission.oci import OciDescriptors
 from u6g_admission.ports import Assessment
+from u6g_admission.postgres import PostgresRecords
+from u6g_admission.records import MemoryRecords, Records
 from u6g_catalog.oci import ArtifactReference
 from u6g_catalog.oci import Registry as OciClient
 from u6g_cli.descriptor.catalog import CatalogError, CatalogView
@@ -248,6 +250,7 @@ class Parts:
     registry_bus: Bus
     admission_bus: Bus
     store: Store
+    records: Records
 
 
 def parts_of(
@@ -265,6 +268,7 @@ def parts_of(
     registry_bus = bus_of(f"u6g-registry.{domain}", to_registry)
     admission_bus = bus_of(f"u6g-admission.{domain}", to_domains)
     store = store if store is not None else store_of(config)
+    records = PostgresRecords(store) if isinstance(store, PostgresStore) else MemoryRecords()
     pause = duration_seconds(config.timeouts.relay)
     relay = Relay(store, registry_bus, registry_bus, materials.signer, domain, clock, pause)
     registry = Registry(store, registry_bus, relay, domain, clock)
@@ -295,8 +299,9 @@ def parts_of(
         ),
         platform=dict(config.platform),
         clock=clock,
+        records=records,
     )
-    return Parts(admission, registry, relay, domains, registry_bus, admission_bus, store)
+    return Parts(admission, registry, relay, domains, registry_bus, admission_bus, store, records)
 
 
 def write_key_set(config: AimlConfig, materials: Materials) -> None:
@@ -336,7 +341,9 @@ async def run(config: AimlConfig, materials: Materials) -> None:
     postgres = parts.store if isinstance(parts.store, PostgresStore) else None
     if postgres is not None:
         await postgres.start()
-        logger.info("the registry's store is the domain's PostgreSQL")
+        if isinstance(parts.records, PostgresRecords):
+            await parts.records.start()
+        logger.info("the registry's store and admission's records are on the domain's PostgreSQL")
     for bus in made:
         await bus.start()
     await parts.registry.start()

@@ -1,7 +1,8 @@
 {{- /*
-One pod: the requests' records live in the process, and the registry's store too where config.store says
-inProcess, so a second replica would hold records of its own. Recreate stops the old pod before the new one
-starts, and the configuration's checksum starts a new pod when it changes.
+One pod: a request's run waits for the DMO's answers in the process that asked, the relay publishes from one
+process, and where config.store says inProcess the registry's store and admission's records are the process's
+too. Recreate stops the old pod before the new one starts, and the configuration's checksum starts a new pod
+when it changes.
 */}}
 {{- include "aiml.checks" . }}
 apiVersion: apps/v1
