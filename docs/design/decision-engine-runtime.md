@@ -125,8 +125,10 @@ a runtime that cannot read its counters emits no decision.
 A final outcome `rejected`, `acknowledgedUnverified` or `unresolved` of an intent the runtime formed flags
 its objective; `acknowledgedVerified` clears the flag; a provisional outcome changes nothing. While the
 flag stands, every intent formed for the objective counts as a re-decision. When the count within the
-window reaches the maximum, the event `ObjectiveUnachievable` is reported once, and decisions for the
-objective stop until the window lets the count fall. The count lives in the state store and survives a
+window reaches the maximum, the event `ObjectiveUnachievable` is reported once (BUDGET_EXHAUSTED, naming the
+objective), and decisions for the objective stop until the window lets the count fall. Each conflict the
+fabric leaves unresolved, a submission without a verdict in time or with the fabric out of reach, is reported as
+MEDIATION_UNRESOLVED with the response the runtime took, for evaluation's unresolved-conflict rate. The count lives in the state store and survives a
 restart of the runtime; the flags live in the runtime's memory, so a restart forgets which objectives
 await a verified outcome until the next outcome arrives.
 

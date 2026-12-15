@@ -33,6 +33,7 @@ from u6g.names import InstanceName
 from u6g_agenthost.configuration import CAPABILITIES
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.eventstream import EventStream
 from u6g_agenthost.holds import Holds
 from u6g_agenthost.realized import BindingsRefused, Realized
 
@@ -103,13 +104,21 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
     bindings it realized."""
 
     def __init__(
-        self, copies: Copies, events: Events, demotion: DemotionEngine, holds: Holds, realized: Realized
+        self,
+        copies: Copies,
+        events: Events,
+        demotion: DemotionEngine,
+        holds: Holds,
+        realized: Realized,
+        stream: EventStream | None = None,
     ) -> None:
         self.copies = copies
         self.events = events
         self.demotion = demotion
         self.holds = holds
         self.realized = realized
+        self.stream = stream
+        """Where each event recorded goes for evaluation: the domain's topic of runtime events."""
 
     async def WatchAuthority(
         self, request: authority_pb2.WatchRequest, context: "grpc.aio.ServicerContext[Any, Any]"
@@ -137,6 +146,8 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
             return authority_pb2.Ack()
         if not self.events.record(request):
             return authority_pb2.Ack(version=copy["spec"]["version"])
+        if self.stream is not None:
+            self.stream.put(request)
         await self.holds.event(request)
         lowered = await self.demotion.event(request)
         return authority_pb2.Ack(version=copy["spec"]["version"] if lowered is None else lowered)

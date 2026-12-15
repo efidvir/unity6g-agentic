@@ -42,6 +42,7 @@ from u6g_agenthost import service
 from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.copies import Copies, CopyRefused, snapshot_of
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.eventstream import EventStream
 from u6g_agenthost.holds import Holds
 from u6g_agenthost.memory import Injected, MemoryCluster
 from u6g_agenthost.realization import realize, terminate
@@ -315,16 +316,19 @@ def test_watchers_read_their_copies_again_when_notified() -> None:
 
 
 async def serve(
-    copies: Copies, events: Events, approvals: Approvals | None = None
+    copies: Copies,
+    events: Events,
+    approvals: Approvals | None = None,
+    stream: EventStream | None = None,
 ) -> tuple[grpc.aio.Server, str]:
-    """The agent host's AuthorityService over the copies, and its ApprovalService where approvals are
-    given."""
+    """The agent host's AuthorityService over the copies, its events going to the stream where one is given,
+    and its ApprovalService where approvals are given."""
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
     holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
     realized = Realized(copies.cluster, copies.namespace, SITE.trust_domain)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, events, demotion, holds, realized), server
+        AuthorityServicer(copies, events, demotion, holds, realized, stream=stream), server
     )
     if approvals is not None:
         authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)

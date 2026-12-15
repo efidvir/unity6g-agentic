@@ -124,6 +124,18 @@ class AgentHostSpire(BaseModel):
     """
 
 
+class AgentHostEventStream(BaseModel):
+    """
+    The domain's topic of runtime events on the site's stream layer (site.streamLayer), each event at least once.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['stream']
+
+
 class AgentHostInProcess(BaseModel):
     """
     The stand-in in the process.
@@ -565,6 +577,10 @@ class AgentHostSystems(BaseModel):
     The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.
     """
     placements: AgentHostDirectory | AgentHostAnswers
+    events: AgentHostEventStream | AgentHostInProcess
+    """
+    Where the runtime events the AuthorityService records go for evaluation (Section 16.4; decision log 2026-12-13): the domain's topic of runtime events, u6g.events.<domain>, on the site's stream layer, or the stand-in that keeps them in the process.
+    """
 
 
 class AgentHostConfig(BaseModel):

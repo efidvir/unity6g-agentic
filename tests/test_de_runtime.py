@@ -1032,8 +1032,10 @@ def test_fw_6_6_intents_after_failed_outcomes_spend_the_budget_and_stop_at_its_m
     assert engine.runtime.flagged == ({"link-availability"} if flagged else set())
     unachievable = [e for e in engine.events if e.response == "objectiveUnachievable"]
     assert len(unachievable) == (1 if spent >= 3 else 0)
-    stopped = [e.reason_code for e in engine.events if e.response == "suppressed"]
-    assert stopped == ["PRE-BUDGET"] * expected.count(False)
+    assert all(e.objective == "link-availability" for e in unachievable), "the objective its budget names"
+    stopped = [e for e in engine.events if e.response == "suppressed"]
+    assert [e.reason_code for e in stopped] == ["PRE-BUDGET"] * expected.count(False)
+    assert all(e.objective == "link-availability" for e in stopped)
 
 
 def test_only_the_window_resets_the_budget_and_it_outlives_the_runtime(server: Server) -> None:

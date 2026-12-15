@@ -22,12 +22,15 @@ from u6g.stream.continuum import (
     StreamUnavailable,
 )
 from u6g.stream.records import (
+    EVENT_HEADERS,
+    EVENT_SCHEMA,
     HEADERS,
     PROBE,
     STREAMED,
     RecordError,
     StreamRecord,
     egress_of,
+    event_record,
     flow_record,
     insight_key,
     insight_record,
@@ -39,6 +42,8 @@ from u6g.stream.records import (
 )
 
 __all__ = [
+    "EVENT_HEADERS",
+    "EVENT_SCHEMA",
     "HEADERS",
     "PROBE",
     "STREAMED",
@@ -61,6 +66,7 @@ __all__ = [
     "StreamRecord",
     "StreamUnavailable",
     "egress_of",
+    "event_record",
     "flow_record",
     "insight_key",
     "insight_record",

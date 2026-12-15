@@ -34,6 +34,14 @@ outcomes keep one partition and their order; the value and the headers are as ab
 contract of the intents the outcomes answer, which the execution envelope does not carry. The activation gate's
 feedback route proves the route with a synthetic outcome (`docs/design/agent-host.md`).
 
+## The runtime events
+
+The agent host publishes each runtime event its AuthorityService counts on its domain's topic of runtime events,
+`u6g.events.<domain>`, keyed by the instance (`u6g.stream.event_record`, `u6g_agenthost.eventstream`; decision log
+2026-12-13): the value is the event's JSON form of `u6g.authority.v1.RuntimeEvent`, canonical, its generation a
+number, and the headers its identity, its generation, its schema and the time it left the agent host. Evaluation
+reads it apart from any consumer group, as it reads the outcome stream (`u6g_eval.events`).
+
 ## The bindings over the Data Continuum
 
 A binding the agent host realizes over the Data Continuum carries an observation or insight flow on its own stream,

@@ -507,6 +507,19 @@
         }
       }
     },
+    "AgentHostEventStream": {
+      "description": "The domain's topic of runtime events on the site's stream layer (site.streamLayer), each event at least once.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "stream"
+        }
+      }
+    },
     "AgentHostSystems": {
       "description": "What serves each system the agent host acts on: the site's own, or the stand-in in the process (u6g_agenthost.memory), which keeps what it holds in memory alone.",
       "type": "object",
@@ -520,7 +533,8 @@
         "fabric",
         "transactions",
         "descriptors",
-        "placements"
+        "placements",
+        "events"
       ],
       "properties": {
         "topics": {
@@ -586,6 +600,17 @@
             },
             {
               "$ref": "#/$defs/AgentHostAnswers"
+            }
+          ]
+        },
+        "events": {
+          "description": "Where the runtime events the AuthorityService records go for evaluation (Section 16.4; decision log 2026-12-13): the domain's topic of runtime events, u6g.events.<domain>, on the site's stream layer, or the stand-in that keeps them in the process.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/AgentHostEventStream"
+            },
+            {
+              "$ref": "#/$defs/AgentHostInProcess"
             }
           ]
         }

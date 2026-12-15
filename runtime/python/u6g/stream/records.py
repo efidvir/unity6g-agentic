@@ -20,6 +20,11 @@ An Actuator's execution feedback goes on its domain's outcome stream, u6g.outcom
 outcomes keep one partition and their order; the headers are the flows', u6g-schema naming the contract of the
 intents the outcomes answer, which the execution envelope does not carry.
 
+The agent host publishes each runtime event its runtimes report on its domain's topic of runtime events,
+u6g.events.<domain>, keyed by instance (Section 16.4; decision log 2026-12-13): the value is the event's JSON
+form, canonical, and the headers its identity, its generation, its schema (u6g.authority.v1.RuntimeEvent) and
+the time it left the agent host (event_record).
+
 A binding over the Data Continuum carries its flow on its own stream, u6g.flow.<instance resource name>.<flow>
 (Section 14.4), each message a record keyed as the domain's observations are: an observation by its object and
 its metric, an insight by its subject, the object it is about, and its insight type (flow_record). A probe of
@@ -36,6 +41,8 @@ import rfc8785
 from u6g.names import catalog_identity
 
 HEADERS = ("u6g-binding", "u6g-message", "u6g-generation", "u6g-schema", "u6g-egress")
+EVENT_HEADERS = ("u6g-message", "u6g-generation", "u6g-schema", "u6g-egress")
+EVENT_SCHEMA = "u6g.authority.v1.RuntimeEvent"
 PROBE = "u6g-probe"
 """The header of a probe record: the version of the binding's realization it probes."""
 STREAMED = ("observation", "insight")
@@ -158,6 +165,22 @@ def probe_record(
     return StreamRecord(rfc8785.dumps(binding), b"{}", headers)
 
 
+def event_record(event: Mapping[str, Any], egress: datetime) -> StreamRecord:
+    """The record of a runtime event, in the JSON form of u6g.authority.v1.RuntimeEvent, on the domain's topic
+    of runtime events, leaving the agent host at egress."""
+    fields = {name: event.get(name) for name in ("instance", "generation", "id", "kind")}
+    missing = [name for name, value in fields.items() if value is None or value == ""]
+    if missing:
+        raise RecordError(f"the runtime event lacks {missing}")
+    headers = (
+        ("u6g-message", str(fields["id"]).encode()),
+        ("u6g-generation", str(fields["generation"]).encode()),
+        ("u6g-schema", EVENT_SCHEMA.encode()),
+        ("u6g-egress", iso_ms(egress).encode()),
+    )
+    return StreamRecord(rfc8785.dumps(str(fields["instance"])), rfc8785.dumps(dict(event)), headers)
+
+
 def egress_of(record: StreamRecord) -> datetime | None:
     """The time a record left its producer, from its header; None where it names none or no time."""
     found = record.header("u6g-egress")
@@ -171,12 +194,15 @@ def egress_of(record: StreamRecord) -> datetime | None:
 
 
 __all__ = [
+    "EVENT_HEADERS",
+    "EVENT_SCHEMA",
     "HEADERS",
     "PROBE",
     "STREAMED",
     "RecordError",
     "StreamRecord",
     "egress_of",
+    "event_record",
     "flow_record",
     "insight_key",
     "insight_record",

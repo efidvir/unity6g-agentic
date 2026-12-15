@@ -175,7 +175,11 @@ SITUATION_EVENTS: list[tuple[str, Any, int | None]] = [
     ),
     ("de", DecisionEvent("budgetSpent", "PRE-BUDGET", "noAction", "the budget of ['o-1'] is spent"), None),
     ("de", DecisionEvent("authorityUnknown", "PRE-AUTHORITY-UNKNOWN", "noAction", "no snapshot"), None),
-    ("de", DecisionEvent("unresolvedConflict", "FAB-RESOLVER-TIMEOUT", "abandon", "no verdict"), None),
+    (
+        "de",
+        DecisionEvent("unresolvedConflict", "FAB-RESOLVER-TIMEOUT", "abandon", "no verdict"),
+        Event.MEDIATION_UNRESOLVED,
+    ),
     ("de", DecisionEvent("deferred", "FAB-DEFER", "defer", "until 10:00:05Z", "int-3"), None),
     (
         "act",

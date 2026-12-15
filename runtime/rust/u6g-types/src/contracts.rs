@@ -2313,6 +2313,12 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostDirectoryPath {
             })
     }
 }
+///The domain's topic of runtime events on the site's stream layer (site.streamLayer), each event at least once.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentHostEventStream {
+    pub kind: ::serde_json::Value,
+}
 ///What each kind of binding achieves at the site, by the platform's own measurements, and the probe of each binding by the runtime at its calling end, through FlowService.Probe on its flow port (Section 14.3).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -4191,6 +4197,8 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostSpireServer {
 pub struct AgentHostSystems {
     ///The admitted descriptors: from the OCI registry the artifacts are published in, or, for development, files.
     pub descriptors: AgentHostSystemsDescriptors,
+    ///Where the runtime events the AuthorityService records go for evaluation (Section 16.4; decision log 2026-12-13): the domain's topic of runtime events, u6g.events.<domain>, on the site's stream layer, or the stand-in that keeps them in the process.
+    pub events: AgentHostSystemsEvents,
     pub fabric: AgentHostInProcess,
     ///The runtimes' registration entries: in the SPIRE server of the domain's trust domain, through its entry service, or the stand-in.
     pub identities: AgentHostSystemsIdentities,
@@ -4218,6 +4226,23 @@ impl ::std::convert::From<AgentHostRegistry> for AgentHostSystemsDescriptors {
 impl ::std::convert::From<AgentHostDirectory> for AgentHostSystemsDescriptors {
     fn from(value: AgentHostDirectory) -> Self {
         Self::Directory(value)
+    }
+}
+///Where the runtime events the AuthorityService records go for evaluation (Section 16.4; decision log 2026-12-13): the domain's topic of runtime events, u6g.events.<domain>, on the site's stream layer, or the stand-in that keeps them in the process.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AgentHostSystemsEvents {
+    EventStream(AgentHostEventStream),
+    InProcess(AgentHostInProcess),
+}
+impl ::std::convert::From<AgentHostEventStream> for AgentHostSystemsEvents {
+    fn from(value: AgentHostEventStream) -> Self {
+        Self::EventStream(value)
+    }
+}
+impl ::std::convert::From<AgentHostInProcess> for AgentHostSystemsEvents {
+    fn from(value: AgentHostInProcess) -> Self {
+        Self::InProcess(value)
     }
 }
 ///The runtimes' registration entries: in the SPIRE server of the domain's trust domain, through its entry service, or the stand-in.

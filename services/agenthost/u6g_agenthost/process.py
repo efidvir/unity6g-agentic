@@ -51,12 +51,14 @@ from u6g.generated.agenthost.agenthost_config_schema import (
     AgentHostCatalogSnapshot,
     AgentHostConfig,
     AgentHostDirectory,
+    AgentHostEventStream,
     AgentHostFlowLinks,
     AgentHostRegistry,
     AgentHostSpire,
 )
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.runtime.config import duration_seconds
+from u6g.stream import KafkaProducer
 from u6g_adapters_idmo.bus import Handler, ManagementBus
 from u6g_adapters_idmo.kafka import KafkaBus, KafkaTopics
 
@@ -65,6 +67,7 @@ from u6g_agenthost.approvals import Approvals, ApprovalServicer
 from u6g_agenthost.configuration import IndexCatalog, Site
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.demotion import DemotionEngine
+from u6g_agenthost.eventstream import EventStream, MemoryEventStream, StreamEvents, events_of
 from u6g_agenthost.feasibility import Facts
 from u6g_agenthost.files import DirectoryDescriptors, DirectoryPlacements
 from u6g_agenthost.gate import FlowRuntimes, GateRunner, service_address
@@ -372,6 +375,8 @@ class Systems:
     """The OCI registry the descriptors are pulled from, or their files."""
     placements: DirectoryPlacements | None
     """The placements in files; None where the agent host's own feasibility answers fix them."""
+    events: EventStream
+    """The domain's topic of runtime events on the site's stream layer, or the stand-in."""
 
 
 def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
@@ -415,6 +420,18 @@ def systems_of(config: AgentHostConfig, topics: Topics | None) -> Systems:
             if isinstance(named.placements, AgentHostDirectory)
             else None
         ),
+        events=(
+            StreamEvents(
+                KafkaProducer(
+                    config.site.stream_layer,
+                    client_id=f"u6g-agenthost-{config.site.domain}",
+                    delivery="atLeastOnce",
+                ),
+                events_of(config.site.domain),
+            )
+            if isinstance(named.events, AgentHostEventStream)
+            else MemoryEventStream()
+        ),
     )
 
 
@@ -433,6 +450,8 @@ class Process:
     port: int
     """The port the AuthorityService and the ApprovalService are bound to."""
     approvals: Approvals
+    events: EventStream
+    """Where the AuthorityService's events go, published while the agent host serves."""
 
 
 async def build(
@@ -499,7 +518,10 @@ async def build(
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, cluster, site.namespace, clock)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, Events(), demotion, agent_host.holds, agent_host.realized), server
+        AuthorityServicer(
+            copies, Events(), demotion, agent_host.holds, agent_host.realized, stream=systems.events
+        ),
+        server,
     )
     approvals = Approvals(copies, clock)
     authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)
@@ -509,7 +531,15 @@ async def build(
         if secure is None
         else server.add_secure_port(config.authority.listen, secure)
     )
-    return Process(config, agent_host, lifecycle, bus, topics, cluster, login, server, port, approvals)
+    return Process(
+        config, agent_host, lifecycle, bus, topics, cluster, login, server, port, approvals, systems.events
+    )
+
+
+async def _cancelled(task: "asyncio.Task[None]") -> None:
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
 
 
 async def serve(process: Process, *, stop: asyncio.Event, ready: asyncio.Event | None = None) -> None:
@@ -541,6 +571,9 @@ async def serve(process: Process, *, stop: asyncio.Event, ready: asyncio.Event |
             stops.append(process.bus.stop)
             process.approvals.start()
             stops.append(process.approvals.stop)
+            if isinstance(process.events, StreamEvents):
+                publishing = asyncio.create_task(process.events.run(), name="runtime events")
+                stops.append(lambda: _cancelled(publishing))
             await process.server.start()
             stops.append(lambda: process.server.stop(GRACE))
             stops.append(process.lifecycle.stop)

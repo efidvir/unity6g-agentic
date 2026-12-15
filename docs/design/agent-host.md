@@ -376,7 +376,12 @@ capability of the four, a kind or the time it occurred with INVALID_ARGUMENT and
 missing, and an event of an instance or generation it does not hold as WatchAuthority does; it counts each
 runtime event by instance, generation and kind once (`Events`), places or releases the hold of an Actuator's
 held target (The holds, below), hands the event to the demotion engine, and acknowledges it with the copy's
-version, that of the lowered copy where the event lowered it. A runtime sends
+version, that of the lowered copy where the event lowered it. Each event it counts goes, once, to the domain's
+topic of runtime events for evaluation, `u6g.events.<domain>`, keyed by the instance
+(`u6g_agenthost.eventstream`; decision log 2026-12-13): ReportEvent waits for nothing of it, as the publisher
+keeps ten thousand events at most in order, the oldest dropped and counted beyond them, and sends each until
+the stream layer takes it. The configuration's `systems.events` names it (`kind: stream`, on `site.streamLayer`)
+or the stand-in that keeps the events in the process (`kind: inProcess`). A runtime sends
 each event until it is acknowledged, so an event may arrive again: a repeat of one of the latest thousand
 events kept, by its id, is acknowledged and counts for nothing.
 
