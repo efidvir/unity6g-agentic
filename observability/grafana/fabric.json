@@ -1,0 +1,209 @@
+{
+  "title": "U6G fabric",
+  "uid": "u6g-fabric",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": [
+    "u6g",
+    "fabric"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "description": "Specification Section 23.5, the fabric: registrations and verdict latency per mode at the domain's fabric endpoint, its verdicts by kind and the conformance faults it detects. Screening basis versions, escalations, implicit-conflict attributions and oscillation follow with the fabric's screening, escalation and attribution.",
+  "templating": {
+    "list": [
+      {
+        "name": "domain",
+        "label": "Domain",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "u6g-prometheus"
+        },
+        "query": {
+          "query": "label_values(u6g_fabric_verdict_latency_seconds_count, u6g_domain)",
+          "refId": "V"
+        },
+        "definition": "label_values(u6g_fabric_verdict_latency_seconds_count, u6g_domain)",
+        "refresh": 2,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Registrations",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum(u6g_fabric_registrations{u6g_domain=\"$domain\"})",
+          "legendFormat": "registrations",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The instances registered at the endpoint, each with its generation in force."
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Instances registered",
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 18,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "u6g_fabric_registrations{u6g_domain=\"$domain\"}",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "description": "Each instance the endpoint holds a registration of, with its generation.",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "__name__": true
+            },
+            "renameByName": {
+              "u6g_instance": "Instance",
+              "u6g_generation": "Generation"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Verdict latency per mode",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, u6g_mode) (rate(u6g_fabric_verdict_latency_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "p99 {{u6g_mode}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.5, sum by (le, u6g_mode) (rate(u6g_fabric_verdict_latency_seconds_bucket{u6g_domain=\"$domain\"}[5m])))",
+          "legendFormat": "p50 {{u6g_mode}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "From a submission's arrival to its verdict (Section 23.2), the mediation term of the loop's latency; dry runs left out.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "barchart",
+      "title": "Verdicts by kind",
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_verdict) (increase(u6g_fabric_verdict_latency_seconds_count{u6g_domain=\"$domain\"}[$__range]))",
+          "legendFormat": "{{u6g_verdict}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true
+        }
+      ],
+      "description": "The verdicts the endpoint gave over the range, by kind."
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Conformance faults the endpoint detected",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_instance, u6g_kind) (rate(u6g_conformance_faults_total{job=\"u6g-fabric\", u6g_domain=\"$domain\"}[5m]))",
+          "legendFormat": "{{u6g_instance}} {{u6g_kind}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "Submissions beyond the registered scope and the endpoint's other faults, per instance and kind (Annex C)."
+    }
+  ]
+}

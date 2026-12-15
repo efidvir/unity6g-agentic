@@ -7,6 +7,8 @@ process.
 - A trace started in the process is sampled at the configuration's ratio, and one that continues a remote
   trace follows its parent's decision.
 - An export without its endpoint, or with a ratio beyond [0, 1], is refused.
+- Every histogram in seconds is exported with the bounds of u6g.telemetry.SECONDS, so a latency of 3 ms falls
+  between 2.5 ms and 5 ms; a histogram of another unit keeps the SDK's bounds.
 - The runtime's entrypoint (tests/test_runtime_image.py) exports to its configuration's Collector at its
   ratio, and stops the export at its end."""
 
@@ -54,6 +56,17 @@ class Metrics(metrics_service_pb2_grpc.MetricsServiceServicer):
     def Export(self, request: Any, context: Any) -> Any:
         self.received.append(request)
         return metrics_service_pb2.ExportMetricsServiceResponse()
+
+    def histograms(self) -> dict[str, Any]:
+        """The last data point of each histogram received, by its name."""
+        return {
+            m.name: m.histogram.data_points[-1]
+            for r in self.received
+            for rm in r.resource_metrics
+            for sm in rm.scope_metrics
+            for m in sm.metrics
+            if m.HasField("histogram")
+        }
 
     def names(self) -> set[str]:
         return {
@@ -120,3 +133,24 @@ def test_an_export_without_its_endpoint_or_with_a_ratio_beyond_one_is_refused() 
         telemetry.exporting("", "u6g-de", {})
     with pytest.raises(ValueError, match=r"within \[0, 1\], found 1.5"):
         telemetry.exporting("http://127.0.0.1:4317", "u6g-de", {}, sampling=1.5)
+
+
+def test_a_histogram_in_seconds_has_buckets_of_seconds() -> None:
+    with collector() as (endpoint, _, metrics):
+        found = telemetry.exporting(endpoint, "u6g-de", {}, export_s=60.0)
+        try:
+            runtime = telemetry.Telemetry(
+                "de", INSTANCE, 4, tracer_provider=found.tracer_provider, meter_provider=found.meter_provider
+            )
+            runtime.record(runtime.capability_latency, 0.003)
+            other = found.meter_provider.get_meter("u6g.test").create_histogram("u6g_test_bytes", unit="By")
+            other.record(3)
+            assert found.meter_provider.force_flush(5000)
+        finally:
+            found.shutdown()
+        points = metrics.histograms()
+    latency = points["u6g_capability_latency_seconds"]
+    assert list(latency.explicit_bounds) == list(telemetry.SECONDS)
+    below = telemetry.SECONDS.index(0.005)
+    assert [i for i, n in enumerate(latency.bucket_counts) if n] == [below]
+    assert list(points["u6g_test_bytes"].explicit_bounds) != list(telemetry.SECONDS)
