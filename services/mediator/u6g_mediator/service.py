@@ -5,14 +5,19 @@ decides from it and from its registrations, and the messages' own claims confer 
 a google.rpc.ErrorInfo with its reason code. A verdict that permits action carries the token of Section
 13.6, signed by the endpoint's key. The screening basis, its acknowledgement and the notification stream
 arrive with the screening item of the backlog; until then they answer UNIMPLEMENTED, and a runtime without
-a basis submits every intent (Section 13.8)."""
+a basis submits every intent (Section 13.8).
+
+Each verdict on a submission (a dry run's left out) goes to the domain's topic of verdicts,
+u6g.verdicts.<domain>, keyed by the instance (u6g.stream.verdict_record), for evaluation's rates of deferrals
+and unresolved conflicts (decision log 2026-12-13); Submit waits for nothing of it."""
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import AsyncIterator, Callable
-from datetime import timedelta
-from typing import Any
+from datetime import UTC, datetime, timedelta
+from typing import Any, Protocol
 
 import grpc
 import grpc.aio
@@ -43,6 +48,25 @@ def peer_spiffe_id(context: Any) -> str | None:
     return values[0].decode("utf-8") if len(values) == 1 else None
 
 
+def verdicts_of(domain: str) -> str:
+    """The domain's topic of the fabric's verdicts (decision log 2026-12-13)."""
+    return f"u6g.verdicts.{domain}"
+
+
+def _intent_id(envelope: bytes) -> str:
+    try:
+        found = json.loads(envelope)["envelope"]["id"]
+    except (ValueError, KeyError, TypeError):
+        return ""
+    return found if isinstance(found, str) else ""
+
+
+class Verdicts(Protocol):
+    def put(self, verdict: dict[str, Any]) -> None:
+        """Takes a verdict to publish on the domain's topic of verdicts, without waiting."""
+        ...
+
+
 class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
     def __init__(
         self,
@@ -51,11 +75,14 @@ class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
         *,
         identify: Callable[[Any], str | None] = peer_spiffe_id,
         clock: Callable[[], float] = time.perf_counter,
+        verdicts: Verdicts | None = None,
     ) -> None:
         self.mediator = mediator
         self._signer = signer
         self._identify = identify
         self._clock = clock
+        self._verdicts = verdicts
+        """Where each verdict on a submission goes for evaluation: the domain's topic of verdicts."""
         self.latency = SlidingQuantile()
 
     def key_set(self) -> KeySet:
@@ -94,6 +121,20 @@ class FabricService(fabric_pb2_grpc.ConflictFabricServicer):
         elapsed = self._clock() - start
         if not request.dry_run:
             self.latency.record(elapsed)
+            if self._verdicts is not None:
+                given = datetime.fromtimestamp(decision.decided_at, UTC)
+                self._verdicts.put(
+                    {
+                        "instance": decision.instance,
+                        "generation": decision.generation,
+                        "intent": _intent_id(request.intent_envelope),
+                        "kind": decision.kind,
+                        "verdict": decision.verdict_id,
+                        "reasonCode": decision.reason,
+                        "at": given.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+                        "latency": elapsed,
+                    }
+                )
         verdict.latency.FromTimedelta(timedelta(seconds=elapsed))
         return verdict
 

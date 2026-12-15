@@ -122,7 +122,7 @@ def test_the_publisher_drops_the_oldest_beyond_what_it_keeps() -> None:
     for identity in ("evt-1", "evt-2", "evt-3"):
         publisher.put(event(identity))
     assert publisher.dropped == 1 and publisher.waiting == 2
-    assert [e.id for e in publisher._queue] == ["evt-2", "evt-3"], "the oldest dropped"
+    assert [e.id for e in publisher.held()] == ["evt-2", "evt-3"], "the oldest dropped"
     with pytest.raises(ValueError, match="names its topic"):
         StreamEvents(MemoryStreams().producer("atLeastOnce"), "")
 

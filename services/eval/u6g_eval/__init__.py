@@ -11,4 +11,6 @@ docs/design/evaluation.md).
 - u6g_eval.assurance: the promotion the grant's criteria give, the assurance state of [FW] 9.5, and the
   AssuranceReport of one instance over one window.
 - u6g_eval.events: the runtime events as evaluation reads them from the domain's topic of runtime events: the
-  conformance faults and overruns, the conflicts the fabric left unresolved and the budgets spent."""
+  conformance faults and overruns, the conflicts the fabric left unresolved and the budgets spent.
+- u6g_eval.verdicts: the fabric's verdicts on each instance's submissions, from the domain's topic of
+  verdicts."""

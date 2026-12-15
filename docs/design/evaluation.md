@@ -117,6 +117,18 @@ beyond what it keeps; the Decision Engine's unresolved conflict and spent budget
 counts and windows; the records refused; and the property test
 `test_fw_9_5_the_log_counts_each_event_of_its_window_once_however_often_and_in_whatever_order_it_comes`.
 
+### The fabric's verdicts (`u6g_eval.verdicts`)
+
+The fabric endpoint publishes each verdict it gives on a submission on the domain's topic of verdicts,
+`u6g.verdicts.<domain>`, keyed by the instance (`docs/design/data-continuum.md`). Evaluation keeps each verdict
+once by its identity over its span, of one generation or all; with the unresolved submissions the runtime events
+give, they are the summary's verdicts, and so its deferral and unresolved-conflict rates. A record that is no
+verdict of the topic is refused with what it lacks, counted and logged. The tests (`tests/test_eval_verdicts.py`):
+the fabric endpoint hands each verdict on a submission to the stream, a dry run's left out; the publisher sends
+each at least once and in order through a loss of the stream layer and drops one that forms no record; the log's
+counts, generations and the summary's rates; the records refused; and the property test
+`test_fw_9_5_the_verdicts_of_a_window_are_each_verdict_within_it_once_whatever_the_stream_delivers`.
+
 The tests (`tests/test_evaluation.py`): each direction at the edges of its bands, the holds of minimize and
 maximize, no band without a margin, a negative target, unknown without a sample, a bound target, and the
 objectives refused with their problems; an outcome read from its feedback, a provisional one and the gate's left
@@ -157,7 +169,6 @@ topic not held, a failure while reading and a broker out of reach; and the prope
 
 ## What follows
 
-The topic of the fabric's verdicts, with its publisher in the fabric endpoint and its reader here; the reader of
-the observation stream for the KPI's samples; the requests of
+The reader of the observation stream for the KPI's samples; the requests of
 demotion and the decisions of promotion through the registry, the reports through its relay; `POST
 /v1/evaluations` and the service's process and chart.
