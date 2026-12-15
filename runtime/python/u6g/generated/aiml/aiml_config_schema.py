@@ -48,7 +48,7 @@ class AimlFabric(BaseModel):
 
 class AimlPostgresStore(BaseModel):
     """
-    The domain's PostgreSQL, through asyncpg: the store creates its tables where the database lacks them.
+    The domain's PostgreSQL, through asyncpg: the registry's store and admission's records create their tables where the database lacks them.
     """
 
     model_config = ConfigDict(
@@ -68,7 +68,7 @@ class AimlPostgresStore(BaseModel):
 
 class AimlInProcessStore(BaseModel):
     """
-    The store in the process (u6g_registry.memory): what it holds is lost when the process ends.
+    The store and the records in the process (u6g_registry.memory, u6g_admission.records): what they hold is lost when the process ends.
     """
 
     model_config = ConfigDict(
@@ -276,7 +276,7 @@ class AimlConfig(BaseModel):
     policy: AimlPolicy
     store: AimlPostgresStore | AimlInProcessStore
     """
-    Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+    Where the registry keeps its entries, their history and the outbox of its records (Section 16.2), and admission the requests and their records (Section 16.1): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
     """
     platform: dict[
         Annotated[str, StringConstraints(pattern=r'^[a-z0-9-]+/[a-z0-9-]+$')],

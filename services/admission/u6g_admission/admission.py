@@ -31,7 +31,9 @@ A request's identity makes it idempotent: the same identity again is answered wi
 nothing runs again; the same identity with other content is refused. A run that stopped on an error of what
 admission reaches, a bus or a store, leaves its record in progress, and the request again runs it once more:
 each step repeats as the same step, the grant signed again over the same claims, issued when the request was
-first taken, which the registry and the fabric take as the registration they hold."""
+first taken, which the registry and the fabric take as the registration they hold. The requests, the time each
+was first taken and their records are kept in admission's records (u6g_admission.records), in the process or
+on the AI/ML domain's PostgreSQL, where a process started again finds them."""
 
 import json
 from collections.abc import Callable, Mapping
@@ -69,6 +71,7 @@ from u6g_admission.ports import (
     Referrer,
     Trust,
 )
+from u6g_admission.records import Records
 
 STRUCTURE_GROUPS = ("schema", "structure")
 """The lint's groups the structure step reports; the semantics step reports the others."""
@@ -115,9 +118,27 @@ class Refusal(Exception):
     problems: list[Problem] = field(default_factory=list)
 
 
+@dataclass
+class Taken:
+    """A request taken: its record, whether its steps are to run now, and whether it is new."""
+
+    record: InstantiationRecord
+    runs: bool
+    new: bool
+
+
+@dataclass
+class _Live:
+    """A request whose steps run in this process, its record as it grows, and the time it was first taken."""
+
+    request: InstantiationRequest
+    record: dict[str, Any]
+    taken: int = 0
+
+
 class Admission:
     """The admission service of one AI/ML domain, the issuer of its grants; platform names the platform
-    services its sites run, each with its version."""
+    services its sites run, each with its version, and records keeps the requests and their records."""
 
     def __init__(
         self,
@@ -134,6 +155,7 @@ class Admission:
         policy: Policy,
         platform: Mapping[str, str],
         clock: Callable[[], float],
+        records: Records,
     ) -> None:
         self.issuer = issuer
         self.signer = signer
@@ -147,40 +169,45 @@ class Admission:
         self.policy = policy
         self.platform = dict(platform)
         self.clock = clock
-        self._requests: dict[str, tuple[InstantiationRequest, int]] = {}
-        self._records: dict[str, InstantiationRecord] = {}
-        self._live: dict[str, dict[str, Any]] = {}
+        self.records = records
+        self._live: dict[str, _Live] = {}
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), UTC)
 
-    def record(self, request_id: str) -> InstantiationRecord | None:
+    async def record(self, request_id: str) -> InstantiationRecord | None:
         """The record of a request (GET /v1/instantiations/{id}), with the steps run so far while it runs."""
         live = self._live.get(request_id)
         if live is not None:
-            return InstantiationRecord.model_validate(live)
-        found = self._records.get(request_id)
-        return None if found is None else found.model_copy(deep=True)
+            return InstantiationRecord.model_validate(live.record)
+        return await self.records.record(request_id)
 
-    def known(self, request: InstantiationRequest) -> InstantiationRecord | None:
+    async def known(self, request: InstantiationRequest) -> InstantiationRecord | None:
         """The record of a request taken already, None for a new one; Conflict where its identity was taken
         with other content."""
-        held = self._requests.get(request.id)
-        if held is not None and held[0] != request:
+        live = self._live.get(request.id)
+        held = live.request if live is not None else await self.records.request(request.id)
+        if held is not None and held != request:
             raise Conflict(f"the request {request.id} was taken with other content")
-        return self.record(request.id)
+        return await self.record(request.id)
 
     def running(self, request_id: str) -> bool:
-        """Whether the request's steps run now."""
+        """Whether the request's steps run now, in this process."""
         return request_id in self._live
 
-    async def admit(self, request: InstantiationRequest) -> InstantiationRecord:
-        """Runs the steps of Section 16.1 for the request, once per request identity; Conflict where the
-        identity is another request's."""
-        known = self.known(request)
+    async def take(self, request: InstantiationRequest) -> Taken:
+        """Takes a request (POST /v1/instantiations): its record, and whether its steps are to run now, which
+        they are for a new request and for one whose run stopped; Conflict where its identity is another
+        request's. A request to run is taken into the records with the time it was first taken, and its record
+        in progress kept, before its steps run."""
+        known = await self.known(request)
         if known is not None and (known.state != "inProgress" or self.running(request.id)):
-            return known
-        held = self._requests.setdefault(request.id, (request, int(self.clock())))
+            return Taken(known, runs=False, new=False)
+        live = self._live.get(request.id)
+        if live is not None:  # taken by another call of this process while the records answered
+            if live.request != request:
+                raise Conflict(f"the request {request.id} was taken with other content")
+            return Taken(InstantiationRecord.model_validate(live.record), runs=False, new=known is None)
         record: dict[str, Any] = {
             "id": request.id,
             "instance": request.instance,
@@ -189,17 +216,41 @@ class Admission:
             "steps": [],
             "diagnosis": [],
         }
-        self._live[request.id] = record
+        live = self._live[request.id] = _Live(request, record)
         try:
-            await self._run(request, held[1], record)
+            held, live.taken = await self.records.take(request, int(self.clock()))
+            if held != request:
+                raise Conflict(f"the request {request.id} was taken with other content")
+            await self.records.keep(InstantiationRecord.model_validate(record))
+        except BaseException:
+            del self._live[request.id]
+            raise
+        return Taken(InstantiationRecord.model_validate(record), runs=True, new=known is None)
+
+    async def run(self, request: InstantiationRequest) -> InstantiationRecord:
+        """Runs the steps of Section 16.1 for a request take said are to run, and keeps its record at the end;
+        a run that stopped on an error of what admission reaches keeps its record in progress."""
+        live = self._live[request.id]
+        record = live.record
+        try:
+            await self._run(request, live.taken, record)
             record["state"] = "admitted"
         except Refusal as refusal:
             record["steps"].append(self._step(refusal.step, passed=False))
             record["diagnosis"] = [p.violation(refusal.step) for p in refusal.problems]
             record["state"] = "refused"
         finally:
-            self._records[request.id] = InstantiationRecord.model_validate(self._live.pop(request.id))
-        return self._records[request.id].model_copy(deep=True)
+            try:
+                await self.records.keep(InstantiationRecord.model_validate(record))
+            finally:
+                del self._live[request.id]
+        return InstantiationRecord.model_validate(record)
+
+    async def admit(self, request: InstantiationRequest) -> InstantiationRecord:
+        """Takes the request and runs its steps where they are to run, once per request identity; Conflict
+        where the identity is another request's."""
+        taken = await self.take(request)
+        return await self.run(request) if taken.runs else taken.record
 
     def _step(self, step: str, *, passed: bool) -> dict[str, Any]:
         return {"step": step, "passed": passed, "at": self._now()}

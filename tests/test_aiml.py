@@ -36,6 +36,8 @@ from u6g.fabric.token import KeySet
 from u6g_adapters_idmo.bus import Handler
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
 from u6g_admission.memory import MemoryDescriptors
+from u6g_admission.postgres import PostgresRecords
+from u6g_admission.records import MemoryRecords
 from u6g_aiml.__main__ import main
 from u6g_aiml.app import create_app
 from u6g_aiml.process import (
@@ -188,6 +190,9 @@ def test_the_registrys_store_is_the_one_the_configuration_names(tmp_path: Path) 
     assert store.dsn == dsn and store.password_file == password
     parts = parts_of(config, materials_of(config), lambda group, handler: None, lambda: NOW)  # type: ignore[arg-type,return-value]
     assert isinstance(parts.store, PostgresStore) and parts.store.dsn == dsn
+    assert isinstance(parts.records, PostgresRecords) and parts.records.store is parts.store
+    in_process = parts_of(load(config_of(tmp_path)), materials_of(config), lambda g, h: None)  # type: ignore[arg-type,return-value]
+    assert isinstance(in_process.records, MemoryRecords) and isinstance(in_process.store, MemoryStore)
     for written, said in ((None, "No such file"), ("  \n", "the file is empty")):
         password.unlink(missing_ok=True)
         if written is not None:
@@ -355,7 +360,7 @@ def test_an_unknown_publisher_is_refused_through_the_http_interface(tmp_path: Pa
                 "values": dict(REQUEST.values),
             }
             await c.post("/v1/instantiations", json=body)
-            await until(lambda: parts.admission.record("req-0050").state != "inProgress", "the refusal")  # type: ignore[union-attr]
+            await until(lambda: not parts.admission.running("req-0050"), "the refusal")
             record = (await c.get("/v1/instantiations/req-0050")).json()
             assert record["state"] == "refused"
             assert [d["code"] for d in record["diagnosis"]] == ["ADM-TRUST"]

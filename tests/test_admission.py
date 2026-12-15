@@ -21,7 +21,11 @@ request and hosts the reference agent.
 - An analytics agent is admitted at its class's ceiling, monitoring only, and granted no object to act on.
 - The exchange with the DMO leaves an answer addressed to another AI/ML domain or under another key.
 - A request's identity makes it idempotent, and the identity with other content is refused; a run stopped by
-  the bus runs again to its end once the request is made again, each step repeated as the same one.
+  the bus runs again to its end once the request is made again, each step repeated as the same one; a process
+  started again over the same records answers a request with its record, refuses its identity with other
+  content, and runs a stopped one again with the grant issued when the request was first taken; a request
+  taken at once by several calls runs once, a record in progress is kept before the steps run, and an identity
+  another process took with other content is refused, leaving nothing.
 - The descriptors in an OCI registry (u6g_admission.oci): a descriptor u6g publish published is admitted, and
   one published without its bills of materials, one of another registry and one the registry lacks are
   refused.
@@ -47,7 +51,7 @@ from test_realization import GRANT, KEYS, NOW, REQUEST, SIGNER
 from test_registry import ISSUER, copy_state, domain_of, ended, read_through
 from u6g import jws
 from u6g.authority.states import rank
-from u6g.generated.admission.instantiation_record_schema import Violation
+from u6g.generated.admission.instantiation_record_schema import InstantiationRecord, Violation
 from u6g.generated.admission.instantiation_request_schema import InstantiationRequest
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
@@ -61,6 +65,7 @@ from u6g_admission.exchange import BusDomains
 from u6g_admission.memory import MemoryDescriptors, MemoryFabric, MemoryTrust, published_referrers
 from u6g_admission.oci import OciDescriptors
 from u6g_admission.ports import Assessment, Domains, DomainSilent, Fetched
+from u6g_admission.records import MemoryRecords, Records
 from u6g_agenthost.grant import verify_grant
 from u6g_catalog.build import load
 from u6g_catalog.oci import DESCRIPTOR as DESCRIPTOR_TYPE
@@ -188,6 +193,7 @@ def admission_of(
     registry: Registry | None = None,
     clock: Callable[[], float] = lambda: NOW,
     policy: Policy = POLICY,
+    records: Records | None = None,
 ) -> Admission:
     """Admission over the descriptors given as u6g publish leaves them, or the artifacts given."""
     published = MemoryDescriptors.published(descriptors or {REQUEST.descriptor_ref: DESCRIPTOR})
@@ -204,6 +210,7 @@ def admission_of(
         policy=policy,
         platform=PLATFORM,
         clock=clock,
+        records=records if records is not None else MemoryRecords(),
     )
 
 
@@ -571,7 +578,7 @@ def test_a_request_is_answered_once_per_identity_and_its_identity_refused_to_ano
         domains = AnsweringDomains()
         admission = admission_of(domains=domains)
         first = await admission.admit(request_of())
-        assert await admission.admit(request_of()) == first == admission.record("req-0042")
+        assert await admission.admit(request_of()) == first == await admission.record("req-0042")
         assert len(domains.sent) == 1
         sent = domains.sent[0]
         assert sent.descriptor_ref == REQUEST.descriptor_ref and first.grant is not None
@@ -584,10 +591,12 @@ def test_a_request_is_answered_once_per_identity_and_its_identity_refused_to_ano
 
 def test_a_request_made_again_while_it_runs_is_answered_with_its_record_in_progress() -> None:
     async def scenario() -> None:
-        domains = AnsweringDomains(answering=asyncio.Event())
-        admission = admission_of(domains=domains)
+        domains, records = AnsweringDomains(answering=asyncio.Event()), MemoryRecords()
+        admission = admission_of(domains=domains, records=records)
         running = asyncio.create_task(admission.admit(request_of()))
         await until(lambda: domains.asked == 1, "the feasibility request")
+        kept = await records.record("req-0042")  # kept in progress before the steps ran
+        assert kept is not None and kept.state == "inProgress" and kept.steps == []
         meanwhile = await asyncio.wait_for(admission.admit(request_of()), 1.0)
         assert meanwhile.state == "inProgress" and [s.step for s in meanwhile.steps] == STEPS[:5]
         assert domains.answering is not None
@@ -605,7 +614,7 @@ def test_a_run_the_bus_stopped_runs_again_to_its_end_each_step_the_same() -> Non
         admission = admission_of(domains=domains, fabric=fabric, registry=registry, clock=lambda: next(ticks))
         with pytest.raises(DomainSilent):
             await admission.admit(request_of())
-        stopped_at = admission.record("req-0042")
+        stopped_at = await admission.record("req-0042")
         assert stopped_at is not None and stopped_at.state == "inProgress"
         found = await admission.admit(request_of())
         assert found.state == "admitted" and found.grant is not None
@@ -613,6 +622,92 @@ def test_a_run_the_bus_stopped_runs_again_to_its_end_each_step_the_same() -> Non
         entry = await registry.store.entry(str(NAME))
         assert entry is not None and entry.grant == found.grant
         assert [t.to for t in await registry.store.history(str(NAME))] == ["admittedNotActive"]
+
+    asyncio.run(scenario())
+
+
+class Yielding(MemoryRecords):
+    """Records that let the event loop run at each call, as a database's do."""
+
+    async def take(self, request: InstantiationRequest, at: int) -> tuple[InstantiationRequest, int]:
+        await asyncio.sleep(0)
+        return await super().take(request, at)
+
+    async def request(self, request_id: str) -> InstantiationRequest | None:
+        await asyncio.sleep(0)
+        return await super().request(request_id)
+
+    async def keep(self, record: InstantiationRecord) -> None:
+        await asyncio.sleep(0)
+        await super().keep(record)
+
+    async def record(self, request_id: str) -> InstantiationRecord | None:
+        await asyncio.sleep(0)
+        return await super().record(request_id)
+
+
+class Raced(MemoryRecords):
+    """Records where another process takes each identity first, with other content."""
+
+    async def take(self, request: InstantiationRequest, at: int) -> tuple[InstantiationRequest, int]:
+        await super().take(request.model_copy(update={"tier": "gold"}), at - 1)
+        return await super().take(request, at)
+
+
+def test_a_request_taken_at_once_runs_once_and_its_identity_with_other_content_is_refused() -> None:
+    async def scenario() -> None:
+        domains = AnsweringDomains()
+        admission = admission_of(domains=domains, records=Yielding())
+        first, again, other = await asyncio.gather(
+            admission.admit(request_of()),
+            admission.admit(request_of()),
+            admission.admit(request_of(tier="gold")),
+            return_exceptions=True,
+        )
+        assert isinstance(first, InstantiationRecord) and first.state == "admitted"
+        assert isinstance(again, InstantiationRecord) and again.state in ("inProgress", "admitted")
+        assert isinstance(other, Conflict), other
+        assert domains.asked == 1 and len(domains.sent) == 1 and not admission.running("req-0042")
+
+    asyncio.run(scenario())
+
+
+def test_an_identity_another_process_took_with_other_content_is_refused_leaving_nothing() -> None:
+    async def scenario() -> None:
+        records, domains = Raced(), AnsweringDomains()
+        admission = admission_of(domains=domains, records=records)
+        with pytest.raises(Conflict, match="req-0042 was taken with other content"):
+            await admission.admit(request_of())
+        assert not admission.running("req-0042") and await records.record("req-0042") is None
+        assert domains.asked == 0
+
+    asyncio.run(scenario())
+
+
+def test_a_process_started_again_answers_from_its_records_and_runs_a_stopped_request_again() -> None:
+    async def scenario() -> None:
+        records, domains = MemoryRecords(), AnsweringDomains(failing=1)
+        fabric, registry = MemoryFabric(), registry_of()
+
+        def started(at: int) -> Admission:
+            clock = float(at)
+            return admission_of(
+                domains=domains, fabric=fabric, registry=registry, records=records, clock=lambda: clock
+            )
+
+        with pytest.raises(DomainSilent):
+            await started(NOW).admit(request_of())
+        again = started(NOW + 50)
+        stopped_at = await again.record("req-0042")
+        assert stopped_at is not None and stopped_at.state == "inProgress" and not again.running("req-0042")
+        found = await again.admit(request_of())
+        assert found.state == "admitted" and found.grant is not None
+        assert jws.claims_of(found.grant.signature)["iat"] == NOW  # issued when the request was first taken
+        third = started(NOW + 100)
+        assert await third.admit(request_of()) == found and len(domains.sent) == 1
+        with pytest.raises(Conflict, match="req-0042 was taken with other content"):
+            await third.admit(request_of(tier="gold"))
+        assert await third.record("req-0099") is None
 
     asyncio.run(scenario())
 

@@ -89,6 +89,7 @@ and the diagnosis. A request's identity makes it idempotent:
 | The trust service's assessment | `MemoryTrust`, by publisher | the trust layer's interface, to settle with its owners (STATE.md's register) |
 | The fabric's registration | `MemoryFabric`, once per generation and grant | the fabric's domain endpoint, `Register` (Section 18.3), with the mediator's client |
 | The DMOs | the tests' answering DMO | `BusDomains` (`u6g_admission.exchange`): AgentFeasibilityRequest on the domain's down topic and its answer read on the up topic, in the consumer group `u6g-admission.<AI/ML domain>`, by its idempotency key and its recipient; AgentInstantiationRequest on the down topic |
+| The requests and their records (`u6g_admission.records`) | `MemoryRecords` | `PostgresRecords` (`u6g_admission.postgres`): the tables `admission_requests` (each request with the time it was first taken, the first of the takes of one identity kept) and `admission_records` (each record as it stands), through the pool of the registry's store on the same database |
 
 ### What this version leaves for later
 
@@ -98,8 +99,11 @@ and the diagnosis. A request's identity makes it idempotent:
 - The attestations of the images: admission checks the descriptor's signature and bills of materials among its
   referrers; each image's own signature in its repository follows with the next version of the OCI adapter.
 - Section 16.1 runs each request as an Argo Workflow behind `POST /v1/instantiations`; this version runs the
-  steps in the process of `u6g_aiml` (below), and the workflow and the process's chart follow. The records are
-  kept in the process until the store that keeps them across restarts.
+  steps in the process of `u6g_aiml` (below), and the workflow follows. The requests, the time each was first
+  taken and their records are kept in admission's records (`u6g_admission.records`): in the process, or on the
+  domain's PostgreSQL beside the registry's store (`u6g_admission.postgres`, the tables `admission_requests` and
+  `admission_records`), where a process started again finds them, and a request whose run stopped runs again
+  when it is posted again, with the grant issued when it was first taken.
 
 ### The tests
 
@@ -117,8 +121,8 @@ generated capability modes, authority modes, interpretability, conformance and t
 
 One process of the AI/ML domain serves admission and the registry with its relay, behind one HTTP interface:
 `python -m u6g_aiml run --config <file>`, and `check` to test a configuration and its files. Admission writes
-the registry's entries in its process, the two sharing the store; the two services that Sections 16.1 and 16.2
-name part once the domain's PostgreSQL holds admission's records too, as it holds the registry's store.
+the registry's entries in its process, the two sharing the store; the domain's PostgreSQL holds what both read,
+the registry's store and admission's records, so that the two services Sections 16.1 and 16.2 name can part.
 
 | Route | What it answers |
 | --- | --- |
@@ -139,11 +143,11 @@ their versions, the timeouts of the feasibility answer and the relay, and the st
 is required, and a configuration with problems,
 in its form, its durations or its files, is refused with every problem before anything connects. Admission
 reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<topic>`, the registry the agents'
-topics in `u6g-registry.<domain>.<topic>`. The registry's store is the domain's PostgreSQL
-(`store: {kind: postgres, dsn, passwordFile}`, the address without its password and the file the password is
-placed in at run time from OpenBao, read before anything connects), or the process's own (`{kind: inProcess}`)
-for a domain without one; the requests' records live in the process until the PostgreSQL holds them too, and
-the trust service and the fabric's endpoint are stand-ins until their clients.
+topics in `u6g-registry.<domain>.<topic>`. The registry's store and admission's records are on the domain's
+PostgreSQL (`store: {kind: postgres, dsn, passwordFile}`, the address without its password and the file the
+password is placed in at run time from OpenBao, read before anything connects), or in the process
+(`{kind: inProcess}`) for a domain without one; the trust service and the fabric's endpoint are stand-ins until
+their clients.
 
 The process's image is `services/aiml/Dockerfile`, the agent host's base and the platform's lock of its build
 backend, the third-party packages of `uv.lock` with their hashes; its chart is `deploy/charts/u6g-aiml`, one pod
