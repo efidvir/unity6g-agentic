@@ -42,6 +42,17 @@ The agent host publishes each runtime event its AuthorityService counts on its d
 number, and the headers its identity, its generation, its schema and the time it left the agent host. Evaluation
 reads it apart from any consumer group, as it reads the outcome stream (`u6g_eval.events`).
 
+## The fabric's verdicts
+
+The fabric endpoint publishes each verdict it gives on a submission, a dry run's left out, on its domain's topic
+of verdicts, `u6g.verdicts.<domain>`, keyed by the instance (`u6g.stream.verdict_record`, `u6g_mediator.service`;
+decision log 2026-12-13): the value names the instance, the generation, the intent, the kind (allow, modify,
+defer, deny), the verdict's identity and reason code, the time it was given and the mediator's latency; the
+headers are those of the runtime events, its schema `u6g.fabric.v1.Verdict`. Its settings name the stream layer
+(`streamLayer`). Both platform topics go through `u6g.stream.QueuedPublisher`: the sender waits for nothing, the
+publisher keeps ten thousand items at most in order, sends each until the stream layer takes it, and drops,
+counts and logs one that forms no record.
+
 ## The bindings over the Data Continuum
 
 A binding the agent host realizes over the Data Continuum carries an observation or insight flow on its own stream,

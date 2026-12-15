@@ -15,6 +15,7 @@ from u6g.stream.continuum import (
     OutcomePublisher,
     OutcomeSink,
     Producer,
+    QueuedPublisher,
     Received,
     StreamConsumer,
     StreamLayer,
@@ -27,6 +28,8 @@ from u6g.stream.records import (
     HEADERS,
     PROBE,
     STREAMED,
+    VERDICT_KINDS,
+    VERDICT_SCHEMA,
     RecordError,
     StreamRecord,
     egress_of,
@@ -39,6 +42,7 @@ from u6g.stream.records import (
     observation_record,
     outcome_record,
     probe_record,
+    verdict_record,
 )
 
 __all__ = [
@@ -47,6 +51,8 @@ __all__ = [
     "HEADERS",
     "PROBE",
     "STREAMED",
+    "VERDICT_KINDS",
+    "VERDICT_SCHEMA",
     "Bindings",
     "ContinuumPublisher",
     "Counts",
@@ -58,6 +64,7 @@ __all__ = [
     "OutcomePublisher",
     "OutcomeSink",
     "Producer",
+    "QueuedPublisher",
     "Received",
     "RecordError",
     "StreamConsumer",
@@ -75,4 +82,5 @@ __all__ = [
     "observation_record",
     "outcome_record",
     "probe_record",
+    "verdict_record",
 ]

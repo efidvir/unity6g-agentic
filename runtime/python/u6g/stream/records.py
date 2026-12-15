@@ -25,6 +25,12 @@ u6g.events.<domain>, keyed by instance (Section 16.4; decision log 2026-12-13): 
 form, canonical, and the headers its identity, its generation, its schema (u6g.authority.v1.RuntimeEvent) and
 the time it left the agent host (event_record).
 
+The fabric endpoint publishes each verdict it gives on a submission on its domain's topic of verdicts,
+u6g.verdicts.<domain>, keyed by instance (decision log 2026-12-13): the value names the instance, the
+generation, the intent, the verdict's kind and identity, its reason code, the time it was given and the
+mediator's latency, canonical, and the headers its identity, its generation, its schema
+(u6g.fabric.v1.Verdict) and the time it left the endpoint (verdict_record).
+
 A binding over the Data Continuum carries its flow on its own stream, u6g.flow.<instance resource name>.<flow>
 (Section 14.4), each message a record keyed as the domain's observations are: an observation by its object and
 its metric, an insight by its subject, the object it is about, and its insight type (flow_record). A probe of
@@ -43,6 +49,8 @@ from u6g.names import catalog_identity
 HEADERS = ("u6g-binding", "u6g-message", "u6g-generation", "u6g-schema", "u6g-egress")
 EVENT_HEADERS = ("u6g-message", "u6g-generation", "u6g-schema", "u6g-egress")
 EVENT_SCHEMA = "u6g.authority.v1.RuntimeEvent"
+VERDICT_SCHEMA = "u6g.fabric.v1.Verdict"
+VERDICT_KINDS = ("allow", "modify", "defer", "deny")
 PROBE = "u6g-probe"
 """The header of a probe record: the version of the binding's realization it probes."""
 STREAMED = ("observation", "insight")
@@ -181,6 +189,25 @@ def event_record(event: Mapping[str, Any], egress: datetime) -> StreamRecord:
     return StreamRecord(rfc8785.dumps(str(fields["instance"])), rfc8785.dumps(dict(event)), headers)
 
 
+def verdict_record(verdict: Mapping[str, Any], egress: datetime) -> StreamRecord:
+    """The record of a verdict of the fabric endpoint on the domain's topic of verdicts, leaving it at egress:
+    {instance, generation, intent, kind, verdict, reasonCode, at, latency}."""
+    names = ("instance", "generation", "intent", "kind", "verdict", "at")
+    fields = {name: verdict.get(name) for name in names}
+    missing = [name for name, value in fields.items() if value is None or value == ""]
+    if missing:
+        raise RecordError(f"the verdict lacks {missing}")
+    if fields["kind"] not in VERDICT_KINDS:
+        raise RecordError(f"the verdict's kind {fields['kind']} is none of {', '.join(VERDICT_KINDS)}")
+    headers = (
+        ("u6g-message", str(fields["verdict"]).encode()),
+        ("u6g-generation", str(fields["generation"]).encode()),
+        ("u6g-schema", VERDICT_SCHEMA.encode()),
+        ("u6g-egress", iso_ms(egress).encode()),
+    )
+    return StreamRecord(rfc8785.dumps(str(fields["instance"])), rfc8785.dumps(dict(verdict)), headers)
+
+
 def egress_of(record: StreamRecord) -> datetime | None:
     """The time a record left its producer, from its header; None where it names none or no time."""
     found = record.header("u6g-egress")
@@ -199,6 +226,8 @@ __all__ = [
     "HEADERS",
     "PROBE",
     "STREAMED",
+    "VERDICT_KINDS",
+    "VERDICT_SCHEMA",
     "RecordError",
     "StreamRecord",
     "egress_of",
@@ -211,4 +240,5 @@ __all__ = [
     "observation_record",
     "outcome_record",
     "probe_record",
+    "verdict_record",
 ]

@@ -20,6 +20,7 @@ import asyncio
 import contextlib
 import logging
 import ssl
+from collections import deque
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -191,6 +192,110 @@ class OutcomePublisher:
         self.counts.published += 1
 
 
+class QueuedPublisher[T]:
+    """The publisher of a platform's own records on one topic, at least once and in order, for a sender that
+    waits for nothing: each item put is kept, KEEP at most, the oldest dropped, counted and logged beyond
+    them, and sent as its record, formed as it leaves (record_of), until the stream layer takes it, the stream
+    layer reached again after a delay that doubles up to the ceiling. The agent host's runtime events and the
+    fabric endpoint's verdicts go so (Section 16.4)."""
+
+    KEEP = 10_000
+
+    def __init__(
+        self,
+        producer: "StreamProducer",
+        topic: str,
+        record_of: Callable[[T, datetime], StreamRecord],
+        *,
+        keep: int = KEEP,
+        timeout_s: float = 5.0,
+        retry: tuple[float, float] = (0.05, 2.0),
+        wall: Callable[[], datetime] | None = None,
+        name: Callable[[T], str] = str,
+    ) -> None:
+        if not topic:
+            raise ValueError("the publisher names its topic")
+        if keep < 1:
+            raise ValueError(f"the publisher keeps at least one item, found {keep}")
+        self.producer = producer
+        self.topic = topic
+        self.record_of = record_of
+        self.keep = keep
+        self.timeout_s = timeout_s
+        self.retry = retry
+        self.published = 0
+        self.dropped = 0
+        self._name = name
+        self._queue: deque[T] = deque()
+        self._wake = asyncio.Event()
+        self._wall = wall or (lambda: datetime.now(UTC))
+        self._started = False
+        self._lost = False
+
+    def put(self, item: T) -> None:
+        """Takes an item to publish, without waiting."""
+        if len(self._queue) >= self.keep:
+            dropped = self._queue.popleft()
+            self.dropped += 1
+            name = self._name(dropped)
+            LOG.warning("%s dropped from %s: %d items wait already", name, self.topic, self.keep)
+        self._queue.append(item)
+        self._wake.set()
+
+    @property
+    def waiting(self) -> int:
+        return len(self._queue)
+
+    def held(self) -> list[T]:
+        """The items waiting, in order."""
+        return list(self._queue)
+
+    async def run(self) -> None:
+        """Sends the items as they come, each until the stream layer takes it, until cancelled."""
+        first, ceiling = self.retry
+        delay = first
+        try:
+            while True:
+                if not self._queue:
+                    self._wake.clear()
+                    await self._wake.wait()
+                    continue
+                try:
+                    await self._send(self._queue[0])
+                except StreamUnavailable as err:
+                    if not self._lost:
+                        self._lost = True
+                        LOG.warning("the stream layer does not take the records of %s: %s", self.topic, err)
+                    await asyncio.sleep(delay)
+                    delay = min(delay * 2, ceiling)
+                    continue
+                except ValueError as err:  # an item that forms no record: dropped, counted and logged
+                    refused = self._queue.popleft()
+                    self.dropped += 1
+                    LOG.warning("%s forms no record of %s: %s", self._name(refused), self.topic, err)
+                    continue
+                self._queue.popleft()
+                self.published += 1
+                self._lost = False
+                delay = first
+        finally:
+            if self._started:
+                self._started = False
+                with contextlib.suppress(Exception):
+                    await self.producer.stop()
+
+    async def _send(self, item: T) -> None:
+        if not self._started:
+            await self.producer.start()
+            self._started = True
+        record = self.record_of(item, self._wall())
+        try:
+            async with asyncio.timeout(self.timeout_s):
+                await self.producer.send(self.topic, record)
+        except TimeoutError as err:
+            raise StreamUnavailable(f"no answer within {self.timeout_s:g} s") from err
+
+
 class Fanout:
     """Publishes each document on every binding layer it holds, in order."""
 
@@ -352,6 +457,7 @@ __all__ = [
     "KafkaProducer",
     "KafkaStreams",
     "Producer",
+    "QueuedPublisher",
     "Received",
     "StreamConsumer",
     "StreamLayer",

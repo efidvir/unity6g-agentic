@@ -915,12 +915,15 @@ tls: {certificate: /run/svid/tls.crt, key: /run/svid/tls.key, trustBundle: /run/
 catalogIndex: /etc/u6g/catalog/index.json
 signingKey: /run/u6g/fabric/key.pem
 keySetOut: /run/u6g/fabric/jwks.json
+streamLayer: u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092
 """
     settings_ = load_settings(text)
     assert settings_.config == CONFIG and settings_.listen == "0.0.0.0:7443"
+    assert settings_.stream_layer == "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092"
     data = yaml.safe_load(text)
     spoils: list[Callable[[dict[str, Any]], object]] = [
         lambda d: d.pop("signingKey"),
+        lambda d: d.pop("streamLayer"),
         lambda d: d["tls"].pop("key"),
         lambda d: d.update(extra=1),
     ]
