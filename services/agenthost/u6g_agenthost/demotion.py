@@ -24,6 +24,8 @@ import logging
 from collections.abc import Callable
 from datetime import UTC
 
+from opentelemetry import metrics
+from opentelemetry.metrics import MeterProvider
 from u6g.authority.states import rank
 from u6g.authority.v1 import authority_pb2
 from u6g.jws import SignatureRefused, claims_of
@@ -59,11 +61,23 @@ class DemotionEngine:
     """Counts the runtimes' events against the thresholds each instance's grant declares, and lowers the
     instance's copy at once where one holds."""
 
-    def __init__(self, copies: Copies, cluster: Cluster, namespace: str, clock: Callable[[], float]) -> None:
+    def __init__(
+        self,
+        copies: Copies,
+        cluster: Cluster,
+        namespace: str,
+        clock: Callable[[], float],
+        *,
+        meter_provider: MeterProvider | None = None,
+    ) -> None:
+        """The counter of the demotions goes to the meter provider given, the process's own where none is."""
         self.copies = copies
         self.cluster = cluster
         self.namespace = namespace
         self.clock = clock
+        self._demotions = metrics.get_meter("u6g.agenthost", meter_provider=meter_provider).create_counter(
+            "u6g_demotions_total", description="The copies the demotion engine lowered, by trigger and state"
+        )
         self._declared: dict[tuple[str, int], Demotion] = {}
         self._times: dict[tuple[str, int, str], list[float]] = {}
 
@@ -92,6 +106,16 @@ class DemotionEngine:
         except CopyRefused as refused:  # gone, or lowered meanwhile by another writer
             logger.info("the demotion of %s to %s left: %s", event.instance, state, refused)
             return None
+        self._demotions.add(
+            1,
+            {
+                "u6g.instance": event.instance,
+                "u6g.domain": InstanceName.parse(event.instance).domain,
+                "u6g.generation": event.generation,
+                "trigger": trigger,
+                "state": state,
+            },
+        )
         logger.warning(
             "%s lowered to %s: %d %s within %g s (%s)",
             event.instance,

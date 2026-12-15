@@ -9,6 +9,7 @@ over gRPC, through FlowService.GateCheck on a flow port served in the process.
   where a hold withdrew part of the scope.
 - The gate refuses a generation it does not hold, and one that is not Gating; a generation that ended while
   its gate ran, deleted, replaced or out of Gating, takes no result, recorded or published.
+- The alerts' counters: each gate recorded by its outcome, and each failed one by the check that failed.
 - [FW] 9.3: over generated sets of failing and silent checks, decisions are enabled only where every check
   passed, and the gate stops at the first failed check in order (a property test).
 - Over gRPC: the runtime's answer, a runtime that answers too late, and one that cannot be reached."""
@@ -24,6 +25,8 @@ import grpc.aio
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_copies import INSTANCE, spec
 from test_realization import GRANT, KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
@@ -316,3 +319,36 @@ def test_the_runtimes_are_reached_on_their_flow_ports_over_grpc() -> None:
         "TimeoutError",
         "ConnectionError",
     ]
+
+
+def counted(reader: InMemoryMetricReader, name: str) -> list[tuple[dict[str, Any], float]]:
+    """The points of a counter the reader holds, with their attributes."""
+    data = reader.get_metrics_data()
+    assert data is not None
+    found = [
+        (dict(p.attributes or {}), p.value)
+        for r in data.resource_metrics
+        for s in r.scope_metrics
+        for m in s.metrics
+        if m.name == name
+        for p in m.data.data_points
+        if isinstance(p, NumberDataPoint)
+    ]
+    return sorted(found, key=str)
+
+
+def test_the_alerts_count_each_gate_recorded_by_outcome_and_each_failed_one_by_its_check() -> None:
+    reader = InMemoryMetricReader()
+    meters = MeterProvider(metric_readers=[reader])
+    failing = MemoryRuntimes(lambda: NOW, failing={("act", "controller"): "GATE-CONTROLLER"})
+    for runtimes in (failing, None):
+        w, copies, _, used = gated(runtimes)
+        runner = GateRunner(
+            w.cluster, "u6g-agents", copies, used, w.reports, lambda: NOW, 5.0, meter_provider=meters
+        )
+        asyncio.run(runner.run(NAME, 4))
+    gate = {"u6g.instance": INSTANCE, "u6g.domain": "tx-1", "u6g.generation": 4}
+    assert counted(reader, "u6g_gate_results_total") == sorted(
+        [({**gate, "outcome": "failed"}, 1), ({**gate, "outcome": "full"}, 1)], key=str
+    )
+    assert counted(reader, "u6g_gate_failures_total") == [({**gate, "check": "controller"}, 1)]
