@@ -34,12 +34,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{/*
 What the values' schema cannot check: the key set is written into a directory of its own below the root, no
-mount covers the configuration's file, /tmp or that directory, and the feature service names its readers, as
-an ingress rule without peers would let everyone in.
+mount covers the configuration's file, /tmp or that directory, the feature service names its readers, as
+an ingress rule without peers would let everyone in, and a PostgreSQL store names the rules that reach it.
 */}}
 {{- define "aiml.checks" -}}
 {{- if and .Values.config.features (not .Values.networkPolicy.featureClients) -}}
 {{- fail "networkPolicy.featureClients: config.features serves the feature service, and its readers are named" -}}
+{{- end -}}
+{{- if and (eq .Values.config.store.kind "postgres") (not .Values.networkPolicy.egress.store) -}}
+{{- fail "networkPolicy.egress.store: config.store keeps the registry on the domain's PostgreSQL, and the rules that reach it are named" -}}
 {{- end -}}
 {{- $keys := include "aiml.keyDirectory" . -}}
 {{- if or (not (isAbs .Values.config.keySetOut)) (eq $keys "/") (eq $keys "/tmp") (hasPrefix "/tmp/" $keys) -}}

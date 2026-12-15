@@ -11,13 +11,15 @@ found, then serves in one event loop:
   server's and the registry server's interfaces on their addresses, the domains' observation topics read on
   the bus's stream layer.
 
-The files the configuration names, the signing key, the trust store, the catalog and the bus's TLS files, are
-read before anything connects, and every problem found in them refuses the configuration, as does the
-scenario of the feature service. The public key set of the signing key is written where the configuration
-says, for the agent hosts of the DMOs. The registry's store and the records of the requests are kept in the
-process: a process started again holds neither, until the registry's PostgreSQL store. The trust service and
-the fabric's endpoint are the stand-ins of u6g_admission.memory until their clients. SIGTERM and SIGINT stop
-the HTTP interfaces, then the relay and the reading of the observations, then the bus's clients."""
+The files the configuration names, the signing key, the trust store, the catalog, the bus's TLS files and the
+store's password, are read before anything connects, and every problem found in them refuses the
+configuration, as does the scenario of the feature service. The public key set of the signing key is written
+where the configuration says, for the agent hosts of the DMOs. The registry's store is the domain's
+PostgreSQL (u6g_registry.postgres), its tables created where the database lacks them, or the process's own
+where the configuration says inProcess; the records of the requests are kept in the process, and a process
+started again holds none of them. The trust service and the fabric's endpoint are the stand-ins of
+u6g_admission.memory until their clients. SIGTERM and SIGINT stop the HTTP interfaces, then the relay and the
+reading of the observations, then the bus's clients and the store."""
 
 import asyncio
 import contextlib
@@ -36,7 +38,7 @@ import yaml
 from pydantic import ValidationError
 from u6g.fabric.token import KeySet, LocalSigner
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostBasicAuth, AgentHostCatalogSnapshot
-from u6g.generated.aiml.aiml_config_schema import AimlConfig, AimlFeature2, AimlFeatures
+from u6g.generated.aiml.aiml_config_schema import AimlConfig, AimlFeature2, AimlFeatures, AimlPostgresStore
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.integrity import IntegrityError, TrustStore
 from u6g.runtime.config import duration_seconds
@@ -51,8 +53,10 @@ from u6g_catalog.oci import ArtifactReference
 from u6g_catalog.oci import Registry as OciClient
 from u6g_cli.descriptor.catalog import CatalogError, CatalogView
 from u6g_registry.memory import MemoryStore
+from u6g_registry.postgres import PostgresStore
 from u6g_registry.registry import Registry
 from u6g_registry.relay import Relay
+from u6g_registry.store import Store
 
 from u6g_aiml.features import FeatureService, Observed, Scenario, ScenarioRefused, TopicEnds, follow
 
@@ -157,6 +161,12 @@ def materials_of(config: AimlConfig) -> Materials:
             bus_tls.load_cert_chain(config.bus.tls.certificate, config.bus.tls.key)
         except (OSError, ValueError) as err:  # ssl.SSLError is an OSError
             problems.append(f"bus.tls: {err}")
+    if isinstance(config.store, AimlPostgresStore):
+        try:
+            if not Path(config.store.password_file).read_text().strip():
+                problems.append(f"store.passwordFile {config.store.password_file}: the file is empty")
+        except (OSError, UnicodeDecodeError) as err:
+            problems.append(f"store.passwordFile {config.store.password_file}: {err}")
     scenario: Scenario | None = None
     if config.features is not None:
         try:
@@ -219,6 +229,14 @@ def registry_name(url: str) -> str:
     return urlparse(url).netloc
 
 
+def store_of(config: AimlConfig) -> Store:
+    """The registry's store the configuration names: the domain's PostgreSQL, started with the process, or the
+    process's own."""
+    if isinstance(config.store, AimlPostgresStore):
+        return PostgresStore(config.store.dsn, password_file=Path(config.store.password_file))
+    return MemoryStore()
+
+
 @dataclass
 class Parts:
     """The process's parts, built and wired, before anything starts."""
@@ -229,6 +247,7 @@ class Parts:
     domains: BusDomains
     registry_bus: Bus
     admission_bus: Bus
+    store: Store
 
 
 def parts_of(
@@ -237,14 +256,15 @@ def parts_of(
     bus_of: Callable[[str, Handler], Bus],
     clock: Callable[[], float] = time.time,
     descriptors: Any = None,
+    store: Store | None = None,
 ) -> Parts:
-    """The parts: bus_of(group, handler) gives a client of the bus in a group; descriptors, where given, stand
-    for the configured registry's."""
+    """The parts: bus_of(group, handler) gives a client of the bus in a group; descriptors and store, where
+    given, stand for the configured registry's and the configured store."""
     domain = config.domain
     to_registry, to_domains = Forward(), Forward()
     registry_bus = bus_of(f"u6g-registry.{domain}", to_registry)
     admission_bus = bus_of(f"u6g-admission.{domain}", to_domains)
-    store = MemoryStore()
+    store = store if store is not None else store_of(config)
     pause = duration_seconds(config.timeouts.relay)
     relay = Relay(store, registry_bus, registry_bus, materials.signer, domain, clock, pause)
     registry = Registry(store, registry_bus, relay, domain, clock)
@@ -276,7 +296,7 @@ def parts_of(
         platform=dict(config.platform),
         clock=clock,
     )
-    return Parts(admission, registry, relay, domains, registry_bus, admission_bus)
+    return Parts(admission, registry, relay, domains, registry_bus, admission_bus, store)
 
 
 def write_key_set(config: AimlConfig, materials: Materials) -> None:
@@ -313,6 +333,10 @@ async def run(config: AimlConfig, materials: Materials) -> None:
 
     parts = parts_of(config, materials, kafka)
     write_key_set(config, materials)
+    postgres = parts.store if isinstance(parts.store, PostgresStore) else None
+    if postgres is not None:
+        await postgres.start()
+        logger.info("the registry's store is the domain's PostgreSQL")
     for bus in made:
         await bus.start()
     await parts.registry.start()
@@ -355,6 +379,8 @@ async def run(config: AimlConfig, materials: Materials) -> None:
             await task
     for bus in made:
         await bus.stop()
+    if postgres is not None:
+        await postgres.stop()
 
 
 __all__ = [
@@ -367,6 +393,7 @@ __all__ = [
     "parts_of",
     "registry_name",
     "run",
+    "store_of",
     "unknown_series",
     "write_key_set",
 ]

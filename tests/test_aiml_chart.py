@@ -8,8 +8,9 @@ image (services/aiml/Dockerfile).
   (examples/aiml/aiml-config.yaml) and one the process reads, and each file it names lies under a mount or in
   the image, apart from the key set the process writes.
 - Rendered by Helm where it is installed (the pipeline has it): the chart lints, its objects hold the
-  example's values, one pod with no token of the cluster, and a mount over the configuration's file or the key
-  set's directory, a key set in /tmp and values without what a site names are refused.
+  example's values, one pod with no token of the cluster, its network policy reaching the domain's PostgreSQL
+  where the store is there, and a mount over the configuration's file or the key set's directory, a key set in
+  /tmp, a PostgreSQL store without the rules that reach it and values without what a site names are refused.
 - The image installs the lock's packages with their hashes, and builds the platform's seven with the locked
   backend."""
 
@@ -24,6 +25,7 @@ import jsonschema
 import pytest
 import yaml
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostBasicAuth, AgentHostCatalogSnapshot
+from u6g.generated.aiml.aiml_config_schema import AimlPostgresStore
 from u6g_aiml import chart
 from u6g_aiml.process import load
 
@@ -76,8 +78,8 @@ def test_the_sites_example_holds_and_names_each_file_under_a_mount(tmp_path: Pat
         named += [config.descriptors.auth.username, config.descriptors.auth.password]
     assert isinstance(config.catalog, AgentHostCatalogSnapshot)
     named += [config.catalog.snapshot, config.catalog.signature, config.catalog.key]
-    assert config.features is not None
-    named.append(config.features.scenario)
+    assert config.features is not None and isinstance(config.store, AimlPostgresStore)
+    named += [config.features.scenario, config.store.password_file]
     mounted = [m["path"] for m in values["mounts"]]
     for path in named:
         assert any(path.startswith(f"{m}/") for m in mounted), f"{path} lies under no mount"
@@ -126,6 +128,11 @@ def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
         assert problems(values) == [f"networkPolicy/egress/{key}: [] should be non-empty"]
         del values["networkPolicy"]["egress"][key]
         assert problems(values) == [f"networkPolicy/egress: '{key}' is a required property"]
+    values = example()
+    values["networkPolicy"]["egress"]["store"] = []  # taken here; the chart refuses it for PostgreSQL
+    assert problems(values) == []
+    del values["networkPolicy"]["egress"]["store"]
+    assert problems(values) == ["networkPolicy/egress: 'store' is a required property"]
     values = example()
     values["networkPolicy"]["clients"] = [{"podSelector": {}, "ipBlock": {"cidr": "10.0.0.0/8"}}]
     values["networkPolicy"]["egress"]["bus"][0]["ports"] = [{"port": 9092}]
@@ -219,6 +226,7 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         {"to": [names], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]},
         *named["egress"]["bus"],
         *named["egress"]["descriptors"],
+        *named["egress"]["store"],
     ]
 
     service = by_kind["Service"][0]
@@ -238,6 +246,13 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
     (policy_found,) = [o for o in objects if o["kind"] == "NetworkPolicy"]
     assert len(policy_found["spec"]["ingress"]) == 2
 
+    values["config"]["store"] = {"kind": "inProcess"}  # a store in the process reaches no database
+    values["networkPolicy"]["egress"]["store"] = []
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode == 0, found.stderr
+    (policy_found,) = [o for o in yaml.safe_load_all(found.stdout) if o and o["kind"] == "NetworkPolicy"]
+    assert policy_found["spec"]["egress"][1:] == [*named["egress"]["bus"], *named["egress"]["descriptors"]]
+
 
 def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
     binary = helm()
@@ -254,6 +269,10 @@ def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
     values["networkPolicy"]["featureClients"] = []  # an ingress rule without peers lets everyone in
     found = rendered(binary, values, tmp_path)
     assert found.returncode != 0 and "networkPolicy.featureClients" in found.stderr, found.stderr
+    values = example()
+    values["networkPolicy"]["egress"]["store"] = []  # the PostgreSQL store without the rules that reach it
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode != 0 and "networkPolicy.egress.store" in found.stderr, found.stderr
     found = rendered(binary, {}, tmp_path)
     assert found.returncode != 0 and "image" in found.stderr, found.stderr
 

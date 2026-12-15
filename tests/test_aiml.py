@@ -4,7 +4,9 @@ of test_lifecycle as the DMO.
 
 - A configuration loads, its files give the signing key, the trust store and the catalog, and the public key
   set the process writes verifies the grants it signs; one with problems is refused with every problem, in its
-  form, its durations and its files; python -m u6g_aiml check says which.
+  form, its durations and its files; python -m u6g_aiml check says which. The registry's store is the one the
+  configuration names, the domain's PostgreSQL with its password's file, which is read before anything
+  connects, or the process's own.
 - The HTTP interface end to end, on the bus in the process: POST /v1/instantiations answers 202 with the
   record in progress at its Location, GET follows the steps to admitted, the registry's entry holds the
   classification, the agent host realizes the agent and its gate passes, the registry's record raises the copy
@@ -43,8 +45,11 @@ from u6g_aiml.process import (
     materials_of,
     parts_of,
     registry_name,
+    store_of,
     write_key_set,
 )
+from u6g_registry.memory import MemoryStore
+from u6g_registry.postgres import PostgresStore
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTANCE = str(NAME)
@@ -78,6 +83,7 @@ def config_of(
         "trustStore": str(ROOT / "examples" / "contracts" / "keys" / "publishers.json"),
         "trust": {"example": {"limit": "closedLoopFull"}},
         "fabric": {"kind": "inProcess"},
+        "store": {"kind": "inProcess"},
         "policy": {
             "bands": {"standard": {"name": "standard", "rank": 2}},
             "narrowedBounds": {DOMAIN: [dict(b) for b in GRANT.narrowed_bounds]},
@@ -136,12 +142,16 @@ def test_admission_grants_the_promotion_criteria_the_policy_names(tmp_path: Path
 
 
 def test_a_configuration_with_problems_is_refused_with_every_problem(tmp_path: Path) -> None:
-    path = config_of(tmp_path, changes={"listen": "8080", "policy.validity": "a day", "timeouts.relay": None})
+    path = config_of(
+        tmp_path,
+        changes={"listen": "8080", "policy.validity": "a day", "timeouts.relay": None, "store": None},
+    )
     with pytest.raises(ConfigRefused) as refused:
         load(path)
     assert sorted(p.split(":")[0] for p in refused.value.problems) == [
         "listen",
         "policy.validity",
+        "store",
         "timeouts.relay",
     ]
     path = config_of(tmp_path, changes={"timeouts.feasibility": "PT0S"})
@@ -164,6 +174,32 @@ def test_a_configuration_with_problems_is_refused_with_every_problem(tmp_path: P
     empty = config_of(tmp_path, changes={"catalog": {"directory": str(tmp_path / "empty")}})
     with pytest.raises(ConfigRefused, match="holds no entries"):
         materials_of(load(empty))
+
+
+def test_the_registrys_store_is_the_one_the_configuration_names(tmp_path: Path) -> None:
+    assert isinstance(store_of(load(config_of(tmp_path))), MemoryStore)
+    password = tmp_path / "store-password"
+    password.write_text("s3cret\n")
+    dsn = "postgresql://u6g_registry@postgres.u6g-aiml.svc:5432/u6g_registry"
+    postgres = {"kind": "postgres", "dsn": dsn, "passwordFile": str(password)}
+    config = load(config_of(tmp_path, changes={"store": postgres}))
+    store = store_of(config)
+    assert isinstance(store, PostgresStore)
+    assert store.dsn == dsn and store.password_file == password
+    parts = parts_of(config, materials_of(config), lambda group, handler: None, lambda: NOW)  # type: ignore[arg-type,return-value]
+    assert isinstance(parts.store, PostgresStore) and parts.store.dsn == dsn
+    for written, said in ((None, "No such file"), ("  \n", "the file is empty")):
+        password.unlink(missing_ok=True)
+        if written is not None:
+            password.write_text(written)
+        with pytest.raises(ConfigRefused) as refused:
+            materials_of(config)
+        (problem,) = refused.value.problems
+        assert problem.startswith(f"store.passwordFile {password}: ") and said in problem, problem
+    with pytest.raises(ConfigRefused) as unaddressed:
+        load(config_of(tmp_path, changes={"store": postgres | {"dsn": "postgresql://user:pw@db/u6g"}}))
+    found = unaddressed.value.problems  # a password in the address is refused: the file holds it
+    assert all(p.startswith("store") for p in found) and any(".dsn:" in p for p in found), found
 
 
 def test_python_m_u6g_aiml_check_says_whether_the_configuration_holds(

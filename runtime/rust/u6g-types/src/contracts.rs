@@ -5200,6 +5200,8 @@ pub struct AimlConfig {
     ///The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.
     #[serde(rename = "signingKey")]
     pub signing_key: AimlConfigSigningKey,
+    ///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+    pub store: AimlConfigStore,
     pub timeouts: AimlTimeouts,
     ///The trust service's stand-in: the assessment of each publisher it trusts, by its organization; any other publisher is untrusted.
     pub trust: ::std::collections::HashMap<::std::string::String, AimlAssessment>,
@@ -5446,6 +5448,23 @@ impl<'de> ::serde::Deserialize<'de> for AimlConfigSigningKey {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+///Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AimlConfigStore {
+    PostgresStore(AimlPostgresStore),
+    InProcessStore(AimlInProcessStore),
+}
+impl ::std::convert::From<AimlPostgresStore> for AimlConfigStore {
+    fn from(value: AimlPostgresStore) -> Self {
+        Self::PostgresStore(value)
+    }
+}
+impl ::std::convert::From<AimlInProcessStore> for AimlConfigStore {
+    fn from(value: AimlInProcessStore) -> Self {
+        Self::InProcessStore(value)
     }
 }
 ///The trust store of the publishers' keys, which verify the descriptors' signatures (u6g.integrity).
@@ -6003,6 +6022,12 @@ impl<'de> ::serde::Deserialize<'de> for AimlFeaturesScenario {
             })
     }
 }
+///The store in the process (u6g_registry.memory): what it holds is lost when the process ends.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlInProcessStore {
+    pub kind: ::serde_json::Value,
+}
 ///What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -6021,6 +6046,134 @@ pub struct AimlPolicy {
     pub promotion: ::std::option::Option<Promotion>,
     ///How long a grant holds from its issue.
     pub validity: Duration,
+}
+///The domain's PostgreSQL, through asyncpg: the store creates its tables where the database lacks them.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlPostgresStore {
+    ///The database's address and user, postgresql://<user>@<host>:<port>/<database>, without its password.
+    pub dsn: AimlPostgresStoreDsn,
+    pub kind: ::serde_json::Value,
+    ///The file the user's password is placed in at run time, from OpenBao.
+    #[serde(rename = "passwordFile")]
+    pub password_file: AimlPostgresStorePasswordFile,
+}
+///The database's address and user, postgresql://<user>@<host>:<port>/<database>, without its password.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlPostgresStoreDsn(::std::string::String);
+impl ::std::ops::Deref for AimlPostgresStoreDsn {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlPostgresStoreDsn> for ::std::string::String {
+    fn from(value: AimlPostgresStoreDsn) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlPostgresStoreDsn {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlPostgresStoreDsn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^postgres(ql)?://[^:@/]+@[^/]+/[^/]+$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^postgres(ql)?://[^:@/]+@[^/]+/[^/]+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlPostgresStoreDsn {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlPostgresStoreDsn {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The file the user's password is placed in at run time, from OpenBao.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlPostgresStorePasswordFile(::std::string::String);
+impl ::std::ops::Deref for AimlPostgresStorePasswordFile {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlPostgresStorePasswordFile> for ::std::string::String {
+    fn from(value: AimlPostgresStorePasswordFile) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlPostgresStorePasswordFile {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlPostgresStorePasswordFile {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlPostgresStorePasswordFile {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlPostgresStorePasswordFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`AimlTimeouts`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]

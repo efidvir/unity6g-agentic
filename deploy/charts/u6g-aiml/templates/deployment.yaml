@@ -1,6 +1,6 @@
 {{- /*
-One pod: the registry's store and the requests' records live in the process until the registry's PostgreSQL
-store, so a second replica would hold a registry of its own. Recreate stops the old pod before the new one
+One pod: the requests' records live in the process, and the registry's store too where config.store says
+inProcess, so a second replica would hold records of its own. Recreate stops the old pod before the new one
 starts, and the configuration's checksum starts a new pod when it changes.
 */}}
 {{- include "aiml.checks" . }}

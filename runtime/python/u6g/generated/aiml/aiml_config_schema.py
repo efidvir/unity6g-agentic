@@ -46,6 +46,38 @@ class AimlFabric(BaseModel):
     kind: Literal['inProcess']
 
 
+class AimlPostgresStore(BaseModel):
+    """
+    The domain's PostgreSQL, through asyncpg: the store creates its tables where the database lacks them.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['postgres']
+    dsn: Annotated[str, Field(pattern='^postgres(ql)?://[^:@/]+@[^/]+/[^/]+$')]
+    """
+    The database's address and user, postgresql://<user>@<host>:<port>/<database>, without its password.
+    """
+    password_file: Annotated[str, Field(alias='passwordFile', min_length=1)]
+    """
+    The file the user's password is placed in at run time, from OpenBao.
+    """
+
+
+class AimlInProcessStore(BaseModel):
+    """
+    The store in the process (u6g_registry.memory): what it holds is lost when the process ends.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['inProcess']
+
+
 type Observation = Annotated[str, Field(min_length=1)]
 
 
@@ -242,6 +274,10 @@ class AimlConfig(BaseModel):
     """
     fabric: AimlFabric
     policy: AimlPolicy
+    store: AimlPostgresStore | AimlInProcessStore
+    """
+    Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+    """
     platform: dict[
         Annotated[str, StringConstraints(pattern=r'^[a-z0-9-]+/[a-z0-9-]+$')],
         defs_schema.SemVer,

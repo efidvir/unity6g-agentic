@@ -17,6 +17,7 @@
     "trust",
     "fabric",
     "policy",
+    "store",
     "platform",
     "timeouts",
     "features"
@@ -75,6 +76,17 @@
     },
     "policy": {
       "$ref": "#/$defs/AimlPolicy"
+    },
+    "store": {
+      "description": "Where the registry keeps its entries, their history and the outbox of its records (Section 16.2): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AimlPostgresStore"
+        },
+        {
+          "$ref": "#/$defs/AimlInProcessStore"
+        }
+      ]
     },
     "platform": {
       "description": "The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.",
@@ -199,6 +211,44 @@
         "validity": {
           "description": "How long a grant holds from its issue.",
           "$ref": "../common/defs.schema.json#/$defs/Duration"
+        }
+      }
+    },
+    "AimlPostgresStore": {
+      "description": "The domain's PostgreSQL, through asyncpg: the store creates its tables where the database lacks them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "dsn",
+        "passwordFile"
+      ],
+      "properties": {
+        "kind": {
+          "const": "postgres"
+        },
+        "dsn": {
+          "description": "The database's address and user, postgresql://<user>@<host>:<port>/<database>, without its password.",
+          "type": "string",
+          "pattern": "^postgres(ql)?://[^:@/]+@[^/]+/[^/]+$"
+        },
+        "passwordFile": {
+          "description": "The file the user's password is placed in at run time, from OpenBao.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "AimlInProcessStore": {
+      "description": "The store in the process (u6g_registry.memory): what it holds is lost when the process ends.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
         }
       }
     },

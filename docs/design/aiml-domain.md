@@ -118,7 +118,7 @@ generated capability modes, authority modes, interpretability, conformance and t
 One process of the AI/ML domain serves admission and the registry with its relay, behind one HTTP interface:
 `python -m u6g_aiml run --config <file>`, and `check` to test a configuration and its files. Admission writes
 the registry's entries in its process, the two sharing the store; the two services that Sections 16.1 and 16.2
-name part once the registry's PostgreSQL store holds what both read.
+name part once the domain's PostgreSQL holds admission's records too, as it holds the registry's store.
 
 | Route | What it answers |
 | --- | --- |
@@ -133,13 +133,17 @@ The configuration (`schemas/aiml/aiml-config.schema.json`; `examples/aiml/aiml-c
 domain, the address, the signing key's file, placed there at run time from OpenBao, the file where the process
 writes the key's public key set for the DMOs' agent hosts, the bus, the OCI registry of the descriptors with its
 credentials' files, the catalog, the publishers' trust store, the trust service's stand-in (the limit of each
-publisher it trusts), the fabric's stand-in, the policy, the platform's services with their versions, the
-timeouts of the feasibility answer and the relay, and the stand-in feature service, or null (below). Every field
+publisher it trusts), the fabric's stand-in, the policy, the registry's store, the platform's services with
+their versions, the timeouts of the feasibility answer and the relay, and the stand-in feature service, or null
+(below). Every field
 is required, and a configuration with problems,
 in its form, its durations or its files, is refused with every problem before anything connects. Admission
 reads the domains' up topics in the consumer groups `u6g-admission.<domain>.<topic>`, the registry the agents'
-topics in `u6g-registry.<domain>.<topic>`. The registry's store and the requests' records live in the process
-until the PostgreSQL store, and the trust service and the fabric's endpoint are stand-ins until their clients.
+topics in `u6g-registry.<domain>.<topic>`. The registry's store is the domain's PostgreSQL
+(`store: {kind: postgres, dsn, passwordFile}`, the address without its password and the file the password is
+placed in at run time from OpenBao, read before anything connects), or the process's own (`{kind: inProcess}`)
+for a domain without one; the requests' records live in the process until the PostgreSQL holds them too, and
+the trust service and the fabric's endpoint are stand-ins until their clients.
 
 The process's image is `services/aiml/Dockerfile`, the agent host's base and the platform's lock of its build
 backend, the third-party packages of `uv.lock` with their hashes; its chart is `deploy/charts/u6g-aiml`, one pod
@@ -227,8 +231,15 @@ admitting AI/ML domain is the only writer of its entries.
 - **The outbox**: the claims of each record a transition issued, until the relay published it.
 
 A change writes the three at once, or none of them (`u6g_registry.store`): the store applies a change computed
-from the entry as it holds it. `u6g_registry.memory` holds them in the process; the AI/ML domain's PostgreSQL
-store follows, with its history table and its outbox in one transaction.
+from the entry as it holds it. `u6g_registry.memory` holds them in the process, and `u6g_registry.postgres`
+on the AI/ML domain's PostgreSQL through asyncpg: the tables `registry_entries` (the entry's JSON beside its
+generation), `registry_history` and `registry_outbox` (each in the order written; a record marked published once
+the relay published it), created where the database lacks them. Each change is one transaction that takes the
+instance's advisory lock first (`pg_advisory_xact_lock`), so that the changes of one instance follow one another
+across the processes that share the database, and the entry, its history and its outbox change together or none
+of them. `tests/test_registry_store.py` runs the same contract against both stores, on a PostgreSQL cluster of
+its own (`tests/postgres_server.py`), with a property test naming Section 16.2 over changes made at once from
+two pools.
 
 ### On the bus
 

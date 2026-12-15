@@ -1,6 +1,6 @@
 # The configuration of the framework's process in an AI/ML domain (u6g_aiml), as a site sets it: the minimal
 # AI/ML domain of the lab. The host names are placeholders; the signing key is placed at run time from OpenBao,
-# and the registry's credentials likewise. The chart's example of a site's values (deploy/site/aiml-1.values.yaml)
+# and the registry's credentials and the store's password likewise. The chart's example of a site's values (deploy/site/aiml-1.values.yaml)
 # holds this configuration, with the mounts its files lie under.
 domain: aiml-1
 listen: 0.0.0.0:8080
@@ -50,6 +50,10 @@ policy:
     maxUnverifiedShare: 0.05
     maxUnresolvedConflictRate: 0.02
   validity: PT24H
+store:                              # the registry's store; a domain without its PostgreSQL sets { kind: inProcess }
+  kind: postgres
+  dsn: postgresql://u6g_registry@postgres.u6g-aiml.svc:5432/u6g_registry
+  passwordFile: /run/secrets/u6g/store/password
 platform:
   platform/runtime: 1.0.0
   platform/fabric: 1.0.0
