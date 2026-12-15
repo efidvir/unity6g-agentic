@@ -267,6 +267,11 @@ def parts_of(
             narrowed_bounds={d: [dict(b) for b in bounds] for d, bounds in policy.narrowed_bounds.items()},
             demotion=policy.demotion.model_dump(mode="json", by_alias=True, exclude_none=True),
             validity=int(duration_seconds(policy.validity)),
+            promotion=(
+                policy.promotion.model_dump(mode="json", by_alias=True, exclude_none=True)
+                if policy.promotion is not None
+                else None
+            ),
         ),
         platform=dict(config.platform),
         clock=clock,

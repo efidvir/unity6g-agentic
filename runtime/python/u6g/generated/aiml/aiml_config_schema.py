@@ -145,6 +145,10 @@ class AimlPolicy(BaseModel):
     The bounds each domain narrows below the action space, each with its cause, by the domain's identifier at the IDMO.
     """
     demotion: grant_claims_schema.Demotion
+    promotion: grant_claims_schema.Promotion | None = None
+    """
+    The promotion criteria the domain writes into each grant; a domain that names none leaves its agents' promotion to the owning DMO's operations.
+    """
     validity: defs_schema.Duration
     """
     How long a grant holds from its issue.

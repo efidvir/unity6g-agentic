@@ -22,7 +22,8 @@ ADM-).
    conformance's and the trust limit;
 8. grant (ADM-GRANT): the identities the instantiation's scope binds of the control scope's object classes, at
    least one where the agent has an Actuator and none where it has no Actuator; the band of the service tier,
-   the domain's narrowed bounds and demotion thresholds; signed with the AI/ML domain's key;
+   the domain's narrowed bounds, demotion thresholds and promotion criteria where it names them; signed with
+   the AI/ML domain's key;
 9. register (ADM-FABRIC): the agent registered with the fabric's domain endpoint;
 10. record (ADM-RECORD): the registry's entry, then AgentInstantiationRequest to the DMO.
 
@@ -82,13 +83,14 @@ class Conflict(ValueError):
 @dataclass(frozen=True)
 class Policy:
     """What an AI/ML domain grants beyond the descriptor (Section 16.1, the grant): the band of each service
-    tier, the bounds each domain narrows, the demotion thresholds (Section 15.5) and how long a grant holds,
-    in seconds."""
+    tier, the bounds each domain narrows, the demotion thresholds (Section 15.5), how long a grant holds, in
+    seconds, and the promotion criteria evaluation decides by (Section 16.4), where the domain names them."""
 
     bands: Mapping[str, Mapping[str, Any]]
     narrowed_bounds: Mapping[str, list[Mapping[str, Any]]]
     demotion: Mapping[str, Any]
     validity: int
+    promotion: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -396,6 +398,7 @@ class Admission:
                 "controlScope": control,
                 "narrowedBounds": [dict(b) for b in self.policy.narrowed_bounds.get(request.domain, [])],
                 "demotion": dict(self.policy.demotion),
+                **({"promotion": dict(self.policy.promotion)} if self.policy.promotion is not None else {}),
                 "iat": issued,
                 "exp": issued + self.policy.validity,
             }

@@ -5991,6 +5991,9 @@ pub struct AimlPolicy {
         ::std::string::String,
         ::std::vec::Vec<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     >,
+    ///The promotion criteria the domain writes into each grant; a domain that names none leaves its agents' promotion to the owning DMO's operations.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub promotion: ::std::option::Option<Promotion>,
     ///How long a grant holds from its issue.
     pub validity: Duration,
 }
@@ -6397,12 +6400,168 @@ impl<'de> ::serde::Deserialize<'de> for ApprovalId {
             })
     }
 }
+///The payload of AssuranceReport on the agent's topic (specification Section 17.6), relayed to the requester: evaluation's report of one instance over one window, the five items of [FW] 9.5 and the assurance state they give. It carries counts, rates and percentiles alone, no measurement series. The generation is the envelope's.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AssuranceReport {
+    ///The changes of the enforced copy's authority state within the window, in their order.
+    #[serde(rename = "authorityChanges")]
+    pub authority_changes: ::std::vec::Vec<AuthorityChange>,
+    pub deadlines: Deadlines,
+    ///The conformance faults of the agent's runtimes over the window, by their kind of Annex C.3.
+    pub faults: ::std::collections::HashMap<
+        ::std::string::String,
+        ::std::num::NonZeroU64,
+    >,
+    ///The status of each objective of the agent over the window.
+    pub objectives: ::std::vec::Vec<ObjectiveStatus>,
+    pub outcomes: Outcomes,
+    pub state: AssuranceState,
+    pub verdicts: Verdicts,
+    pub window: Window,
+}
+///The assurance state of [FW] 9.5, the first that holds: failed where an objective is not met and the budget of re-decisions is spent, unsafe where the copy is suspended, restricted where it stands below the grant's ceiling, degraded where an objective is at risk or not met, observe where an outcome was unverified or unresolved or a conformance fault came, healthy otherwise.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AssuranceState {
+    #[serde(rename = "healthy")]
+    Healthy,
+    #[serde(rename = "observe")]
+    Observe,
+    #[serde(rename = "degraded")]
+    Degraded,
+    #[serde(rename = "restricted")]
+    Restricted,
+    #[serde(rename = "unsafe")]
+    Unsafe,
+    #[serde(rename = "failed")]
+    Failed,
+}
+impl ::std::fmt::Display for AssuranceState {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Healthy => f.write_str("healthy"),
+            Self::Observe => f.write_str("observe"),
+            Self::Degraded => f.write_str("degraded"),
+            Self::Restricted => f.write_str("restricted"),
+            Self::Unsafe => f.write_str("unsafe"),
+            Self::Failed => f.write_str("failed"),
+        }
+    }
+}
+impl ::std::str::FromStr for AssuranceState {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "healthy" => Ok(Self::Healthy),
+            "observe" => Ok(Self::Observe),
+            "degraded" => Ok(Self::Degraded),
+            "restricted" => Ok(Self::Restricted),
+            "unsafe" => Ok(Self::Unsafe),
+            "failed" => Ok(Self::Failed),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AssuranceState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AssuranceState {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`Attempt`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Attempt {
     pub max: ::std::num::NonZeroU64,
     pub n: ::std::num::NonZeroU64,
+}
+///`AuthorityChange`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AuthorityChange {
+    pub at: Timestamp,
+    ///The reason code of a lowering, or the cause an authority record that raised the copy names.
+    pub cause: AuthorityChangeCause,
+    pub from: AuthorityState,
+    pub to: AuthorityState,
+}
+///The reason code of a lowering, or the cause an authority record that raised the copy names.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AuthorityChangeCause(::std::string::String);
+impl ::std::ops::Deref for AuthorityChangeCause {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AuthorityChangeCause> for ::std::string::String {
+    fn from(value: AuthorityChangeCause) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AuthorityChangeCause {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AuthorityChangeCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AuthorityChangeCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AuthorityChangeCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///The authority service of the agent host and the lease of the enforced copy.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -9923,6 +10082,22 @@ pub struct DeFunction {
     pub tools: ::std::vec::Vec<CatalogRef>,
     pub trigger: CamelName,
 }
+///The deadlines of the agent's cycles over the window: the overruns its runtimes reported, and the miss rate and the jitter where the runtimes' events give the cycles and their latencies.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Deadlines {
+    ///The 99th percentile of the cycles' latencies less their 50th, in seconds; null where their latencies are not known.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub jitter: ::std::option::Option<f64>,
+    ///The overruns over the cycles; null where the cycles are not known.
+    #[serde(
+        rename = "missRate",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub miss_rate: ::std::option::Option<Ratio>,
+    ///The deadline overruns the agent's runtimes reported.
+    pub overruns: u64,
+}
 ///The settings of a Decision Engine (specification Section 11), resolved by the agent host from the descriptor's decision function, action space, objectives and failure policy.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -11971,6 +12146,8 @@ pub struct GrantClaims {
     pub narrowed_bounds: ::std::vec::Vec<
         ::serde_json::Map<::std::string::String, ::serde_json::Value>,
     >,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub promotion: ::std::option::Option<Promotion>,
     pub sub: InstanceId,
 }
 ///`GrantClaimsControlScopeValueItem`
@@ -15295,6 +15472,133 @@ impl<'de> ::serde::Deserialize<'de> for ObjectiveKpiEntryUnity6gKpi {
             })
     }
 }
+///`ObjectiveStatus`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectiveStatus {
+    ///The objective's KPI, by the last part of its catalog identity, as the descriptor's objectives name it.
+    pub kpi: ObjectiveStatusKpi,
+    ///Met, at risk or not met by the worst sample of the window, unknown without a sample (Section 16.4).
+    pub status: ObjectiveStatusStatus,
+}
+///The objective's KPI, by the last part of its catalog identity, as the descriptor's objectives name it.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ObjectiveStatusKpi(::std::string::String);
+impl ::std::ops::Deref for ObjectiveStatusKpi {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ObjectiveStatusKpi> for ::std::string::String {
+    fn from(value: ObjectiveStatusKpi) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ObjectiveStatusKpi {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ObjectiveStatusKpi {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ObjectiveStatusKpi {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ObjectiveStatusKpi {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///Met, at risk or not met by the worst sample of the window, unknown without a sample (Section 16.4).
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ObjectiveStatusStatus {
+    #[serde(rename = "met")]
+    Met,
+    #[serde(rename = "atRisk")]
+    AtRisk,
+    #[serde(rename = "notMet")]
+    NotMet,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+impl ::std::fmt::Display for ObjectiveStatusStatus {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Met => f.write_str("met"),
+            Self::AtRisk => f.write_str("atRisk"),
+            Self::NotMet => f.write_str("notMet"),
+            Self::Unknown => f.write_str("unknown"),
+        }
+    }
+}
+impl ::std::str::FromStr for ObjectiveStatusStatus {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "met" => Ok(Self::Met),
+            "atRisk" => Ok(Self::AtRisk),
+            "notMet" => Ok(Self::NotMet),
+            "unknown" => Ok(Self::Unknown),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ObjectiveStatusStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ObjectiveStatusStatus {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
 ///`ObjectiveTarget`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
@@ -15890,6 +16194,33 @@ pub struct Operations {
     pub loop_budget: Duration,
     pub mode: CamelName,
 }
+///The final outcomes of the window by kind, the unverified and the unresolved among them, and the time from submission to outcome.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Outcomes {
+    ///The outcomes acknowledged by the controller and left unverified.
+    #[serde(rename = "acknowledgedUnverified")]
+    pub acknowledged_unverified: u64,
+    ///The outcomes the Actuator verified.
+    #[serde(rename = "acknowledgedVerified")]
+    pub acknowledged_verified: u64,
+    ///The nearest-rank 50th percentile of the time from submission to outcome, in seconds; null without an outcome.
+    #[serde(
+        rename = "latencyP50",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub latency_p50: ::std::option::Option<f64>,
+    ///The nearest-rank 99th percentile, in seconds; null without an outcome.
+    #[serde(
+        rename = "latencyP99",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub latency_p99: ::std::option::Option<f64>,
+    ///The outcomes the controller rejected.
+    pub rejected: u64,
+    ///The outcomes left unresolved.
+    pub unresolved: u64,
+}
 ///`OutputBinding`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -16246,6 +16577,21 @@ pub struct PriorityBandRequest {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub urgency_levels: ::std::option::Option<::std::num::NonZeroU64>,
+}
+///The criteria under which evaluation decides a promotion (Section 16.4), raising the enforced copy one state, up to the ceiling: over the window every objective of the agent is met, its runtimes report no conformance fault, it has at least the final outcomes named, and the share of its unverified outcomes and its unresolved-conflict rate are at most their bounds. A grant without them leaves the agent where its authority stands.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Promotion {
+    ///The share of the submissions to the fabric left unresolved, at most.
+    #[serde(rename = "maxUnresolvedConflictRate")]
+    pub max_unresolved_conflict_rate: Ratio,
+    ///The share of the final outcomes acknowledged unverified or unresolved, at most.
+    #[serde(rename = "maxUnverifiedShare")]
+    pub max_unverified_share: Ratio,
+    ///The final outcomes the window holds at least, so that a quiet agent is not promoted.
+    #[serde(rename = "minFinalOutcomes")]
+    pub min_final_outcomes: ::std::num::NonZeroU64,
+    pub window: Duration,
 }
 ///Where part of an entry comes from, exactly enough to find it again.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -21064,6 +21410,33 @@ impl ::std::convert::TryFrom<::std::string::String> for VerdictRefKind {
         value.parse()
     }
 }
+///The fabric's verdicts on the agent's submissions within the window, and the conflict and deferral rates over them.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Verdicts {
+    ///Submissions allowed.
+    pub allow: u64,
+    ///Submissions deferred.
+    pub defer: u64,
+    ///The deferred submissions over all; null without a submission.
+    #[serde(
+        rename = "deferralRate",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub deferral_rate: ::std::option::Option<Ratio>,
+    ///Submissions denied: conflicts resolved against the agent.
+    pub deny: u64,
+    ///Submissions allowed modified.
+    pub modify: u64,
+    ///Submissions without a verdict within the mediation deadline, or with the fabric out of reach.
+    pub unresolved: u64,
+    ///The unresolved submissions over all; null without a submission.
+    #[serde(
+        rename = "unresolvedConflictRate",
+        deserialize_with = "::std::option::Option::deserialize"
+    )]
+    pub unresolved_conflict_rate: ::std::option::Option<Ratio>,
+}
 ///How the outcome was verified, and the read-back evidence the Data Continuum keeps as observations.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -21491,6 +21864,13 @@ impl<'de> ::serde::Deserialize<'de> for ViolationRule {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
     }
+}
+///The window [start, end) the report covers.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Window {
+    pub end: Timestamp,
+    pub start: Timestamp,
 }
 /// Error types.
 pub mod error {

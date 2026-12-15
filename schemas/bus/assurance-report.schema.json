@@ -1,0 +1,299 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Provisional: Sections 16.4 and 17.6 of the specification name the content; its form stands in until the bus's schema subjects are published (decision log 2026-12-13).",
+  "title": "AssuranceReport",
+  "description": "The payload of AssuranceReport on the agent's topic (specification Section 17.6), relayed to the requester: evaluation's report of one instance over one window, the five items of [FW] 9.5 and the assurance state they give. It carries counts, rates and percentiles alone, no measurement series. The generation is the envelope's.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "window",
+    "state",
+    "objectives",
+    "outcomes",
+    "verdicts",
+    "faults",
+    "deadlines",
+    "authorityChanges"
+  ],
+  "properties": {
+    "window": {
+      "$ref": "#/$defs/Window"
+    },
+    "state": {
+      "$ref": "#/$defs/AssuranceState"
+    },
+    "objectives": {
+      "description": "The status of each objective of the agent over the window.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ObjectiveStatus"
+      }
+    },
+    "outcomes": {
+      "$ref": "#/$defs/Outcomes"
+    },
+    "verdicts": {
+      "$ref": "#/$defs/Verdicts"
+    },
+    "faults": {
+      "description": "The conformance faults of the agent's runtimes over the window, by their kind of Annex C.3.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "deadlines": {
+      "$ref": "#/$defs/Deadlines"
+    },
+    "authorityChanges": {
+      "description": "The changes of the enforced copy's authority state within the window, in their order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/AuthorityChange"
+      }
+    }
+  },
+  "$defs": {
+    "Window": {
+      "description": "The window [start, end) the report covers.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+        },
+        "end": {
+          "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+        }
+      }
+    },
+    "AssuranceState": {
+      "description": "The assurance state of [FW] 9.5, the first that holds: failed where an objective is not met and the budget of re-decisions is spent, unsafe where the copy is suspended, restricted where it stands below the grant's ceiling, degraded where an objective is at risk or not met, observe where an outcome was unverified or unresolved or a conformance fault came, healthy otherwise.",
+      "enum": [
+        "healthy",
+        "observe",
+        "degraded",
+        "restricted",
+        "unsafe",
+        "failed"
+      ]
+    },
+    "ObjectiveStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kpi",
+        "status"
+      ],
+      "properties": {
+        "kpi": {
+          "description": "The objective's KPI, by the last part of its catalog identity, as the descriptor's objectives name it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "description": "Met, at risk or not met by the worst sample of the window, unknown without a sample (Section 16.4).",
+          "enum": [
+            "met",
+            "atRisk",
+            "notMet",
+            "unknown"
+          ]
+        }
+      }
+    },
+    "Outcomes": {
+      "description": "The final outcomes of the window by kind, the unverified and the unresolved among them, and the time from submission to outcome.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "acknowledgedVerified",
+        "acknowledgedUnverified",
+        "rejected",
+        "unresolved",
+        "latencyP50",
+        "latencyP99"
+      ],
+      "properties": {
+        "acknowledgedVerified": {
+          "description": "The outcomes the Actuator verified.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "acknowledgedUnverified": {
+          "description": "The outcomes acknowledged by the controller and left unverified.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "description": "The outcomes the controller rejected.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved": {
+          "description": "The outcomes left unresolved.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "latencyP50": {
+          "description": "The nearest-rank 50th percentile of the time from submission to outcome, in seconds; null without an outcome.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "latencyP99": {
+          "description": "The nearest-rank 99th percentile, in seconds; null without an outcome.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Verdicts": {
+      "description": "The fabric's verdicts on the agent's submissions within the window, and the conflict and deferral rates over them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allow",
+        "modify",
+        "defer",
+        "deny",
+        "unresolved",
+        "deferralRate",
+        "unresolvedConflictRate"
+      ],
+      "properties": {
+        "allow": {
+          "description": "Submissions allowed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "modify": {
+          "description": "Submissions allowed modified.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "defer": {
+          "description": "Submissions deferred.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "deny": {
+          "description": "Submissions denied: conflicts resolved against the agent.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved": {
+          "description": "Submissions without a verdict within the mediation deadline, or with the fabric out of reach.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "deferralRate": {
+          "description": "The deferred submissions over all; null without a submission.",
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/Ratio"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unresolvedConflictRate": {
+          "description": "The unresolved submissions over all; null without a submission.",
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/Ratio"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "Deadlines": {
+      "description": "The deadlines of the agent's cycles over the window: the overruns its runtimes reported, and the miss rate and the jitter where the runtimes' events give the cycles and their latencies.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "overruns",
+        "missRate",
+        "jitter"
+      ],
+      "properties": {
+        "overruns": {
+          "description": "The deadline overruns the agent's runtimes reported.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "missRate": {
+          "description": "The overruns over the cycles; null where the cycles are not known.",
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/Ratio"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "jitter": {
+          "description": "The 99th percentile of the cycles' latencies less their 50th, in seconds; null where their latencies are not known.",
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "AuthorityChange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "from",
+        "to",
+        "cause",
+        "at"
+      ],
+      "properties": {
+        "from": {
+          "$ref": "authority-state-change.schema.json#/$defs/AuthorityState"
+        },
+        "to": {
+          "$ref": "authority-state-change.schema.json#/$defs/AuthorityState"
+        },
+        "cause": {
+          "description": "The reason code of a lowering, or the cause an authority record that raised the copy names.",
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "$ref": "../common/defs.schema.json#/$defs/Timestamp"
+        }
+      }
+    }
+  }
+}
