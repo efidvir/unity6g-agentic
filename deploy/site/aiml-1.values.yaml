@@ -92,6 +92,11 @@ config:
         - { trigger: conformanceFaults, count: 20, state: suspended }
         - { trigger: deadlineOverruns, count: 10, state: closedLoopReduced }
         - { trigger: unverifiedOutcomes, count: 3, state: closedLoopReduced }
+    promotion:                      # evaluation raises the copy one state where all of these hold over the window
+      window: PT24H
+      minFinalOutcomes: 20
+      maxUnverifiedShare: 0.05
+      maxUnresolvedConflictRate: 0.02
     validity: PT24H
   platform:
     platform/runtime: 1.0.0

@@ -121,6 +121,20 @@ def test_the_example_configuration_holds() -> None:
     assert config.domain == "aiml-1" and registry_name(config.descriptors.url) == "harbor.u6g.lab"
 
 
+def test_admission_grants_the_promotion_criteria_the_policy_names(tmp_path: Path) -> None:
+    criteria = {
+        "window": "PT12H",
+        "minFinalOutcomes": 3,
+        "maxUnverifiedShare": 0.1,
+        "maxUnresolvedConflictRate": 0,
+    }
+    for changes, expected in (({"policy.promotion": criteria}, criteria), ({}, None)):
+        config = load(config_of(tmp_path, changes=changes))
+        materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
+        parts = parts_of(config, materials, lambda group, handler: None, lambda: NOW)  # type: ignore[arg-type,return-value]
+        assert parts.admission.policy.promotion == expected
+
+
 def test_a_configuration_with_problems_is_refused_with_every_problem(tmp_path: Path) -> None:
     path = config_of(tmp_path, changes={"listen": "8080", "policy.validity": "a day", "timeouts.relay": None})
     with pytest.raises(ConfigRefused) as refused:

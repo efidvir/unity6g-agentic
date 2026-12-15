@@ -66,6 +66,9 @@
     "demotion": {
       "$ref": "#/$defs/Demotion"
     },
+    "promotion": {
+      "$ref": "#/$defs/Promotion"
+    },
     "iat": {
       "description": "When the grant was issued, in seconds since the epoch.",
       "type": "integer",
@@ -125,6 +128,35 @@
             "monitoringOnly",
             "suspended"
           ]
+        }
+      }
+    },
+    "Promotion": {
+      "description": "The criteria under which evaluation decides a promotion (Section 16.4), raising the enforced copy one state, up to the ceiling: over the window every objective of the agent is met, its runtimes report no conformance fault, it has at least the final outcomes named, and the share of its unverified outcomes and its unresolved-conflict rate are at most their bounds. A grant without them leaves the agent where its authority stands.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "minFinalOutcomes",
+        "maxUnverifiedShare",
+        "maxUnresolvedConflictRate"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "minFinalOutcomes": {
+          "description": "The final outcomes the window holds at least, so that a quiet agent is not promoted.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxUnverifiedShare": {
+          "description": "The share of the final outcomes acknowledged unverified or unresolved, at most.",
+          "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        },
+        "maxUnresolvedConflictRate": {
+          "description": "The share of the submissions to the fabric left unresolved, at most.",
+          "$ref": "../common/defs.schema.json#/$defs/Ratio"
         }
       }
     }

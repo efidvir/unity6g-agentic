@@ -24,6 +24,34 @@ class DemotionThreshold(BaseModel):
     state: Literal['closedLoopReduced', 'advisory', 'monitoringOnly', 'suspended']
 
 
+class Promotion(BaseModel):
+    """
+    The criteria under which evaluation decides a promotion (Section 16.4), raising the enforced copy one state, up to the ceiling: over the window every objective of the agent is met, its runtimes report no conformance fault, it has at least the final outcomes named, and the share of its unverified outcomes and its unresolved-conflict rate are at most their bounds. A grant without them leaves the agent where its authority stands.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    window: defs_schema.Duration
+    min_final_outcomes: Annotated[int, Field(alias='minFinalOutcomes', ge=1)]
+    """
+    The final outcomes the window holds at least, so that a quiet agent is not promoted.
+    """
+    max_unverified_share: Annotated[
+        defs_schema.Ratio, Field(alias='maxUnverifiedShare')
+    ]
+    """
+    The share of the final outcomes acknowledged unverified or unresolved, at most.
+    """
+    max_unresolved_conflict_rate: Annotated[
+        defs_schema.Ratio, Field(alias='maxUnresolvedConflictRate')
+    ]
+    """
+    The share of the submissions to the fabric left unresolved, at most.
+    """
+
+
 class Demotion(BaseModel):
     """
     The thresholds that lower the enforced copy at once (Section 15.5): each holds once the count of its trigger's events within the window reaches its count.
@@ -70,6 +98,7 @@ class GrantClaims(BaseModel):
     The bounds narrowed below the action space, each with its cause.
     """
     demotion: Demotion
+    promotion: Promotion | None = None
     iat: Annotated[int, Field(ge=0)]
     """
     When the grant was issued, in seconds since the epoch.

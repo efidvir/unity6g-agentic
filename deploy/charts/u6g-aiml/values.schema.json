@@ -820,6 +820,10 @@
         "demotion": {
           "$ref": "#/definitions/Demotion"
         },
+        "promotion": {
+          "description": "The promotion criteria the domain writes into each grant; a domain that names none leaves its agents' promotion to the owning DMO's operations.",
+          "$ref": "#/definitions/Promotion"
+        },
         "validity": {
           "description": "How long a grant holds from its issue.",
           "$ref": "#/definitions/Duration"
@@ -935,6 +939,41 @@
       "description": "A lower-case name made of words joined by hyphens: object classes, KPI names, flows, hooks and bindings.",
       "type": "string",
       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "Promotion": {
+      "description": "The criteria under which evaluation decides a promotion (Section 16.4), raising the enforced copy one state, up to the ceiling: over the window every objective of the agent is met, its runtimes report no conformance fault, it has at least the final outcomes named, and the share of its unverified outcomes and its unresolved-conflict rate are at most their bounds. A grant without them leaves the agent where its authority stands.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window",
+        "minFinalOutcomes",
+        "maxUnverifiedShare",
+        "maxUnresolvedConflictRate"
+      ],
+      "properties": {
+        "window": {
+          "$ref": "#/definitions/Duration"
+        },
+        "minFinalOutcomes": {
+          "description": "The final outcomes the window holds at least, so that a quiet agent is not promoted.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxUnverifiedShare": {
+          "description": "The share of the final outcomes acknowledged unverified or unresolved, at most.",
+          "$ref": "#/definitions/Ratio"
+        },
+        "maxUnresolvedConflictRate": {
+          "description": "The share of the submissions to the fabric left unresolved, at most.",
+          "$ref": "#/definitions/Ratio"
+        }
+      }
+    },
+    "Ratio": {
+      "description": "A fraction between 0 and 1.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
     },
     "SemVer": {
       "description": "A semantic version.",

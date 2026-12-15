@@ -67,6 +67,37 @@ each instance's final outcomes, the outcomes its summaries count:
   no record as recent from its end. A topic the stream layer does not hold, or a stream layer it cannot reach,
   is `StreamUnavailable`.
 
+### Promotion, the assurance state and the report (`u6g_eval.assurance`)
+
+The owner settled the open points below on 2026-12-13 as proposed (decision log). A grant carries the promotion
+criteria beside its demotion thresholds where the AI/ML domain's policy names them (`GrantClaims.promotion`,
+written by admission from `policy.promotion`): a window, the least final outcomes, the greatest share of unverified
+and unresolved outcomes and the greatest unresolved-conflict rate.
+
+- **Promotion** (`promotion_of`): the copy rises one state along monitoringOnly, advisory, closedLoopReduced,
+  closedLoopFull, up to the grant's ceiling, where over the criteria's window every objective is met, the runtimes
+  report no conformance fault, the final outcomes are at least the least, and the unverified share and the
+  unresolved-conflict rate are at most their bounds. Each criterion that does not hold is named. A criterion over
+  nothing holds nothing: a window without a verdict of the fabric shows no unresolved-conflict rate and promotes
+  nothing; an agent without objectives, admittedNotActive (the activation gate's), suspended and terminated (an
+  operator's) are not promoted.
+- **The assurance state** (`assurance_of`), the first that holds: failed, an objective not met whose budget of
+  re-decisions was spent within the window (the Decision Engine's PRE-BUDGET); unsafe, the copy suspended;
+  restricted, the copy below the grant's ceiling; degraded, an objective at risk or not met; observe, an outcome
+  unverified or unresolved or a conformance fault; healthy.
+- **The report** (`report_of`): `AssuranceReport` of `schemas/bus/assurance-report.schema.json`, the payload the
+  registry's relay publishes on the agent's topic: the window, the state, each objective's status, the final
+  outcomes by kind with the percentiles of their latency, the fabric's verdicts with the deferral and
+  unresolved-conflict rates, the conformance faults by kind, the deadline overruns with the miss rate and the
+  jitter where the runtimes' events give the cycles and their latencies (null otherwise), and the authority
+  changes within the window in their order. No measurement series.
+
+The tests (`tests/test_assurance.py`): a promotion where every criterion holds, a share at its bound; each
+criterion that does not hold named; criteria without what they hold refused; the assurance state, rule by rule
+and in its order; the report's five items, a quiet window's nulls, more overruns than cycles refused; and the
+property test `test_fw_9_5_a_worse_item_worsens_the_assurance_state_or_keeps_it`. `tests/test_admission.py`: the
+grant carries the criteria where the domain names them.
+
 The tests (`tests/test_evaluation.py`): each direction at the edges of its bands, the holds of minimize and
 maximize, no band without a margin, a negative target, unknown without a sample, a bound target, and the
 objectives refused with their problems; an outcome read from its feedback, a provisional one and the gate's left
@@ -81,7 +112,7 @@ publisher read as they are; the Kafka records from the first record of the span 
 topic not held, a failure while reading and a broker out of reach; and the property test
 `test_fw_9_5_the_log_holds_each_outcome_of_its_span_once_however_often_and_in_whatever_order_it_comes`.
 
-## Open points
+## The open points, as the owner settled them on 2026-12-13
 
 1. Where an agent's promotion criteria are declared: the grant, beside its demotion thresholds (as decided for
    them on 2026-12-08), the descriptor, or the AI/ML domain's configuration. Proposed: the grant, a claim
@@ -107,6 +138,7 @@ topic not held, a failure while reading and a broker out of reach; and the prope
 
 ## What follows
 
-The reader of the observation stream, the requests of demotion and the decisions of promotion through the
-registry, the assurance reports, `POST /v1/evaluations` and the service's process and chart, once the open
-points are settled.
+The topics of the runtime events and of the verdicts, with their publishers in the agent host and the fabric
+endpoint and their readers here; the reader of the observation stream for the KPI's samples; the requests of
+demotion and the decisions of promotion through the registry, the reports through its relay; `POST
+/v1/evaluations` and the service's process and chart.

@@ -187,6 +187,7 @@ def admission_of(
     fabric: MemoryFabric | None = None,
     registry: Registry | None = None,
     clock: Callable[[], float] = lambda: NOW,
+    policy: Policy = POLICY,
 ) -> Admission:
     """Admission over the descriptors given as u6g publish leaves them, or the artifacts given."""
     published = MemoryDescriptors.published(descriptors or {REQUEST.descriptor_ref: DESCRIPTOR})
@@ -200,7 +201,7 @@ def admission_of(
         domains=domains or AnsweringDomains(),
         fabric=fabric or MemoryFabric(),
         registry=registry or registry_of(),
-        policy=POLICY,
+        policy=policy,
         platform=PLATFORM,
         clock=clock,
     )
@@ -415,6 +416,31 @@ def test_an_analytics_agent_is_admitted_at_the_lowest_ceiling_and_granted_no_obj
         assert [r.grant.ref for r in domains.sent] == ["grt-req-0042"]
 
     asyncio.run(scenario())
+
+
+def test_the_grant_carries_the_promotion_criteria_the_domain_names() -> None:
+    """Section 16.4 (decision log 2026-12-13): the criteria evaluation promotes by stand in the grant beside
+    the demotion thresholds, where the domain's policy names them."""
+    criteria = {
+        "window": "PT24H",
+        "minFinalOutcomes": 20,
+        "maxUnverifiedShare": 0.05,
+        "maxUnresolvedConflictRate": 0.02,
+    }
+
+    async def scenario() -> list[dict[str, Any]]:
+        found = []
+        for policy in (replace(POLICY, promotion=criteria), POLICY):
+            descriptors = {REQUEST.descriptor_ref: signed(analytics)}
+            admission = admission_of(descriptors=descriptors, trust_store=TEST_STORE, policy=policy)
+            record = await admission.admit(request_of())
+            assert record.grant is not None
+            found.append(jws.verify(record.grant.signature, KEYS, ISSUER, jws.GRANT))
+        return found
+
+    named, unnamed = asyncio.run(scenario())
+    assert named["promotion"] == criteria and named["demotion"] == dict(POLICY.demotion)
+    assert "promotion" not in unnamed
 
 
 def test_an_untrusted_publisher_and_a_limit_that_lets_the_agent_do_nothing_are_refused_at_trust() -> None:
