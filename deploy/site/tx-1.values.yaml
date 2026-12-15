@@ -178,6 +178,8 @@ config:
         password: /etc/u6g/registry/password
     placements:
       kind: answers
+    events:                         # the runtime events for evaluation, on u6g.events.<domain>
+      kind: stream
   operator:
     retry: PT5S
     sweepInterval: PT60S

@@ -76,6 +76,7 @@ SITUATIONS: dict[str, dict[tuple[str, str | None], EventKind]] = {
         ("suppressed", None): Event.SUPPRESSED_INTENT,
         ("budgetSpent", "suppressed"): Event.SUPPRESSED_INTENT,
         ("budgetSpent", "objectiveUnachievable"): Event.BUDGET_EXHAUSTED,
+        ("unresolvedConflict", None): Event.MEDIATION_UNRESOLVED,
     },
     "act": {
         ("refused", None): Event.REJECTED_MESSAGE,

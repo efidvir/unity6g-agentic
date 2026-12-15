@@ -179,6 +179,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "transactions": stand_in,
             "descriptors": {"kind": "directory", "path": str(descriptors)},
             "placements": {"kind": "directory", "path": str(placements)},
+            "events": {"kind": "inProcess"},
         },
         "operator": {
             "retry": "PT0.2S",

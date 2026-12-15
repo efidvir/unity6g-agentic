@@ -185,6 +185,8 @@ class RuntimeEvent(_message.Message):
         AUTHORITY_UNKNOWN: RuntimeEvent._Kind.ValueType  # 12
         TRANSACTION_CLOSED: RuntimeEvent._Kind.ValueType  # 13
         """a transaction closed, with the reason code of its outcome"""
+        MEDIATION_UNRESOLVED: RuntimeEvent._Kind.ValueType  # 14
+        """the fabric gave no verdict within the mediation deadline, or"""
 
     class Kind(_Kind, metaclass=_KindEnumTypeWrapper): ...
     KIND_UNSPECIFIED: RuntimeEvent.Kind.ValueType  # 0
@@ -202,6 +204,8 @@ class RuntimeEvent(_message.Message):
     AUTHORITY_UNKNOWN: RuntimeEvent.Kind.ValueType  # 12
     TRANSACTION_CLOSED: RuntimeEvent.Kind.ValueType  # 13
     """a transaction closed, with the reason code of its outcome"""
+    MEDIATION_UNRESOLVED: RuntimeEvent.Kind.ValueType  # 14
+    """the fabric gave no verdict within the mediation deadline, or"""
 
     INSTANCE_FIELD_NUMBER: _builtins.int
     GENERATION_FIELD_NUMBER: _builtins.int

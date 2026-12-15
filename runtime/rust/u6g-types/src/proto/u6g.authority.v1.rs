@@ -112,6 +112,8 @@ pub mod runtime_event {
         AuthorityUnknown = 12,
         /// a transaction closed, with the reason code of its outcome
         TransactionClosed = 13,
+        /// the fabric gave no verdict within the mediation deadline, or
+        MediationUnresolved = 14,
     }
     impl Kind {
         /// String value of the enum field names used in the ProtoBuf definition.
@@ -134,6 +136,7 @@ pub mod runtime_event {
                 Self::TargetReleased => "TARGET_RELEASED",
                 Self::AuthorityUnknown => "AUTHORITY_UNKNOWN",
                 Self::TransactionClosed => "TRANSACTION_CLOSED",
+                Self::MediationUnresolved => "MEDIATION_UNRESOLVED",
             }
         }
         /// Creates an enum from field names used in the ProtoBuf definition.
@@ -153,6 +156,7 @@ pub mod runtime_event {
                 "TARGET_RELEASED" => Some(Self::TargetReleased),
                 "AUTHORITY_UNKNOWN" => Some(Self::AuthorityUnknown),
                 "TRANSACTION_CLOSED" => Some(Self::TransactionClosed),
+                "MEDIATION_UNRESOLVED" => Some(Self::MediationUnresolved),
                 _ => None,
             }
         }

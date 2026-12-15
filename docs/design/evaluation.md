@@ -98,6 +98,25 @@ and in its order; the report's five items, a quiet window's nulls, more overruns
 property test `test_fw_9_5_a_worse_item_worsens_the_assurance_state_or_keeps_it`. `tests/test_admission.py`: the
 grant carries the criteria where the domain names them.
 
+### The runtime events (`u6g_eval.events`)
+
+The agent host publishes each runtime event it counts on the domain's topic of runtime events,
+`u6g.events.<domain>`, keyed by the instance (`docs/design/data-continuum.md`). Evaluation keeps what its windows
+count: the conformance faults by their kind of Annex C.3 and the deadline overruns, for the summary's runtime
+faults; the submissions the fabric left without a verdict (MEDIATION_UNRESOLVED, which the Decision Engine reports
+for each unresolved conflict), as the summary's unresolved verdicts; the objectives whose budget of re-decisions
+was spent (BUDGET_EXHAUSTED, naming the objective), for the assurance state's failed. A record that is no event
+of the topic (its key and the event naming two instances, its headers and the event two generations or two
+identities, no kind, a time without its offset) is refused with what it lacks, counted and logged. The log keeps
+each event once by its identity over its span, as the outcome log does; an event of another kind counts for
+nothing. The reader follows the topic through `KafkaRecords`.
+
+The tests (`tests/test_eval_events.py`): the AuthorityService hands each event it counts once to the stream; the
+publisher sends each event at least once and in order through a loss of the stream layer, and drops the oldest
+beyond what it keeps; the Decision Engine's unresolved conflict and spent budget as their events; the log's
+counts and windows; the records refused; and the property test
+`test_fw_9_5_the_log_counts_each_event_of_its_window_once_however_often_and_in_whatever_order_it_comes`.
+
 The tests (`tests/test_evaluation.py`): each direction at the edges of its bands, the holds of minimize and
 maximize, no band without a margin, a negative target, unknown without a sample, a bound target, and the
 objectives refused with their problems; an outcome read from its feedback, a provisional one and the gate's left
@@ -138,7 +157,7 @@ topic not held, a failure while reading and a broker out of reach; and the prope
 
 ## What follows
 
-The topics of the runtime events and of the verdicts, with their publishers in the agent host and the fabric
-endpoint and their readers here; the reader of the observation stream for the KPI's samples; the requests of
+The topic of the fabric's verdicts, with its publisher in the fabric endpoint and its reader here; the reader of
+the observation stream for the KPI's samples; the requests of
 demotion and the decisions of promotion through the registry, the reports through its relay; `POST
 /v1/evaluations` and the service's process and chart.

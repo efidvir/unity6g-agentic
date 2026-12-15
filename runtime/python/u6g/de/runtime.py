@@ -137,6 +137,8 @@ class DecisionEvent:
     response: str
     detail: str = ""
     intent: str | None = None
+    objective: str | None = None
+    """The objective whose budget of re-decisions a situation of the budget names."""
 
 
 @dataclass(frozen=True)
@@ -614,17 +616,17 @@ class DecisionRuntime:
                 objective, now_ms=ms(now), window_ms=window_ms, largest=largest
             )
             if not taken.allowed:
-                self._event(
-                    situation, "suppressed", f"{objective}: {taken.count} of {largest} within {budget.window}"
-                )
+                detail = f"{objective}: {taken.count} of {largest} within {budget.window}"
+                self._event(situation, "suppressed", detail, objective=objective)
                 return None
             if taken.count >= largest:
                 detail = f"{objective}: the budget of {largest} re-decisions within {budget.window} is spent"
-                self._event(situation, "objectiveUnachievable", detail)
+                self._event(situation, "objectiveUnachievable", detail, objective=objective)
             return taken.count
         count = await self._store.budget_count(objective, now_ms=ms(now), window_ms=window_ms)
         if count >= largest:
-            self._event(situation, "suppressed", f"{objective}: {count} of {largest} within {budget.window}")
+            detail = f"{objective}: {count} of {largest} within {budget.window}"
+            self._event(situation, "suppressed", detail, objective=objective)
             return None
         return count
 
@@ -1075,10 +1077,10 @@ class DecisionRuntime:
         *,
         code: str | None = None,
         intent: str | None = None,
+        objective: str | None = None,
     ) -> None:
-        self._report(
-            DecisionEvent(situation, code or REASON_CODES.get(situation, situation), response, detail, intent)
-        )
+        reason = code or REASON_CODES.get(situation, situation)
+        self._report(DecisionEvent(situation, reason, response, detail, intent, objective))
 
     # The activation gate (Section 15.4)
 

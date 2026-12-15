@@ -85,6 +85,8 @@ message RuntimeEvent {
     TARGET_RELEASED = 11;
     AUTHORITY_UNKNOWN = 12;
     TRANSACTION_CLOSED = 13;                   // a transaction closed, with the reason code of its outcome
+    MEDIATION_UNRESOLVED = 14;                 // the fabric gave no verdict within the mediation deadline, or
+                                               // could not be reached: an unresolved conflict (Section 11.5)
   }
 }
 
