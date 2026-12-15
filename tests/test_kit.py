@@ -14,6 +14,7 @@ import json
 import sys
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,9 +22,13 @@ from typing import Any
 
 import pytest
 import yaml
+from google.protobuf import json_format
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from redis_server import Server, running
 from u6g.common.v1 import common_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
+from u6g.impl.v1 import semantic_pb2
 from u6g.logic.v1 import logic_pb2
 from u6g.ms.source import Credentials, SourceDecl
 from u6g.runtime.digest import canonical_digest
@@ -237,9 +242,9 @@ def test_the_lines_of_a_replay_and_their_refusals() -> None:
 
 def test_the_reference_replay_holds_its_sources_and_features() -> None:
     replay = load_replay(FADE)
-    assert replay.sources() == {"sdn-telemetry", "radio-counters"}
-    assert replay.counts()["sdn-telemetry"] == 600 and replay.counts()["radio-counters"] == 40
-    assert replay.start == datetime(2026, 11, 21, 10, 0, 0, 500000, tzinfo=UTC)
+    assert replay.sources() == {"sdn-telemetry", "sdn-device-state"}
+    assert replay.counts()["sdn-telemetry"] == 600 and replay.counts()["sdn-device-state"] == 120
+    assert replay.start == datetime(2026, 11, 21, 10, 0, 0, 250000, tzinfo=UTC)
 
 
 def test_features_and_liveness_follow_the_runs_clock() -> None:
@@ -362,10 +367,7 @@ def test_the_reference_agent_steps_its_modulation_down_ahead_of_the_fade(fade: R
     (outcome,) = fade.report.emitted("act", "outcome")
     assert outcome["outcome"] == "acknowledgedVerified" and outcome["reasonCode"] == "ACT-OK"
     assert fade.twin.devices["link-0041"]["modulation-profile"] == "qam-64"
-    assert {d["modulation-profile"] for t, d in fade.twin.devices.items() if t != "link-0041"} == {
-        "qam-256",
-        "qam-1024",
-    }
+    assert {d["modulation-profile"] for t, d in fade.twin.devices.items() if t != "link-0041"} == {"qam-256"}
 
 
 def test_the_twin_closes_the_loop_and_the_link_stays_up_through_the_fade(fade: Run) -> None:
@@ -373,25 +375,28 @@ def test_the_twin_closes_the_loop_and_the_link_stays_up_through_the_fade(fade: R
     modulation = _observed(fade, "link-0041", "modulation")
     assert {v for t, v in modulation if t > acted + timedelta(seconds=10)} == {"qam-64"}
     assert {v for t, v in _observed(fade, "link-0041", "link-state")} == {"up"}
-    assert sum(v for _, v in _observed(fade, "link-0041", "errored-seconds")) == 0
-    recorded = [
-        sample
-        for line in load_replay(FADE).of_source("sdn-telemetry")
-        for sample in json.loads(line.data)["samples"]
-        if sample["link"] == "link-0041" and sample["state"] == "down"
-    ]
-    assert len(recorded) > 120, "without the agent the recording shows the link down for minutes"
+    assert min(v for _, v in _observed(fade, "link-0041", "capacity")) == 510.0
+    down = {
+        line.at
+        for line in load_replay(FADE).of_source("sdn-device-state")
+        for state in json.loads(line.data)["states"]
+        if state["object"] == "link-0041" and state["operStatus"] == "down"
+    }
+    assert len(down) * 5 > 120, "without the agent the recording shows the link down for minutes"
+    assert acted + timedelta(minutes=1) < min(down), "the agent acts a minute ahead of the outage"
 
 
 def test_the_harness_reports_what_was_refused_and_why(fade: Run) -> None:
-    """The finding the reference run makes plain: with the freshness of the flow obs-links, PT2S, over an
-    input set that holds a metric of minute-long windows, the Analytics Engine refuses most of its inputs as
-    stale and forecasts at the minute's boundaries (STATE.md, the questions)."""
+    """The finding the reference run makes plain: the freshness of the flow obs-links, PT2S, bounds the age of
+    the whole input set, so the Analytics Engine refuses as stale each input that arrives while the set still
+    holds the previous window of another metric, and forecasts each link once the window's observations are
+    all in, at each window's close (STATE.md, the questions)."""
     refused = fade.report.codes("ae", "refused")
     assert set(refused) == {"AE-STALE-INPUT"} and refused["AE-STALE-INPUT"] > 500
     forecasts = fade.report.emitted("ae", "insight")
-    late = [d for d in forecasts if d["envelope"]["times"]["event"] > "2026-11-21T10:01:00.000Z"]
-    assert late and all(d["envelope"]["times"]["event"].endswith(":00.000Z") for d in late)
+    windows = Counter(d["envelope"]["times"]["event"] for d in forecasts)
+    closes = {f"2026-11-21T10:{s // 60:02d}:{s % 60:02d}.000Z" for s in range(10, 610, 10)}
+    assert set(windows) == closes and set(windows.values()) == {3}
     assert not fade.report.of(kind="suppressed") and not fade.report.of(kind="fault")
     summary = "\n".join(fade.report.summary(["ms", "ae", "de", "act"]))
     assert "refused" in summary and "AE-STALE-INPUT" in summary
@@ -402,6 +407,119 @@ def test_the_logic_leaves_out_the_link_outside_the_scope_view(fade: Run) -> None
     is observed and the runtime counts no record outside the scope against the agent."""
     assert all(d["object"] != "link-0099" for d in fade.report.emitted("ms", "observation"))
     assert fade.faults["ms"].count(FaultKind.MS_OUT_OF_SCOPE) == 0
+
+
+# The reference agent's Collect on the device state
+
+
+SHAPER_LINKS = ("link-0041", "link-0042")
+POLL_AT = "2026-11-21T10:00:05.250Z"
+POLLED = datetime(2026, 11, 21, 10, 0, 5, 250000, UTC)
+SELECTED = st.sampled_from(
+    [
+        "ietf-microwave-types:qam-256",
+        "ietf-microwave-types:qam-64",
+        "ietf-microwave-types:qam-8",
+        "qam-16",
+        "qam-1024-strong",
+        None,
+        7,
+    ]
+)
+STATES = st.lists(
+    st.fixed_dictionaries(
+        {
+            "object": st.sampled_from([*SHAPER_LINKS, "link-0099"]),
+            "end": st.sampled_from([0, 1]),
+            "operStatus": st.sampled_from(["up", "down", "unknown", None]),
+            "selectedCm": SELECTED,
+        }
+    ),
+    max_size=8,
+)
+
+
+def _collect_states(states: list[dict[str, Any]]) -> logic_pb2.CollectResponse:
+    shaper = load_agent(AGENT).load("link_assurance.ms:Shaper")
+    request = logic_pb2.CollectRequest()
+    request.scope.objects["mw-link"].ids.extend(SHAPER_LINKS)
+    data = json.dumps({"states": states}).encode()
+    request.pushed.add(source="sdn-device-state", content_type="application/json", data=data)
+    answer = asyncio.run(shaper.collect(request))
+    assert isinstance(answer, logic_pb2.CollectResponse)
+    return answer
+
+
+@settings(max_examples=300, deadline=None)
+@given(drawn=STATES)
+def test_fw_4_3_3_each_poll_gives_each_link_one_state_and_one_modulation_at_most(
+    drawn: list[dict[str, Any]],
+) -> None:
+    """[FW] 4.3.3: the Monitoring System counts loss against the records that arrive, so the reference agent's
+    Collect gives each link of the scope view one record of each metric from a poll of the device state at
+    most: its state up while both ends are up and down while either is down, none where the poll shows
+    neither, and its modulation where the near end's selected-cm names an identity the metric takes."""
+    states = [{**state, "at": POLL_AT} for state in drawn]
+    answer = _collect_states(states)
+    found = {(r.object, r.metric.rsplit("/", 1)[-1]): r for r in answer.records}
+    assert len(found) == len(answer.records), "one record of each link and metric"
+    for link in (*SHAPER_LINKS, "link-0099"):
+        ends = {s["end"]: s for s in states if s["object"] == link}
+        statuses = [s["operStatus"] for s in ends.values()]
+        both_up = set(ends) == {0, 1} and set(statuses) == {"up"}
+        status = "down" if "down" in statuses else "up" if both_up else None
+        selected = ends[0]["selectedCm"] if 0 in ends else None
+        name = selected.removeprefix("ietf-microwave-types:") if isinstance(selected, str) else None
+        modulation = name if name in {"qam-256", "qam-64", "qam-16"} else None
+        if link == "link-0099":
+            status = modulation = None
+        state, profile = found.get((link, "link-state@1.1.0")), found.get((link, "modulation@1.1.0"))
+        assert (state.value.string_value if state else None) == status, (link, ends)
+        assert (profile.value.string_value if profile else None) == modulation, (link, ends)
+        for shaped in (state, profile):
+            if shaped is not None:
+                assert shaped.source == "sdn-device-state"
+                assert states[int(shaped.source_ref.split(":")[1])]["object"] == link
+                assert shaped.event_time.ToDatetime(tzinfo=UTC) == POLLED
+
+
+def test_the_modulations_collect_takes_are_the_catalogs() -> None:
+    load_agent(AGENT).load("link_assurance.ms:Shaper")
+    entry = yaml.safe_load((ROOT / "catalog/transport/metric/modulation/1.1.0.yaml").read_text())
+    assert sys.modules["link_assurance.ms"].MODULATIONS == set(entry["value"]["values"])
+
+
+# The reference agent's Analyze over a long history
+
+
+def _window(metric: str, at: datetime, value: float | str) -> semantic_pb2.Observation:
+    found = semantic_pb2.Observation(object="link-0041", metric=f"catalog://transport/metric/{metric}")
+    found.envelope.id = f"{metric}-{at:%H%M%S}"
+    found.envelope.times.event.FromDatetime(at)
+    if isinstance(value, str):
+        found.value.string_value = value
+    else:
+        found.value.number_value = value
+    return found
+
+
+def test_the_forecast_draws_its_trend_from_the_last_three_minutes() -> None:
+    """A level steady for an hour, then falling 4 dB a minute: the trend of the last three minutes reads the
+    fall within two minutes of its start, where a trend over the whole hour would read it a minute later."""
+    forecaster = load_agent(AGENT).load("link_assurance.ae:Forecaster")
+    start = datetime(2026, 11, 21, 9, 0, tzinfo=UTC)
+    crossed = None
+    for step in range(1, 6 * 66):
+        minutes = step / 6
+        at = start + timedelta(minutes=minutes)
+        level = -45.0 - max(0.0, minutes - 60) * 4.0
+        observations = [_window("rsl@1.3.0", at, level), _window("modulation@1.1.0", at, "qam-256")]
+        answer = asyncio.run(forecaster.analyze(logic_pb2.AnalyzeRequest(observations=observations)))
+        payload = json_format.MessageToDict(answer.insights[0].payload)
+        if payload["p_outage_15min"] >= 0.25:
+            crossed = minutes
+            break
+    assert crossed is not None and 60 < crossed < 62
 
 
 # Local conformance

@@ -124,10 +124,12 @@ component's source kind: the next version of each metric whose TeraFlowSDN reali
 adapter reads, eighteen of them, names it among its sources beside `sdn-telemetry`, a minor increment
 (`rsl@1.3.0`, `capacity@1.2.0`, the others `1.1.0`), with a provenance of the monitoring component; a test holds
 the catalog and the adapter's sample types to each other. The contract `transport/contract/link-observation@2.2.0`
-carries those versions. The reference descriptor, 1.4.1, declares the source kind for its stream of KPIs, with the
-metrics and the contract of these versions; the descriptor toolchain's rule TMA-02 checks each metric against the
-declared sources. Its runtime configuration keeps the source's name, `sdn-telemetry`, which the agent's logic and
-the replay read, with the kind `sdn-monitoring@1.0.0`.
+carried those versions; 3.0.0, the reference descriptor's since 1.4.2, carries the received level, the MSE and the
+capacity of these versions beside the device state's modulation and link state
+(`docs/design/device-state-source.md`). The reference descriptor declares the source kind for its stream of KPIs;
+the descriptor toolchain's rule TMA-02 checks each metric against the declared sources. Its runtime configuration
+keeps the source's name, `sdn-telemetry`, which the agent's logic and the replay read, with the kind
+`sdn-monitoring@1.0.0`.
 
 ## The tests
 

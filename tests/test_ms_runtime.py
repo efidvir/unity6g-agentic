@@ -55,8 +55,10 @@ OUT = "b-0042-ms-ae"
 LINKS = ("link-0041", "link-0042", "link-0057")
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 RSL = "transport/metric/rsl@1.3.0"
-MODULATION = "transport/metric/modulation@1.0.0"
-ERRORED = "transport/metric/errored-seconds@1.1.0"
+MODULATION = "transport/metric/modulation@1.1.0"
+LINK_STATE = "transport/metric/link-state@1.1.0"
+DEVICE_STATE = "sdn-device-state"
+"""The source of the modulation and the link state, the device service's reading of the devices."""
 
 
 def config(change: Callable[[dict[str, Any]], object] | None = None) -> RuntimeConfig:
@@ -191,9 +193,9 @@ def find(docs: Sequence[Mapping[str, Any]], target: str, metric: str) -> list[Ma
 
 def test_the_example_configuration_runs() -> None:
     found = check_settings(config())
-    assert set(found.sources) == {"sdn-telemetry", "radio-counters"} and found.outputs == (OUT,)
-    assert found.by_name["rsl"].window_s == 10 and found.by_name["errored-seconds"].window_s == 60
-    assert found.sources["radio-counters"].interval_s == 15 and found.policy.source_loss == "gapIndicator"
+    assert set(found.sources) == {"sdn-telemetry", DEVICE_STATE} and found.outputs == (OUT,)
+    assert found.by_name["rsl"].window_s == 10 and found.by_name["link-state"].window_s == 10
+    assert found.sources[DEVICE_STATE].interval_s == 5 and found.policy.source_loss == "gapIndicator"
     assert found.objects["mw-link"] == LINKS and found.view == 37
 
 
@@ -308,16 +310,16 @@ def test_an_observation_whose_latest_record_is_older_than_its_period_and_the_thr
 
 
 def test_a_polled_record_is_stale_only_beyond_its_poll_period_and_the_threshold() -> None:
-    """The radio counters are polled every 15 s: the latest poll of a minute's window is on time up to 20 s
-    before its end."""
+    """The device state is polled every 5 s: with a threshold of 2 s, the latest poll of a window is on time
+    up to 7 s before its end."""
 
     async def main() -> None:
-        r = Rig()
-        r.record("link-0041", ERRORED, 2.0, event=T0 + timedelta(seconds=45), source="radio-counters")
-        r.record("link-0042", ERRORED, 1.0, event=T0 + timedelta(seconds=38), source="radio-counters")
-        docs = await r.close(T0 + timedelta(seconds=60))
-        assert find(docs, "link-0041", ERRORED)[0]["envelope"]["quality"]["flags"] == []
-        assert find(docs, "link-0042", ERRORED)[0]["envelope"]["quality"]["flags"] == ["stale"]
+        r = Rig(_set(["monitoring", "policy", "staleness"], "PT2S"))
+        r.record("link-0041", LINK_STATE, "up", event=T0 + timedelta(seconds=3.5), source=DEVICE_STATE)
+        r.record("link-0042", LINK_STATE, "up", event=T0 + timedelta(seconds=2.5), source=DEVICE_STATE)
+        docs = await r.close(T0 + timedelta(seconds=10))
+        assert find(docs, "link-0041", LINK_STATE)[0]["envelope"]["quality"]["flags"] == []
+        assert find(docs, "link-0042", LINK_STATE)[0]["envelope"]["quality"]["flags"] == ["stale"]
 
     run(main)
 
@@ -354,7 +356,7 @@ def test_a_record_without_its_event_time_holds_its_acquisition_time_and_is_flagg
     async def main() -> None:
         r = Rig()
         r.clock.now = T0 + timedelta(seconds=8)
-        r.record("link-0041", MODULATION, "qam-64", event=None)
+        r.record("link-0041", MODULATION, "qam-64", event=None, source=DEVICE_STATE)
         (doc,) = await r.close(T0 + timedelta(seconds=10))
         assert doc["value"] == "qam-64" and doc["envelope"]["quality"]["flags"] == ["clockOffset"]
         assert doc["envelope"]["quality"]["latencyMs"]["max"] == 0.0
@@ -672,7 +674,7 @@ def test_the_runtime_acquires_from_its_sources_and_closes_its_windows_on_the_clo
         data["monitoring"]["sources"][1]["interval"] = "PT0.05S"
 
     async def main() -> None:
-        sources = {"sdn-telemetry": FakeSource(), "radio-counters": FakeSource()}
+        sources = {"sdn-telemetry": FakeSource(), DEVICE_STATE: FakeSource()}
         logic, bindings, faults = Shaper(), Bindings(), FaultLog()
         events: list[MonitoringEvent] = []
         runtime = MonitoringRuntime(
@@ -698,16 +700,16 @@ def test_the_runtime_acquires_from_its_sources_and_closes_its_windows_on_the_clo
                     SourceRecord("sdn-telemetry", json.dumps([item]).encode())
                 )
                 await asyncio.sleep(0.03)
-            sources["radio-counters"].alive = False
+            sources[DEVICE_STATE].alive = False
             await asyncio.sleep(0.5)
             published = [d for _, d in bindings.published]
             assert any(d["object"] == "link-0041" for d in published)
-            assert faults.count(FaultKind.MS_SOURCE_SILENT) == 1 and runtime.lost == {"radio-counters"}
-            gaps = [d for d in published if d["metric"] == "catalog://" + ERRORED]
+            assert faults.count(FaultKind.MS_SOURCE_SILENT) == 1 and runtime.lost == {DEVICE_STATE}
+            gaps = [d for d in published if d["metric"] == "catalog://" + LINK_STATE]
             assert gaps and all(d["envelope"]["quality"]["flags"] == ["gap"] for d in gaps)
         finally:
             await runtime.stop()
-        assert sources["sdn-telemetry"].closed == 1 and sources["radio-counters"].closed == 1
+        assert sources["sdn-telemetry"].closed == 1 and sources[DEVICE_STATE].closed == 1
 
     run(main)
 
@@ -718,7 +720,7 @@ def test_the_runtime_acquires_from_its_sources_and_closes_its_windows_on_the_clo
 def test_verify_read_answers_the_latest_reading_at_or_after_the_moment_and_publishes_it_once() -> None:
     async def main() -> None:
         r = Rig()
-        r.record("link-0041", MODULATION, "qam-256", event=T0 + timedelta(seconds=1))
+        r.record("link-0041", MODULATION, "qam-256", event=T0 + timedelta(seconds=1), source=DEVICE_STATE)
         docs, missing = await r.runtime.verify_read(
             "link-0041", ["modulation", "link-state"], since=None, within_s=0
         )
@@ -735,7 +737,8 @@ def test_verify_read_answers_the_latest_reading_at_or_after_the_moment_and_publi
 
         async def later() -> None:
             await asyncio.sleep(0.05)
-            r.record("link-0041", MODULATION, "qam-64", event=T0 + timedelta(seconds=4))
+            event = T0 + timedelta(seconds=4)
+            r.record("link-0041", MODULATION, "qam-64", event=event, source=DEVICE_STATE)
 
         task = asyncio.get_running_loop().create_task(later())
         fresh, missing = await r.runtime.verify_read("link-0041", ["modulation"], since=since, within_s=2)
@@ -761,7 +764,14 @@ def test_verify_read_over_grpc_serves_the_actuators_client() -> None:
             async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
                 client = GrpcReadBack(channel, instance=A, generation=4)
                 r.clock.now = datetime.now(UTC)
-                r.record("link-0041", MODULATION, "qam-64", event=r.clock.now - timedelta(seconds=0.1), lag=0)
+                r.record(
+                    "link-0041",
+                    MODULATION,
+                    "qam-64",
+                    event=r.clock.now - timedelta(seconds=0.1),
+                    source=DEVICE_STATE,
+                    lag=0,
+                )
                 reading = await client.read(
                     "link-0041",
                     ["modulation"],

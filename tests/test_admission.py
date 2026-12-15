@@ -615,7 +615,7 @@ def test_a_descriptor_published_to_an_oci_registry_is_admitted_and_one_lacking_o
         return str(publish(Document(value, {}), registry, TEST_STORE, sboms=boms).artifact)
 
     def version(d: dict[str, Any]) -> None:
-        d["identity"]["version"] = "1.4.2"
+        d["identity"]["version"] = "1.4.3"
 
     whole = published(signed(lambda d: None), sboms=True)
     lacking = published(signed(version), sboms=False)

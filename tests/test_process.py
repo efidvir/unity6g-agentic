@@ -388,7 +388,7 @@ def test_the_descriptors_are_pulled_from_the_registry_by_their_reference(tmp_pat
         transport=SyncAsgi(standin.app),
     )
     layer = Blob(DESCRIPTOR_TYPE, rfc8785.dumps(DESCRIPTOR))
-    digest = publisher.push_artifact(DESCRIPTOR_TYPE, [layer], "1.4.1")["digest"]
+    digest = publisher.push_artifact(DESCRIPTOR_TYPE, [layer], "1.4.2")["digest"]
     other = publisher.push_artifact("application/vnd.example.other+json", [Blob(EMPTY, b"{}")], "other")
     reference = f"oci://registry/example/link-assurance@{digest}"
     user, secret = tmp_path / "username", tmp_path / "password"

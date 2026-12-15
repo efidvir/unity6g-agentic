@@ -86,8 +86,16 @@ credentials of another form.
 device's addition; its adapter was not written, and its entry names the adapter of 2.0.0, which refuses a source of
 1.0.0 at open. Version 2.0.0 reads the device service's `GetInitialConfig`. The metrics whose values its records
 carry take a version that names it first among their sources: `link-state@1.1.0`, before `radio-counters@1.3.0` and
-`sdn-telemetry@1.0.0`, and `modulation@1.1.0`. The reference descriptor, its contract `link-observation` and the
-site's settings of 1.0.0 move to these versions with the reference agent's logic and its replay.
+`sdn-telemetry@1.0.0`, and `modulation@1.1.0`.
+
+The reference descriptor reads them from it since 1.4.2, through the contract `link-observation@3.0.0`: its
+Monitoring System's logic takes each link's modulation from the near end's selected-cm, the identity named without
+its module's prefix, and its state from both ends' oper-status, up while both are up and down while either is
+down, a poll that shows neither giving no state of the link. The set-modulation-profile action type verifies a
+change on that modulation, so the profile comes from the device state, and the monitoring component's modulation
+order stays out of the contract. The reference replay records the device state in the adapter's form, a poll
+every 5 s of both ends of each link of the scope view, which the twin rewrites with the modulation it holds and
+the state the received level allows. The site `tx-1` offers this version alone.
 
 ## The tests
 

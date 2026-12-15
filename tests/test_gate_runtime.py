@@ -55,7 +55,7 @@ from test_de_runtime import endpoint
 from test_de_runtime import insight as de_insight
 from test_de_runtime import outcome as de_outcome
 from test_gate import NAME, gated
-from test_ms_runtime import ERRORED, LINKS, T0, Rig
+from test_ms_runtime import DEVICE_STATE, LINK_STATE, LINKS, MODULATION, T0, Rig
 from test_ms_runtime import config as ms_config
 from test_realization import NOW
 from u6g.act import ActuatorChecks, ActuatorRuntime, BindingFault, ControllerVersion, ProbeResult
@@ -302,8 +302,17 @@ def test_over_grpc_the_flow_port_answers_and_refuses_with_its_reason_codes() -> 
 
 # The Monitoring System: live observation and the model check
 
-SOURCES = {ERRORED: "radio-counters"}
+SOURCES = {MODULATION: DEVICE_STATE, LINK_STATE: DEVICE_STATE}
 """The source of each metric that does not come from sdn-telemetry."""
+
+
+def minute_state(data: dict[str, Any]) -> None:
+    """The link state in windows of a minute: a metric whose windows close less often than the others'."""
+    for metric in data["monitoring"]["metrics"]:
+        if metric["metric"] == LINK_STATE:
+            metric["window"] = "PT60S"
+
+
 VALUES = {"rsl": -41.5, "mse": -30.2, "modulation": "qam-256", "capacity": 870.0, "link-state": "up"}
 
 
@@ -339,26 +348,19 @@ async def observe(
 
 def test_live_observation_passes_on_the_latest_windows_of_every_metric_at_the_minimum() -> None:
     async def scenario() -> Found:
-        rig = Rig()
+        rig = Rig(minute_state)
         await observe(rig, 12)
         return await rig.runtime.live_observation(asked("liveObservation"))
 
     found = asyncio.run(scenario())
     assert found.passed and "problems" not in found.evidence
     assert (found.evidence["minCoverage"], found.evidence["windows"]) == (0.8, 2)
-    assert set(found.evidence["metrics"]) == {
-        "rsl",
-        "mse",
-        "modulation",
-        "capacity",
-        "link-state",
-        "errored-seconds",
-    }
+    assert set(found.evidence["metrics"]) == {"rsl", "mse", "modulation", "capacity", "link-state"}
     assert found.evidence["metrics"]["rsl"] == [
         {"start": "2026-12-01T10:01:40.000Z", "inScope": 3, "observed": 3, "published": True},
         {"start": "2026-12-01T10:01:50.000Z", "inScope": 3, "observed": 3, "published": True},
     ]
-    assert [w["start"] for w in found.evidence["metrics"]["errored-seconds"]] == [
+    assert [w["start"] for w in found.evidence["metrics"]["link-state"]] == [
         "2026-12-01T10:00:00.000Z",
         "2026-12-01T10:01:00.000Z",
     ]
@@ -376,20 +378,20 @@ def test_live_observation_fails_below_the_minimum_and_on_too_few_windows() -> No
 
     early, thin = asyncio.run(scenario())
     assert not early.passed and "rsl: 0 of 2 windows closed" in early.evidence["problems"]
-    assert len(early.evidence["problems"]) == 6
+    assert len(early.evidence["problems"]) == 5
     assert not thin.passed
     assert thin.evidence["problems"] == ["rsl: the window 2026-12-01T10:01:50.000Z is 2 of 3 observed"]
 
 
 def test_live_observation_waits_for_windows_to_close_within_its_time() -> None:
     async def scenario() -> tuple[Found, float]:
-        rig = Rig()
+        rig = Rig(minute_state)
         await observe(rig, 12, close=False)
         check = asyncio.get_running_loop().create_task(
             rig.runtime.live_observation(asked("liveObservation", 5))
         )
         await asyncio.sleep(0.05)
-        assert not check.done(), "errored-seconds has one window closed of the two the check asks for"
+        assert not check.done(), "link-state has one window closed of the two the check asks for"
         started = time.monotonic()
         await rig.close(T0 + timedelta(seconds=120))  # the boundary alone, with no record waiting
         found = await check
@@ -428,7 +430,7 @@ def test_a_window_whose_publication_halts_is_no_live_observation() -> None:
     found = asyncio.run(scenario())
     assert not found.passed
     assert "rsl: the window 2026-12-01T10:01:40.000Z is unpublished" in found.evidence["problems"]
-    assert not any(p.startswith("errored-seconds") for p in found.evidence["problems"])
+    assert not any(p.startswith("link-state") for p in found.evidence["problems"])
 
 
 def one_metric(minimum: float, windows: int) -> Callable[[dict[str, Any]], None]:

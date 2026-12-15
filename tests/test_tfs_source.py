@@ -876,7 +876,7 @@ def test_the_monitoring_systems_runtime_acquires_from_the_adapter() -> None:
                 bindings=bindings,
                 faults=faults,
                 report=events.append,
-                sources={"sdn-telemetry": found.adapter, "radio-counters": FakeSource()},
+                sources={"sdn-telemetry": found.adapter, "sdn-device-state": FakeSource()},
             )
             sampling = asyncio.ensure_future(found.monitoring.sampler(0.05, value_of))
             await runtime.start()
@@ -1156,15 +1156,14 @@ def test_the_reference_agent_shapes_the_near_end_of_the_monitoring_components_sa
             request.scope.objects["mw-link"].ids.append("link-0041")
             data = json.dumps({"samples": samples}).encode()
             request.pushed.add(source="sdn-telemetry", content_type="application/json", data=data)
-            request.pushed.add(source="radio-counters", content_type="application/json", data=data)
+            request.pushed.add(source="sdn-device-state", content_type="application/json", data=data)
             answer = await shaper.collect(request)
         shaped = {(r.object, r.metric, json_value(r)) for r in answer.records}
         assert shaped == {
             ("link-0041", "catalog://transport/metric/rsl@1.3.0", -45.5),
             ("link-0041", "catalog://transport/metric/mse@1.1.0", -38.0),
-            ("link-0041", "catalog://transport/metric/modulation@1.0.0", "qam-256"),
             ("link-0041", "catalog://transport/metric/capacity@1.2.0", 680.0),
-        }, "the near end of the link in the view, scaled, of sdn-telemetry alone"
+        }, "the near end of the link in the view, scaled, of sdn-telemetry; the modulation is the device's"
         assert all(r.source == "sdn-telemetry" and r.source_ref.startswith("0:") for r in answer.records)
         assert {r.event_time.ToDatetime(tzinfo=UTC) for r in answer.records} == {T0 + timedelta(seconds=1)}
 
@@ -1205,7 +1204,7 @@ def test_the_reference_agents_monitoring_system_observes_the_lab_through_the_ada
                 bindings=bindings,
                 faults=faults,
                 report=lambda _: None,
-                sources={"sdn-telemetry": found.adapter, "radio-counters": FakeSource()},
+                sources={"sdn-telemetry": found.adapter, "sdn-device-state": FakeSource()},
             )
             sampling = asyncio.ensure_future(found.monitoring.sampler(0.05, radio_value))
             await runtime.start()
@@ -1221,8 +1220,8 @@ def test_the_reference_agents_monitoring_system_observes_the_lab_through_the_ada
                 observed.setdefault((document["object"], name), set()).add(document["value"])
         for link in links:
             assert observed[(link, "rsl")] == {-45.5} and observed[(link, "mse")] == {-38.0}
-            assert observed[(link, "modulation")] == {"qam-256"} and observed[(link, "capacity")] == {680.0}
-            assert (link, "link-state") not in observed, "the monitoring component has no KPI of it"
+            assert observed[(link, "capacity")] == {680.0}
+        assert {name for _, name in observed} == {"rsl", "mse", "capacity"}, "the device state gives the rest"
         late = {FaultKind.MS_LATE}  # a sample stamped before a boundary of 0.2 s and read after it
         assert {f.kind for f in faults.events()} <= late
 

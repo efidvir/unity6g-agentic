@@ -2,7 +2,7 @@
   "envelope": {
     "id": "obs-7f3c9a52",
     "producer": "tx-1/example.link-assurance/i-0042",
-    "contract": "catalog://transport/contract/link-observation@2.2.0",
+    "contract": "catalog://transport/contract/link-observation@3.0.0",
     "generation": 4,
     "times": {
       "event": "2026-11-21T10:15:20Z",

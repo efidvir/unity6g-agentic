@@ -4,9 +4,8 @@ each capability it realizes (u6g_agenthost.configuration).
 - The definitions under crds/ are those the module writes, with the fields of Annex A.4, and resources of the
   reference agent validate against them while resources of other forms are refused.
 - The reference agent's runtime configurations resolve from its descriptor, the catalog, the instance, the
-  placement and the site: the Analytics Engine's, the Decision Engine's and the Actuator's are the examples of
-  examples/contracts/runtime; the Monitoring System's follows the catalog's entries where the example reads
-  three metrics from other sources.
+  placement and the site: they are the examples of examples/contracts/runtime, each metric of the Monitoring
+  System's from the first source the catalog's entry names among those the agent declares.
 - What the resolution refuses, every problem at once.
 - [FW] 3.7.3: the deadlines of the loop fit its budget, each at least its capability's declared latency (a
   property test)."""
@@ -60,12 +59,12 @@ SITE = Site(
     sampling=0.1,
     sources={
         "transport/source/sdn-monitoring@1.0.0": "sdn-telemetry",
-        "transport/source/sdn-device-state@1.0.0": "sdn-device-state",
+        "transport/source/sdn-device-state@2.0.0": "sdn-device-state",
         "transport/source/radio-counters@1.3.0": "radio-counters",
     },
     adapters={
         "transport/source/sdn-monitoring@1.0.0": CONFIGS["ms"]["monitoring"]["sources"][0]["settings"],
-        "transport/source/sdn-device-state@1.0.0": {"nbi": "http://nbiservice.tfs.svc:8080"},
+        "transport/source/sdn-device-state@2.0.0": CONFIGS["ms"]["monitoring"]["sources"][1]["settings"],
         "transport/source/radio-counters@1.3.0": {},
         "transport/binding/tfs-nbi@2.0.0": CONFIGS["act"]["actuation"]["settings"],
     },
@@ -86,13 +85,6 @@ PLACEMENT = Placement(
     "PT5S",
     {"ms": "edge", "ae": "edge", "de": "regional", "act": "regional"},
 )
-MS_SOURCES = {
-    "transport/metric/modulation@1.0.0": ("sdn-device-state", "sdn-telemetry"),
-    "transport/metric/errored-seconds@1.1.0": ("sdn-telemetry", "radio-counters"),
-    "transport/metric/link-state@1.0.0": ("radio-counters", "sdn-telemetry"),
-}
-"""The metrics the Monitoring System's example reads from another source than the catalog's entries name:
-(resolved, the example's). The reference replay records them under the example's sources."""
 FIELDS = {
     "AgentInstance": (
         {"descriptor", "grant", "owner", "values", "generation", "operation"},
@@ -183,7 +175,7 @@ REFERENCE: dict[str, dict[str, Any]] = {
             "descriptor": {
                 "ref": "oci://harbor.u6g.lab/example/link-assurance@" + DIGEST,
                 "id": "example.link-assurance",
-                "version": "1.4.1",
+                "version": "1.4.2",
                 "digest": DESCRIPTOR["integrity"]["contentHash"],
             },
             "grant": {"registry": "aiml-1", "ref": "grt-0042", "signature": "eyJ..sig"},
@@ -395,45 +387,17 @@ def test_a_resource_without_its_required_fields_is_refused() -> None:
 def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
     resolved = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, SITE)
     assert list(resolved) == ["ms", "ae", "de", "act"]
-    for capability in ("ae", "de", "act"):
+    for capability in ("ms", "ae", "de", "act"):
         assert resolved[capability] == CONFIGS[capability], capability
-    ms, example = resolved["ms"], CONFIGS["ms"]
-    assert {k: v for k, v in ms.items() if k != "monitoring"} == {
-        k: v for k, v in example.items() if k != "monitoring"
-    }
-    monitoring, expected = ms["monitoring"], example["monitoring"]
-    for key in ("contract", "scope", "policy", "liveObservation"):
-        assert monitoring[key] == expected[key], key
-    assert [s["name"] for s in monitoring["sources"]] == [
-        "sdn-telemetry",
-        "sdn-device-state",
-        "radio-counters",
+    sources = resolved["ms"]["monitoring"]["sources"]
+    assert [(s["name"], s["adapter"]) for s in sources] == [
+        ("sdn-telemetry", "u6g_adapters_sources.tfs:MonitoringComponent"),
+        ("sdn-device-state", "u6g_adapters_sources.tfs:DeviceStateSource"),
     ]
-    assert monitoring["sources"][0] == expected["sources"][0]
-    assert monitoring["sources"][1] == {
-        "name": "sdn-device-state",
-        "kind": "transport/source/sdn-device-state@1.0.0",
-        "adapter": "u6g_adapters_sources.tfs:DeviceStateSource",
-        "pattern": "poll",
-        "interval": "PT5S",
-        "settings": {"nbi": "http://nbiservice.tfs.svc:8080"},
-    }
-    assert monitoring["sources"][2] == {
-        **expected["sources"][1],
-        "adapter": "u6g_adapters_sources.radio:CountersSource",
-    }
-    metrics = {m["metric"]: m for m in monitoring["metrics"]}
-    example_metrics = {m["metric"]: m for m in expected["metrics"]}
-    assert list(metrics) == [
+    assert [m["metric"] for m in resolved["ms"]["monitoring"]["metrics"]] == [
         str(m).removeprefix("catalog://") for m in DESCRIPTOR["scope"]["observation"]["metrics"]
     ]
-    assert set(metrics) == set(example_metrics)
-    for metric, found in metrics.items():
-        if metric in MS_SOURCES:
-            assert (found["source"], example_metrics[metric]["source"]) == MS_SOURCES[metric]
-            found = {**found, "source": example_metrics[metric]["source"]}
-        assert found == example_metrics[metric], metric
-    assert state_prefix(NAME) == example["state"]["prefix"]
+    assert state_prefix(NAME) == CONFIGS["ms"]["state"]["prefix"]
     assert binding_name(NAME, "ms", "ae") == "b-0042-ms-ae"
     assert service_address(NAME, "ms", SITE) == CONFIGS["act"]["actuation"]["readBack"]["address"]
 
@@ -452,13 +416,13 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
     placement, site = PLACEMENT, SITE
     if change == "a source kind without its source in the domain":
         site = Site(
-            **{**SITE.__dict__, "sources": {k: v for k, v in SITE.sources.items() if "radio" not in k}}
+            **{**SITE.__dict__, "sources": {k: v for k, v in SITE.sources.items() if "device-state" not in k}}
         )
     elif change in (
         "a source kind without its adapter's settings",
         "a binding without its adapter's settings",
     ):
-        dropped = "radio-counters" if change.startswith("a source") else "tfs-nbi"
+        dropped = "sdn-device-state" if change.startswith("a source") else "tfs-nbi"
         site = Site(
             **{**SITE.__dict__, "adapters": {k: v for k, v in SITE.adapters.items() if dropped not in k}}
         )
@@ -494,7 +458,7 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         (
             "a source kind without its adapter's settings",
             "the site gives no settings of the adapter of the source kind "
-            "transport/source/radio-counters@1.3.0",
+            "transport/source/sdn-device-state@2.0.0",
         ),
         (
             "a binding without its adapter's settings",
@@ -503,7 +467,7 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         ),
         (
             "a metric no declared source serves",
-            "no source the agent declares serves transport/metric/modulation@1.0.0",
+            "no source the agent declares serves transport/metric/modulation@1.1.0",
         ),
         ("a bound the action type lacks", "the action space bounds power, which"),
         ("an entry the catalog lacks", "the catalog holds no entry transport/action/set-colour@1.0.0"),
