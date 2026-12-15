@@ -1,6 +1,7 @@
 """The runtime's telemetry (specification Sections 23.1 and 23.2): the spans of the pipeline's stages and the
-loop's metrics, through the OpenTelemetry API. The process that hosts a runtime installs the SDK and its OTLP
-exporter; until it does, the API records nothing and the trace context still travels.
+loop's metrics, through the OpenTelemetry API, and their export over OTLP. The process that hosts a runtime
+installs the SDK's providers (exporting, install), which export to the node's Collector over OTLP/gRPC; where
+none is installed, the API records nothing and the trace context still travels.
 
 - A cycle is one trace. The envelope's traceparent (W3C Trace Context) is the parent of the stages' spans; the
   egress stamps the traceparent of its own span on each observation and insight it publishes, the Decision
@@ -21,6 +22,7 @@ import re
 import secrets
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import Any
 
 from opentelemetry import context as otel_context
@@ -183,11 +185,75 @@ def attributes_of(document: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
+EXPORT_S = 10.0
+"""How often the metrics are exported."""
+
+
+@dataclass(frozen=True)
+class Exporting:
+    """The SDK's providers that export to the Collector."""
+
+    tracer_provider: Any
+    meter_provider: Any
+
+    def shutdown(self) -> None:
+        """Exports what the providers hold, and stops their exports."""
+        self.tracer_provider.shutdown()
+        self.meter_provider.shutdown()
+
+
+def exporting(
+    endpoint: str,
+    service: str,
+    attributes: Mapping[str, Any],
+    *,
+    sampling: float | None = None,
+    export_s: float = EXPORT_S,
+) -> Exporting:
+    """The SDK's tracer and meter providers, exporting over OTLP/gRPC to the Collector at endpoint, the node's
+    Collector of Section 23.1 (http://<host>:<port> for plain HTTP/2, https:// for TLS), each span and metric
+    with the service's name and the attributes given as its resource. A trace started in the process is
+    sampled at the ratio given, all where none; one that continues a remote trace follows its parent's
+    decision."""
+    from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
+    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk.metrics import MeterProvider as SdkMeterProvider
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+    from opentelemetry.sdk.resources import Resource
+    from opentelemetry.sdk.trace import TracerProvider as SdkTracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
+
+    if not endpoint:
+        raise ValueError("the export names the Collector's endpoint")
+    if sampling is not None and not 0.0 <= sampling <= 1.0:
+        raise ValueError(f"the sampling ratio lies within [0, 1], found {sampling}")
+    resource = Resource.create({"service.name": service, **attributes})
+    insecure = endpoint.startswith("http://")
+    ratio = 1.0 if sampling is None else sampling
+    tracer = SdkTracerProvider(resource=resource, sampler=ParentBased(TraceIdRatioBased(ratio)))
+    tracer.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=endpoint, insecure=insecure)))
+    reader = PeriodicExportingMetricReader(
+        OTLPMetricExporter(endpoint=endpoint, insecure=insecure), export_interval_millis=export_s * 1000
+    )
+    return Exporting(tracer, SdkMeterProvider(resource=resource, metric_readers=[reader]))
+
+
+def install(found: Exporting) -> None:
+    """Makes the providers the process's own, which every runtime's telemetry records through."""
+    trace.set_tracer_provider(found.tracer_provider)
+    metrics.set_meter_provider(found.meter_provider)
+
+
 __all__ = [
     "ACT_STAGES",
+    "EXPORT_S",
     "STAGES",
+    "Exporting",
     "Telemetry",
     "attributes_of",
+    "exporting",
+    "install",
     "new_traceparent",
     "parent",
     "root",

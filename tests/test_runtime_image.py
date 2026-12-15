@@ -15,7 +15,8 @@ import copy
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from test_ae_runtime import BASE as AE_BASE
 from test_agenthost import CONFIGS
 from test_copies import realized, serve, until
 from test_runtime_process import Analyst, Plaintext, environ, logic_serving, pinned
-from u6g import entrypoint
+from u6g import entrypoint, telemetry
 from u6g.authority.v1 import authority_pb2
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import WorkloadIdentity
@@ -220,7 +221,39 @@ def test_the_modules_of_an_image_import_with_the_packages_of_its_lock_alone(imag
 # The entrypoint
 
 
-def test_an_environment_or_a_configuration_refused_exits_2_with_each_problem(sockets: Path) -> None:
+@dataclass
+class Exported:
+    """The export the entrypoint made, as the stand-in of u6g.telemetry records it."""
+
+    asked: list[tuple[str, str, dict[str, Any], float | None]] = field(default_factory=list)
+    installed: int = 0
+    shutdowns: int = 0
+
+    def exporting(
+        self, endpoint: str, service: str, attributes: Mapping[str, Any], *, sampling: float | None = None
+    ) -> Any:
+        self.asked.append((endpoint, service, dict(attributes), sampling))
+        return self
+
+    def install(self, found: Any) -> None:
+        self.installed += 1
+
+    def shutdown(self) -> None:
+        self.shutdowns += 1
+
+
+@pytest.fixture
+def exported(monkeypatch: pytest.MonkeyPatch) -> Exported:
+    """The entrypoint's export, recorded and left unmade: a test installs no provider of its process."""
+    found = Exported()
+    monkeypatch.setattr(telemetry, "exporting", found.exporting)
+    monkeypatch.setattr(telemetry, "install", found.install)
+    return found
+
+
+def test_an_environment_or_a_configuration_refused_exits_2_with_each_problem(
+    sockets: Path, exported: Exported
+) -> None:
     printed: list[str] = []
     assert entrypoint.run({}, out=printed.append) == 2
     assert printed[0] == "the runtime's environment or configuration: U6G_CONFIG is not set"
@@ -230,15 +263,25 @@ def test_an_environment_or_a_configuration_refused_exits_2_with_each_problem(soc
     (sockets / "runtime.yaml").write_text(yaml.safe_dump({**AE_BASE, "capability": "de"}))
     assert entrypoint.run(found, out=printed.append) == 2
     assert printed and all(p.startswith("the runtime's environment or configuration: ") for p in printed)
+    assert exported.asked == []  # nothing exported for a configuration refused
 
 
-def test_without_its_identity_in_time_the_process_exits_1(
-    sockets: Path, monkeypatch: pytest.MonkeyPatch
+def test_without_its_identity_in_time_the_process_exits_1_having_exported_to_its_collector(
+    sockets: Path, monkeypatch: pytest.MonkeyPatch, exported: Exported
 ) -> None:
     monkeypatch.setattr(entrypoint, "IDENTITY_S", 0.2)
     found = environ(sockets, "ae", SPIFFE_ENDPOINT_SOCKET=f"unix://{sockets / 'absent.sock'}")
     (sockets / "runtime.yaml").write_text(yaml.safe_dump(AE_BASE))
     assert entrypoint.run(found, out=print) == 1
+    ((endpoint, service, attributes, sampling),) = exported.asked
+    assert (endpoint, service, sampling) == (
+        AE_BASE["telemetry"]["endpoint"],
+        "u6g-ae",
+        AE_BASE["telemetry"]["sampling"],
+    )
+    assert attributes["u6g.instance"] == AE_BASE["instance"] and attributes["u6g.capability"] == "ae"
+    assert attributes["latency_class"] == AE_BASE["latencyClass"]
+    assert (exported.installed, exported.shutdowns) == (1, 1)
 
 
 def test_the_systems_of_each_capability_hold_its_adapters_made_from_their_settings() -> None:
