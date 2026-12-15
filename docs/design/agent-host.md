@@ -413,6 +413,10 @@ the AI/ML domain, which lowers the copy by a record (`DEM-DIVERGENCE`); the loss
 copy's stream or the state store stops decisions in the runtime itself and leaves the copy as it is
 (`DEM-FAIL-CLOSED`).
 
+Each lowering counts in `u6g_demotions_total`, with the instance, its domain and generation, the trigger and
+the state the copy went to, which the alert `U6GDemotion` reads
+(`observability/prometheus/alerting-rules.yaml`).
+
 The tests (`tests/test_demotion.py`): grants without their thresholds, or with ones that do not hold, refused
 with every reason, and an empty list accepted; conformance faults reducing the reference agent's authority at
 5 and suspending it at 20, each lowering reported; deadline overruns and unverified outcomes lowering with
@@ -709,6 +713,11 @@ host resolves into the Monitoring System's configuration (`LIVE_WINDOWS`). Where
 whose verification cannot be proven unverifiable, or removes it, the verification check fails the gate until
 the agent host can narrow the copy's action space; the adapter offers no submission without effect, so the
 rollback route is read and not exercised (decision log 2026-12-11).
+
+Each gate whose result the agent host records counts in `u6g_gate_results_total` by its outcome, and each that
+failed in `u6g_gate_failures_total` by the check that failed, with the instance, its domain and generation; the
+alert `U6GGateFailed` reads the second. A gate whose generation ended meanwhile records nothing and counts
+nothing.
 
 The tests (`tests/test_gate.py`): the nine checks in order, the runtimes asked with one gate identity, one trace
 and the deadline, and the outcome full recorded and reported; the ceiling bounding the outcome; a failed check

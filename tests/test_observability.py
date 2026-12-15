@@ -233,11 +233,24 @@ def test_the_dashboards_read_what_the_platform_records() -> None:
             assert depth == 0, (dashboard.name, query)
             read[body["uid"]] |= metrics_of(query)
         assert read[body["uid"]] and read[body["uid"]] <= known, (dashboard.name, read[body["uid"]] - known)
+    assert read["u6g-holds"] == {"u6g_authority_state", "u6g_hold_start_seconds", "u6g_hold_affected"}
     assert read["u6g-fabric"] == {
         "u6g_fabric_registrations",
         "u6g_fabric_verdict_latency_seconds",
         "u6g_conformance_faults_total",
     }
+
+
+def test_the_alerts_read_what_the_platform_records() -> None:
+    """Every alerting rule reads metrics the platform's code names: the gates' failures and the demotions the
+    agent host counts among them."""
+    known = named_in_code()
+    alerts = yaml.safe_load((PACKAGE / "prometheus" / "alerting-rules.yaml").read_text())
+    read = {rule["alert"]: metrics_of(rule["expr"]) for group in alerts["groups"] for rule in group["rules"]}
+    assert read["U6GGateFailed"] == {"u6g_gate_failures_total"}
+    assert read["U6GDemotion"] == {"u6g_demotions_total"}
+    for alert, metrics in read.items():
+        assert metrics and metrics <= known, (alert, metrics - known)
 
 
 def test_the_collector_configurations_hold_their_pipelines() -> None:

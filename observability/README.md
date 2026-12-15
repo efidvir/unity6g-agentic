@@ -50,7 +50,9 @@ domain and generation (`u6g_agenthost.copies.instrument`), exported to the node'
 `config.platform.collector`. The holds board reads the agent host's `u6g_hold_start_seconds`, the start of
 each standing hold, and `u6g_hold_affected`, the instances it affects, with the hold's `kind`, `object`,
 `parameter`, `holder` and `reason_code` (`u6g_agenthost.holds.instrument`); the domain overview counts the
-holds in force from it.
+holds in force from it. The alerts on gates and demotions read the agent host's counters
+`u6g_gate_failures_total`, by the check that failed, and `u6g_demotions_total`, by trigger and state, beside
+`u6g_gate_results_total`, every gate recorded by its outcome (`u6g_agenthost.gate`, `u6g_agenthost.demotion`).
 
 ## What the fabric endpoint records
 

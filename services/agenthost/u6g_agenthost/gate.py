@@ -44,6 +44,8 @@ from typing import Any
 import grpc
 import grpc.aio
 from google.protobuf import json_format
+from opentelemetry import metrics
+from opentelemetry.metrics import MeterProvider
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostTls
 from u6g.jws import SignatureRefused, claims_of
@@ -118,7 +120,10 @@ class GateRunner:
         reports: Reports,
         clock: Callable[[], float],
         deadline: float,
+        *,
+        meter_provider: MeterProvider | None = None,
     ) -> None:
+        """The counters of the gates go to the meter provider given, the process's own where none is."""
         self.cluster = cluster
         self.namespace = namespace
         self.copies = copies
@@ -126,6 +131,13 @@ class GateRunner:
         self.reports = reports
         self.clock = clock
         self.deadline = deadline
+        meter = metrics.get_meter("u6g.agenthost", meter_provider=meter_provider)
+        self._results = meter.create_counter(
+            "u6g_gate_results_total", description="The gates whose result the agent host recorded, by outcome"
+        )
+        self._failures = meter.create_counter(
+            "u6g_gate_failures_total", description="The gates that failed, by the check that failed"
+        )
 
     async def run(self, instance: InstanceName, generation: int) -> dict[str, Any]:
         """Runs the nine checks of a generation that is Gating, records the outcome in its AgentInstance and
@@ -178,6 +190,14 @@ class GateRunner:
             return result
         await self.cluster.status("AgentInstance", self.namespace, instance.resource_name, {"gate": recorded})
         await self.reports.gate_result(str(instance), generation, result)
+        counted: dict[str, str | int] = {
+            "u6g.instance": str(instance),
+            "u6g.domain": instance.domain,
+            "u6g.generation": generation,
+        }
+        self._results.add(1, {**counted, "outcome": outcome})
+        if failed is not None:
+            self._failures.add(1, {**counted, "check": failed.name})
         return result
 
     async def _ended(self, instance: InstanceName, generation: int) -> str | None:

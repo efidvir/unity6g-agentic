@@ -11,7 +11,9 @@ loop at full authority by a signed record.
   or instance lowers nothing; ReportEvent acknowledges with the lowered copy's version, and a repeat of an
   event counted lowers nothing.
 - Section 15.5: over generated sequences of events, the copy is lowered at once to the lowest state whose
-  threshold holds, and the events never raise it (a property test)."""
+  threshold holds, and the events never raise it (a property test).
+- The alert's counter: each lowering by its trigger and state, and nothing for an event that lowers
+  nothing."""
 
 import asyncio
 import bisect
@@ -25,6 +27,8 @@ import pytest
 from google.protobuf import timestamp_pb2
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_copies import INSTANCE, realized, record, serve, spec
 from test_realization import GRANT, KEYS, NOW, SIGNER, World
 from u6g import jws
@@ -172,6 +176,39 @@ def test_conformance_faults_beyond_the_rate_reduce_the_authority_then_suspend_th
     assert run(engine, [event(FAULT, 5 + i) for i in range(14)]) == [None] * 14
     [version] = run(engine, [event(FAULT, 19)])
     assert (spec(w)["state"], spec(w)["cause"], version) == ("suspended", "DEM-FAULT-RATE", 4)
+
+
+def test_the_alert_counts_each_lowering_by_its_trigger_and_state() -> None:
+    w, copies, _ = raised()
+    reader = InMemoryMetricReader()
+    engine = DemotionEngine(
+        copies, w.cluster, "u6g-agents", lambda: NOW, meter_provider=MeterProvider(metric_readers=[reader])
+    )
+    run(engine, [event(FAULT, i) for i in range(5)] + [event(BINDING, 5)])
+    run(engine, [event(FAULT, 6 + i) for i in range(15)])  # the twentieth fault suspends the agent
+    data = reader.get_metrics_data()
+    assert data is not None
+    found = sorted(
+        (
+            (dict(p.attributes or {}), p.value)
+            for r in data.resource_metrics
+            for s in r.scope_metrics
+            for m in s.metrics
+            if m.name == "u6g_demotions_total"
+            for p in m.data.data_points
+            if isinstance(p, NumberDataPoint)
+        ),
+        key=str,
+    )
+    lowered = {
+        "u6g.instance": INSTANCE,
+        "u6g.domain": "tx-1",
+        "u6g.generation": 4,
+        "trigger": "conformanceFaults",
+    }
+    assert found == sorted(
+        [({**lowered, "state": "closedLoopReduced"}, 1), ({**lowered, "state": "suspended"}, 1)], key=str
+    )
 
 
 @pytest.mark.parametrize(
