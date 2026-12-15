@@ -233,7 +233,8 @@ def registry_of(agent_host: AgentHost, login: Login) -> kopf.OperatorRegistry:
         await agent_host.swept(body)
 
     @kopf.on.event(GROUP, VERSION, "authoritycopies", registry=registry)
-    async def copy_changed(**_: Any) -> None:
+    async def copy_changed(event: kopf.RawEvent, **_: Any) -> None:
+        agent_host.copies.seen(event)
         await agent_host.copies.notify()
 
     @kopf.on.event(GROUP, VERSION, "bindings", registry=registry)

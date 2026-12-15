@@ -46,7 +46,7 @@ NETWORK_POLICY = {
             ),
             "type": "object",
             "additionalProperties": False,
-            "required": ["apiServer", "bus", "descriptors"],
+            "required": ["apiServer", "bus", "descriptors", "streamLayer", "collector"],
             "properties": {
                 "apiServer": {
                     "description": (
@@ -71,6 +71,24 @@ NETWORK_POLICY = {
                         "from; none where they are files of a directory."
                     ),
                     "type": "array",
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+                "streamLayer": {
+                    "description": (
+                        "The Data Continuum's stream layer of config.site.streamLayer, which the runtime "
+                        "events and the probes of the bindings over it reach."
+                    ),
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
+                "collector": {
+                    "description": (
+                        "The node's Collector of config.platform.collector, which the agent host exports its "
+                        "telemetry to."
+                    ),
+                    "type": "array",
+                    "minItems": 1,
                     "items": {"$ref": "#/definitions/ChartEgress"},
                 },
             },

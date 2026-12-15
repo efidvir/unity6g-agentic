@@ -1,8 +1,8 @@
 {{- /*
 The agent host's own network policy (Section 22): its pod takes the runtimes of the agents' namespace on the
 AuthorityService's port and the kubelet's probes from the nodes, and reaches the name service of kube-system and
-what the site's values name: the Kubernetes API, the bus and the registry of the admitted descriptors. Nothing
-else comes in or goes out.
+what the site's values name: the Kubernetes API, the bus, the registry of the admitted descriptors, the Data
+Continuum's stream layer and the node's Collector. Nothing else comes in or goes out.
 */}}
 {{- include "agenthost.policyChecks" . }}
 {{- $policy := .Values.networkPolicy }}
@@ -45,7 +45,7 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    {{- range $reached := list "apiServer" "bus" "descriptors" }}
+    {{- range $reached := list "apiServer" "bus" "descriptors" "streamLayer" "collector" }}
     {{- with index $policy.egress $reached }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

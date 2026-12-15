@@ -18,7 +18,7 @@ that lack one, with each problem (`values.schema.json`).
 | `terminationGracePeriodSeconds` | the time the pod has to stop the HTTP interface, the relay and the bus's clients |
 | `mounts` | the Secrets and ConfigMaps of the release's namespace that hold the files the configuration names, each mounted read only at its path: the signing key and the registry's credentials, placed from OpenBao, the catalog's snapshot and the trust store |
 | `nodeSelector` | the labels of the nodes the process runs on, where the site chooses them (the one optional value) |
-| `networkPolicy` | the peers of the pod's network policy: `clients`, who calls the HTTP interface; `probes`, where the kubelet's probes come from (the nodes' address blocks); and `egress`, the egress rules that reach the bus (`bus`), the registry of the descriptors (`descriptors`) and the domain's PostgreSQL of `config.store` (`store`, empty where the store is the process's own) |
+| `networkPolicy` | the peers of the pod's network policy: `clients`, who calls the HTTP interface; `probes`, where the kubelet's probes come from (the nodes' address blocks); and `egress`, the egress rules that reach the bus (`bus`), the registry of the descriptors (`descriptors`), the node's Collector of `config.telemetry` (`collector`) and the domain's PostgreSQL of `config.store` (`store`, empty where the store is the process's own) |
 | `config` | the process's configuration (`schemas/aiml/aiml-config.schema.json`), written into a ConfigMap and read at `/etc/u6g/aiml.yaml` |
 
 What the chart makes:

@@ -37,5 +37,7 @@ The agent host sets each capability's resource attributes `domain_kind` and `lat
 gateway turns into labels. `u6g_loop_time_seconds` waits for the intent to carry the event time of its earliest
 observation. The objective status of the dashboards comes from evaluation in the AI/ML domain's process,
 `u6g_objective_status` with its `kpi` and `status` and `u6g_assurance_state` with its `state`, 1 for each held
-by an instance's latest evaluation (`u6g_eval.service.instrument`); the authority states come with the agent
-host.
+by an instance's latest evaluation (`u6g_eval.service.instrument`); the authority states come from the agent
+host, `u6g_authority_state` with its `state`, 1 for the state each copy it holds is in, with the instance,
+domain and generation (`u6g_agenthost.copies.instrument`), exported to the node's Collector of
+`config.platform.collector`.

@@ -15,7 +15,9 @@
 - A change made meanwhile by another writer is kept: the copy is replaced at the version read, and the change
   is tried again on the newer copy; watchers are woken when the operator sees such a change.
 - [FW] 3.4.7: a record racing a termination, at generated interleavings, leaves the copy suspended once
-  the instance is Terminating (a property test)."""
+  the instance is Terminating (a property test).
+- The dashboards' gauge u6g_authority_state holds the state of each copy the agent host holds, as its own
+  changes and the cluster's events give it, a copy deleted no more."""
 
 import asyncio
 import dataclasses
@@ -28,6 +30,8 @@ import grpc.aio
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_agenthost import NAME, SITE
 from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
 from u6g import jws
@@ -40,7 +44,7 @@ from u6g.fabric.token import KeySet, LocalSigner, Signer
 from u6g.jws import RECORD
 from u6g_agenthost import service
 from u6g_agenthost.approvals import Approvals, ApprovalServicer
-from u6g_agenthost.copies import Copies, CopyRefused, snapshot_of
+from u6g_agenthost.copies import Copies, CopyRefused, instrument, snapshot_of
 from u6g_agenthost.demotion import DemotionEngine
 from u6g_agenthost.eventstream import EventStream
 from u6g_agenthost.holds import Holds
@@ -229,6 +233,48 @@ def test_holds_withdraw_scope_and_their_release_returns_it() -> None:
     assert list(snapshot.control_scope.objects["mw-link"].ids) == ["link-0041", "link-0042", "link-0057"]
     assert snapshot.state == common_pb2.ADMITTED_NOT_ACTIVE
     assert not [e for e in w.reports.events if e[0] == "authorityChanged"]
+
+
+def test_the_dashboards_gauge_holds_the_state_of_each_copy_held() -> None:
+    _, copies = realized()
+    reader = InMemoryMetricReader()
+    instrument(copies, MeterProvider(metric_readers=[reader]).get_meter("u6g.test"))
+
+    def gauge() -> list[tuple[dict[str, Any], int | float]]:
+        data = reader.get_metrics_data()
+        assert data is not None
+        return [
+            (dict(p.attributes or {}), p.value)
+            for rm in data.resource_metrics
+            for sm in rm.scope_metrics
+            for m in sm.metrics
+            if m.name == "u6g_authority_state"
+            for p in m.data.data_points
+            if isinstance(p, NumberDataPoint)
+        ]
+
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "closedLoopFull"))))
+    held = {"u6g.instance": INSTANCE, "u6g.domain": "tx-1", "u6g.generation": 4}
+    assert gauge() == [(held | {"state": "closedLoopFull"}, 1)]
+    other = "tx-1/example.link-assurance/i-0043"
+    copies.seen(
+        {"type": "ADDED", "object": {"spec": {"instance": other, "generation": 2, "state": "advisory"}}}
+    )
+    copies.seen(
+        {
+            "type": "MODIFIED",
+            "object": {"spec": {"instance": INSTANCE, "generation": 4, "state": "suspended"}},
+        }
+    )
+    assert sorted(gauge(), key=lambda p: str(p[0]["u6g.instance"])) == [
+        (held | {"state": "suspended"}, 1),
+        ({"u6g.instance": other, "u6g.domain": "tx-1", "u6g.generation": 2, "state": "advisory"}, 1),
+    ]
+    copies.seen(
+        {"type": "DELETED", "object": {"spec": {"instance": other, "generation": 2, "state": "advisory"}}}
+    )
+    copies.seen({"type": "MODIFIED", "object": {"metadata": {"name": "no-spec"}}})
+    assert gauge() == [(held | {"state": "suspended"}, 1)]
 
 
 def test_a_live_grant_ends_at_once() -> None:
