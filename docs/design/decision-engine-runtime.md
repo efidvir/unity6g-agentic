@@ -26,10 +26,17 @@ route and the correlated dry run, whose messages in the gate's trace it keeps ap
     safe intent: an action type, the parameter it steps, the step and its reason code.
 - **The enforced copy**, every cycle: the authority state, the control scope by object class, the bounds
   narrowed below the action space, the live grants, and the parameters withdrawn by holds.
-- **The state of the controlled objects**, through a state source the runtime is given (the context broker
-  in a deployment). An object's state holds the current value of each control parameter under the last
-  part of the parameter's catalog identity (`modulation-profile`), and its metrics by name (`capacity`), as
-  a condition names them.
+- **The state of the controlled objects**, through a state source. An object's state holds the current value
+  of each control parameter under the last part of the parameter's catalog identity (`modulation-profile`),
+  and its metrics by name (`capacity`), as a condition names them. Where the agent realizes its Monitoring
+  System, the runtime reads it by `ReadState` on that Monitoring System's flow port (`u6g.de.states`; decision
+  of 2026-12-13): the latest reading it holds of each metric of each target, at once and unpublished, and the
+  current value of each control parameter whose catalog entry reads it back by the Monitoring System's
+  observation, from that metric (the device state's adapter reads the modulation the device runs). The agent
+  host writes the address and the metric of each parameter into the configuration (`decision.stateRead`).
+  The state was observed at the oldest reading it rests on; a target without a reading is unknown, and a read
+  the Monitoring System refuses or does not answer leaves every target unknown, so the checks that need the
+  state fail. Where the agent realizes no Monitoring System, the site gives the state source.
 - **The state store**: the rate limits, the cooldowns and reversal holds, and the budget of re-decisions.
 
 The runtime refuses to start on settings it could not enforce: a missing gate, a response outside

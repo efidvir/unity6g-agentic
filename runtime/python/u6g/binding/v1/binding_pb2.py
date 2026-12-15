@@ -28,7 +28,7 @@ from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__
 from u6g.impl.v1 import semantic_pb2 as u6g_dot_impl_dot_v1_dot_semantic__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1cu6g/binding/v1/binding.proto\x12\x0eu6g.binding.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1au6g/impl/v1/semantic.proto\"\xda\x01\n\x11VerifyReadRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0e\n\x06target\x18\x03 \x01(\t\x12\x0f\n\x07metrics\x18\x04 \x03(\t\x12)\n\x05since\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12)\n\x06within\x18\x06 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x13\n\x0btransaction\x18\x07 \x01(\t\x12\x13\n\x0btraceparent\x18\x08 \x01(\t\"Q\n\x12VerifyReadResponse\x12*\n\x08readings\x18\x01 \x03(\x0b\x32\x18.u6g.impl.v1.Observation\x12\x0f\n\x07missing\x18\x02 \x03(\t\"\x97\x01\n\x10GateCheckRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\r\n\x05\x63heck\x18\x03 \x01(\t\x12+\n\x08\x64\x65\x61\x64line\x18\x04 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0c\n\x04gate\x18\x05 \x01(\t\x12\x13\n\x0btraceparent\x18\x06 \x01(\t\"\x8b\x01\n\x11GateCheckResponse\x12\x0e\n\x06passed\x18\x01 \x01(\x08\x12\x13\n\x0breason_code\x18\x02 \x01(\t\x12)\n\x08\x65vidence\x18\x03 \x01(\x0b\x32\x17.google.protobuf.Struct\x12&\n\x02\x61t\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\xbb\x01\n\x0b\x46lowMessage\x12\x0f\n\x07\x62inding\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\x12\x12\n\ngeneration\x18\x03 \x01(\x04\x12\x0e\n\x06schema\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\x0c\x12*\n\x06\x65gress\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\r\n\x05\x65poch\x18\x07 \x01(\t\x12\x10\n\x08sequence\x18\x08 \x01(\x04\x12\r\n\x05probe\x18\t \x01(\x08\"]\n\tSubscribe\x12\x0f\n\x07\x62inding\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\r\n\x05\x65poch\x18\x03 \x01(\t\x12\r\n\x05\x61\x66ter\x18\x04 \x01(\x04\x12\r\n\x05probe\x18\x05 \x01(\x08\"\xb6\x01\n\rIntentReceipt\x12\x34\n\x06result\x18\x01 \x01(\x0e\x32$.u6g.binding.v1.IntentReceipt.Result\x12\x13\n\x0breason_code\x18\x02 \x01(\t\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\"J\n\x06Result\x12\x16\n\x12RESULT_UNSPECIFIED\x10\x00\x12\x0c\n\x08\x41\x43\x43\x45PTED\x10\x01\x12\r\n\tDUPLICATE\x10\x02\x12\x0b\n\x07REFUSED\x10\x03\"\x83\x01\n\x0cProbeRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0f\n\x07\x62inding\x18\x03 \x01(\t\x12+\n\x08\x64\x65\x61\x64line\x18\x04 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0f\n\x07version\x18\x05 \x01(\x04\"k\n\x0bProbeResult\x12\x0f\n\x07\x61rrived\x18\x01 \x01(\x08\x12*\n\x07latency\x18\x02 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\x12\x0f\n\x07pending\x18\x04 \x01(\x08\x32\x94\x04\n\x0b\x46lowService\x12S\n\nVerifyRead\x12!.u6g.binding.v1.VerifyReadRequest\x1a\".u6g.binding.v1.VerifyReadResponse\x12P\n\tGateCheck\x12 .u6g.binding.v1.GateCheckRequest\x1a!.u6g.binding.v1.GateCheckResponse\x12H\n\x0cObservations\x12\x19.u6g.binding.v1.Subscribe\x1a\x1b.u6g.binding.v1.FlowMessage0\x01\x12\x44\n\x08Insights\x12\x19.u6g.binding.v1.Subscribe\x1a\x1b.u6g.binding.v1.FlowMessage0\x01\x12\x44\n\x08\x46\x65\x65\x64\x62\x61\x63k\x12\x19.u6g.binding.v1.Subscribe\x1a\x1b.u6g.binding.v1.FlowMessage0\x01\x12\x44\n\x06Intent\x12\x1b.u6g.binding.v1.FlowMessage\x1a\x1d.u6g.binding.v1.IntentReceipt\x12\x42\n\x05Probe\x12\x1c.u6g.binding.v1.ProbeRequest\x1a\x1b.u6g.binding.v1.ProbeResultb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1cu6g/binding/v1/binding.proto\x12\x0eu6g.binding.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1au6g/impl/v1/semantic.proto\"\xda\x01\n\x11VerifyReadRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0e\n\x06target\x18\x03 \x01(\t\x12\x0f\n\x07metrics\x18\x04 \x03(\t\x12)\n\x05since\x18\x05 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12)\n\x06within\x18\x06 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x13\n\x0btransaction\x18\x07 \x01(\t\x12\x13\n\x0btraceparent\x18\x08 \x01(\t\"Q\n\x12VerifyReadResponse\x12*\n\x08readings\x18\x01 \x03(\x0b\x32\x18.u6g.impl.v1.Observation\x12\x0f\n\x07missing\x18\x02 \x03(\t\"Z\n\x10ReadStateRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0f\n\x07targets\x18\x03 \x03(\t\x12\x0f\n\x07metrics\x18\x04 \x03(\t\"\x80\x01\n\x0cStateReading\x12\x0e\n\x06target\x18\x01 \x01(\t\x12\x0e\n\x06metric\x18\x02 \x01(\t\x12%\n\x05value\x18\x03 \x01(\x0b\x32\x16.google.protobuf.Value\x12)\n\x05\x65vent\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"C\n\x11ReadStateResponse\x12.\n\x08readings\x18\x01 \x03(\x0b\x32\x1c.u6g.binding.v1.StateReading\"\x97\x01\n\x10GateCheckRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\r\n\x05\x63heck\x18\x03 \x01(\t\x12+\n\x08\x64\x65\x61\x64line\x18\x04 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0c\n\x04gate\x18\x05 \x01(\t\x12\x13\n\x0btraceparent\x18\x06 \x01(\t\"\x8b\x01\n\x11GateCheckResponse\x12\x0e\n\x06passed\x18\x01 \x01(\x08\x12\x13\n\x0breason_code\x18\x02 \x01(\t\x12)\n\x08\x65vidence\x18\x03 \x01(\x0b\x32\x17.google.protobuf.Struct\x12&\n\x02\x61t\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\"\xbb\x01\n\x0b\x46lowMessage\x12\x0f\n\x07\x62inding\x18\x01 \x01(\t\x12\n\n\x02id\x18\x02 \x01(\t\x12\x12\n\ngeneration\x18\x03 \x01(\x04\x12\x0e\n\x06schema\x18\x04 \x01(\t\x12\x0f\n\x07payload\x18\x05 \x01(\x0c\x12*\n\x06\x65gress\x18\x06 \x01(\x0b\x32\x1a.google.protobuf.Timestamp\x12\r\n\x05\x65poch\x18\x07 \x01(\t\x12\x10\n\x08sequence\x18\x08 \x01(\x04\x12\r\n\x05probe\x18\t \x01(\x08\"]\n\tSubscribe\x12\x0f\n\x07\x62inding\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\r\n\x05\x65poch\x18\x03 \x01(\t\x12\r\n\x05\x61\x66ter\x18\x04 \x01(\x04\x12\r\n\x05probe\x18\x05 \x01(\x08\"\xb6\x01\n\rIntentReceipt\x12\x34\n\x06result\x18\x01 \x01(\x0e\x32$.u6g.binding.v1.IntentReceipt.Result\x12\x13\n\x0breason_code\x18\x02 \x01(\t\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\"J\n\x06Result\x12\x16\n\x12RESULT_UNSPECIFIED\x10\x00\x12\x0c\n\x08\x41\x43\x43\x45PTED\x10\x01\x12\r\n\tDUPLICATE\x10\x02\x12\x0b\n\x07REFUSED\x10\x03\"\x83\x01\n\x0cProbeRequest\x12\x10\n\x08instance\x18\x01 \x01(\t\x12\x12\n\ngeneration\x18\x02 \x01(\x04\x12\x0f\n\x07\x62inding\x18\x03 \x01(\t\x12+\n\x08\x64\x65\x61\x64line\x18\x04 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0f\n\x07version\x18\x05 \x01(\x04\"k\n\x0bProbeResult\x12\x0f\n\x07\x61rrived\x18\x01 \x01(\x08\x12*\n\x07latency\x18\x02 \x01(\x0b\x32\x19.google.protobuf.Duration\x12\x0e\n\x06\x64\x65tail\x18\x03 \x01(\t\x12\x0f\n\x07pending\x18\x04 \x01(\x08\x32\xe6\x04\n\x0b\x46lowService\x12S\n\nVerifyRead\x12!.u6g.binding.v1.VerifyReadRequest\x1a\".u6g.binding.v1.VerifyReadResponse\x12P\n\tReadState\x12 .u6g.binding.v1.ReadStateRequest\x1a!.u6g.binding.v1.ReadStateResponse\x12P\n\tGateCheck\x12 .u6g.binding.v1.GateCheckRequest\x1a!.u6g.binding.v1.GateCheckResponse\x12H\n\x0cObservations\x12\x19.u6g.binding.v1.Subscribe\x1a\x1b.u6g.binding.v1.FlowMessage0\x01\x12\x44\n\x08Insights\x12\x19.u6g.binding.v1.Subscribe\x1a\x1b.u6g.binding.v1.FlowMessage0\x01\x12\x44\n\x08\x46\x65\x65\x64\x62\x61\x63k\x12\x19.u6g.binding.v1.Subscribe\x1a\x1b.u6g.binding.v1.FlowMessage0\x01\x12\x44\n\x06Intent\x12\x1b.u6g.binding.v1.FlowMessage\x1a\x1d.u6g.binding.v1.IntentReceipt\x12\x42\n\x05Probe\x12\x1c.u6g.binding.v1.ProbeRequest\x1a\x1b.u6g.binding.v1.ProbeResultb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -39,22 +39,28 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_VERIFYREADREQUEST']._serialized_end=390
   _globals['_VERIFYREADRESPONSE']._serialized_start=392
   _globals['_VERIFYREADRESPONSE']._serialized_end=473
-  _globals['_GATECHECKREQUEST']._serialized_start=476
-  _globals['_GATECHECKREQUEST']._serialized_end=627
-  _globals['_GATECHECKRESPONSE']._serialized_start=630
-  _globals['_GATECHECKRESPONSE']._serialized_end=769
-  _globals['_FLOWMESSAGE']._serialized_start=772
-  _globals['_FLOWMESSAGE']._serialized_end=959
-  _globals['_SUBSCRIBE']._serialized_start=961
-  _globals['_SUBSCRIBE']._serialized_end=1054
-  _globals['_INTENTRECEIPT']._serialized_start=1057
-  _globals['_INTENTRECEIPT']._serialized_end=1239
-  _globals['_INTENTRECEIPT_RESULT']._serialized_start=1165
-  _globals['_INTENTRECEIPT_RESULT']._serialized_end=1239
-  _globals['_PROBEREQUEST']._serialized_start=1242
-  _globals['_PROBEREQUEST']._serialized_end=1373
-  _globals['_PROBERESULT']._serialized_start=1375
-  _globals['_PROBERESULT']._serialized_end=1482
-  _globals['_FLOWSERVICE']._serialized_start=1485
-  _globals['_FLOWSERVICE']._serialized_end=2017
+  _globals['_READSTATEREQUEST']._serialized_start=475
+  _globals['_READSTATEREQUEST']._serialized_end=565
+  _globals['_STATEREADING']._serialized_start=568
+  _globals['_STATEREADING']._serialized_end=696
+  _globals['_READSTATERESPONSE']._serialized_start=698
+  _globals['_READSTATERESPONSE']._serialized_end=765
+  _globals['_GATECHECKREQUEST']._serialized_start=768
+  _globals['_GATECHECKREQUEST']._serialized_end=919
+  _globals['_GATECHECKRESPONSE']._serialized_start=922
+  _globals['_GATECHECKRESPONSE']._serialized_end=1061
+  _globals['_FLOWMESSAGE']._serialized_start=1064
+  _globals['_FLOWMESSAGE']._serialized_end=1251
+  _globals['_SUBSCRIBE']._serialized_start=1253
+  _globals['_SUBSCRIBE']._serialized_end=1346
+  _globals['_INTENTRECEIPT']._serialized_start=1349
+  _globals['_INTENTRECEIPT']._serialized_end=1531
+  _globals['_INTENTRECEIPT_RESULT']._serialized_start=1457
+  _globals['_INTENTRECEIPT_RESULT']._serialized_end=1531
+  _globals['_PROBEREQUEST']._serialized_start=1534
+  _globals['_PROBEREQUEST']._serialized_end=1665
+  _globals['_PROBERESULT']._serialized_start=1667
+  _globals['_PROBERESULT']._serialized_end=1774
+  _globals['_FLOWSERVICE']._serialized_start=1777
+  _globals['_FLOWSERVICE']._serialized_end=2391
 # @@protoc_insertion_point(module_scope)

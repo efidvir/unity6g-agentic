@@ -109,6 +109,96 @@ class VerifyReadResponse(_message.Message):
 Global___VerifyReadResponse: _TypeAlias = VerifyReadResponse  # noqa: Y015
 
 @_typing.final
+class ReadStateRequest(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    INSTANCE_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
+    TARGETS_FIELD_NUMBER: _builtins.int
+    METRICS_FIELD_NUMBER: _builtins.int
+    instance: _builtins.str
+    """the instance of the Decision Engine asking: its own agent's"""
+    generation: _builtins.int
+    @_builtins.property
+    def targets(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """the managed objects"""
+
+    @_builtins.property
+    def metrics(self) -> _containers.RepeatedScalarFieldContainer[_builtins.str]:
+        """named as conditions name them; none: every metric it observes"""
+
+    def __init__(
+        self,
+        *,
+        instance: _builtins.str = ...,
+        generation: _builtins.int = ...,
+        targets: _abc.Iterable[_builtins.str] | None = ...,
+        metrics: _abc.Iterable[_builtins.str] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["generation", b"generation", "instance", b"instance", "metrics", b"metrics", "targets", b"targets"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ReadStateRequest: _TypeAlias = ReadStateRequest  # noqa: Y015
+
+@_typing.final
+class StateReading(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    TARGET_FIELD_NUMBER: _builtins.int
+    METRIC_FIELD_NUMBER: _builtins.int
+    VALUE_FIELD_NUMBER: _builtins.int
+    EVENT_FIELD_NUMBER: _builtins.int
+    target: _builtins.str
+    metric: _builtins.str
+    """by name, as conditions name it"""
+    @_builtins.property
+    def value(self) -> _struct_pb2.Value: ...
+    @_builtins.property
+    def event(self) -> _timestamp_pb2.Timestamp:
+        """the reading's event time"""
+
+    def __init__(
+        self,
+        *,
+        target: _builtins.str = ...,
+        metric: _builtins.str = ...,
+        value: _struct_pb2.Value | None = ...,
+        event: _timestamp_pb2.Timestamp | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _typing.Literal["event", b"event", "value", b"value"]  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["event", b"event", "metric", b"metric", "target", b"target", "value", b"value"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___StateReading: _TypeAlias = StateReading  # noqa: Y015
+
+@_typing.final
+class ReadStateResponse(_message.Message):
+    DESCRIPTOR: _descriptor.Descriptor
+
+    READINGS_FIELD_NUMBER: _builtins.int
+    @_builtins.property
+    def readings(self) -> _containers.RepeatedCompositeFieldContainer[Global___StateReading]:
+        """the latest held of each metric of each target; none where none is"""
+
+    def __init__(
+        self,
+        *,
+        readings: _abc.Iterable[Global___StateReading] | None = ...,
+    ) -> None: ...
+    _HasFieldArgType: _TypeAlias = _Never  # noqa: Y015
+    def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["readings", b"readings"]  # noqa: Y015
+    def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
+    def WhichOneof(self, oneof_group: _Never) -> None: ...
+
+Global___ReadStateResponse: _TypeAlias = ReadStateResponse  # noqa: Y015
+
+@_typing.final
 class GateCheckRequest(_message.Message):
     DESCRIPTOR: _descriptor.Descriptor
 

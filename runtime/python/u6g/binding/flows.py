@@ -646,6 +646,13 @@ class FlowPort(binding_pb2_grpc.FlowServiceServicer):
             await _end(context, grpc.StatusCode.UNIMPLEMENTED, "the binding's socket serves no reads")
         return await self.checks.VerifyRead(request, context)
 
+    async def ReadState(
+        self, request: binding_pb2.ReadStateRequest, context: Any
+    ) -> binding_pb2.ReadStateResponse:
+        if self.checks is None:
+            await _end(context, grpc.StatusCode.UNIMPLEMENTED, "the binding's socket serves no reads")
+        return await self.checks.ReadState(request, context)
+
     async def _stream(
         self, flow: str, request: binding_pb2.Subscribe, context: Any
     ) -> AsyncIterator[binding_pb2.FlowMessage]:

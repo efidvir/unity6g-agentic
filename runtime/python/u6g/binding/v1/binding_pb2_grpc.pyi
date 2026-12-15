@@ -43,6 +43,12 @@ class FlowServiceStub:
     verification by observation, its read-back and its preconditions. Each reading is published as an
     observation, the evidence the Data Continuum keeps.
     """
+    ReadState: _grpc.UnaryUnaryMultiCallable[_binding_pb2.ReadStateRequest, _binding_pb2.ReadStateResponse]
+    """The Monitoring System answers the latest reading it holds of each metric of each target, at once and
+    without publishing them: the current state of the targets for the Decision Engine of its own instance
+    and generation (decision of 2026-12-13). A read of another instance is refused with PERMISSION_DENIED
+    and ING-ORIGIN, one of another generation with FAILED_PRECONDITION and GEN-STALE.
+    """
     GateCheck: _grpc.UnaryUnaryMultiCallable[_binding_pb2.GateCheckRequest, _binding_pb2.GateCheckResponse]
     """The gate runner of the agent host asks the runtime to run one check of the activation gate within the
     deadline the request gives (Section 15.4): the runtime answers passed or failed, with its evidence and,
@@ -78,6 +84,12 @@ class FlowServiceAsyncStub(FlowServiceStub):
     """The Monitoring System reads metrics of one managed object through its sources, for the Actuator's
     verification by observation, its read-back and its preconditions. Each reading is published as an
     observation, the evidence the Data Continuum keeps.
+    """
+    ReadState: _aio.UnaryUnaryMultiCallable[_binding_pb2.ReadStateRequest, _binding_pb2.ReadStateResponse]  # type: ignore[assignment]
+    """The Monitoring System answers the latest reading it holds of each metric of each target, at once and
+    without publishing them: the current state of the targets for the Decision Engine of its own instance
+    and generation (decision of 2026-12-13). A read of another instance is refused with PERMISSION_DENIED
+    and ING-ORIGIN, one of another generation with FAILED_PRECONDITION and GEN-STALE.
     """
     GateCheck: _aio.UnaryUnaryMultiCallable[_binding_pb2.GateCheckRequest, _binding_pb2.GateCheckResponse]  # type: ignore[assignment]
     """The gate runner of the agent host asks the runtime to run one check of the activation gate within the
@@ -117,6 +129,18 @@ class FlowServiceServicer(metaclass=_abc_1.ABCMeta):
         """The Monitoring System reads metrics of one managed object through its sources, for the Actuator's
         verification by observation, its read-back and its preconditions. Each reading is published as an
         observation, the evidence the Data Continuum keeps.
+        """
+
+    @_abc_1.abstractmethod
+    def ReadState(
+        self,
+        request: _binding_pb2.ReadStateRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_binding_pb2.ReadStateResponse, _abc.Awaitable[_binding_pb2.ReadStateResponse]]:
+        """The Monitoring System answers the latest reading it holds of each metric of each target, at once and
+        without publishing them: the current state of the targets for the Decision Engine of its own instance
+        and generation (decision of 2026-12-13). A read of another instance is refused with PERMISSION_DENIED
+        and ING-ORIGIN, one of another generation with FAILED_PRECONDITION and GEN-STALE.
         """
 
     @_abc_1.abstractmethod

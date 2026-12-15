@@ -10,7 +10,7 @@ catalog metrics, derivations included. The code is `u6g.ms`; the tests are `test
 | `u6g.ms.source` | the source adapter interface of Annex A.6: open, records, liveness, close |
 | `u6g.ms.settings` | the monitoring settings, checked before the runtime starts |
 | `u6g.ms.windows` | windows aligned to UTC, aggregation, delivery latency |
-| `u6g.ms.runtime` | acquisition, `Collect` and its post-gate, the windows' closing and quality, the failure policy, `VerifyRead`, the gate's checks of live observation and of the model, and the FlowService that serves them |
+| `u6g.ms.runtime` | acquisition, `Collect` and its post-gate, the windows' closing and quality, the failure policy, `VerifyRead`, `ReadState`, the gate's checks of live observation and of the model, and the FlowService that serves them |
 
 ## What the runtime reads
 
@@ -97,6 +97,17 @@ with the aggregation `last`, published once as the evidence the Data Continuum k
 unchanged while it stays the latest. A read for another instance is refused (`ING-ORIGIN`), one of another
 generation as `GEN-STALE`.
 
+## ReadState (decision of 2026-12-13)
+
+The Decision Engine of the same instance and generation reads its targets' current state through `ReadState`
+on the same FlowService: the targets, and the metrics by name (every metric the runtime observes, where it names
+none). The runtime shapes the waiting batches at once and answers, without waiting, the latest reading it holds
+of each metric of each target, with its value and event time; a target or a metric without a reading has none.
+The readings are the state the Decision Engine checks on, and none is published: what the Decision Engine
+decides on reaches the Data Continuum as the intent's rationale and its decision events. The same refusals as
+`VerifyRead` hold. A runtime of another capability answers `UNIMPLEMENTED`. The tests are in
+`tests/test_de_states.py`.
+
 ## The activation gate (Section 15.4)
 
 The same FlowService answers `GateCheck` for the two checks the Monitoring System runs. Live observation looks
@@ -112,6 +123,8 @@ run starts here: the latest reading of the first metric, on the first object in 
 
 - The runtime configuration gains the monitoring settings (Annex B).
 - `VerifyRead` takes the form described for the Actuator (item 1.7, the decision log).
+- The FlowService gains `ReadState`, and the runtime configuration's decision settings the Monitoring System a
+  Decision Engine reads from (`decision.stateRead`; item 1.6, the decision log).
 - The marker `stale` counts the source's period with the threshold (item 1.8, the decision log): a poll every
   15 s is on time 15 s after its record.
 

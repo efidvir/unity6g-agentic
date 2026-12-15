@@ -40,6 +40,11 @@ class FlowServiceStub:
                 request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadRequest.SerializeToString,
                 response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadResponse.FromString,
                 _registered_method=True)
+        self.ReadState = channel.unary_unary(
+                '/u6g.binding.v1.FlowService/ReadState',
+                request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ReadStateRequest.SerializeToString,
+                response_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ReadStateResponse.FromString,
+                _registered_method=True)
         self.GateCheck = channel.unary_unary(
                 '/u6g.binding.v1.FlowService/GateCheck',
                 request_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.SerializeToString,
@@ -80,6 +85,16 @@ class FlowServiceServicer:
         """The Monitoring System reads metrics of one managed object through its sources, for the Actuator's
         verification by observation, its read-back and its preconditions. Each reading is published as an
         observation, the evidence the Data Continuum keeps.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ReadState(self, request, context):
+        """The Monitoring System answers the latest reading it holds of each metric of each target, at once and
+        without publishing them: the current state of the targets for the Decision Engine of its own instance
+        and generation (decision of 2026-12-13). A read of another instance is refused with PERMISSION_DENIED
+        and ING-ORIGIN, one of another generation with FAILED_PRECONDITION and GEN-STALE.
         """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
@@ -145,6 +160,11 @@ def add_FlowServiceServicer_to_server(servicer, server):
                     request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadRequest.FromString,
                     response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadResponse.SerializeToString,
             ),
+            'ReadState': grpc.unary_unary_rpc_method_handler(
+                    servicer.ReadState,
+                    request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ReadStateRequest.FromString,
+                    response_serializer=u6g_dot_binding_dot_v1_dot_binding__pb2.ReadStateResponse.SerializeToString,
+            ),
             'GateCheck': grpc.unary_unary_rpc_method_handler(
                     servicer.GateCheck,
                     request_deserializer=u6g_dot_binding_dot_v1_dot_binding__pb2.GateCheckRequest.FromString,
@@ -204,6 +224,33 @@ class FlowService:
             '/u6g.binding.v1.FlowService/VerifyRead',
             u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadRequest.SerializeToString,
             u6g_dot_binding_dot_v1_dot_binding__pb2.VerifyReadResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ReadState(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/u6g.binding.v1.FlowService/ReadState',
+            u6g_dot_binding_dot_v1_dot_binding__pb2.ReadStateRequest.SerializeToString,
+            u6g_dot_binding_dot_v1_dot_binding__pb2.ReadStateResponse.FromString,
             options,
             channel_credentials,
             insecure,

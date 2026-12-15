@@ -236,7 +236,7 @@ async def refuse(context: "grpc.aio.ServicerContext[Any, Any]", refused: Refused
 
 class GateServicer(binding_pb2_grpc.FlowServiceServicer):
     """The flow port of a runtime that serves the gate: GateCheck. Only a Monitoring System serves
-    VerifyRead (Section 9.6)."""
+    VerifyRead (Section 9.6) and ReadState."""
 
     def __init__(self, gate: GateChecks) -> None:
         self.gate = gate
@@ -257,6 +257,14 @@ class GateServicer(binding_pb2_grpc.FlowServiceServicer):
         request: binding_pb2.VerifyReadRequest,
         context: "grpc.aio.ServicerContext[binding_pb2.VerifyReadRequest, binding_pb2.VerifyReadResponse]",
     ) -> binding_pb2.VerifyReadResponse:
+        message = f"the runtime of {self.gate.capability} serves no reads; its Monitoring System does"
+        await context.abort(grpc.StatusCode.UNIMPLEMENTED, message)
+
+    async def ReadState(
+        self,
+        request: binding_pb2.ReadStateRequest,
+        context: "grpc.aio.ServicerContext[binding_pb2.ReadStateRequest, binding_pb2.ReadStateResponse]",
+    ) -> binding_pb2.ReadStateResponse:
         message = f"the runtime of {self.gate.capability} serves no reads; its Monitoring System does"
         await context.abort(grpc.StatusCode.UNIMPLEMENTED, message)
 

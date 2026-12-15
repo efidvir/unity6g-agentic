@@ -64,4 +64,9 @@ decision:
       parameter: profile
       step: -1
       reasonCode: DEC-SAFE-DEGRADED-EVIDENCE
+  stateRead:
+    address: "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443"
+    parameters:
+      - { parameter: transport/param/modulation-profile@1.0.0, metric: modulation }
+      - { parameter: transport/param/tx-power@1.0.0, metric: tx-power }
 telemetry: { endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1 }

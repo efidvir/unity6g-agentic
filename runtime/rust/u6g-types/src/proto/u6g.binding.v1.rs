@@ -34,6 +34,39 @@ pub struct VerifyReadResponse {
     pub missing: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ReadStateRequest {
+    /// the instance of the Decision Engine asking: its own agent's
+    #[prost(string, tag = "1")]
+    pub instance: ::prost::alloc::string::String,
+    #[prost(uint64, tag = "2")]
+    pub generation: u64,
+    /// the managed objects
+    #[prost(string, repeated, tag = "3")]
+    pub targets: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    /// named as conditions name them; none: every metric it observes
+    #[prost(string, repeated, tag = "4")]
+    pub metrics: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct StateReading {
+    #[prost(string, tag = "1")]
+    pub target: ::prost::alloc::string::String,
+    /// by name, as conditions name it
+    #[prost(string, tag = "2")]
+    pub metric: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub value: ::core::option::Option<::prost_types::Value>,
+    /// the reading's event time
+    #[prost(message, optional, tag = "4")]
+    pub event: ::core::option::Option<::prost_types::Timestamp>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ReadStateResponse {
+    /// the latest held of each metric of each target; none where none is
+    #[prost(message, repeated, tag = "1")]
+    pub readings: ::prost::alloc::vec::Vec<StateReading>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct GateCheckRequest {
     #[prost(string, tag = "1")]
     pub instance: ::prost::alloc::string::String,
