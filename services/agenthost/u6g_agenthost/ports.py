@@ -43,7 +43,8 @@ class Achievable:
 @dataclass(frozen=True)
 class Probe:
     """The probe of an opened binding (Section 14.3): the runtime at its calling end sends one message over
-    it, the consumer's of a stream and the Decision Engine's of intents."""
+    it, the consumer's of a stream and the Decision Engine's of intents; over the Data Continuum the
+    producer's runtime sends a probe record on the stream, which the consumer's awaits."""
 
     instance: InstanceName
     generation: int
@@ -58,6 +59,8 @@ class Probe:
     version: int
     """The version of the binding's realization (its Binding's status.version), which the runtimes take on
     WatchBindings before the probe can arrive."""
+    sender: str | None = None
+    """Over the Data Continuum, the capability whose runtime sends the probe record: the producer's."""
 
 
 class Cluster(Protocol):

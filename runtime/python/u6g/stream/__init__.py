@@ -1,6 +1,7 @@
 """The stream layer: the records of the flows on the Data Continuum, the publisher of a Monitoring System's
-observations on its domain's topic and that of an Actuator's outcomes on its domain's outcome stream (the
-specification's Sections 9.5 and 14.4, and Annex A)."""
+observations on its domain's topic and that of an Actuator's outcomes on its domain's outcome stream, and the
+clients the binding layer reaches a binding over the Data Continuum with (the specification's Sections 9.5 and
+14.4, and Annex A)."""
 
 from u6g.stream.continuum import (
     Bindings,
@@ -8,38 +9,64 @@ from u6g.stream.continuum import (
     Counts,
     Delivery,
     Fanout,
+    KafkaConsumer,
     KafkaProducer,
+    KafkaStreams,
     OutcomePublisher,
     OutcomeSink,
     Producer,
+    Received,
+    StreamConsumer,
+    StreamLayer,
+    StreamProducer,
     StreamUnavailable,
 )
 from u6g.stream.records import (
     HEADERS,
+    PROBE,
+    STREAMED,
     RecordError,
     StreamRecord,
+    egress_of,
+    flow_record,
+    insight_key,
+    insight_record,
     iso_ms,
     observation_key,
     observation_record,
     outcome_record,
+    probe_record,
 )
 
 __all__ = [
     "HEADERS",
+    "PROBE",
+    "STREAMED",
     "Bindings",
     "ContinuumPublisher",
     "Counts",
     "Delivery",
     "Fanout",
+    "KafkaConsumer",
     "KafkaProducer",
+    "KafkaStreams",
     "OutcomePublisher",
     "OutcomeSink",
     "Producer",
+    "Received",
     "RecordError",
+    "StreamConsumer",
+    "StreamLayer",
+    "StreamProducer",
     "StreamRecord",
     "StreamUnavailable",
+    "egress_of",
+    "flow_record",
+    "insight_key",
+    "insight_record",
     "iso_ms",
     "observation_key",
     "observation_record",
     "outcome_record",
+    "probe_record",
 ]

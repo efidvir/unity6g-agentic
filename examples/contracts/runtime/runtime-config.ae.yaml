@@ -13,9 +13,11 @@ state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-li
 descriptor: { digest: "sha256:f4b94c1994fb3afa9c74639b9a2dc287db2ae78cc3e7b0e71e61cca4f4324dbf", parameters: {} }
 logic: { image: "sha256:67521ecb7fe5a2df78ec0e29c6213e0a92ff80997a7fa8878f7e0f2191f2ad14", statePolicy: persisted }
 inputs:
-  - { binding: b-0042-ms-ae, flow: observation, schema: "transport/contract/link-observation@3.0.0" }
+  - { binding: b-0042-ms-ae, flow: observation, schema: "transport/contract/link-observation@3.0.0",
+      delivery: atMostOnce }
 outputs:
   - { binding: b-0042-ae-de, flow: insight, delivery: atLeastOnce }
+streamLayer: { address: "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092" }   # Section 14.4
 analytics:
   trigger: onInput
   insightTypes:

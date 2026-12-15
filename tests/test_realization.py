@@ -487,6 +487,11 @@ def test_a_flow_between_pods_goes_over_the_stream_layer_where_the_descriptor_per
         ("topic", ["Read", "Describe"]),
         ("group", ["Read"]),
     ]
+    groups = [a["resource"]["name"] for a in ae if a["resource"]["type"] == "group"]
+    assert groups == [f"{NAME.resource_name}-ae"], "the group the Analytics Engine's runtime reads in"
+    probe = next(p for p in w.links.probes if p.resource == f"{RESOURCE}-obs-links")
+    assert (probe.kind, probe.caller, probe.sender) == ("dataContinuum", "ae", "ms")
+    assert all(p.sender is None for p in w.links.probes if p is not probe)
     assert sorted(by_kind(w, "Deployment")) == [f"{RESOURCE}-{c}" for c in ("act", "ae", "de", "ms")]
     asyncio.run(terminate(w.host, NAME, 4))
     assert held(w)["objects"] == [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]

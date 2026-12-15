@@ -220,6 +220,14 @@ the deadline that is left, until `timeouts.probe` runs out; any other answer set
 configuration's `systems.links` names it (`kind: flows`) with the site's measurements of each kind; the
 stand-in (`kind: inProcess`) answers each probe with the latency the configuration gives for its kind.
 
+A binding over the Data Continuum has no calling end on the flow port: the producer writes its stream and the
+consumer reads it. The probe names the producer as its sender (`Probe.sender`): the agent host asks the
+consumer's runtime, which awaits a probe record of the realization's version sent after its call began, and
+meanwhile asks the producer's runtime every 0.2 s to send one on the stream; the consumer answers with the time
+from the record's egress to its arrival, both runtimes' clocks being the cluster's. A probe that fails names
+what each runtime said last. The site's stream layer is `site.streamLayer`, its bootstrap address, which the
+agent host writes into every runtime configuration (`streamLayer`), with each input's delivery.
+
 What the kind realized goes into the Binding resource's `status.realized` as the binding is opened, before the
 check and the probe, with `status.version`: a version above every other binding's of the instance, whatever
 their generation. The runtimes at its ends watch it on `WatchBindings` and open it, so that the probe arrives

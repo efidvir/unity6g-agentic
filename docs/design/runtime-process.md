@@ -55,12 +55,10 @@ it holds, and closes everything in the reverse order.
 
 ## Open points
 
-1. A binding over the Data Continuum: the stream layer's client of the binding layer, and the stream layer's
-   address, which reaches the runtime with it.
-2. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-3. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
+1. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
+2. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
    the Open Inference Protocol.
-4. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
+3. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
    through its entry service (`u6g_agenthost.spire`), with the DNS names its peers dial; the lab's SPIRE, its
    server, the entries' parent and the agents' attestors, comes with the laptop session's report (the owner's
    word of 2026-12-13).
@@ -141,7 +139,8 @@ The image gives no capability yet the generation's credentials from OpenBao (the
 lab's TeraFlowSDN asks none), an Actuator's domain outcome stream (its feedback goes on its outcome bindings),
 or an Analytics Engine's model and feature gateways (its model check at the gate names their absence; the open
 points). A Decision Engine reads its targets' state through the Monitoring System its configuration names; one
-whose configuration names none is refused, the problem named.
+whose configuration names none is refused, the problem named. The binding layer reaches the stream layer the
+configuration names with Kafka's client (aiokafka), without TLS as the lab's stream layer has none.
 
 ## The flows of the bindings
 
@@ -182,8 +181,26 @@ SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
 - The process serves the capability's checks and the layer's flows on its flow port (`FlowPort`), reports the
   layer's faults as `BINDING_FAULT` events, and hands the layer each set of its realized bindings; the layer
   opens a local binding's socket where it serves it and subscribes to each server stream it consumes, opens
-  them again where the realization changed and closes those the set left. A binding over the Data Continuum
-  is reported waiting for the stream layer's client (the open point 1).
+  them again where the realization changed and closes those the set left.
+- A binding over the Data Continuum (observations and insights alone, [FW] 3.5.10) carries its flow on the
+  stream the agent host realized, `u6g.flow.<instance resource name>.<flow>`, of the stream layer at the
+  configuration's `streamLayer.address` (`u6g.stream.KafkaStreams`). The producing end forms each message of
+  its outbox as a record of the stream (`u6g.stream.flow_record`: keyed by object and metric, or by subject
+  and insight type, the flow's headers) and sends them in order: delivered at least once, each again until the
+  stream layer takes it, from the oldest the outbox keeps, and on a new stream from the first it has not
+  taken; at most once, each once, from the realization on. The consuming end reads the stream in its
+  capability's group, `<instance resource name>-<capability>` as the access lists name it, fences each record
+  by its binding and generation, and delivers each message whose identity is none of the latest 1000 it took,
+  the group's position committed past the record before the delivery at most once and after it at least once
+  (Section 14.5). Each end reports each loss of the stream layer once as a `BINDING_FAULT` and reaches it again
+  after a delay that doubles up to the ceiling. A flow of intents or outcomes realized there, a realization
+  without its stream, an input without its delivery and a configuration without its stream layer are each
+  reported as the binding's fault.
+- The probe of a binding over the Data Continuum: the producer's runtime sends a probe record of the
+  realization's version on the stream when the agent host asks (`u6g-probe`, keyed by the binding), answering
+  once the stream layer holds it; the consumer's answers once a probe record of that version, sent after its
+  call began, arrived, with the time from its egress to its arrival, and pending where none came within the
+  deadline (`u6g_agenthost.links`).
 
 ## The feature gateway and the runtime's gateway
 

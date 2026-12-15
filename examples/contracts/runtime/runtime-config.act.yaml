@@ -16,9 +16,11 @@ descriptor:
   parameters: {}                                 # the Actuator's function has no parameter block
 logic: { image: "sha256:ae6ccca6f0f6c1ce85bc48f3e1f76de9d22cf04fb6a8db344567c004dec69fc9" }
 inputs:
-  - { binding: b-0042-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0" }
+  - { binding: b-0042-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0",
+      delivery: atLeastOnce }
 outputs:
   - { binding: b-0042-act-de, flow: outcome, delivery: atLeastOnce }
+streamLayer: { address: "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092" }   # Section 14.4
 stability:
   - action: transport/action/set-modulation-profile@1.1.0
     ratePerTarget: { max: 4, period: PT1H }

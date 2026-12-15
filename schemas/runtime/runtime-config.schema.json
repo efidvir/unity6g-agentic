@@ -63,6 +63,9 @@
         "$ref": "#/$defs/OutputBinding"
       }
     },
+    "streamLayer": {
+      "$ref": "#/$defs/StreamLayer"
+    },
     "gates": {
       "$ref": "#/$defs/Gates"
     },
@@ -203,6 +206,10 @@
         "schema": {
           "description": "The contract of the flow, as a subject of the schema registry.",
           "$ref": "../common/defs.schema.json#/$defs/KindPathRef"
+        },
+        "delivery": {
+          "description": "The delivery guarantee the flow declares, atMostOnce or atLeastOnce: over the Data Continuum the consumer commits a record before processing it or after (Section 14.5).",
+          "$ref": "../common/defs.schema.json#/$defs/CamelName"
         }
       }
     },
@@ -347,6 +354,21 @@
         },
         "sampling": {
           "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        }
+      }
+    },
+    "StreamLayer": {
+      "description": "The domain's stream layer, which the binding layer reaches for the bindings realized over the Data Continuum (Section 14.4), as the agent host gives it from its site; absent where the site gives none, a binding over the Data Continuum then failing with the diagnosis.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "address"
+      ],
+      "properties": {
+        "address": {
+          "description": "The stream layer's bootstrap address, host:port.",
+          "type": "string",
+          "minLength": 1
         }
       }
     },

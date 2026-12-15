@@ -18,9 +18,15 @@ request (STATE.md, 2026-12-02).
 An Actuator's execution feedback goes on its domain's outcome stream, u6g.outcomes.<domain>, keyed by instance
 (Section 14.4): the key is the canonical JSON of the producing instance's name, so that one instance's
 outcomes keep one partition and their order; the headers are the flows', u6g-schema naming the contract of the
-intents the outcomes answer, which the execution envelope does not carry."""
+intents the outcomes answer, which the execution envelope does not carry.
 
-from collections.abc import Mapping
+A binding over the Data Continuum carries its flow on its own stream, u6g.flow.<instance resource name>.<flow>
+(Section 14.4), each message a record keyed as the domain's observations are: an observation by its object and
+its metric, an insight by its subject, the object it is about, and its insight type (flow_record). A probe of
+the binding (Section 14.3) is a record of no message: its header u6g-probe names the version of the binding's
+realization it probes, its key is the binding's name and its value an empty object (probe_record)."""
+
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -30,6 +36,10 @@ import rfc8785
 from u6g.names import catalog_identity
 
 HEADERS = ("u6g-binding", "u6g-message", "u6g-generation", "u6g-schema", "u6g-egress")
+PROBE = "u6g-probe"
+"""The header of a probe record: the version of the binding's realization it probes."""
+STREAMED = ("observation", "insight")
+"""The flows a binding over the Data Continuum carries ([FW] 3.5.10)."""
 
 
 class RecordError(ValueError):
@@ -59,6 +69,14 @@ def observation_key(document: Mapping[str, Any]) -> bytes:
     return rfc8785.dumps([managed, catalog_identity(metric)])
 
 
+def insight_key(document: Mapping[str, Any]) -> bytes:
+    """The key of an insight: its subject, the managed object it is about, and its type's catalog identity."""
+    subject, kind = document.get("subject"), document.get("type")
+    if not isinstance(subject, str) or not subject or not isinstance(kind, str) or not kind:
+        raise RecordError("an insight names its subject and its type")
+    return rfc8785.dumps([subject, catalog_identity(kind)])
+
+
 def outcome_record(binding: str, schema: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
     """The record of an execution feedback on the outcome stream, published on a binding of the outcome flow
     whose intents follow the contract schema, leaving the producer at egress."""
@@ -79,11 +97,18 @@ def outcome_record(binding: str, schema: str, document: Mapping[str, Any], egres
     return StreamRecord(rfc8785.dumps(str(fields["producer"])), rfc8785.dumps(dict(document)), headers)
 
 
-def observation_record(binding: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
-    """The record of an observation published on a binding, leaving the producer at egress."""
+def _record(
+    kind: str,
+    key: Callable[[Mapping[str, Any]], bytes],
+    binding: str,
+    document: Mapping[str, Any],
+    egress: datetime,
+) -> StreamRecord:
+    """The record of a message of a flow: its envelope's identity, generation and contract in the headers, the
+    key the flow's key gives."""
     envelope = document.get("envelope")
     if not isinstance(envelope, Mapping):
-        raise RecordError("an observation holds its envelope")
+        raise RecordError(f"an {kind} holds its envelope")
     fields = {name: envelope.get(name) for name in ("id", "generation", "contract")}
     missing = [name for name, value in fields.items() if value is None or value == ""]
     if missing:
@@ -95,15 +120,69 @@ def observation_record(binding: str, document: Mapping[str, Any], egress: dateti
         ("u6g-schema", str(fields["contract"]).encode()),
         ("u6g-egress", iso_ms(egress).encode()),
     )
-    return StreamRecord(observation_key(document), rfc8785.dumps(dict(document)), headers)
+    return StreamRecord(key(document), rfc8785.dumps(dict(document)), headers)
+
+
+def observation_record(binding: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
+    """The record of an observation published on a binding, leaving the producer at egress."""
+    return _record("observation", observation_key, binding, document, egress)
+
+
+def insight_record(binding: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
+    """The record of an insight published on a binding, leaving the producer at egress."""
+    return _record("insight", insight_key, binding, document, egress)
+
+
+def flow_record(flow: str, binding: str, document: Mapping[str, Any], egress: datetime) -> StreamRecord:
+    """The record of a message of a binding over the Data Continuum, on the stream of its flow."""
+    if flow == "observation":
+        return observation_record(binding, document, egress)
+    if flow == "insight":
+        return insight_record(binding, document, egress)
+    raise RecordError(f"the {flow} flow has no stream on the Data Continuum: {', '.join(STREAMED)} alone")
+
+
+def probe_record(
+    binding: str, generation: int, version: int, identity: str, egress: datetime
+) -> StreamRecord:
+    """A probe of a binding over the Data Continuum, of the version of its realization, leaving the producer
+    at egress."""
+    headers = (
+        ("u6g-binding", binding.encode()),
+        ("u6g-message", identity.encode()),
+        ("u6g-generation", str(generation).encode()),
+        ("u6g-schema", b""),
+        ("u6g-egress", iso_ms(egress).encode()),
+        (PROBE, str(version).encode()),
+    )
+    return StreamRecord(rfc8785.dumps(binding), b"{}", headers)
+
+
+def egress_of(record: StreamRecord) -> datetime | None:
+    """The time a record left its producer, from its header; None where it names none or no time."""
+    found = record.header("u6g-egress")
+    if found is None:
+        return None
+    try:
+        moment = datetime.fromisoformat(found.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment.astimezone(UTC) if moment.tzinfo is not None else None
 
 
 __all__ = [
     "HEADERS",
+    "PROBE",
+    "STREAMED",
     "RecordError",
     "StreamRecord",
+    "egress_of",
+    "flow_record",
+    "insight_key",
+    "insight_record",
     "iso_ms",
     "observation_key",
     "observation_record",
     "outcome_record",
+    "probe_record",
 ]

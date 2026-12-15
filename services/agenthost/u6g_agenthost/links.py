@@ -8,9 +8,15 @@ answers whether it arrived and validated within the deadline, with the time from
 version the probe names, or while the binding's serving end does not answer yet; the agent host then asks
 again, as it does while the runtime itself does not answer, its pod still starting, until the probe's time
 runs out. Any other answer settles the probe: its latency where the message arrived, ProbeFailed with the
-runtime's reason otherwise."""
+runtime's reason otherwise.
+
+Over the Data Continuum the consumer's runtime awaits a probe record of the realization's version, sent after
+its call began, and answers with the time from the record's egress to its arrival; meanwhile the agent host
+asks the producer's runtime to send one again and again, every AGAIN_S, until the consumer's answer settles
+the probe."""
 
 import asyncio
+import contextlib
 from collections.abc import Callable, Mapping
 
 import grpc
@@ -50,6 +56,45 @@ class FlowLinks:
         return self.table.get(kind)
 
     async def probe(self, probe: Probe, within: float) -> float:
+        if probe.sender is None:
+            return await self._probe(probe, within)
+        sent: list[str] = []
+        sending = asyncio.ensure_future(self._send(probe, within, sent))
+        try:
+            return await self._probe(probe, within)
+        except ProbeFailed as err:
+            said = f"; the {probe.sender} runtime: {sent[-1]}" if sent else ""
+            raise ProbeFailed(f"{err}{said}") from err
+        finally:
+            sending.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await sending
+
+    async def _send(self, probe: Probe, within: float, sent: list[str]) -> None:
+        """Asks the producer's runtime to send a probe record, every again_s while the probe lasts, keeping
+        what each answer says."""
+        loop = asyncio.get_running_loop()
+        end = loop.time() + within
+        sender = str(probe.sender)
+        while (left := end - loop.time()) > 0:
+            request = binding_pb2.ProbeRequest(
+                instance=str(probe.instance),
+                generation=probe.generation,
+                binding=probe.binding,
+                version=probe.version,
+            )
+            request.deadline.FromNanoseconds(int(min(left, max(self.again_s, 0.5)) * 1e9))
+            try:
+                answer = await self._call(probe, sender, request, within=left + MARGIN_S)
+            except grpc.aio.AioRpcError as err:
+                sent.append(" ".join(p for p in (err.code().name, reason_of(err), err.details()) if p))
+            except ProbeFailed as err:
+                sent.append(str(err))
+            else:
+                sent.append("the stream layer took a probe record" if answer.arrived else answer.detail)
+            await asyncio.sleep(min(self.again_s, max(end - loop.time(), 0.0)))
+
+    async def _probe(self, probe: Probe, within: float) -> float:
         loop = asyncio.get_running_loop()
         end = loop.time() + within
         runtime = f"the {probe.caller} runtime of {probe.instance}"
@@ -63,7 +108,7 @@ class FlowLinks:
             )
             request.deadline.FromNanoseconds(int(left * 1e9))
             try:
-                answer = await self._call(probe, request, within=left + MARGIN_S)
+                answer = await self._call(probe, probe.caller, request, within=left + MARGIN_S)
             except grpc.aio.AioRpcError as err:
                 last = " ".join(p for p in (err.code().name, reason_of(err), err.details()) if p)
                 if err.code() != grpc.StatusCode.UNAVAILABLE:
@@ -78,10 +123,10 @@ class FlowLinks:
         raise ProbeFailed(f"{runtime} gave no probe within {within:g} s: {last}")
 
     async def _call(
-        self, probe: Probe, request: binding_pb2.ProbeRequest, *, within: float
+        self, probe: Probe, capability: str, request: binding_pb2.ProbeRequest, *, within: float
     ) -> binding_pb2.ProbeResult:
         try:
-            channel = flow_channel(self.address(probe.instance, probe.caller), self.files)
+            channel = flow_channel(self.address(probe.instance, capability), self.files)
         except ConnectionError as err:
             raise ProbeFailed(str(err)) from err
         async with channel:

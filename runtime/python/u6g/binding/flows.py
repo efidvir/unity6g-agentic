@@ -34,9 +34,21 @@ the runtime answers it pending while the set of the realized bindings it holds i
 while the serving end does not answer yet (UNAVAILABLE), and the agent host asks again
 (u6g_agenthost.links).
 
+A binding over the Data Continuum (Sections 14.4 and 14.5) carries an observation or insight flow on its own
+stream of the domain's stream layer, at the address the runtime configuration gives (streamLayer). The
+producing end forms each message of its outbox as a record of the stream (u6g.stream.flow_record) and sends
+them in order: delivered at least once, each again until the stream layer takes it, from the oldest the
+outbox keeps; at most once, each once, from the realization on. The consuming end reads the stream in its
+capability's group, the one the binding manager's access lists name, fences each record at ingress by its
+binding and generation, and delivers each message whose identity is none of the latest SEEN it took, the
+group's position committed past the record before its delivery at most once and after it at least once. Each
+end reports each loss of the stream layer once, and reaches it again after a delay that doubles up to the
+ceiling. The probe of such a binding: the agent host asks the runtime at each end, the producer's to send a
+probe record of the realization's version and the consumer's to answer once one sent after its call arrived,
+with the time from its egress to its arrival.
+
 follow(realized) opens what a set of the realized bindings holds and the layer does not, opens again a
-binding whose realization changed, and closes one the set left; a binding over the Data Continuum waits for
-the stream layer's client, which follows."""
+binding whose realization changed, and closes one the set left."""
 
 import asyncio
 import contextlib
@@ -59,8 +71,22 @@ from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.errors import ServiceError, abort, reason_of
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import Credentials, channel_of, peer_of
+from u6g.names import InstanceName
 from u6g.runtime.gate import GateServicer
 from u6g.runtime.pipeline import Bindings, Cycle, Inbound, Outcome
+from u6g.stream import (
+    PROBE,
+    STREAMED,
+    KafkaStreams,
+    Received,
+    StreamConsumer,
+    StreamLayer,
+    StreamProducer,
+    StreamUnavailable,
+    egress_of,
+    flow_record,
+    probe_record,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +97,18 @@ SEEN = 1000
 """The identities a consuming end keeps of each binding, the latest ones: a repeat among them runs once."""
 STREAMS = {"observation": "Observations", "insight": "Insights", "outcome": "Feedback"}
 """The server stream of each flow, as the FlowService names it."""
-LOCAL, DIRECT = "local", "direct"
+LOCAL, DIRECT, CONTINUUM = "local", "direct", "dataContinuum"
+READ_S = 0.5
+"""How long a read of a stream waits for records."""
+DELIVERIES = ("atMostOnce", "atLeastOnce")
+
+Streams = Callable[[str, str], StreamLayer]
+"""The stream layer's clients at its address, named by the runtime's group."""
+
+
+def kafka_streams(address: str, client: str) -> StreamLayer:
+    return KafkaStreams(address, client_id=client)
+
 
 Deliver = Callable[[Inbound], Awaitable[Cycle | None]]
 Report = Callable[[str, str], None]
@@ -297,6 +334,172 @@ class _Inbox:
         self.epoch, self.after = message.epoch, message.sequence
 
 
+class _StreamOut:
+    """The producing end of a binding over the Data Continuum: the messages of its outbox, each a record of
+    the flow's stream, sent to the stream layer in order; each loss reported once."""
+
+    def __init__(self, layer: "FlowBindings", end: "_End", topic: str) -> None:
+        self.layer = layer
+        self.end = end
+        self.topic = topic
+        self.producer: StreamProducer | None = None
+        self.lost = False
+        self.task = asyncio.ensure_future(self.run())
+
+    async def run(self) -> None:
+        layer, binding = self.layer, self.end.binding
+        first, ceiling = layer.retry
+        delay = first
+        try:
+            while True:
+                try:
+                    if self.producer is None:
+                        producer = layer.streams().producer(self.end.delivery)  # type: ignore[arg-type]
+                        try:
+                            await producer.start()
+                        except StreamUnavailable:
+                            with contextlib.suppress(Exception):
+                                await producer.stop()
+                            raise
+                        self.producer = producer
+                    epoch, after = layer.forwarded.get(binding, ("", 0))
+                    async for message in layer.outbox(binding).stream(epoch, after):
+                        await self.send(message)
+                        layer.forwarded[binding] = (message.epoch, message.sequence)
+                        delay = first
+                    return
+                except StreamUnavailable as err:
+                    if not self.lost:
+                        self.lost = True
+                        detail = f"the stream layer did not take the records of {self.topic}: {err}"
+                        layer.fault(binding, detail)
+                    await self.disconnect()
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, ceiling)
+        finally:
+            await self.disconnect()
+
+    async def send(self, message: binding_pb2.FlowMessage) -> None:
+        """One message as a record of the stream, once the stream layer holds it; StreamUnavailable where it
+        does not within the call's time."""
+        layer = self.layer
+        try:
+            document = json.loads(message.payload)
+            egress = datetime.fromtimestamp(layer.wall(), UTC)
+            record = flow_record(self.end.flow, self.end.binding, document, egress)
+        except ValueError as err:
+            detail = f"the message {message.id} cannot go on the stream {self.topic}: {err}"
+            layer.fault(self.end.binding, detail)
+            return
+        await self.put(record)
+        self.lost = False
+
+    async def probe(self, version: int) -> None:
+        """A probe record of the version of the binding's realization, once the stream layer holds it."""
+        identity = uuid.uuid4().hex
+        egress = datetime.fromtimestamp(self.layer.wall(), UTC)
+        await self.put(probe_record(self.end.binding, self.layer.generation, version, identity, egress))
+
+    async def put(self, record: Any) -> None:
+        producer = self.producer
+        if producer is None:
+            raise StreamUnavailable("the stream layer's client is not connected yet")
+        try:
+            async with asyncio.timeout(self.layer.call_timeout_s):
+                await producer.send(self.topic, record)
+        except TimeoutError as err:
+            raise StreamUnavailable(f"no answer within {self.layer.call_timeout_s:g} s") from err
+
+    async def disconnect(self) -> None:
+        producer, self.producer = self.producer, None
+        if producer is not None:
+            with contextlib.suppress(Exception):
+                await producer.stop()
+
+
+class _StreamIn:
+    """The consuming end of a binding over the Data Continuum: the records of the binding's stream in the
+    capability's group, each of the binding and generation delivered once, the group's position committed past
+    it before its delivery at most once and after it at least once; read again after each loss."""
+
+    def __init__(self, layer: "FlowBindings", end: "_End", topic: str) -> None:
+        self.layer = layer
+        self.end = end
+        self.topic = topic
+        self.seen = _Seen()
+        self.lost = False
+        self.joined = False
+        self.task = asyncio.ensure_future(self.run())
+
+    async def run(self) -> None:
+        layer, binding = self.layer, self.end.binding
+        first, ceiling = layer.retry
+        delay = first
+        while True:
+            consumer: StreamConsumer | None = None
+            try:
+                consumer = layer.streams().consumer(self.topic, layer.group)
+                await consumer.start()
+                self.joined = True
+                while True:
+                    taken = await consumer.read(READ_S)
+                    self.lost = False
+                    delay = first
+                    for received in taken:
+                        if not await self.take(consumer, received):
+                            return
+            except StreamUnavailable as err:
+                if not self.lost:
+                    self.lost = True
+                    layer.fault(binding, f"the stream {self.topic} was lost: {err}")
+            finally:
+                self.joined = False
+                if consumer is not None:
+                    with contextlib.suppress(Exception):
+                        await consumer.stop()
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, ceiling)
+
+    async def take(self, consumer: StreamConsumer, received: Received) -> bool:
+        """One record: a probe noted, a message of the binding and generation delivered once; False where the
+        runtime stops before the delivery, the record left for its next start."""
+        layer, binding, record = self.layer, self.end.binding, received.record
+        if record.header(PROBE) is not None:
+            await layer.note_probe(binding, received)
+            await consumer.commit(received)
+            return True
+        named, generation = record.header("u6g-binding"), record.header("u6g-generation")
+        if named != binding or generation != str(layer.generation):
+            logger.warning("a record of %s generation %s on the stream of %s", named, generation, binding)
+            await consumer.commit(received)
+            return True
+        at_most_once = self.end.delivery == "atMostOnce"
+        if at_most_once:
+            await consumer.commit(received)
+        identity = record.header("u6g-message") or f"{self.topic}:{received.partition}:{received.offset}"
+        if self.seen.take(identity):
+            try:
+                document = json.loads(record.value)
+            except ValueError as err:
+                logger.warning("a record on %s that is no JSON document: %s", binding, err)
+            else:
+                if await layer.deliver(Inbound(binding, document, egress_of(record))) is None:
+                    return False
+        if not at_most_once:
+            await consumer.commit(received)
+        return True
+
+
+@dataclass(frozen=True)
+class _Probed:
+    """The latest probe record a consuming end took of a binding: the version it probes, its egress and its
+    arrival."""
+
+    version: int
+    egress: datetime
+    arrived: datetime
+
+
 @dataclass(frozen=True)
 class _End:
     """A binding of the runtime's configuration: the flow it carries and whether the runtime produces it."""
@@ -322,6 +525,7 @@ class FlowBindings:
         retry: tuple[float, float] = (0.05, 2.0),
         call_timeout_s: float = 2.0,
         wall: Callable[[], float] = time.time,
+        streams: Streams = kafka_streams,
     ) -> None:
         self.identity = identity
         self.retry = retry
@@ -330,6 +534,18 @@ class FlowBindings:
         self.epoch = uuid.uuid4().hex
         self.instance = ""
         self.generation = 0
+        self.group = ""
+        """The group the runtime reads streams in: <instance resource name>-<capability>, as the binding
+        manager's access lists name it."""
+        self._make_streams = streams
+        self._stream_address: str | None = None
+        self._streams: StreamLayer | None = None
+        self._outs: dict[str, _StreamOut] = {}
+        self._ins: dict[str, _StreamIn] = {}
+        self.forwarded: dict[str, tuple[str, int]] = {}
+        """The last message of each outbox the stream layer took, by the producer's epoch and its place."""
+        self._probes: dict[str, _Probed] = {}
+        self._probed = asyncio.Condition()
         self._deliver: Deliver | None = None
         self._report: Report | None = None
         self._ends: dict[str, _End] = {}
@@ -347,9 +563,12 @@ class FlowBindings:
 
     async def open(self, config: RuntimeConfig, deliver: Deliver, report: Report) -> Bindings:
         self.instance, self.generation = str(config.instance), int(config.generation)
+        self.group = f"{InstanceName.parse(self.instance).resource_name}-{config.capability}"
+        self._stream_address = str(config.stream_layer.address) if config.stream_layer is not None else None
         self._deliver, self._report = deliver, report
         for taken in config.inputs:
-            self._ends[str(taken.binding)] = _End(str(taken.binding), str(taken.flow), False, None)
+            delivery = str(taken.delivery) if taken.delivery is not None else None
+            self._ends[str(taken.binding)] = _End(str(taken.binding), str(taken.flow), False, delivery)
         for given in config.outputs:
             delivery = str(given.delivery) if given.delivery is not None else None
             self._ends[str(given.binding)] = _End(str(given.binding), str(given.flow), True, delivery)
@@ -372,8 +591,11 @@ class FlowBindings:
             if found is None:
                 continue
             self._realized[name] = found
+            if found.kind == CONTINUUM:
+                self._open_stream(end, found)
+                continue
             if found.kind not in (LOCAL, DIRECT):
-                self.fault(name, f"a binding over the {found.kind} waits for the stream layer's client")
+                self.fault(name, f"a binding of the kind {found.kind}, which the layer does not open")
                 continue
             if found.kind == LOCAL and end.serves:
                 await self._serve_socket(name, found)
@@ -395,9 +617,56 @@ class FlowBindings:
     def flows(self) -> Flows:
         return self
 
+    def streams(self) -> StreamLayer:
+        """The stream layer's clients, at the address the configuration gives."""
+        if self._streams is None:
+            if self._stream_address is None:
+                raise StreamUnavailable("the configuration names no stream layer")
+            self._streams = self._make_streams(self._stream_address, self.group)
+        return self._streams
+
+    def outbox(self, binding: str) -> _Outbox:
+        return self._outboxes[binding]
+
+    def _open_stream(self, end: _End, realized: RealizedBinding) -> None:
+        """The client of one end of a binding over the Data Continuum, or why the layer opens none."""
+        name = end.binding
+        if end.flow not in STREAMED:
+            self.fault(name, f"the {end.flow} flow has no stream on the Data Continuum")
+        elif not realized.stream:
+            self.fault(name, "its realization over the Data Continuum names no stream")
+        elif end.delivery not in DELIVERIES:
+            self.fault(name, f"the configuration gives it no delivery the stream layer keeps: {end.delivery}")
+        elif self._stream_address is None:
+            self.fault(name, "the configuration names no stream layer for a binding over the Data Continuum")
+        elif end.produces:
+            self._outs[name] = _StreamOut(self, end, realized.stream)
+        else:
+            self._ins[name] = _StreamIn(self, end, realized.stream)
+
+    async def note_probe(self, binding: str, received: Received) -> None:
+        """A probe record a consuming end took, of the binding and generation, for the probe awaiting it."""
+        record = received.record
+        egress = egress_of(record)
+        named, generation = record.header("u6g-binding"), record.header("u6g-generation")
+        try:
+            version = int(record.header(PROBE) or "")
+        except ValueError:
+            return
+        if named != binding or generation != str(self.generation) or egress is None:
+            return
+        async with self._probed:
+            self._probes[binding] = _Probed(version, egress, received.arrived)
+            self._probed.notify_all()
+
     async def _leave(self, name: str) -> None:
         """Closes what the layer opened for a binding's realization."""
         self._realized.pop(name, None)
+        for task in (self._outs.pop(name, None), self._ins.pop(name, None)):
+            if task is not None:
+                task.task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task.task
         inbox = self._inboxes.pop(name, None)
         if inbox is not None:
             inbox.task.cancel()
@@ -552,8 +821,8 @@ class FlowBindings:
             message = f"generation {request.generation}, the runtime runs {self.generation}"
             await _refuse(context, "GEN-STALE", message, grpc.StatusCode.FAILED_PRECONDITION)
         end = self._ends.get(request.binding)
-        if end is None or end.serves:
-            await _refuse(context, "ING-ORIGIN", f"the runtime is not the calling end of {request.binding}")
+        if end is None:
+            await _refuse(context, "ING-ORIGIN", f"the runtime is no end of {request.binding}")
         deadline = request.deadline.ToNanoseconds() / 1e9 if request.HasField("deadline") else 0.0
         if deadline <= 0:
             await _refuse(
@@ -574,8 +843,14 @@ class FlowBindings:
         if realized is None:
             detail = f"the realized bindings of version {self._version} hold no realization of it"
             return binding_pb2.ProbeResult(arrived=False, detail=detail)
+        if realized.kind == CONTINUUM:
+            if end.produces:
+                return await self._send_probe(end, request.version, deadline)
+            return await self._await_probe(end, request.version, deadline)
+        if end.serves:
+            await _refuse(context, "ING-ORIGIN", f"the runtime is not the calling end of {request.binding}")
         if realized.kind not in (LOCAL, DIRECT):
-            detail = f"a binding over the {realized.kind} waits for the stream layer's client"
+            detail = f"a binding of the kind {realized.kind}, which the layer does not open"
             return binding_pb2.ProbeResult(arrived=False, detail=detail)
         started = time.monotonic()
         try:
@@ -592,6 +867,50 @@ class FlowBindings:
             return binding_pb2.ProbeResult(arrived=False, detail=str(err))
         latency = duration_pb2.Duration()
         latency.FromNanoseconds(int((time.monotonic() - started) * 1e9))
+        return binding_pb2.ProbeResult(arrived=True, latency=latency)
+
+    async def _send_probe(self, end: _End, version: int, deadline: float) -> binding_pb2.ProbeResult:
+        """The producing end of a binding over the Data Continuum: one probe record of the version, arrived
+        once the stream layer holds it; pending while the layer reaches no stream layer."""
+        out = self._outs.get(end.binding)
+        if out is None or out.producer is None:
+            detail = "the binding's client of the stream layer is not connected"
+            return binding_pb2.ProbeResult(arrived=False, pending=True, detail=detail)
+        started = time.monotonic()
+        try:
+            async with asyncio.timeout(deadline):
+                await out.probe(version)
+        except (TimeoutError, StreamUnavailable) as err:
+            detail = f"the stream layer did not take the probe: {err or 'no answer within the deadline'}"
+            return binding_pb2.ProbeResult(arrived=False, pending=True, detail=detail)
+        latency = duration_pb2.Duration()
+        latency.FromNanoseconds(int((time.monotonic() - started) * 1e9))
+        return binding_pb2.ProbeResult(arrived=True, latency=latency)
+
+    async def _await_probe(self, end: _End, version: int, deadline: float) -> binding_pb2.ProbeResult:
+        """The consuming end of a binding over the Data Continuum: arrived once a probe record of the version,
+        sent after the call began, arrived on the stream, with the time from its egress to its arrival;
+        pending where none came within the deadline."""
+        now = datetime.fromtimestamp(self.wall(), UTC)
+        since = now.replace(microsecond=now.microsecond // 1000 * 1000)
+
+        def found() -> _Probed | None:
+            seen = self._probes.get(end.binding)
+            return seen if seen is not None and seen.version >= version and seen.egress >= since else None
+
+        try:
+            async with asyncio.timeout(deadline), self._probed:
+                await self._probed.wait_for(lambda: found() is not None)
+        except TimeoutError:
+            inbox = self._ins.get(end.binding)
+            state = "reads it" if inbox is not None and inbox.joined else "has not joined its group yet"
+            detail = f"no probe of version {version} arrived within the deadline; the consumer {state}"
+            return binding_pb2.ProbeResult(arrived=False, pending=True, detail=detail)
+        seen = found()
+        if seen is None:  # the condition held under the lock; nothing removes a probe since
+            return binding_pb2.ProbeResult(arrived=False, pending=True, detail="the probe was not kept")
+        latency = duration_pb2.Duration()
+        latency.FromNanoseconds(max(0, int((seen.arrived - seen.egress).total_seconds() * 1e9)))
         return binding_pb2.ProbeResult(arrived=True, latency=latency)
 
     async def _probe(self, end: _End, realized: RealizedBinding) -> None:

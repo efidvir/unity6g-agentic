@@ -47,6 +47,7 @@ RESOLVED = (
     "logic",
     "inputs",
     "outputs",
+    "streamLayer",
     "gates",
     "monitoring",
     "analytics",
@@ -92,6 +93,8 @@ class Site:
     fabric: str
     state: str
     telemetry: str
+    stream_layer: str
+    """The bootstrap address of the domain's stream layer, host:port (Section 14.4)."""
     sampling: float
     sources: Mapping[str, str]
     """The name of the domain's source of each source kind, by the kind's reference."""
@@ -275,7 +278,10 @@ class _Resolver:
         for flow in self.flows():
             name = binding_name(self.instance.name, flow["from"], flow["to"])
             if flow["to"] == capability:
-                inputs.append({"binding": name, "flow": flow["kind"], "schema": self.contract_of(flow) or ""})
+                taken = {"binding": name, "flow": flow["kind"], "schema": self.contract_of(flow) or ""}
+                if "delivery" in flow:
+                    taken["delivery"] = flow["delivery"]
+                inputs.append(taken)
             if flow["from"] == capability:
                 output = {"binding": name, "flow": flow["kind"]}
                 if "delivery" in flow:
@@ -296,6 +302,7 @@ class _Resolver:
             "logic": logic,
             "inputs": inputs,
             "outputs": outputs,
+            "streamLayer": {"address": self.site.stream_layer},
             "telemetry": {"endpoint": self.site.telemetry, "sampling": self.site.sampling},
         }
         return found

@@ -124,6 +124,7 @@ def config_of(tmp: Path) -> dict[str, Any]:
             "fabric": SITE.fabric,
             "state": SITE.state,
             "telemetry": SITE.telemetry,
+            "streamLayer": SITE.stream_layer,
             "sampling": SITE.sampling,
             "sources": dict(SITE.sources),
             "adapters": {ref: dict(settings) for ref, settings in SITE.adapters.items()},

@@ -979,6 +979,7 @@
         "fabric",
         "state",
         "telemetry",
+        "streamLayer",
         "sampling",
         "sources",
         "adapters",
@@ -1024,6 +1025,11 @@
         },
         "telemetry": {
           "description": "The endpoint the runtimes export their traces and metrics to.",
+          "type": "string",
+          "minLength": 1
+        },
+        "streamLayer": {
+          "description": "The bootstrap address of the domain's stream layer, host:port, which the agent host writes into each runtime configuration for the bindings over the Data Continuum (Section 14.4).",
           "type": "string",
           "minLength": 1
         },
