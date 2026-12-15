@@ -1790,6 +1790,8 @@
   unread (the last one survived until the operator's test read the states). make check -> pre-commit all hooks
   passed, mypy strict no issues in 291 source files, pytest 2093 passed and 4 skipped (the two charts'
   rendering, which needs Helm), cargo test passed, make gen with no drift
+
+## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
   sources: the implementation as built, for the owner to grasp the work done and the work left, two to three hours
   to present: the platform's parts and code, the contracts, the runtime's stages, the four capabilities, the agent
