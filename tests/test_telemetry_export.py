@@ -9,16 +9,24 @@ process.
 - An export without its endpoint, or with a ratio beyond [0, 1], is refused.
 - Every histogram in seconds is exported with the bounds of u6g.telemetry.SECONDS, so a latency of 3 ms falls
   between 2.5 ms and 5 ms; a histogram of another unit keeps the SDK's bounds.
+- A log record reaches the Collector with the trace and span of its call and the service's resource; one below
+  INFO, and the SDK's own, stay out. install puts the handler on the root logger, with the providers, and the
+  export's shutdown takes it off.
 - The runtime's entrypoint (tests/test_runtime_image.py) exports to its configuration's Collector at its
   ratio, and stops the export at its end."""
 
+import logging
 from collections.abc import Iterator
 from concurrent import futures
 from contextlib import contextmanager
 from typing import Any
 
 import grpc
+import opentelemetry._logs
 import pytest
+from opentelemetry import metrics as metrics_api
+from opentelemetry import trace as trace_api
+from opentelemetry.proto.collector.logs.v1 import logs_service_pb2, logs_service_pb2_grpc
 from opentelemetry.proto.collector.metrics.v1 import metrics_service_pb2, metrics_service_pb2_grpc
 from opentelemetry.proto.collector.trace.v1 import trace_service_pb2, trace_service_pb2_grpc
 from u6g import telemetry
@@ -78,13 +86,44 @@ class Metrics(metrics_service_pb2_grpc.MetricsServiceServicer):
         }
 
 
+class Logs(logs_service_pb2_grpc.LogsServiceServicer):
+    def __init__(self) -> None:
+        self.received: list[Any] = []
+
+    def Export(self, request: Any, context: Any) -> Any:
+        self.received.append(request)
+        return logs_service_pb2.ExportLogsServiceResponse()
+
+    def records(self) -> list[Any]:
+        return [
+            lr
+            for r in self.received
+            for rl in r.resource_logs
+            for sl in rl.scope_logs
+            for lr in sl.log_records
+        ]
+
+    def resources(self) -> list[dict[str, str]]:
+        return [
+            {a.key: a.value.string_value for a in rl.resource.attributes}
+            for r in self.received
+            for rl in r.resource_logs
+        ]
+
+
+LOGS = Logs()
+"""The log records the Collector of the test in course receives."""
+
+
 @contextmanager
 def collector() -> Iterator[tuple[str, Traces, Metrics]]:
-    """A Collector in the process, its OTLP/gRPC endpoint over plain HTTP/2."""
+    """A Collector in the process, its OTLP/gRPC endpoint over plain HTTP/2; its logs in LOGS."""
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
     traces, metrics = Traces(), Metrics()
+    LOGS.received.clear()
     trace_service_pb2_grpc.add_TraceServiceServicer_to_server(traces, server)  # type: ignore[no-untyped-call]
     metrics_service_pb2_grpc.add_MetricsServiceServicer_to_server(metrics, server)  # type: ignore[no-untyped-call]
+    logs_service_pb2_grpc.add_LogsServiceServicer_to_server(LOGS, server)  # type: ignore[no-untyped-call]
     port = server.add_insecure_port("127.0.0.1:0")
     server.start()
     try:
@@ -154,3 +193,58 @@ def test_a_histogram_in_seconds_has_buckets_of_seconds() -> None:
     below = telemetry.SECONDS.index(0.005)
     assert [i for i, n in enumerate(latency.bucket_counts) if n] == [below]
     assert list(points["u6g_test_bytes"].explicit_bounds) != list(telemetry.SECONDS)
+
+
+def test_a_log_record_reaches_the_collector_with_the_trace_and_span_of_its_call() -> None:
+    log = logging.getLogger("u6g.test.export")
+    with collector() as (endpoint, _, _):
+        found = telemetry.exporting(endpoint, "u6g-de", {"u6g.instance": INSTANCE}, export_s=60.0)
+        log.addHandler(found.handler)  # as install puts it on the root logger
+        sdk = logging.getLogger("opentelemetry.test.export")
+        sdk.addHandler(found.handler)
+        level = log.level
+        log.setLevel(logging.DEBUG)
+        try:
+            tracer = found.tracer_provider.get_tracer("u6g.test")
+            with tracer.start_as_current_span("u6g.logic") as span:
+                log.info("the logic answered")
+                log.debug("a detail below INFO")
+                log.warning("a record came late")
+                sdk.warning("the SDK's own record")
+            called = span.get_span_context()
+        finally:
+            log.removeHandler(found.handler)
+            sdk.removeHandler(found.handler)
+            log.setLevel(level)
+            found.shutdown()  # exports what the providers hold
+    records = LOGS.records()
+    assert [(r.body.string_value, r.severity_text, r.severity_number) for r in records] == [
+        ("the logic answered", "INFO", 9),
+        ("a record came late", "WARNING", 13),
+    ]
+    for record in records:
+        assert record.trace_id == called.trace_id.to_bytes(16, "big")
+        assert record.span_id == called.span_id.to_bytes(8, "big")
+        attributes = {a.key: a.value for a in record.attributes}
+        assert attributes["logger.name"].string_value == "u6g.test.export"
+    (resource,) = LOGS.resources()
+    assert resource["service.name"] == "u6g-de" and resource["u6g.instance"] == INSTANCE
+
+
+def test_install_puts_the_handler_on_the_root_logger_and_shutdown_takes_it_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    made: list[Any] = []
+    monkeypatch.setattr(trace_api, "set_tracer_provider", made.append)
+    monkeypatch.setattr(metrics_api, "set_meter_provider", made.append)
+    monkeypatch.setattr(opentelemetry._logs, "set_logger_provider", made.append)
+    root = logging.getLogger()
+    with collector() as (endpoint, _, _):
+        found = telemetry.exporting(endpoint, "u6g-de", {}, export_s=60.0)
+        try:
+            telemetry.install(found)
+            assert made == [found.tracer_provider, found.meter_provider, found.logger_provider]
+            assert found.handler in root.handlers and found.handler.level == logging.INFO
+        finally:
+            found.shutdown()
+    assert found.handler not in root.handlers

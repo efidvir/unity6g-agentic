@@ -21,7 +21,10 @@ The runtimes record through the OpenTelemetry API (`runtime/python/u6g/telemetry
 a runtime installs the SDK's providers, which export over OTLP/gRPC to the Collector its configuration's
 `telemetry.endpoint` names, at its `telemetry.sampling` (`u6g.telemetry.exporting`, `u6g.entrypoint`). Every
 histogram in seconds goes with the bounds of `u6g.telemetry.SECONDS`, from 100 us to five minutes, which the
-dashboards' and the recording rules' quantiles interpolate between.
+dashboards' and the recording rules' quantiles interpolate between. The process's log records, from INFO up, go
+to the same Collector, each with the trace and span of its call where it runs in one
+(`u6g.telemetry.LogExport`, on the root logger once the export is installed), and the gateway writes them to
+Loki, where Grafana opens a record's trace; the SDK's own records stay out of the export.
 
 - A cycle is one trace. An observation's publication starts it (the span `u6g.egress` of the Monitoring System),
   its envelope carries the trace context, and each capability's stages are spans of the same trace: the

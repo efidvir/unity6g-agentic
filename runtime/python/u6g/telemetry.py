@@ -18,10 +18,15 @@ none is installed, the API records nothing and the trace context still travels.
   and u6g_cycles_without_enforcement_total; for the dashboards, u6g_outcomes_total and u6g_verdicts_total.
   u6g_loop_time_seconds waits for the intent to carry the event time of its earliest observation.
 - The export gives every histogram in seconds the bounds of SECONDS, from 100 us to five minutes, where the
-  SDK's own bounds, made for milliseconds, would put every latency of the loop in their first bucket."""
+  SDK's own bounds, made for milliseconds, would put every latency of the loop in their first bucket.
+- The log records of the process's loggers, from INFO up, go to the Collector as well, each with the trace and
+  span of its call where it runs in one; the SDK's own records stay out of the export, which would otherwise
+  report its own failures through itself."""
 
+import logging
 import re
 import secrets
+import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -215,15 +220,61 @@ SECONDS = (
 
 @dataclass(frozen=True)
 class Exporting:
-    """The SDK's providers that export to the Collector."""
+    """The SDK's providers that export to the Collector, and the handler of the process's log records."""
 
     tracer_provider: Any
     meter_provider: Any
+    logger_provider: Any
+    handler: logging.Handler
+    """Sends each log record it takes to the Collector, with the trace and span of its call."""
 
     def shutdown(self) -> None:
-        """Exports what the providers hold, and stops their exports."""
+        """Takes the handler off the root logger, exports what the providers hold, and stops their exports."""
+        logging.getLogger().removeHandler(self.handler)
         self.tracer_provider.shutdown()
         self.meter_provider.shutdown()
+        self.logger_provider.shutdown()
+
+
+def _not_the_sdks(record: logging.LogRecord) -> bool:
+    return not record.name.startswith("opentelemetry")
+
+
+SEVERITY = ((logging.CRITICAL, 21), (logging.ERROR, 17), (logging.WARNING, 13), (logging.INFO, 9))
+"""OpenTelemetry's severity number of each logging level, the first whose level a record reaches: FATAL,
+ERROR, WARN, INFO, and DEBUG below them."""
+
+
+class LogExport(logging.Handler):
+    """Sends each log record it takes, from INFO up, to the export of a logger provider, with the trace and
+    span of its call: the SDK takes the context current where the record is made, as the handler runs in the
+    call. The SDK's own records stay out."""
+
+    def __init__(self, logger_provider: Any) -> None:
+        super().__init__(logging.INFO)
+        self._logger = logger_provider.get_logger(SCOPE)
+        self.addFilter(_not_the_sdks)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        from opentelemetry._logs import SeverityNumber
+
+        number = next((n for level, n in SEVERITY if record.levelno >= level), 5)
+        try:
+            self._logger.emit(
+                timestamp=int(record.created * 1e9),
+                observed_timestamp=time.time_ns(),
+                severity_number=SeverityNumber(number),
+                severity_text=record.levelname,
+                body=record.getMessage(),
+                attributes={
+                    "logger.name": record.name,
+                    "code.function.name": record.funcName,
+                    "code.line.number": record.lineno,
+                },
+                exception=record.exc_info[1] if record.exc_info else None,
+            )
+        except Exception:
+            self.handleError(record)
 
 
 def exporting(
@@ -238,9 +289,13 @@ def exporting(
     Collector of Section 23.1 (http://<host>:<port> for plain HTTP/2, https:// for TLS), each span and metric
     with the service's name and the attributes given as its resource. A trace started in the process is
     sampled at the ratio given, all where none; one that continues a remote trace follows its parent's
-    decision. Every histogram in seconds takes the bounds of SECONDS."""
+    decision. Every histogram in seconds takes the bounds of SECONDS. The handler sends the log records it
+    takes, from INFO up and the SDK's own left out, as the process's logs."""
+    from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+    from opentelemetry.sdk._logs import LoggerProvider as SdkLoggerProvider
+    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
     from opentelemetry.sdk.metrics import Histogram
     from opentelemetry.sdk.metrics import MeterProvider as SdkMeterProvider
     from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
@@ -267,13 +322,23 @@ def exporting(
         instrument_unit="s",
         aggregation=ExplicitBucketHistogramAggregation(boundaries=SECONDS),
     )
-    return Exporting(tracer, SdkMeterProvider(resource=resource, metric_readers=[reader], views=[seconds]))
+    logs = SdkLoggerProvider(resource=resource)
+    logs.add_log_record_processor(
+        BatchLogRecordProcessor(OTLPLogExporter(endpoint=endpoint, insecure=insecure))
+    )
+    meters = SdkMeterProvider(resource=resource, metric_readers=[reader], views=[seconds])
+    return Exporting(tracer, meters, logs, LogExport(logs))
 
 
 def install(found: Exporting) -> None:
-    """Makes the providers the process's own, which every runtime's telemetry records through."""
+    """Makes the providers the process's own, which every runtime's telemetry records through, and puts the
+    handler on the root logger, so the process's log records reach the Collector."""
+    from opentelemetry._logs import set_logger_provider
+
     trace.set_tracer_provider(found.tracer_provider)
     metrics.set_meter_provider(found.meter_provider)
+    set_logger_provider(found.logger_provider)
+    logging.getLogger().addHandler(found.handler)
 
 
 __all__ = [
@@ -282,6 +347,7 @@ __all__ = [
     "SECONDS",
     "STAGES",
     "Exporting",
+    "LogExport",
     "Telemetry",
     "attributes_of",
     "exporting",
