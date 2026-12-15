@@ -16,7 +16,8 @@ per cycle, the loop's metrics, and the domain overview and agent detail dashboar
 ## What the runtimes record
 
 The runtimes record through the OpenTelemetry API (`runtime/python/u6g/telemetry.py`); the process that hosts
-a runtime installs the SDK and its OTLP exporter toward the node's Collector.
+a runtime installs the SDK's providers, which export over OTLP/gRPC to the Collector its configuration's
+`telemetry.endpoint` names, at its `telemetry.sampling` (`u6g.telemetry.exporting`, `u6g.entrypoint`).
 
 - A cycle is one trace. An observation's publication starts it (the span `u6g.egress` of the Monitoring System),
   its envelope carries the trace context, and each capability's stages are spans of the same trace: the

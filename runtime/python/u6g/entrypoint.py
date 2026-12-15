@@ -15,6 +15,10 @@ model check at the gate names for a model served outside the logic. A Decision E
 through the Monitoring System its configuration names (u6g.de.states); one whose configuration names none is
 refused, the problem named.
 
+The process exports its spans and metrics over OTLP to the Collector its configuration's telemetry names, at
+its sampling ratio (u6g.telemetry), the service u6g-<capability> with the instance's attributes and its
+latency class as their resource, and exports what it holds as it ends.
+
 The exit status is 0 after a stop; 2 for an environment, a configuration or adapters refused, each problem
 printed; 1 where the identity does not come within IDENTITY_S."""
 
@@ -26,11 +30,13 @@ import sys
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from u6g import telemetry
 from u6g.ae.features import FeatureGateway
 from u6g.binding.flows import FlowBindings
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import IdentityUnavailable, WorkloadIdentity
 from u6g.ms import Credentials
+from u6g.names import InstanceName
 from u6g.process import (
     Environment,
     ProcessRefused,
@@ -127,6 +133,26 @@ async def main(env: Environment, config: RuntimeConfig) -> int:
     return 0
 
 
+def export(env: Environment, config: RuntimeConfig) -> telemetry.Exporting:
+    """The export of the process's spans and metrics to the Collector its configuration names, made the
+    process's own."""
+    sampling = config.telemetry.sampling
+    found = telemetry.exporting(
+        str(config.telemetry.endpoint),
+        f"u6g-{env.capability}",
+        {
+            "u6g.instance": env.instance,
+            "u6g.generation": env.generation,
+            "u6g.capability": env.capability,
+            "u6g.domain": InstanceName.parse(env.instance).domain,
+            "latency_class": str(config.latency_class),
+        },
+        sampling=None if sampling is None else float(sampling),
+    )
+    telemetry.install(found)
+    return found
+
+
 def run(environ: Mapping[str, str], *, out: Callable[[str], None] = print) -> int:
     """The process of the pod's environment, until SIGTERM or SIGINT; its exit status."""
     try:
@@ -137,16 +163,19 @@ def run(environ: Mapping[str, str], *, out: Callable[[str], None] = print) -> in
             out(f"the runtime's environment or configuration: {problem}")
         return 2
     logging.basicConfig(level=env.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    exported = export(env, config)
     try:
         return asyncio.run(main(env, config))
     except (ProcessRefused, AdaptersRefused) as err:
         for problem in err.problems:
             out(f"the runtime's {env.capability}: {problem}")
         return 2
+    finally:
+        exported.shutdown()
 
 
 def entry() -> None:
     sys.exit(run(os.environ))
 
 
-__all__ = ["GRACE_S", "IDENTITY_S", "close", "main", "run", "serve", "systems_of"]
+__all__ = ["GRACE_S", "IDENTITY_S", "close", "export", "main", "run", "serve", "systems_of"]

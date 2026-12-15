@@ -15,13 +15,20 @@ what each capability needs beside its configuration, and what is still open.
 | `U6G_PORT` | the port of the runtime's flows, 8443 for the first capability of a pod and the next ports for the others |
 | `U6G_LOGIC_SOCKET`, `U6G_GATEWAY_SOCKET` | the logic's socket and the runtime's gateway socket on the shared volume |
 | `SPIFFE_ENDPOINT_SOCKET` | the node's SPIRE Workload API, `unix:///<path>` or `tcp://<IP address>:<port>` as the SPIFFE Workload Endpoint gives it |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | the node's Collector |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the node's Collector, which the configuration's `telemetry.endpoint` names too, the address the process exports to |
 | `U6G_LOG_LEVEL` | the level of the structured logs |
 
 The process refuses to start with every problem found: a variable missing or malformed, a configuration that
 does not hold its schema, or one whose instance, capability or generation is another than the environment's.
 
 ## What it starts, and in which order
+
+Before anything, the export of its spans and metrics (`u6g.telemetry.exporting`): the SDK's providers, made the
+process's own, export over OTLP/gRPC to the Collector of the configuration's `telemetry.endpoint` (plain HTTP/2
+for `http://`, TLS for `https://`), the metrics every 10 s, a trace started in the process sampled at
+`telemetry.sampling` and one that continues a remote trace following its parent; the resource is the service
+`u6g-<capability>` with the instance, generation, capability, domain and latency class. As the process ends,
+the providers export what they hold.
 
 1. The reporter of events (`u6g.runtime.events`), so that whatever follows can report.
 2. The authority client on the configuration's `authority.address`, its `AUTHORITY_UNKNOWN` going through the
