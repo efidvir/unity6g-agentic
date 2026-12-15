@@ -290,8 +290,8 @@ def test_what_a_capability_needs_is_refused_where_it_lacks(sockets: Path) -> Non
             MS_BASE,
             {},
             [
-                "a Monitoring System needs the adapters of its sources ['sdn-telemetry', 'radio-counters']: "
-                "the site gives none"
+                "a Monitoring System needs the adapters of its sources "
+                "['sdn-telemetry', 'sdn-device-state']: the site gives none"
             ],
         ),
         (
@@ -912,9 +912,10 @@ def test_a_decision_engines_process_watches_the_decisions_again_once_a_watch_end
 
 
 class Devices:
-    """The source sdn-telemetry over the controller's devices: each link's modulation and state each 40 ms."""
+    """The source sdn-device-state over the controller's devices: each link's modulation and state every
+    40 ms."""
 
-    kind = "transport/source/sdn-monitoring@1.0.0"
+    kind = "transport/source/sdn-device-state@2.0.0"
 
     def __init__(self, controller: Controller) -> None:
         self.controller = controller
@@ -936,8 +937,8 @@ class Devices:
                 }
                 for link, state in self.controller.devices.items()
                 for metric, attribute in (
-                    ("transport/metric/modulation@1.0.0", "modulation-profile"),
-                    ("transport/metric/link-state@1.0.0", "link-state"),
+                    ("transport/metric/modulation@1.1.0", "modulation-profile"),
+                    ("transport/metric/link-state@1.1.0", "link-state"),
                 )
             ]
             yield SourceRecord(session, json.dumps(items).encode())
@@ -951,9 +952,9 @@ class Devices:
 
 
 class Quiet(Devices):
-    """The source radio-counters, alive and without records."""
+    """The source sdn-telemetry, alive and without records."""
 
-    kind = "transport/source/radio-counters@1.3.0"
+    kind = "transport/source/sdn-monitoring@1.0.0"
 
     async def records(self, session: str) -> AsyncIterator[SourceRecord]:
         await asyncio.Event().wait()
@@ -1028,7 +1029,7 @@ def test_an_actuators_process_verifies_through_its_monitoring_systems_process(
         ms_systems = Systems(
             identity=Plaintext(),
             bindings=observed,
-            sources={"sdn-telemetry": devices, "radio-counters": Quiet(controller)},
+            sources={"sdn-telemetry": Quiet(controller), "sdn-device-state": devices},
         )
         ms = RuntimeProcess(
             ms_env, read_configuration(ms_env), ms_systems, retry=(0.01, 0.05), readiness_s=0.05
@@ -1069,7 +1070,7 @@ def test_an_actuators_process_verifies_through_its_monitoring_systems_process(
         return outcomes()[0], {d["envelope"]["id"] for _, d in observed.published}
 
     feedback, observations = asyncio.run(scenario())
-    assert devices.opened == [("sdn-telemetry", sorted(LINKS))] and devices.closed == ["sdn-telemetry"]
+    assert devices.opened == [("sdn-device-state", sorted(LINKS))] and devices.closed == ["sdn-device-state"]
     assert (feedback["outcome"], feedback["reasonCode"]) == ("acknowledgedVerified", "ACT-OK")
     assert [d for d in stream.published if d.get("final")] == [feedback]
     evidence = set(feedback["verification"]["evidence"])

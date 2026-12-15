@@ -4,9 +4,11 @@ link-0041.
 What the recording holds, as the sources and the feature service delivered it while no agent acted:
 
 - the telemetry stream of the SDN controller, one batch a second, a sample of each link it monitors: the
-  received level (rsl, dBm), the mean squared error (mse, dB), the modulation profile, the capacity (Mbps) and
-  the state; link-0099 lies outside the agent's scope view;
-- the radio counters, polled every 15 s: the errored seconds of each link since the previous poll;
+  received level (rsl, dBm), the mean squared error (mse, dB) and the capacity (Mbps); link-0099 lies outside
+  the agent's scope view;
+- the device state, polled every 5 s through the device service in its source adapter's form, which reads the
+  links of the scope view: the state of each end of each link, its carrier's oper-status and the modulation it
+  transmits with (selected-cm, an identity of ietf-microwave-types), each device read at the poll;
 - the feature service link-fade-v3, every 10 s: the rain rate over each link (mm/h) and the mean received
   level of the last 10 s.
 
@@ -31,7 +33,10 @@ PROFILE = {"link-0041": "qam-256", "link-0042": "qam-256", "link-0057": "qam-256
 CAPACITY = {"qam-256": 680.0, "qam-1024": 850.0}
 SENSITIVITY = {"qam-256": -62.0, "qam-1024": -55.0}
 FADE_DB_PER_MM_H = 0.45
-FEATURE_LINKS = ("link-0041", "link-0042", "link-0057")
+SCOPE = ("link-0041", "link-0042", "link-0057")
+PREFIX = "ietf-microwave-types:"
+ENDS = (0, 1)
+POLL_S = 5
 
 
 def ramp(t: float, points: Sequence[tuple[float, float]]) -> float:
@@ -56,20 +61,40 @@ def iso(moment: datetime) -> str:
     return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def poll(moment: datetime, carrying: dict[str, bool]) -> dict[str, object]:
+    """One poll of the device state: each end of each link of the scope view, read at the moment."""
+    states = [
+        {
+            "object": link,
+            "end": end,
+            "device": f"ne-{link.removeprefix('link-')}-{end}",
+            "endpoint": f"ep-{link.removeprefix('link-')}-{end}",
+            "interface": "radio-1",
+            "operStatus": "up" if carrying[link] else "down",
+            "selectedCm": PREFIX + PROFILE[link],
+            "at": iso(moment),
+        }
+        for link in SCOPE
+        for end in ENDS
+    ]
+    return {"at": iso(moment), "source": "sdn-device-state", "data": {"states": states}}
+
+
 def main() -> None:
     draw = random.Random(4207)  # noqa: S311 - the values of a recording, drawn again alike from its seed
     lines: list[dict[str, object]] = []
     levels: dict[str, list[float]] = {link: [] for link in NOMINAL_DBM}
-    down: dict[str, int] = dict.fromkeys(NOMINAL_DBM, 0)
+    carrying: dict[str, bool] = dict.fromkeys(NOMINAL_DBM, True)
     for second in range(SECONDS):
+        if second % POLL_S == 0:
+            lines.append(poll(START + timedelta(seconds=second + 0.25), carrying))
         at = START + timedelta(seconds=second + 0.5)
         samples = []
         for link, nominal in NOMINAL_DBM.items():
             fade = FADE_DB_PER_MM_H * ramp(second + 0.5, RAIN[link])
             rsl = nominal - fade + draw.gauss(0.0, 0.3)
             profile = PROFILE[link]
-            carrying = rsl >= SENSITIVITY[profile]
-            down[link] += 0 if carrying else 1
+            carrying[link] = rsl >= SENSITIVITY[profile]
             levels[link].append(rsl)
             samples.append(
                 {
@@ -77,17 +102,10 @@ def main() -> None:
                     "time": iso(at),
                     "rsl": round(rsl, 2),
                     "mse": round(-40.0 + 0.6 * fade + draw.gauss(0.0, 0.2), 2),
-                    "modulation": profile,
-                    "capacity": CAPACITY[profile] if carrying else 0.0,
-                    "state": "up" if carrying else "down",
+                    "capacity": CAPACITY[profile] if carrying[link] else 0.0,
                 }
             )
         lines.append({"at": iso(at), "source": "sdn-telemetry", "data": {"samples": samples}})
-        if second % 15 == 7:
-            polled = START + timedelta(seconds=second + 0.25)
-            counters = [{"link": link, "time": iso(polled), "erroredSeconds": down[link]} for link in down]
-            lines.append({"at": iso(polled), "source": "radio-counters", "data": {"samples": counters}})
-            down = dict.fromkeys(NOMINAL_DBM, 0)
         if second % 10 == 9:
             boundary = START + timedelta(seconds=second + 1)
             features = {
@@ -95,7 +113,7 @@ def main() -> None:
                     "rain-rate-mm-h": round(ramp(second + 1, RAIN[link]), 2),
                     "rsl-dbm-mean-10s": round(sum(levels[link][-10:]) / len(levels[link][-10:]), 2),
                 }
-                for link in FEATURE_LINKS
+                for link in SCOPE
             }
             lines.append({"at": iso(boundary), "features": features})
     lines.sort(key=lambda line: str(line["at"]))

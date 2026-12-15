@@ -229,7 +229,7 @@ NOTHING: dict[str, list[str]] = {"objects": [], "identities": [], "topics": [], 
 ENTRIES = (
     ["topic"]
     + ["identity"] * 4
-    + ["service"] * 5
+    + ["service"] * 4
     + ["account"] * 3
     + ["configuration"] * 4
     + ["workload"] * 3
@@ -391,7 +391,7 @@ def test_the_network_policies_allow_the_calls_the_resolved_configuration_lists()
     assert baseline["policyTypes"] == ["Ingress", "Egress"] and "ingress" not in baseline
     assert policies[f"{RESOURCE}-act-reach"]["spec"]["egress"] == REACH["controllerBinding"]
     assert policies[f"{RESOURCE}-ms-ae-reach"]["spec"]["egress"] == [
-        *REACH["subscription"] * 3,
+        *REACH["subscription"] * 2,
         *SITE.feature_store_reach,  # the Analytics Engine reads the site's feature store
     ]
 
@@ -429,8 +429,8 @@ def test_the_binding_manager_binds_each_flow() -> None:
     assert obs["metadata"]["labels"]["agents.unity6g.io/binding"] == "b-0042-ms-ae"
     assert obs["spec"]["schema"] == {
         "subject": "transport/contract/link-observation",
-        "version": "2.2.0",
-        "accepts": ">=2.2 <3",
+        "version": "3.0.0",
+        "accepts": ">=3.0 <4",
     }
     assert obs["spec"]["demands"] == {"latencyP99": "PT0.05S", "rate": "50/s", "freshness": "PT2S"}
     assert obs["status"]["state"] == "Recorded"
@@ -849,7 +849,7 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
         f"replace AuthorityCopy/{RESOURCE}",
         f"settle {NAME}",
     ]
-    assert log[3] == f"release {RESOURCE}-g4-s3"
+    assert log[3] == f"release {RESOURCE}-g4-s2"
     assert log.index(f"revoke {NAME}") < log.index(f"deregister {NAME}") < log.index(f"retire {NAME}")
     assert log.index(f"retire {NAME}") < log.index(f"delete topic unity6g.agent.{RESOURCE}")
     assert log[-3:] == [
@@ -858,7 +858,7 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
         f"status AgentInstance/{RESOURCE}",
     ]
     releases = [line for line in log if line.startswith("release")]
-    assert releases == [f"release {RESOURCE}-g4-s{i}" for i in (3, 4, 2, 1, 0)]
+    assert releases == [f"release {RESOURCE}-g4-s{i}" for i in (2, 3, 1, 0)]
 
 
 def test_a_binding_that_cannot_close_stays_with_its_error_until_termination_runs_again() -> None:

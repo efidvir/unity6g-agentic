@@ -151,28 +151,31 @@ candidates) and learnedPolicy for the Decision Engine. A template writes no file
 `examples/agents/link-assurance` holds the logic of the specification's example agent, its twin and ten minutes
 of recorded data of a rain cell crossing link-0041 (`replay/make_fade.py` writes them again alike):
 
-- Collect shapes the telemetry stream's samples and the radio counters into the catalog's metrics and leaves
-  out the link of the recording outside the scope view;
+- Collect shapes the telemetry stream's samples and the device state's polls into the catalog's metrics, each
+  link's state from both its ends, and leaves out the link of the recording outside the scope view;
 - Analyze forecasts each link's outage within 15 minutes from the fade margin projected at the trend of the
-  received level, with the declared fallback;
+  received level over the last three minutes, with the declared fallback;
 - Decide steps the modulation down one profile on a forecast at the risk threshold, where the step keeps the
   capacity at its floor, and back once the risk has passed and the reversal hold with it, keeping to the
   stability the descriptor declares so that the runtime has nothing to suppress;
 - Translate writes the configuration rule of the controller's device service;
-- the twin applies the rules and reports each later sample with the link's modulation, and the state and
-  capacity the received level allows with it.
+- the twin applies the rules and reports each later sample with the capacity, and each later poll of the device
+  state with the modulation and the state, that the link's modulation and received level allow.
 
-On the replay, the forecast of 10:04 reaches 0.998; the agent steps link-0041 from qam-256 to qam-64, verified
-half a second later, and the link stays up through the fade, which the recording shows down for over three
-minutes without the agent. The agent passes local conformance.
+On the replay, the agent forecasts each link at each window's close. At 10:03:10 the forecast for link-0041
+crosses the risk threshold, and the agent steps the link from qam-256 to qam-64, verified at the device state's
+next poll, nearly 80 s before the outage of nearly three minutes the recording shows without the agent; the link
+stays up through the fade. The agent passes local conformance.
 
 ## What the reference run found
 
 - The example's audience of the Actuator was not the workload identity of the instance's Actuator: the token
   of every intent was refused at the last mile. The example is corrected.
 - The Analytics Engine refuses most inputs of the example as stale: the freshness of the flow obs-links, PT2S,
-  bounds the greatest age over the whole input set (Sections 10.1 and 10.2), which holds windows of 10 s and of
-  60 s, so that the agent forecasts at the minute's boundaries alone. A question for the owner (STATE.md).
+  bounds the greatest age over the whole input set (Sections 10.1 and 10.2). While the input set held windows of
+  60 s beside those of 10 s, the agent forecast at the minute's boundaries alone; with windows of 10 s alone
+  (2026-12-15) it forecasts at each window's close, and the inputs that arrive before the window's set is
+  complete are refused. A question for the owner (STATE.md).
 - The Monitoring System's stale marker counted from the window's end alone: a poll every 15 s against a
   threshold of 5 s marked most windows of the radio counters stale. It now counts the source's period with the
   threshold.

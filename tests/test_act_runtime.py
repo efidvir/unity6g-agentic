@@ -1509,7 +1509,7 @@ class Flow(binding_pb2_grpc.FlowServiceServicer):
             await context.abort(grpc.StatusCode.UNAVAILABLE, "no source for the target")
         doc = json.loads((EXAMPLES / "envelope" / "observation.json").read_text())
         doc.update(
-            object=request.target, metric="catalog://transport/metric/modulation@1.0.0", value="qam-64"
+            object=request.target, metric="catalog://transport/metric/modulation@1.1.0", value="qam-64"
         )
         doc.update(kind="state", unit="1", aggregation="last")
         reading = to_message(Observation.model_validate(doc))
@@ -1630,11 +1630,11 @@ def test_the_actuator_verifies_through_verify_read_on_its_monitoring_system(serv
                     }
                     for link, state in controller.devices.items()
                     for metric, attribute in (
-                        ("transport/metric/modulation@1.0.0", "modulation-profile"),
-                        ("transport/metric/link-state@1.0.0", "link-state"),
+                        ("transport/metric/modulation@1.1.0", "modulation-profile"),
+                        ("transport/metric/link-state@1.1.0", "link-state"),
                     )
                 ]
-                ms.ingest(SourceRecord("sdn-telemetry", json.dumps(items).encode()))
+                ms.ingest(SourceRecord("sdn-device-state", json.dumps(items).encode()))
                 await asyncio.sleep(0.04)
 
         grpc_server = grpc.aio.server()

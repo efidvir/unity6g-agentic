@@ -1,11 +1,11 @@
 """The twin of the reference replay: the SDN controller's device service and the radio links behind it.
 
-It learns each link's configuration from the first sample the recording holds of it, applies the
-configuration rules the Actuator submits, and closes the loop: each recorded sample of the telemetry stream
-is reported with the link's current modulation, and with the state and capacity the received level allows
-with it; each poll of the radio counters reports the seconds the link spent down since the previous poll. The
-recording holds the received levels of the rain fade as they happened; what the agent changes, the twin
-shows in the samples that follow."""
+It learns each link's configuration from the first state of its near end the recording holds, applies the
+configuration rules the Actuator submits, and closes the loop: each recorded sample of the telemetry stream is
+reported with the capacity the received level allows with the link's current modulation, and each recorded
+poll of the device state with that modulation at both ends and the state the latest received level allows.
+The recording holds the received levels of the rain fade as they happened; what the agent changes, the twin
+shows in the samples and the states that follow."""
 
 import json
 import re
@@ -23,6 +23,9 @@ TX_POWER_DBM = 18
 """The transmit power the radios are configured with; the recording does not report it."""
 RESOURCE = re.compile(r"^/interface\[name=<if>\]/(?P<domain>acm|radio)$")
 """The rules of the catalog's control parameters, on the interface of each end of the link."""
+PREFIX = "ietf-microwave-types:"
+"""The module of the identities of the selected-cm the device state reports."""
+NEAR_END = 0
 
 
 class LinkTwin:
@@ -31,7 +34,6 @@ class LinkTwin:
     def __init__(self) -> None:
         self.devices: dict[str, dict[str, Any]] = {}
         self.submissions: list[tuple[str, list[Command]]] = []
-        self.errored: dict[str, int] = {}
         self._applied: set[str] = set()
         self._seen: datetime | None = None
 
@@ -78,27 +80,31 @@ class LinkTwin:
     def observe(self, source: str, data: bytes, at: datetime) -> bytes:
         record = json.loads(data)
         self._seen = at
-        for sample in record.get("samples", []):
-            link = str(sample.get("link"))
-            if source == "sdn-telemetry" and "rsl" in sample:
-                device = self.devices.setdefault(
-                    link,
-                    {
-                        "modulation-profile": sample["modulation"],
+        if source == "sdn-device-state":
+            states = record.get("states", [])
+            for state in states:
+                link = str(state.get("object"))
+                if state.get("end") == NEAR_END and link not in self.devices:
+                    recorded = state.get("operStatus")
+                    self.devices[link] = {
+                        "modulation-profile": str(state["selectedCm"]).removeprefix(PREFIX),
                         "tx-power": TX_POWER_DBM,
-                        "link-state": "up",
-                    },
-                )
+                        "link-state": recorded if recorded in ("up", "down") else "up",
+                    }
+            for state in states:
+                device = self.devices.get(str(state.get("object")))
+                if device is not None:
+                    state["selectedCm"] = PREFIX + device["modulation-profile"]
+                    state["operStatus"] = device["link-state"]
+        elif source == "sdn-telemetry":
+            for sample in record.get("samples", []):
+                device = self.devices.get(str(sample.get("link")))
+                if device is None or "rsl" not in sample:
+                    continue
                 profile = device["modulation-profile"]
                 carrying = up(float(sample["rsl"]), profile)
                 device["link-state"] = "up" if carrying else "down"
-                sample["modulation"] = profile
-                sample["state"] = device["link-state"]
                 sample["capacity"] = CAPACITY_MBPS[profile] if carrying else 0.0
-                if not carrying:
-                    self.errored[link] = self.errored.get(link, 0) + 1
-            elif source == "radio-counters" and "erroredSeconds" in sample:
-                sample["erroredSeconds"] = self.errored.pop(link, 0)
         return json.dumps(record, separators=(",", ":")).encode()
 
 

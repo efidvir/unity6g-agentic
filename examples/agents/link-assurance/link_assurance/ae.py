@@ -4,7 +4,8 @@ The embedded model link-fade-forecaster projects the fade margin over the next m
 received level and maps the projected margin to a probability of outage. Its fallback, rsl-trend-threshold,
 which the runtime selects when the model is unavailable or drifts, reads the margin and the trend's sign
 alone, with a lower confidence. A forecast is produced once for each new window of a link's received level;
-the logic keeps the level's recent history across calls, and names the inputs each forecast used."""
+the logic keeps the levels of the windows of the last minutes across calls, and names the inputs each forecast
+used."""
 
 import math
 import time
@@ -22,15 +23,17 @@ HORIZON = "PT15M"
 LOOKAHEAD_MIN = 3.0
 """The minutes over which the trend is projected: the time a step of modulation takes to decide and verify,
 with room to spare."""
-HISTORY = 6
+HISTORY_MIN = 3.0
+"""The minutes of windows the trend is drawn from, as many as it is projected over: a shower that passes
+within a minute moves it little."""
 MODEL = {"midpoint_db": 2.0, "scale_db": 1.5}
 """The model's coefficients: a projected margin at the midpoint means even odds of an outage."""
 
 
 @dataclass
 class _Link:
-    levels: deque[tuple[float, float]] = field(default_factory=lambda: deque(maxlen=HISTORY))
-    """(minutes since the epoch, mean received level) of the windows seen."""
+    levels: deque[tuple[float, float]] = field(default_factory=deque)
+    """(minutes since the epoch, mean received level) of the windows of the last HISTORY_MIN minutes."""
     last_window: str = ""
 
 
@@ -69,8 +72,10 @@ class Forecaster:
             if level.envelope.id == state.last_window:
                 continue
             state.last_window = level.envelope.id
-            rsl = level.value.number_value
-            state.levels.append((_minutes(level.envelope.times.event), rsl))
+            rsl, minute = level.value.number_value, _minutes(level.envelope.times.event)
+            state.levels.append((minute, rsl))
+            while state.levels[0][0] <= minute - HISTORY_MIN:
+                state.levels.popleft()
             margin = margin_db(rsl, profile.value.string_value)
             slope = _slope(state.levels)
             if request.use_fallback:

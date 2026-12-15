@@ -97,11 +97,11 @@ def test_a_published_version_is_registered_once_its_checks_pass(tmp_path: Path) 
     standin = OciRegistry()
     artifact = published(standin, parse(REFERENCE.read_text()), TrustStore.load(TRUST))
     checks = registrar(tmp_path / "register", standin, TrustStore.load(TRUST))
-    status, record = checks.add("example.link-assurance", "1.4.1", artifact)
+    status, record = checks.add("example.link-assurance", "1.4.2", artifact)
     assert status == 201
     assert record == {
         "id": "example.link-assurance",
-        "version": "1.4.1",
+        "version": "1.4.2",
         "kind": "LocalAgentDescriptor",
         "name": "Wireless link assurance",
         "publisher": "example",
@@ -113,11 +113,11 @@ def test_a_published_version_is_registered_once_its_checks_pass(tmp_path: Path) 
         "registered": "2026-12-07T12:00:00Z",
     }
     pulls = len(standin.requests)
-    assert checks.add("example.link-assurance", "1.4.1", artifact) == (200, record)
+    assert checks.add("example.link-assurance", "1.4.2", artifact) == (200, record)
     assert len(standin.requests) == pulls, "a version registered with that artifact is answered as it stands"
-    held = tmp_path / "register" / "example.link-assurance" / "1.4.1.json"
+    held = tmp_path / "register" / "example.link-assurance" / "1.4.2.json"
     assert json.loads(held.read_text()) == record
-    assert checks.register.versions("example.link-assurance") == ["1.4.1"]
+    assert checks.register.versions("example.link-assurance") == ["1.4.2"]
     assert checks.register.records() == [record]
     assert list((tmp_path / "register" / "example.link-assurance").iterdir()) == [held]
 
@@ -138,7 +138,7 @@ REFUSALS: list[tuple[str, int, str]] = [
     ),
     ("another artifact for a registered version", 409, "is registered with"),
     ("a digest the registry does not hold", 422, "holds no manifest"),
-    ("the artifact of another version", 422, "holds example.link-assurance@1.4.1; the registration names"),
+    ("the artifact of another version", 422, "holds example.link-assurance@1.4.2; the registration names"),
     ("another publisher's repository", 422, "in the repository example/link-assurance; the reference names"),
     ("an artifact that is no descriptor artifact", 422, "is no descriptor artifact"),
     ("a descriptor that its schema refuses", 422, "holds no valid descriptor: /operations"),
@@ -154,13 +154,13 @@ def test_what_registration_refuses(tmp_path: Path, case: str, status: int, messa
     trust = TrustStore.load(TRUST)
     artifact = original = published(standin, parse(REFERENCE.read_text()), trust)
     checks = registrar(tmp_path / "register", standin, trust)
-    agent, version = "example.link-assurance", "1.4.1"
+    agent, version = "example.link-assurance", "1.4.2"
     if case == "an identity of another form":
         agent = "Example.Link-Assurance"
     elif case == "a version of another form":
         version = "1.4"
     elif case == "a version with build metadata":
-        version = "1.4.1+build.7"
+        version = "1.4.2+build.7"
     elif case == "a reference of another form":
         artifact = artifact.replace("oci://", "https://")
     elif case == "a registry the catalog does not pull from":
@@ -171,7 +171,7 @@ def test_what_registration_refuses(tmp_path: Path, case: str, status: int, messa
     elif case == "a digest the registry does not hold":
         artifact = artifact[: -len("0" * 64)] + "0" * 64
     elif case == "the artifact of another version":
-        version = "1.4.2"
+        version = "1.4.3"
     elif case == "another publisher's repository":
         artifact = pushed_untagged(standin, reference(), "another/link-assurance")
     elif case == "an artifact that is no descriptor artifact":
@@ -288,17 +288,17 @@ def test_the_service_registers_and_answers(tmp_path: Path) -> None:
 
     async def run() -> None:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://c") as client:
-            put = await client.put("/v1/agents/example.link-assurance@1.4.1", json={"artifact": artifact})
+            put = await client.put("/v1/agents/example.link-assurance@1.4.2", json={"artifact": artifact})
             assert put.status_code == 201 and put.json()["artifact"] == artifact
-            again = await client.put("/v1/agents/example.link-assurance@1.4.1", json={"artifact": artifact})
+            again = await client.put("/v1/agents/example.link-assurance@1.4.2", json={"artifact": artifact})
             assert again.status_code == 200 and again.json() == put.json()
             other = artifact.split("@")[0] + "@" + OTHER
-            conflict = await client.put("/v1/agents/example.link-assurance@1.4.1", json={"artifact": other})
+            conflict = await client.put("/v1/agents/example.link-assurance@1.4.2", json={"artifact": other})
             assert conflict.status_code == 409 and "is registered with" in conflict.json()["message"]
             for path, body in (
                 ("/v1/agents/example.link-assurance", {"artifact": artifact}),
-                ("/v1/agents/example.link-assurance@1.4.1", {"artifact": artifact, "force": True}),
-                ("/v1/agents/example.link-assurance@1.4.1", {"digest": "sha256:0"}),
+                ("/v1/agents/example.link-assurance@1.4.2", {"artifact": artifact, "force": True}),
+                ("/v1/agents/example.link-assurance@1.4.2", {"digest": "sha256:0"}),
             ):
                 assert (await client.put(path, json=body)).status_code == 400
             assert (await client.put("/v1/agents/a@1.0.0", content=b"{")).status_code == 400
@@ -307,8 +307,8 @@ def test_the_service_registers_and_answers(tmp_path: Path) -> None:
             assert (await client.get("/v1/agents", params={"publisher": "another"})).json()["agents"] == []
             assert len((await client.get("/v1/agents", params={"domain": "transport"})).json()["agents"]) == 1
             versions = (await client.get("/v1/agents/example.link-assurance")).json()
-            assert versions == {"id": "example.link-assurance", "versions": ["1.4.1"], "latest": "1.4.1"}
-            assert (await client.get("/v1/agents/example.link-assurance@1.4.1")).json() == put.json()
+            assert versions == {"id": "example.link-assurance", "versions": ["1.4.2"], "latest": "1.4.2"}
+            assert (await client.get("/v1/agents/example.link-assurance@1.4.2")).json() == put.json()
             assert (await client.get("/v1/agents/example.link-assurance@9.9.9")).status_code == 404
             assert (await client.get("/v1/agents/example.nothing")).status_code == 404
             assert (await client.get("/v1/health")).json()["registered"] == 1
@@ -375,16 +375,16 @@ def test_u6g_publish_registers_the_version_over_tcp(
             second = capsys.readouterr().out.splitlines()
             refused = [*args[:-4], "--catalog", other, "--trust", str(TRUST)]
             assert main(refused) == 2
-            assert "refused example.link-assurance@1.4.1 (422)" in capsys.readouterr().err
+            assert "refused example.link-assurance@1.4.2 (422)" in capsys.readouterr().err
             artifact = first[0].split(" ")[1].rstrip(",")
-            assert first[0] == f"published {artifact}, tagged {host}/example/link-assurance:1.4.1"
+            assert first[0] == f"published {artifact}, tagged {host}/example/link-assurance:1.4.2"
             assert artifact.startswith(f"oci://{host}/example/link-assurance@sha256:")
             assert sum(line.startswith("attached ") for line in first) == 2
             when = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
-            added = rf"registered example\.link-assurance@1\.4\.1 in {re.escape(service)} on {when}"
+            added = rf"registered example\.link-assurance@1\.4\.2 in {re.escape(service)} on {when}"
             assert re.fullmatch(added, first[-1])
             assert second[0] == first[0] and sum(line.startswith("already attached ") for line in second) == 1
-            assert second[-1].startswith("already registered example.link-assurance@1.4.1")
+            assert second[-1].startswith("already registered example.link-assurance@1.4.2")
 
             assert main(["descriptor", "verify", artifact, "--trust", str(TRUST), "--plain-http"]) == 0
             verified = capsys.readouterr().out.strip()

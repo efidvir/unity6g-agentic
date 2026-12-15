@@ -100,18 +100,15 @@ every problem is reported at once. The result validates against `schemas/runtime
 
 The reference agent's configurations resolve from its descriptor, the catalog, the instance
 `tx-1/example.link-assurance/i-0042` of generation 4, the deadlines 0.2 s, 0.4 s, 2 s and 2 s with a mediation
-deadline of 0.5 s, and the site `tx-1`. The Analytics Engine's, the Decision Engine's and the Actuator's are
-the examples of `examples/contracts/runtime` exactly, once three of their values follow the descriptor: the
-Analytics and Decision Engines' logic images are the descriptor's artifacts, the Analytics Engine's state
-policy is `persisted` (its deployment is `stateful`), and the Actuator's parameter block is empty (its function
-has none).
+deadline of 0.5 s, and the site `tx-1`, into the examples of `examples/contracts/runtime` exactly, once three of
+their values follow the descriptor: the Analytics and Decision Engines' logic images are the descriptor's
+artifacts, the Analytics Engine's state policy is `persisted` (its deployment is `stateful`), and the
+Actuator's parameter block is empty (its function has none).
 
-The Monitoring System's differs from its example where the example predates the catalog's entries: the
-resolution holds the three declared sources (`sdn-device-state` beside `sdn-telemetry` and `radio-counters`),
-the catalog's adapter of `radio-counters`, and reads modulation from `sdn-device-state`, errored seconds from
-`sdn-telemetry` and the link state from `radio-counters`, the first source of each metric's entry among the
-declared ones. The example and the reference replay read them from other sources; the development kit keeps
-them until the replay records each metric under the source the catalog names.
+The Monitoring System reads each metric from the first source its catalog entry names among the declared ones:
+the received level, the MSE and the capacity from `sdn-telemetry`, the monitoring component, and the
+modulation and the link state from `sdn-device-state`, the device service's reading of the devices
+(`docs/design/device-state-source.md`). The reference replay records each under that source.
 
 ## Realization (sequence 19.2, step 6)
 

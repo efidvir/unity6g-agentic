@@ -213,7 +213,7 @@ def test_the_reference_agent_realizes_and_terminates_over_the_api_as_in_memory()
             assert sorted(held) == sorted(expected)
             for key, content in expected.items():
                 assert held[key] == content, key
-            assert len(record.entries) == 38
+            assert len(record.entries) == 37
             assert (await terminate(host, NAME, 4)).empty
             assert server.named(OF_INSTANCE) == [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]
             assert phase(server) == "Terminated" and emptied(w)
@@ -390,7 +390,7 @@ def test_a_failed_instance_realized_again_keeps_its_agent_instance() -> None:
             assert after is not None and after["metadata"]["uid"] == before["metadata"]["uid"]
             assert "deletionTimestamp" not in after["metadata"] and phase(server) == "Gating"
             assert after["status"]["conditions"][0]["reason"] == "Realized"
-            assert len(record.entries) == 38
+            assert len(record.entries) == 37
             assert (
                 "DELETE",
                 f"/apis/agents.unity6g.io/v1alpha1/namespaces/{AGENTS}/agentinstances/{RESOURCE}",

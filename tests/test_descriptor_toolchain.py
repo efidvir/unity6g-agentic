@@ -638,9 +638,9 @@ def test_publication_pushes_the_descriptor_and_attaches_its_referrers() -> None:
     )
     assert DESCRIPTOR == "application/vnd.unity6g.agent-descriptor.v3+json"
     assert str(done.artifact) == f"oci://registry/example/link-assurance@{done.subject['digest']}"
-    assert done.tag == "registry/example/link-assurance:1.4.1" and not done.kept
+    assert done.tag == "registry/example/link-assurance:1.4.2" and not done.kept
     assert ArtifactReference.parse(str(done.artifact)) == done.artifact
-    found = registry.manifest("1.4.1")
+    found = registry.manifest("1.4.2")
     assert found is not None and found[0] == done.subject["digest"]
     manifest = found[2]
     assert (
@@ -843,7 +843,7 @@ def test_u6g_descriptor_diff(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert printed[-3:] == [
         "the change requires a minor increment:",
         "  ins-forecast is exposed to the trust domain unity6g.other",
-        "1.4.1 to 1.5.0 satisfies it",
+        "1.4.2 to 1.5.0 satisfies it",
     ]
 
 
