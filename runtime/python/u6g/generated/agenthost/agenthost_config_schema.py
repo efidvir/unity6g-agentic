@@ -488,6 +488,10 @@ class AgentHostSite(BaseModel):
     """
     The endpoint the runtimes export their traces and metrics to.
     """
+    stream_layer: Annotated[str, Field(alias='streamLayer', min_length=1)]
+    """
+    The bootstrap address of the domain's stream layer, host:port, which the agent host writes into each runtime configuration for the bindings over the Data Continuum (Section 14.4).
+    """
     sampling: defs_schema.Ratio
     sources: dict[str, SourcesAdditionalProperty]
     """

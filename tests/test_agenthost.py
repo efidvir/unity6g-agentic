@@ -56,6 +56,7 @@ SITE = Site(
     fabric="mediator.u6g-system.svc:8443",
     state="rediss://valkey.u6g-system.svc:6379/0",
     telemetry="http://otel-collector.u6g-system.svc:4317",
+    stream_layer=CONFIGS["ms"]["streamLayer"]["address"],
     sampling=0.1,
     sources={
         "transport/source/sdn-monitoring@1.0.0": "sdn-telemetry",

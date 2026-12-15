@@ -9,9 +9,15 @@ binding manager's to give ([FW] 8.1.2); until the agent host's binding manager d
 Delivery follows the binding's: atMostOnce sends once and, where the stream layer does not take the record
 within the timeout, drops it and counts it; atLeastOnce raises StreamUnavailable, for the runtime's failure
 policy. The producer behind it is the stream layer's client: Kafka (KafkaProducer), or any object with its
-send."""
+send.
+
+The binding layer's clients of a binding over the Data Continuum (u6g.binding.flows) come from a StreamLayer:
+a producer of the binding's delivery, and a consumer of the binding's stream in the consuming capability's
+group, which reads the records in each partition's order and commits the group's position past each one
+(KafkaStreams on Kafka)."""
 
 import asyncio
+import contextlib
 import logging
 import ssl
 from collections.abc import Callable, Collection, Mapping
@@ -37,6 +43,50 @@ class Producer(Protocol):
 
 class Bindings(Protocol):
     async def publish(self, binding: str, document: Mapping[str, Any]) -> None: ...
+
+
+class StreamProducer(Producer, Protocol):
+    """A producer the binding layer starts and stops."""
+
+    async def start(self) -> None: ...
+
+    async def stop(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class Received:
+    """A record read from a stream: its partition and offset, the record, and when it arrived."""
+
+    partition: int
+    offset: int
+    record: StreamRecord
+    arrived: datetime
+
+
+class StreamConsumer(Protocol):
+    """The reader of one stream in one group."""
+
+    async def start(self) -> None:
+        """Returns once the consumer joined its group; raises StreamUnavailable otherwise."""
+        ...
+
+    async def stop(self) -> None: ...
+
+    async def read(self, within_s: float) -> list[Received]:
+        """The records that came within the time, in each partition's order; raises StreamUnavailable."""
+        ...
+
+    async def commit(self, received: Received) -> None:
+        """Moves the group's position past the record; raises StreamUnavailable."""
+        ...
+
+
+class StreamLayer(Protocol):
+    """The stream layer's clients of one runtime."""
+
+    def producer(self, delivery: Delivery) -> StreamProducer: ...
+
+    def consumer(self, topic: str, group: str) -> StreamConsumer: ...
 
 
 @dataclass
@@ -183,6 +233,8 @@ class KafkaProducer:
         try:
             await self._producer.start()
         except KafkaError as err:
+            with contextlib.suppress(Exception):
+                await self._producer.stop()
             raise StreamUnavailable(f"{type(err).__name__}: {err}") from err
 
     async def stop(self) -> None:
@@ -199,13 +251,110 @@ class KafkaProducer:
             raise StreamUnavailable(f"{type(err).__name__}: {err}") from err
 
 
+class KafkaConsumer:
+    """The stream layer's reader of one stream in one group: a Kafka consumer (aiokafka) that commits by
+    itself nothing, starting where the group's position is and, for a group without one, at the stream's
+    first record. TLS where a context is given."""
+
+    def __init__(
+        self,
+        bootstrap: str,
+        topic: str,
+        *,
+        group: str,
+        client_id: str,
+        ssl_context: ssl.SSLContext | None = None,
+        request_timeout_s: float = 10.0,
+    ) -> None:
+        from aiokafka import AIOKafkaConsumer
+
+        self.topic = topic
+        self._consumer = AIOKafkaConsumer(
+            topic,
+            bootstrap_servers=bootstrap,
+            group_id=group,
+            client_id=client_id,
+            enable_auto_commit=False,
+            auto_offset_reset="earliest",
+            request_timeout_ms=int(request_timeout_s * 1000),
+            security_protocol="SSL" if ssl_context is not None else "PLAINTEXT",
+            ssl_context=ssl_context,
+        )
+
+    async def start(self) -> None:
+        from aiokafka.errors import KafkaError
+
+        try:
+            await self._consumer.start()
+        except KafkaError as err:
+            with contextlib.suppress(Exception):
+                await self._consumer.stop()
+            raise StreamUnavailable(f"{type(err).__name__}: {err}") from err
+
+    async def stop(self) -> None:
+        await self._consumer.stop()
+
+    async def read(self, within_s: float) -> list[Received]:
+        from aiokafka.errors import KafkaError
+
+        try:
+            batches = await self._consumer.getmany(timeout_ms=int(within_s * 1000))
+        except KafkaError as err:
+            raise StreamUnavailable(f"{type(err).__name__}: {err}") from err
+        arrived = datetime.now(UTC)
+        found = []
+        for partition, messages in batches.items():
+            for message in messages:
+                headers = tuple((str(k), bytes(v)) for k, v in message.headers or ())
+                record = StreamRecord(bytes(message.key or b""), bytes(message.value or b""), headers)
+                found.append(Received(partition.partition, int(message.offset), record, arrived))
+        return found
+
+    async def commit(self, received: Received) -> None:
+        from aiokafka import TopicPartition
+        from aiokafka.errors import KafkaError
+
+        try:
+            await self._consumer.commit({TopicPartition(self.topic, received.partition): received.offset + 1})
+        except KafkaError as err:
+            raise StreamUnavailable(f"{type(err).__name__}: {err}") from err
+
+
+class KafkaStreams:
+    """The stream layer's clients on Kafka at its bootstrap address: a producer of each delivery and a
+    consumer of each stream, named after the runtime."""
+
+    def __init__(self, bootstrap: str, *, client_id: str, ssl_context: ssl.SSLContext | None = None) -> None:
+        if not bootstrap:
+            raise ValueError("the stream layer's clients name its bootstrap address")
+        self.bootstrap = bootstrap
+        self.client_id = client_id
+        self.ssl_context = ssl_context
+
+    def producer(self, delivery: Delivery) -> KafkaProducer:
+        return KafkaProducer(
+            self.bootstrap, client_id=self.client_id, delivery=delivery, ssl_context=self.ssl_context
+        )
+
+    def consumer(self, topic: str, group: str) -> KafkaConsumer:
+        return KafkaConsumer(
+            self.bootstrap, topic, group=group, client_id=self.client_id, ssl_context=self.ssl_context
+        )
+
+
 __all__ = [
     "Bindings",
     "ContinuumPublisher",
     "Counts",
     "Delivery",
     "Fanout",
+    "KafkaConsumer",
     "KafkaProducer",
+    "KafkaStreams",
     "Producer",
+    "Received",
+    "StreamConsumer",
+    "StreamLayer",
+    "StreamProducer",
     "StreamUnavailable",
 ]

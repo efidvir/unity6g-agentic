@@ -34,6 +34,20 @@ outcomes keep one partition and their order; the value and the headers are as ab
 contract of the intents the outcomes answer, which the execution envelope does not carry. The activation gate's
 feedback route proves the route with a synthetic outcome (`docs/design/agent-host.md`).
 
+## The bindings over the Data Continuum
+
+A binding the agent host realizes over the Data Continuum carries an observation or insight flow on its own stream,
+`u6g.flow.<instance resource name>.<flow>` (Section 14.4), the stream layer's address coming in the runtime
+configuration (`streamLayer`). Its records are the flow messages of Annex A in the form above: an observation keyed
+by its object and its metric, an insight by its subject and its insight type (`u6g.stream.flow_record`). A probe
+of the binding (Section 14.3) is a record of no message, keyed by the binding, its header `u6g-probe` naming the
+version of the realization it probes (`u6g.stream.probe_record`). The binding layer's clients come from a
+`StreamLayer`: a producer of the binding's delivery (`KafkaProducer`) and a consumer of the stream in the
+capability's group (`KafkaConsumer`), which commits nothing by itself, starts where the group's position is, at
+the stream's first record for a new group, and moves the position past each record as the binding layer commits
+it. How the ends deliver, fence, commit and probe is in `docs/design/runtime-process.md`; the tests are
+`tests/test_flows_continuum.py`, on a stream layer in memory (`tests/stream_standin.py`).
+
 ## The publisher
 
 `ContinuumPublisher(producer, topic, bindings, delivery=...)` is a binding layer of the capability pipeline,
@@ -76,6 +90,6 @@ SIGINT while its two clients stop, each within --timeout; the Job's grace period
 
 ## What is left for later items
 
-The binding manager's routes and the consumers' side of the stream (item 1.9); mutual TLS and the access control
-lists of the specification's Section 15.8 on the stream layer. The source of TeraFlowSDN's monitoring component,
-whose radio KPIs the lab's Monitoring System observes, is in `docs/design/monitoring-source.md`.
+The binding manager's routes (item 1.9); mutual TLS and the access control lists of the specification's Section 15.8
+on the stream layer, which the runtimes' clients then take with their credentials. The source of TeraFlowSDN's
+monitoring component, whose radio KPIs the lab's Monitoring System observes, is in `docs/design/monitoring-source.md`.

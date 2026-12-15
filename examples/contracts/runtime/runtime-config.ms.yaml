@@ -22,6 +22,7 @@ logic: { image: "sha256:559dc715f0f4afda5520213bd4ac1c742b67e164a6107623ab6f4a2d
 inputs: []
 outputs:
   - { binding: b-0042-ms-ae, flow: observation, delivery: atMostOnce }
+streamLayer: { address: "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092" }   # Section 14.4
 monitoring:
   contract: transport/contract/link-observation@3.0.0
   sources:

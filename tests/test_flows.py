@@ -13,7 +13,7 @@ docs/design/runtime-process.md).
 - The probe at a binding's calling end: arrived with its latency, or why not; pending while the runtime holds
   the realized bindings of an earlier version than the probe names, or the serving end does not answer.
 - follow: a binding realized again elsewhere is subscribed there, one that left the set closed, one over the
-  Data Continuum reported as waiting for the stream layer's client.
+  Data Continuum opened on the stream layer the configuration names (tests/test_flows_continuum.py).
 - Section 14.5: whatever the stream loses or sends again, each message of a binding delivered at least once
   reaches the consumer once, in order.
 - A Decision Engine's process over its bindings, realized local by the agent host: its insight arrives, and
@@ -41,6 +41,7 @@ from google.protobuf.duration_pb2 import Duration
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from redis_server import Server, running
+from stream_standin import MemoryStreams
 from test_agenthost import CONFIGS
 from test_copies import realized as realized_world
 from test_copies import record, serve
@@ -89,9 +90,17 @@ class Runtime:
     """One runtime's binding layer in a test: what it delivered, the faults it reported, and the cycle it
     answers each input with."""
 
-    def __init__(self, capability: str, identity: WorkloadIdentity | None = None) -> None:
+    def __init__(
+        self,
+        capability: str,
+        identity: WorkloadIdentity | None = None,
+        streams: MemoryStreams | None = None,
+    ) -> None:
         self.capability = capability
-        self.layer = FlowBindings(identity, retry=(0.01, 0.05), call_timeout_s=0.5)
+        self.streams = streams if streams is not None else MemoryStreams()
+        self.layer = FlowBindings(
+            identity, retry=(0.01, 0.05), call_timeout_s=0.5, streams=self.streams.layer
+        )
         self.taken: list[Inbound] = []
         self.faults: list[tuple[str, str]] = []
         self.answer: Callable[[Inbound], Cycle] = lambda _: Cycle(Outcome.PUBLISHED)
@@ -535,6 +544,10 @@ def test_the_layer_follows_each_set_of_the_realized_bindings(sockets: Path) -> N
             realized(7, RealizedBinding("b-0042-ms-ae", "obs-links", "dataContinuum", None, "u6g.flow.x", ""))
         )
         assert not second.exists()
+        await until(lambda: bool(again.streams.clients))
+        assert list(again.layer._outs) == ["b-0042-ms-ae"] and again.streams.clients == [
+            ("u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092", "tx-1-link-assurance-i-0042-ms")
+        ]
         await asyncio.sleep(0.05)
         for each in (ms, again, ae):
             await each.layer.close()
@@ -542,10 +555,7 @@ def test_the_layer_follows_each_set_of_the_realized_bindings(sockets: Path) -> N
 
     _, again, ae = asyncio.run(scenario())
     assert ae.documents() == [observation(1), observation(2)]
-    assert again.faults == [
-        ("b-0042-ms-ae", "a binding over the dataContinuum waits for the stream layer's client")
-    ]
-    assert ae.faults == []
+    assert again.faults == [] and ae.faults == []
 
 
 class Lossy(FlowPort):

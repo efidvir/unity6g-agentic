@@ -197,6 +197,7 @@ def site_of(config: AgentHostConfig) -> Site:
         fabric=found.fabric,
         state=found.state,
         telemetry=found.telemetry,
+        stream_layer=found.stream_layer,
         sampling=found.sampling,
         sources=dict(found.sources),
         adapters={ref: dict(settings) for ref, settings in found.adapters.items()},

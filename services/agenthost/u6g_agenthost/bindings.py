@@ -313,6 +313,7 @@ class Manager:
             kind=kind,
             caller=serving(flow)[1],
             version=numbered,
+            sender=flow.producer if kind == "dataContinuum" else None,
         )
         try:
             measured = await self.links.probe(probe, self.probe_within)

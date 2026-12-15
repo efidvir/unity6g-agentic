@@ -3430,6 +3430,9 @@ pub struct AgentHostSite {
     >,
     ///The URL of the domain's state store.
     pub state: AgentHostSiteState,
+    ///The bootstrap address of the domain's stream layer, host:port, which the agent host writes into each runtime configuration for the bindings over the Data Continuum (Section 14.4).
+    #[serde(rename = "streamLayer")]
+    pub stream_layer: AgentHostSiteStreamLayer,
     ///The endpoint the runtimes export their traces and metrics to.
     pub telemetry: AgentHostSiteTelemetry,
     ///The tiers the site offers, which the feasibility answer places an agent's pods at.
@@ -3868,6 +3871,61 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentHostSiteState {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentHostSiteState {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The bootstrap address of the domain's stream layer, host:port, which the agent host writes into each runtime configuration for the bindings over the Data Continuum (Section 14.4).
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostSiteStreamLayer(::std::string::String);
+impl ::std::ops::Deref for AgentHostSiteStreamLayer {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostSiteStreamLayer> for ::std::string::String {
+    fn from(value: AgentHostSiteStreamLayer) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostSiteStreamLayer {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostSiteStreamLayer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostSiteStreamLayer {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostSiteStreamLayer {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -12399,6 +12457,9 @@ impl<'de> ::serde::Deserialize<'de> for IdentityName {
 #[serde(deny_unknown_fields)]
 pub struct InputBinding {
     pub binding: Name,
+    ///The delivery guarantee the flow declares, atMostOnce or atLeastOnce: over the Data Continuum the consumer commits a record before processing it or after (Section 14.5).
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub delivery: ::std::option::Option<CamelName>,
     pub flow: FlowKind,
     ///The contract of the flow, as a subject of the schema registry.
     pub schema: KindPathRef,
@@ -17458,6 +17519,11 @@ pub struct RuntimeConfig {
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub stability: ::std::vec::Vec<StabilityControl>,
     pub state: StateStore,
+    #[serde(
+        rename = "streamLayer",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub stream_layer: ::std::option::Option<StreamLayer>,
     pub telemetry: Telemetry,
 }
 ///The intent the runtime forms where the failure policy selects a safe intent.
@@ -18605,6 +18671,68 @@ impl ::std::convert::TryFrom<::std::string::String> for StepName {
         value: ::std::string::String,
     ) -> ::std::result::Result<Self, self::error::ConversionError> {
         value.parse()
+    }
+}
+///The domain's stream layer, which the binding layer reaches for the bindings realized over the Data Continuum (Section 14.4), as the agent host gives it from its site; absent where the site gives none, a binding over the Data Continuum then failing with the diagnosis.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct StreamLayer {
+    ///The stream layer's bootstrap address, host:port.
+    pub address: StreamLayerAddress,
+}
+///The stream layer's bootstrap address, host:port.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct StreamLayerAddress(::std::string::String);
+impl ::std::ops::Deref for StreamLayerAddress {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<StreamLayerAddress> for ::std::string::String {
+    fn from(value: StreamLayerAddress) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for StreamLayerAddress {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for StreamLayerAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for StreamLayerAddress {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for StreamLayerAddress {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
     }
 }
 ///`TargetSelector`

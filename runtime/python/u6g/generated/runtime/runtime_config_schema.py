@@ -96,6 +96,10 @@ class InputBinding(BaseModel):
     """
     The contract of the flow, as a subject of the schema registry.
     """
+    delivery: defs_schema.CamelName | None = None
+    """
+    The delivery guarantee the flow declares, atMostOnce or atLeastOnce: over the Data Continuum the consumer commits a record before processing it or after (Section 14.5).
+    """
 
 
 class OutputBinding(BaseModel):
@@ -154,6 +158,21 @@ class Telemetry(BaseModel):
     )
     endpoint: Annotated[str, Field(min_length=1)]
     sampling: defs_schema.Ratio | None = None
+
+
+class StreamLayer(BaseModel):
+    """
+    The domain's stream layer, which the binding layer reaches for the bindings realized over the Data Continuum (Section 14.4), as the agent host gives it from its site; absent where the site gives none, a binding over the Data Continuum then failing with the diagnosis.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    address: Annotated[str, Field(min_length=1)]
+    """
+    The stream layer's bootstrap address, host:port.
+    """
 
 
 class LiveObservation(BaseModel):
@@ -821,6 +840,7 @@ class RuntimeConfig(BaseModel):
     logic: LogicPin
     inputs: list[InputBinding]
     outputs: list[OutputBinding]
+    stream_layer: Annotated[StreamLayer | None, Field(alias='streamLayer')] = None
     gates: Gates | None = None
     monitoring: Monitoring | None = None
     analytics: Analytics | None = None

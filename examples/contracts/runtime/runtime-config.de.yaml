@@ -16,10 +16,13 @@ descriptor:
   parameters: { risk_threshold: 0.25, minCapacityMbps: 400 }
 logic: { image: "sha256:caaa01b3743cf3cb43ed7a0165c5cc716bb7dce194a56cc45f852d6720feb741", statePolicy: retained }
 inputs:
-  - { binding: b-0042-ae-de, flow: insight, schema: "transport/contract/link-forecast@1.3.0" }
-  - { binding: b-0042-act-de, flow: outcome, schema: "transport/contract/link-intent@1.1.0" }
+  - { binding: b-0042-ae-de, flow: insight, schema: "transport/contract/link-forecast@1.3.0",
+      delivery: atLeastOnce }
+  - { binding: b-0042-act-de, flow: outcome, schema: "transport/contract/link-intent@1.1.0",
+      delivery: atLeastOnce }
 outputs:
   - { binding: b-0042-de-act, flow: intent, delivery: atLeastOnce }
+streamLayer: { address: "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092" }   # Section 14.4
 gates:
   degradedEvidence: { minCoverage: 0.8, behavior: safeIntent }
   lowConfidence: { threshold: 0.6, behavior: noAction }
