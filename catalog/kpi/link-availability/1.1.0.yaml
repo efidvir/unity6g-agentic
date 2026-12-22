@@ -1,0 +1,21 @@
+kind: ObjectiveKpi
+id: kpi/link-availability
+version: 1.1.0
+owner: kpi-definitions
+description: Availability of a radio link
+deprecated: false
+definition: The fraction of the window during which the link is available, as ITU-T G.826 counts unavailable time.
+unit: ratio
+methodology: One minus the unavailable seconds over the seconds of the window, from the radio counters.
+samples:
+  metric: transport/metric/unavailable-seconds@1.1.0
+  formation: availability
+unity6gKpi: Availability
+provenance:
+- source: guide
+  ref: Implementation guide v1.2, Annex B (the descriptor's objectives)
+- source: framework
+  ref: '[FW] Section 3.6, the kinds of catalog entry'
+- source: specification
+  ref: 'Section 16.4, with the decision log of 2026-12-22: availability takes the radios'' unavailable-seconds
+    counters, for now, as the platform runs on Ceragon''s radios'

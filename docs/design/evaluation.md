@@ -27,6 +27,30 @@ value the instantiation bound. An objective whose status cannot be decided (no d
 target value, a holdWithin without its min and max or with its min above its max, a margin below 0, a bound
 target with none bound) is refused with every problem.
 
+### The KPI's samples (`u6g_eval.samples`)
+
+An objective's KPI names, in its catalog entry from version 1.1.0, the metric its samples are read from and how
+a window's value is formed from them (`samples`, `schemas/catalog/kpi.schema.json`; the owner's ruling of
+2026-12-22). The samples are the observations of that metric on the domains' observation streams,
+`u6g.observations.<domain>`, for the objects of the agent's control scope; an observation counts in the window
+(start, end] its `envelope.times.windowEnd` falls in.
+
+| Formation | A window's value for each object | KPI |
+| --- | --- | --- |
+| `availability` | 1 - the seconds its samples count / the seconds of the window | `kpi/link-availability@1.1.0`, from the radios' unavailable seconds (`transport/metric/unavailable-seconds@1.1.0`, one sample per completed performance monitoring interval) |
+| `planRatio` | the mean of its samples / the object's plan for the KPI | `kpi/link-capacity-ratio@1.1.0`, the capacity (`transport/metric/capacity@1.2.0`) against the plan the site's settings give it |
+
+The plans are the site's, in the AI/ML domain's configuration (`evaluation.plans`, each an object, a KPI and a
+value above zero, a KPI's plan of an object given once). An object without an observation in the window, or
+without its plan for a `planRatio`, gives no value, and a window without a value leaves the objective `unknown`.
+The log keeps the evaluation's span, one observation for each metric, object and window end, and a record
+without its metric, object, number and window end is refused and counted.
+
+The tests (`tests/test_eval_samples.py`): a record read as its metric and observation, and the records refused
+with what they lack; the log's repeats, its span by the wall clock and its windows; each formation, an object
+without its plan and a formation of another name refused; the reader's counts, on past a refused record; and
+the property test `test_fw_9_5_availability_is_one_minus_the_unavailable_share_and_a_second_more_never_raises_it`.
+
 ### The outcome summary (`u6g_eval.summary`)
 
 The summary of a window [start, end) counts:
@@ -133,14 +157,17 @@ counts, generations and the summary's rates; the records refused; and the proper
 
 Evaluation runs in the AI/ML domain's process beside admission and the registry (`u6g_aiml.evaluation`), where
 the configuration names `evaluation`: the domains whose streams it reads on the stream layer of `config.bus`,
-the window of its reports, how often it evaluates, and the span its logs keep. Each domain's three streams,
-`u6g.outcomes.<domain>`, `u6g.events.<domain>` and `u6g.verdicts.<domain>`, are read into the logs from the
-span's first record at each start, and read again after a loss of the stream layer.
+the window of its reports, how often it evaluates, the span its logs keep and the site's plans. Each domain's
+four streams, `u6g.outcomes.<domain>`, `u6g.events.<domain>`, `u6g.verdicts.<domain>` and
+`u6g.observations.<domain>`, are read into the logs from the span's first record at each start, and read again
+after a loss of the stream layer.
 
 An evaluation of an instance, at the generation the registry holds and over its window up to the evaluation's
 time, takes the summary of its logs, the status of each objective its descriptor declares (the descriptor fetched
-by the entry's reference and checked against its content hash; each objective unknown while its KPI's samples
-are not read), and the authority, the state the registry holds, the grant's ceiling and the registry's
+by the entry's reference and checked against its content hash, once per hash; each status from its KPI's
+samples, `u6g_aiml.evaluation.SampledObjectives`, and unknown where the KPI's entry names no samples, where the
+target is bound at instantiation, as no request carries the bound value yet, or where no object gives a value,
+each logged once), and the authority, the state the registry holds, the grant's ceiling and the registry's
 transitions of the generation. Its report goes to the registry, whose relay publishes it on the agent's topic as
 AssuranceReport, addressed to the hosting domain, whole with its nulls, as its schema requires every field; a
 report the bus does not take is logged, and the next evaluation reports again. Where the grant carries promotion
@@ -162,7 +189,9 @@ them; the refusals and a round's instances; a report the bus does not take; the 
 generation it holds alone; the report whole on the bus; the evaluations kept; and the property test
 `test_fw_9_5_a_promotion_raises_the_copy_one_state_up_to_its_ceiling_and_only_where_every_criterion_holds`.
 `tests/test_aiml.py`: the readers of the configured domains, the HTTP routes, the declared objectives fetched
-once per hash and refused for another hash, and a reader that lost the stream layer reading again.
+once per hash and refused for another hash, the sampled objectives met, at risk and not met from the scope's
+objects and the site's plans, unknown for a KPI of version 1.0.0, a bound target and an object without its
+plan, a plan given twice refused, and a reader that lost the stream layer reading again.
 
 The dashboards' gauges come from the latest evaluation of each instance (`instrument`): `u6g_objective_status`,
 1 for each objective's status with its `kpi`, and `u6g_assurance_state`, 1 for the instance's assurance state,
@@ -209,7 +238,7 @@ topic not held, a failure while reading and a broker out of reach; and the prope
 
 ## What follows
 
-The KPI's samples, which wait for the owner's answer of 2026-12-15 on the metric each objective's KPI is read
-from; with them the objectives' statuses, and the demotion evaluation recommends on divergence (DEM-DIVERGENCE),
-whose threshold waits for the same answer. EvaluationRequest on the agent's topic, and the service's own process
-and chart once it parts from the AI/ML domain's.
+The demotion evaluation recommends on divergence (DEM-DIVERGENCE), whose threshold waits for the owner's answer
+of 2026-12-15. The targets bound at instantiation, once a request carries the bound value, and the reference
+descriptor's objectives on the KPIs' versions 1.1.0, with which its availability is decided. EvaluationRequest
+on the agent's topic, and the service's own process and chart once it parts from the AI/ML domain's.

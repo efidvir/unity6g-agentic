@@ -2,13 +2,16 @@
 2026-12-15): what the configuration's evaluation names, built and wired.
 
 - The logs keep the span config.evaluation.keep; the readers follow each domain's streams on the stream layer
-  of config.bus, u6g.outcomes.<domain>, u6g.events.<domain> and u6g.verdicts.<domain>, each read again from
-  the span's first record at its start (u6g_eval.outcomes.KafkaRecords), and each started again after a loss
-  of the stream layer.
+  of config.bus, u6g.outcomes.<domain>, u6g.events.<domain>, u6g.verdicts.<domain> and
+  u6g.observations.<domain>, each read again from the span's first record at its start
+  (u6g_eval.outcomes.KafkaRecords), and each started again after a loss of the stream layer.
 - The objectives of an instance are those its descriptor declares, the descriptor fetched by the registry's
-  entry through admission's descriptors and checked against the entry's content hash, once per hash; each is
-  unknown while the samples of its KPI are not read (the KPI samples wait for the owner's answer of
-  2026-12-15)."""
+  entry through admission's descriptors and checked against the entry's content hash, once per hash. Each
+  objective's status over the window comes from the samples of its KPI (u6g_eval.samples): the observations
+  of the metric its catalog entry names, of the objects of the entry's control scope, formed as the entry
+  says, with the site's plans of config.evaluation.plans (the owner's ruling of 2026-12-22). An objective is
+  unknown where its KPI's entry names no samples, where its target is bound at instantiation (no request
+  carries the bound value yet) and where no object gives a value; each such objective is logged once."""
 
 import asyncio
 import logging
@@ -25,8 +28,9 @@ from u6g.runtime.config import duration_seconds
 from u6g.stream import StreamUnavailable
 from u6g_admission.ports import Descriptors
 from u6g_eval.events import EventLog, EventReader
-from u6g_eval.objectives import Status
+from u6g_eval.objectives import ObjectiveRefused, Status, bounds_of, status_of
 from u6g_eval.outcomes import KafkaRecords, OutcomeLog, OutcomeReader, Records
+from u6g_eval.samples import ObservationLog, ObservationReader, metric_of, samples_of
 from u6g_eval.service import EvaluationService, Logs, Registry
 from u6g_eval.verdicts import VerdictLog, VerdictReader
 from u6g_registry.store import RegistryRefused
@@ -66,6 +70,78 @@ class DeclaredObjectives:
         return dict.fromkeys(names, Status.UNKNOWN)
 
 
+class Catalog(Protocol):
+    def get(self, ref: Any) -> Mapping[str, Any] | None:
+        """The entry of a catalog reference, or None."""
+        ...
+
+
+class SampledObjectives(DeclaredObjectives):
+    """The objectives each instance's descriptor declares, each with its status over the window from the
+    samples of its KPI."""
+
+    def __init__(
+        self,
+        descriptors: Descriptors,
+        catalog: Catalog,
+        log: ObservationLog,
+        plans: Mapping[str, Mapping[str, float]],
+    ) -> None:
+        super().__init__(descriptors)
+        self.catalog = catalog
+        self.log = log
+        self.plans = plans
+        """The site's plan of each object, by the KPI's catalog identity."""
+        self._objectives: dict[str, list[Mapping[str, Any]]] = {}
+        self._told: set[str] = set()
+
+    async def statuses(self, entry: RegistryEntry, start: datetime, end: datetime) -> Mapping[str, Status]:
+        objectives = await self._declared(entry)
+        objects = sorted(
+            {str(o) for ids in entry.control_scope.values() if isinstance(ids, list) for o in ids}
+        )
+        found: dict[str, Status] = {}
+        for objective in objectives:
+            kpi = str(objective.get("kpi"))
+            name = catalog_identity(kpi).rsplit("/", 1)[-1]
+            samples = (self.catalog.get(kpi) or {}).get("samples")
+            if not samples:
+                self._tell(f"{kpi}: its entry names no samples, and its objectives stay unknown")
+                found[name] = Status.UNKNOWN
+                continue
+            try:
+                bounds = bounds_of(objective)
+            except ObjectiveRefused as err:
+                self._tell(
+                    f"the objective on {kpi} of {entry.instance} stays unknown: {'; '.join(err.problems)}"
+                )
+                found[name] = Status.UNKNOWN
+                continue
+            observed = self.log.within(metric_of(str(samples["metric"])), objects, start, end)
+            plans = self.plans.get(catalog_identity(kpi), {})
+            values = samples_of(str(samples["formation"]), observed, start, end, plans)
+            found[name] = status_of(bounds, values).status
+        return found
+
+    async def _declared(self, entry: RegistryEntry) -> list[Mapping[str, Any]]:
+        digest = str(entry.descriptor.content_hash)
+        objectives = self._objectives.get(digest)
+        if objectives is None:
+            fetched = await self.descriptors.fetch(str(entry.descriptor.ref))
+            found = content_hash(fetched.descriptor)
+            if found != digest:
+                raise ValueError(
+                    f"the descriptor of {entry.instance} hashes to {found}, where the entry holds {digest}"
+                )
+            objectives = self._objectives[digest] = list(fetched.descriptor.get("objectives") or [])
+        return objectives
+
+    def _tell(self, said: str) -> None:
+        if said not in self._told:
+            self._told.add(said)
+            logger.warning("evaluation: %s", said)
+
+
 class Reader(Protocol):
     async def run(self) -> None: ...
 
@@ -80,10 +156,22 @@ class Evaluation:
     period_s: float
 
 
+def plans_of(settings: AimlEvaluation) -> dict[str, dict[str, float]]:
+    """The site's plan of each object, by the KPI's catalog identity; ValueError for a plan given twice."""
+    plans: dict[str, dict[str, float]] = {}
+    for plan in settings.plans:
+        held = plans.setdefault(plan.kpi, {})
+        if plan.object in held:
+            raise ValueError(f"evaluation.plans: the plan of {plan.object} for {plan.kpi} is given twice")
+        held[plan.object] = float(plan.value)
+    return plans
+
+
 def evaluation_of(
     config: AimlConfig,
     registry: Registry,
     descriptors: Descriptors,
+    catalog: Catalog,
     records_of: Callable[[str, float], Records],
     wall: Callable[[], datetime] | None = None,
 ) -> Evaluation | None:
@@ -96,10 +184,11 @@ def evaluation_of(
     logs = Logs(
         OutcomeLog(keep_s, wall=wall), EventLog(keep_s, wall=wall), VerdictLog(keep_s, wall=wall), keep_s
     )
+    observed = ObservationLog(keep_s, wall=wall)
     service = EvaluationService(
         registry,
         logs,
-        DeclaredObjectives(descriptors),
+        SampledObjectives(descriptors, catalog, observed, plans_of(settings)),
         window_s=duration_seconds(settings.window),
         refused=(RegistryRefused,),
         wall=wall,
@@ -110,6 +199,8 @@ def evaluation_of(
         readers[outcomes] = OutcomeReader(records_of(outcomes, keep_s), logs.outcomes)
         readers[events] = EventReader(records_of(events, keep_s), logs.events)
         readers[verdicts] = VerdictReader(records_of(verdicts, keep_s), logs.verdicts)
+        observations = f"u6g.observations.{domain}"
+        readers[observations] = ObservationReader(records_of(observations, keep_s), observed)
     return Evaluation(service, logs, readers, duration_seconds(settings.period))
 
 
@@ -142,10 +233,13 @@ async def keep_reading(reader: Reader, topic: str, pause_s: float = PAUSE_S) -> 
 __all__ = [
     "PAUSE_S",
     "STREAMS",
+    "Catalog",
     "DeclaredObjectives",
     "Evaluation",
+    "SampledObjectives",
     "evaluation_of",
     "kafka_records",
     "keep_reading",
     "objective_names",
+    "plans_of",
 ]

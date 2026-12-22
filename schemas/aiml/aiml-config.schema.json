@@ -414,11 +414,12 @@
         "domains",
         "window",
         "period",
-        "keep"
+        "keep",
+        "plans"
       ],
       "properties": {
         "domains": {
-          "description": "The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain> and u6g.verdicts.<domain> it reads.",
+          "description": "The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain>, u6g.verdicts.<domain> and u6g.observations.<domain> it reads.",
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
@@ -438,6 +439,40 @@
         "keep": {
           "description": "The span the logs keep back from the wall clock, read again from the streams at each start: at least the window. A promotion window longer than it is covered for the span alone, and promotes nothing.",
           "$ref": "../common/defs.schema.json#/$defs/Duration"
+        },
+        "plans": {
+          "description": "The site's plan for each object and KPI a KPI's samples are divided by (planRatio, the owner's ruling of 2026-12-22): an objective on such a KPI has no value for an object without a plan. May be empty.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AimlPlan"
+          }
+        }
+      }
+    },
+    "AimlPlan": {
+      "description": "The plan of one object for one KPI, in the unit of the KPI's metric: the planned capacity of a link, for kpi/link-capacity-ratio.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object",
+        "kpi",
+        "value"
+      ],
+      "properties": {
+        "object": {
+          "description": "The object, as the observations name it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "kpi": {
+          "description": "The KPI, by its catalog identity without a version, such as kpi/link-capacity-ratio.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+$"
+        },
+        "value": {
+          "description": "The planned value, above 0.",
+          "type": "number",
+          "exclusiveMinimum": 0
         }
       }
     },

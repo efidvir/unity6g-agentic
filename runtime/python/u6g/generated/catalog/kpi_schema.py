@@ -11,6 +11,25 @@ from ..common import defs_schema
 from . import common_schema
 
 
+class Samples(BaseModel):
+    """
+    Where the samples of the KPI come from and how a window's value is formed of them (the owner's ruling of 2026-12-22); an entry without it leaves the objectives on it unknown.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    metric: defs_schema.KindPathRef
+    """
+    The metric whose observations of the objects of an agent's scope are the KPI's samples.
+    """
+    formation: Literal['availability', 'planRatio']
+    """
+    availability: one minus the seconds the samples count over the seconds of the window; planRatio: the mean of the samples over the window, divided by the object's plan for the KPI in the site's settings.
+    """
+
+
 class ObjectiveKpiEntry(BaseModel):
     """
     An objective KPI: its definition, unit and measurement methodology in the form of the UNITY-6G KPI definitions, and its link to the UNITY-6G KPIs.
@@ -35,6 +54,10 @@ class ObjectiveKpiEntry(BaseModel):
     definition: Annotated[str, Field(min_length=1)]
     unit: Annotated[str, Field(min_length=1)]
     methodology: Annotated[str, Field(min_length=1)]
+    samples: Samples | None = None
+    """
+    Where the samples of the KPI come from and how a window's value is formed of them (the owner's ruling of 2026-12-22); an entry without it leaves the objectives on it unknown.
+    """
     unity6g_kpi: Annotated[str, Field(alias='unity6gKpi', min_length=1)]
     """
     The UNITY-6G KPI the objective KPI serves.

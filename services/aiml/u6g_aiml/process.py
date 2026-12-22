@@ -320,7 +320,12 @@ def parts_of(
         return datetime.fromtimestamp(clock(), UTC)
 
     evaluation = evaluation_of(
-        config, registry, descriptors, records_of or kafka_records(config, materials.bus_tls), wall
+        config,
+        registry,
+        descriptors,
+        materials.catalog,
+        records_of or kafka_records(config, materials.bus_tls),
+        wall,
     )
     return Parts(admission, registry, relay, domains, registry_bus, admission_bus, store, records, evaluation)
 
