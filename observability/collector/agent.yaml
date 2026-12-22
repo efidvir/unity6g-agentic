@@ -2,6 +2,12 @@
 # and logs of the node's components and forwards them to the site's gateway Collector over mutual TLS.
 # The environment of its pod names the site, the node and the gateway; the certificates are the node's SPIFFE
 # identity, written by SPIRE's helper into /etc/u6g/tls.
+#
+# It also scrapes the exporters of its node that the platform health dashboard reads (exporters.yaml): each pod
+# of the node annotated prometheus.io/scrape "true", at its prometheus.io/port and prometheus.io/path (by
+# default /metrics), for which the Collector's service account may get, list and watch the pods. The labels
+# pod, namespace and Strimzi's strimzi_io_* tell the series apart; the resource processor adds the site and the
+# node to them as to every other metric. "$$" is a "$" to the Collector's own expansion.
 receivers:
   otlp:
     protocols:
@@ -9,6 +15,34 @@ receivers:
         endpoint: 0.0.0.0:4317
       http:
         endpoint: 0.0.0.0:4318
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: u6g-exporters
+          scrape_interval: 15s
+          kubernetes_sd_configs:
+            - role: pod
+              selectors:
+                - role: pod
+                  field: spec.nodeName=${env:K8S_NODE_NAME}
+          relabel_configs:
+            - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+              regex: "true"
+              action: keep
+            - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+              regex: '([^:]+)(?::\d+)?;(\d+)'
+              replacement: '$$1:$$2'
+              target_label: __address__
+            - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+              regex: (.+)
+              target_label: __metrics_path__
+            - source_labels: [__meta_kubernetes_namespace]
+              target_label: namespace
+            - source_labels: [__meta_kubernetes_pod_name]
+              target_label: pod
+            - regex: __meta_kubernetes_pod_label_(strimzi_io_.+)
+              replacement: $$1
+              action: labelmap
 
 processors:
   memory_limiter:
@@ -41,7 +75,7 @@ service:
       processors: [memory_limiter, resource, batch]
       exporters: [otlp/gateway]
     metrics:
-      receivers: [otlp]
+      receivers: [otlp, prometheus]
       processors: [memory_limiter, resource, batch]
       exporters: [otlp/gateway]
     logs:

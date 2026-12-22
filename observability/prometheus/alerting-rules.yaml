@@ -1,8 +1,9 @@
 # The alerting rules of the platform (specification Section 23.5). Alertmanager routes them to the domain's
 # operations and to the platform's maintainers by the label audience. The rules on gates and demotions read
 # the agent host's counters u6g_gate_failures_total and u6g_demotions_total (u6g_agenthost.gate and
-# .demotion), and the one on manual holds its gauges of the holds board (u6g_agenthost.holds); those on
-# correlations, clocks, mirrors and unreachable domains come with their components.
+# .demotion), the one on manual holds its gauges of the holds board (u6g_agenthost.holds), and the one on clocks
+# each node's offset against its class bound, both recorded from the hosts' exporters (recording-rules.yaml);
+# those on correlations, mirrors and unreachable domains come with their components.
 groups:
   - name: u6g-agents
     rules:
@@ -48,3 +49,15 @@ groups:
           audience: maintainers
         annotations:
           summary: "{{ $labels.u6g_instance }} counted conformance faults of kind {{ $labels.u6g_kind }}"
+  - name: u6g-platform
+    rules:
+      - alert: U6GClockOffset
+        expr: |
+          max by (u6g_site, k8s_node_name) (u6g_clock_offset_seconds)
+          > on (u6g_site, k8s_node_name) u6g:clock_bound_seconds
+        for: 1m
+        labels:
+          severity: critical
+          audience: maintainers
+        annotations:
+          summary: "The clock of {{ $labels.k8s_node_name }} is off by more than its class bound"

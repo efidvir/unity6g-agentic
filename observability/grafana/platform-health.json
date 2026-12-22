@@ -1,0 +1,642 @@
+{
+  "title": "U6G platform health",
+  "uid": "u6g-platform-health",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": [
+    "u6g",
+    "platform"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "description": "Specification Section 23.5, the platform health: Kafka of the bus and of each stream layer, the runtimes' Valkey and the platform's PostgreSQL, each node's clock against its class bound, the SPIRE servers, the fabric endpoints and the gate runner, from the exporters of observability/exporters.yaml and the platform's own metrics. The mirrors' lag follows with the registry's mirrors, and the recovery window of an unreachable domain with the domains' reachability.",
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Site",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "u6g-prometheus"
+        },
+        "query": {
+          "query": "label_values(up{job=\"u6g-exporters\"}, u6g_site)",
+          "refId": "V"
+        },
+        "definition": "label_values(up{job=\"u6g-exporters\"}, u6g_site)",
+        "refresh": 2,
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "The bus and the stream layers",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Brokers",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (u6g_site) (kafka_brokers{u6g_site=~\"$site\"})",
+          "legendFormat": "{{u6g_site}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The brokers of each site's Kafka, as its Kafka Exporter counts them: the bus at the inter-domain site, each domain's stream layer at its site."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Active controllers",
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_site) (kafka_controller_kafkacontroller_activecontrollercount{u6g_site=~\"$site\"})",
+          "legendFormat": "{{u6g_site}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The active KRaft controllers of each site's Kafka, one where the cluster is sound."
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Under-replicated partitions",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_site) (kafka_server_replicamanager_underreplicatedpartitions{u6g_site=~\"$site\"})",
+          "legendFormat": "{{u6g_site}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The partitions of each site's Kafka with fewer in-sync replicas than replicas."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Offline partitions",
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_site) (kafka_controller_kafkacontroller_offlinepartitionscount{u6g_site=~\"$site\"})",
+          "legendFormat": "{{u6g_site}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The partitions of each site's Kafka without a leader."
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Consumer lag by group",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_site, consumergroup) (kafka_consumergroup_lag{u6g_site=~\"$site\"})",
+          "legendFormat": "{{u6g_site}} {{consumergroup}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The records each consumer group has yet to read, over the partitions of its topics."
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "The state stores",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "Valkey of each DMO",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (u6g_site, namespace, pod) (redis_up{u6g_site=~\"$site\"})",
+          "legendFormat": "up",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "expr": "max by (u6g_site, namespace, pod) (redis_aof_enabled{u6g_site=~\"$site\"})",
+          "legendFormat": "append-only",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "expr": "max by (u6g_site, namespace, pod) (redis_memory_used_bytes{u6g_site=~\"$site\"})",
+          "legendFormat": "memory",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        }
+      ],
+      "description": "Each runtime state store: reachable (1), its append-only persistence on (1), and the memory it uses."
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "PostgreSQL",
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (u6g_site, namespace, pod) (pg_up{u6g_site=~\"$site\"})",
+          "legendFormat": "up",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "description": "Each of the platform's PostgreSQL servers, the registry's and the AI/ML domain's: reachable (1). The mirrors' lag follows with the registry's mirrors."
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "The clocks",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Clock offset of each node against its bound",
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "max by (u6g_site, k8s_node_name, source) (u6g_clock_offset_seconds{u6g_site=~\"$site\"})",
+          "legendFormat": "{{k8s_node_name}} {{source}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "u6g:clock_bound_seconds{u6g_site=~\"$site\"}",
+          "legendFormat": "{{k8s_node_name}} bound",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "description": "Each node's clock offset, from chrony's bound of its error and PTP's offsets, against the bound of the strictest latency class among the capabilities that run there."
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "The SPIRE servers",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Servers running",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "count by (u6g_site) (spire_server_started{u6g_site=~\"$site\"})",
+          "legendFormat": "{{u6g_site}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The SPIRE servers of each site that report their start."
+    },
+    {
+      "id": 14,
+      "type": "stat",
+      "title": "X.509 CA expires in",
+      "gridPos": {
+        "x": 6,
+        "y": 32,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "min by (u6g_site) (spire_server_manager_x509_ca_rotate_expiration{u6g_site=~\"$site\"}) - time()",
+          "legendFormat": "{{u6g_site}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "description": "The time left before the X.509 CA of the last rotation expires, for each site."
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "SVIDs signed and requests refused",
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_site) (rate(spire_server_server_ca_sign_x509_svid{u6g_site=~\"$site\"}[5m]))",
+          "legendFormat": "{{u6g_site}} signed",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        },
+        {
+          "expr": "sum by (u6g_site, status) (rate(spire_server_rpc_svid_v1_svid_batch_new_x509svid{u6g_site=~\"$site\", status!=\"OK\"}[5m]))",
+          "legendFormat": "{{u6g_site}} refused {{status}}",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "description": "The X.509-SVIDs each site's server CA signs, and the agents' requests for SVIDs it refuses, by status."
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "The fabric endpoints",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Registrations of each domain",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 8,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_domain) (u6g_fabric_registrations{u6g_site=~\"$site\"})",
+          "legendFormat": "registrations",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "description": "The instances registered at each domain's fabric endpoint."
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "Verdict latency p99 of each domain",
+      "gridPos": {
+        "x": 8,
+        "y": 38,
+        "w": 16,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, u6g_domain) (rate(u6g_fabric_verdict_latency_seconds_bucket{u6g_site=~\"$site\"}[5m])))",
+          "legendFormat": "{{u6g_domain}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "description": "The 99th percentile of the time from a submission's arrival to its verdict, for each domain's fabric endpoint."
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "The gate runner",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Gates by outcome",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_domain, outcome) (increase(u6g_gate_results_total{u6g_site=~\"$site\"}[1h]))",
+          "legendFormat": "{{u6g_domain}} {{outcome}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The activation gates each domain's agent host recorded over the last hour, by outcome."
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Failed gates by check",
+      "gridPos": {
+        "x": 12,
+        "y": 46,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "sum by (u6g_domain, check) (increase(u6g_gate_failures_total{u6g_site=~\"$site\"}[1h]))",
+          "legendFormat": "{{u6g_domain}} {{check}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The failed gates of the last hour, by the check that failed."
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "The exporters",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "table",
+      "title": "Exporters out of reach",
+      "gridPos": {
+        "x": 0,
+        "y": 54,
+        "w": 24,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "min by (u6g_site, k8s_node_name, namespace, pod) (up{job=\"u6g-exporters\", u6g_site=~\"$site\"}) == 0",
+          "legendFormat": "out of reach",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "description": "The exporters the node Collectors scrape for this dashboard and fail to reach."
+    }
+  ]
+}
