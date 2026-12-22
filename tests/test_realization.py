@@ -66,6 +66,7 @@ from u6g_agenthost.realization import (
     TerminationIncomplete,
     Timeouts,
     agent_topic,
+    domain_reach,
     realize,
     sweep,
     terminate,
@@ -380,6 +381,18 @@ def test_the_pods_hold_what_section_22_and_annex_b3_ask() -> None:
     assert capability["logicState"] == "retained" and capability["deadline"] == "PT2S"
     assert capability["images"]["logic"] == CONFIGS["de"]["logic"]["image"]
     assert found(w, "Capability", f"{RESOURCE}-de")["status"] == {"ready": True}
+
+
+def test_an_analytics_engine_reaches_the_ai_ml_domain_it_reads_and_calls() -> None:
+    serving = [{"to": [{"namespaceSelector": {}}], "ports": [{"protocol": "TCP", "port": 8080}]}]
+    site = replace(SITE, model_serving_reach=serving)
+    assert domain_reach({"featureStore": {}}, site) == list(SITE.feature_store_reach)
+    assert domain_reach({"modelServing": {}}, site) == serving
+    assert domain_reach({"featureStore": {}, "modelServing": {}}, site) == [
+        *SITE.feature_store_reach,
+        *serving,
+    ]
+    assert domain_reach({"models": []}, site) == []
 
 
 def test_the_network_policies_allow_the_calls_the_resolved_configuration_lists() -> None:

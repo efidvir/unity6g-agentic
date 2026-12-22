@@ -257,6 +257,29 @@ class FeatureStore(BaseModel):
     """
 
 
+class ModelEndpoint(BaseModel):
+    """
+    An inference endpoint of the Open Inference Protocol: the model it serves, by the reference the descriptors' model hooks name it by (the registered model's name the reference's path), and the name it serves the model under; the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    model: Annotated[str, Field(pattern='^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$')]
+    """
+    The model's reference in the AI/ML domain's model registry, as the descriptors' model hooks name it, for example mlflow://aiml-1/link-fade-forecaster.
+    """
+    inference: Annotated[str, Field(pattern='^https?://[^\\s]+$')]
+    """
+    The endpoint's base URL.
+    """
+    name: Annotated[str, Field(min_length=1)]
+    """
+    The name the endpoint serves the model under.
+    """
+
+
 class OperandRef(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -271,6 +294,25 @@ type AdapterSetting = float | str | bool | list[float | str]
 """
 The value of one setting: a number, a string, a truth value, or a list of numbers or strings.
 """
+
+
+class ModelServing(BaseModel):
+    """
+    The model serving of an AI/ML domain (A-5, A-39, A-53): the inference endpoints of the models its sites' agents call, on the Open Inference Protocol, each with the model it serves by the reference the descriptors' model hooks pin it by, and its Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    registry: Annotated[str, Field(pattern='^https?://[^\\s]+$')]
+    """
+    The Model Registry's REST URL: the runtime reads <registry>/api/model_registry/v1alpha3/registered_model?name=<model>, then model_version?name=<version>&parentResourceId=<model's id> and model_versions/<id>/artifacts.
+    """
+    endpoints: Annotated[list[ModelEndpoint], Field(min_length=1)]
+    """
+    The inference endpoints, one for each model the site's agents call.
+    """
 
 
 type Operand = float | str | bool | OperandRef

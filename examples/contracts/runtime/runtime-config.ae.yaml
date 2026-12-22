@@ -27,8 +27,10 @@ analytics:
       payload: {"type": "object", "additionalProperties": false, "required": ["p_outage_15min", "horizon"], "properties": {"p_outage_15min": {"type": "number", "minimum": 0, "maximum": 1}, "horizon": {"type": "string", "minLength": 3}}}
   models:
     - hook: link-fade-forecaster
+      model: mlflow://aiml-1/link-fade-forecaster
       version: "7"
       digest: "sha256:9b1ec76c91a3cfea2ad8b620dee021c7576a7df723dcfaaeb3756a9d0c0d47e8"
+      serving: embedded
       validity:
         all: [ { feature: rain-rate-mm-h, lt: 80 }, { feature: rsl-dbm-mean-10s, between: [-75, -25] } ]
   featureSet: { service: link-fade-v3, version: 3 }

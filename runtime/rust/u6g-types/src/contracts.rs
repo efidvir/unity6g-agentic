@@ -3423,6 +3423,21 @@ pub struct AgentHostSite {
     pub lease: Duration,
     ///The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).
     pub mediation: Duration,
+    ///The model serving of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served; a site without it, or without an endpoint for the model, refuses such an agent's realization, naming it.
+    #[serde(
+        rename = "modelServing",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub model_serving: ::std::option::Option<ModelServing>,
+    ///What the pod of an Analytics Engine that calls the site's model serving reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints and the Model Registry. Required with modelServing.
+    #[serde(
+        rename = "modelServingReach",
+        default,
+        skip_serializing_if = "::std::vec::Vec::is_empty"
+    )]
+    pub model_serving_reach: ::std::vec::Vec<
+        ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    >,
     ///The agents' namespace.
     pub namespace: AgentHostSiteNamespace,
     ///The port each runtime container serves its flows on.
@@ -6477,6 +6492,12 @@ pub struct Analytics {
     pub feature_store: ::std::option::Option<FeatureStore>,
     #[serde(rename = "insightTypes")]
     pub insight_types: ::std::vec::Vec<InsightTypeSetting>,
+    ///The model serving the models served outside the logic are called through, with the model hooks: the admitting AI/ML domain's, as the agent host's site configuration gives it. The runtime refuses a model served outside the logic without it, or without an endpoint for the model.
+    #[serde(
+        rename = "modelServing",
+        skip_serializing_if = "::std::option::Option::is_none"
+    )]
+    pub model_serving: ::std::option::Option<ModelServing>,
     ///The model hooks the capability uses, pinned by version and digest.
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub models: ::std::vec::Vec<ModelPin>,
@@ -15146,6 +15167,191 @@ pub struct Migration {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub within: ::std::option::Option<CamelName>,
 }
+///An inference endpoint of the Open Inference Protocol: the model it serves, by the reference the descriptors' model hooks name it by (the registered model's name the reference's path), and the name it serves the model under; the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ModelEndpoint {
+    ///The endpoint's base URL.
+    pub inference: ModelEndpointInference,
+    ///The model's reference in the AI/ML domain's model registry, as the descriptors' model hooks name it, for example mlflow://aiml-1/link-fade-forecaster.
+    pub model: ModelEndpointModel,
+    ///The name the endpoint serves the model under.
+    pub name: ModelEndpointName,
+}
+///The endpoint's base URL.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ModelEndpointInference(::std::string::String);
+impl ::std::ops::Deref for ModelEndpointInference {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ModelEndpointInference> for ::std::string::String {
+    fn from(value: ModelEndpointInference) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ModelEndpointInference {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModelEndpointInference {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ModelEndpointInference {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ModelEndpointInference {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The model's reference in the AI/ML domain's model registry, as the descriptors' model hooks name it, for example mlflow://aiml-1/link-fade-forecaster.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ModelEndpointModel(::std::string::String);
+impl ::std::ops::Deref for ModelEndpointModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ModelEndpointModel> for ::std::string::String {
+    fn from(value: ModelEndpointModel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ModelEndpointModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModelEndpointModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ModelEndpointModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ModelEndpointModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The name the endpoint serves the model under.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ModelEndpointName(::std::string::String);
+impl ::std::ops::Deref for ModelEndpointName {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ModelEndpointName> for ::std::string::String {
+    fn from(value: ModelEndpointName) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ModelEndpointName {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModelEndpointName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ModelEndpointName {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ModelEndpointName {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///`ModelHook`
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -15290,17 +15496,78 @@ impl<'de> ::serde::Deserialize<'de> for ModelHookVersion {
             })
     }
 }
-///A model hook with the version and digest it pins, its validity conditions and, where the hook keeps one, the previous version.
+///A model hook with the model it pins by its registry's reference, its version and digest, how it is served (embedded where the logic loads it, any other mode through the model gateway), its validity conditions and, where the hook keeps one, the previous version.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ModelPin {
     pub digest: Digest,
     pub hook: Name,
+    ///The model's reference in the AI/ML domain's model registry, as the descriptor's hook names it.
+    pub model: ModelPinModel,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub previous: ::std::option::Option<PreviousModel>,
+    ///How the model is served, as the descriptor's hook declares it: embedded, loaded by the logic, which reports its digest through Describe; any other mode, at an endpoint of the AI/ML domain's model serving, through the runtime's model gateway.
+    pub serving: CamelName,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub validity: ::std::option::Option<Condition>,
     pub version: ModelPinVersion,
+}
+///The model's reference in the AI/ML domain's model registry, as the descriptor's hook names it.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ModelPinModel(::std::string::String);
+impl ::std::ops::Deref for ModelPinModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ModelPinModel> for ::std::string::String {
+    fn from(value: ModelPinModel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ModelPinModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModelPinModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^[a-z][a-z0-9+.-]*://\\S+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^[a-z][a-z0-9+.-]*://\\S+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ModelPinModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ModelPinModel {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///`ModelPinVersion`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -15533,6 +15800,72 @@ impl ::std::convert::TryFrom<::std::string::String> for ModelRefVersion {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for ModelRefVersion {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The model serving of an AI/ML domain (A-5, A-39, A-53): the inference endpoints of the models its sites' agents call, on the Open Inference Protocol, each with the model it serves by the reference the descriptors' model hooks pin it by, and its Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ModelServing {
+    ///The inference endpoints, one for each model the site's agents call.
+    pub endpoints: ::std::vec::Vec<ModelEndpoint>,
+    ///The Model Registry's REST URL: the runtime reads <registry>/api/model_registry/v1alpha3/registered_model?name=<model>, then model_version?name=<version>&parentResourceId=<model's id> and model_versions/<id>/artifacts.
+    pub registry: ModelServingRegistry,
+}
+///The Model Registry's REST URL: the runtime reads <registry>/api/model_registry/v1alpha3/registered_model?name=<model>, then model_version?name=<version>&parentResourceId=<model's id> and model_versions/<id>/artifacts.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct ModelServingRegistry(::std::string::String);
+impl ::std::ops::Deref for ModelServingRegistry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<ModelServingRegistry> for ::std::string::String {
+    fn from(value: ModelServingRegistry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for ModelServingRegistry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for ModelServingRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for ModelServingRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for ModelServingRegistry {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

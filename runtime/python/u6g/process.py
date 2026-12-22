@@ -57,6 +57,7 @@ from u6g.act import ActuatorRuntime, GrpcReadBack, SouthboundAdapter
 from u6g.act import check_settings as actuation_settings
 from u6g.ae import AnalyticsRuntime, FeatureSource, ModelGateway
 from u6g.ae.features import FeatureReads
+from u6g.ae.models import ServedModels
 from u6g.authority.bindings import BindingsClient, RealizedSet
 from u6g.authority.client import AuthorityClient
 from u6g.authority.v1 import authority_pb2
@@ -268,6 +269,9 @@ class Systems:
     feature_reads: FeatureReads | None = None
     """The reads of the feature set the descriptor pins, which the logic's GetFeatures goes through, for an
     Analytics Engine that pins one."""
+    models: ServedModels | None = None
+    """The models the AI/ML domain serves outside the logic, which the logic's Infer goes through, for an
+    Analytics Engine with such models."""
     adapter: SouthboundAdapter | None = None
     """An Actuator's adapter of its controller binding."""
     outcomes: OutcomeSink | None = None
@@ -439,13 +443,15 @@ class RuntimeProcess:
 
     async def _serve_gateway(self) -> grpc.aio.Server:
         """The runtime's gateway on its socket: the feature set the descriptor pins, where the capability
-        reads one."""
+        reads one, and the models served outside the logic, where it calls them."""
         analytics = self.config.analytics
         pinned = analytics.feature_set if analytics is not None else None
         store = analytics.feature_store if analytics is not None else None
         reads = self.systems.feature_reads
         within = duration_seconds(str(store.refresh)) if store is not None else 0.0
-        servicer = RuntimeGatewayServicer(reads, str(pinned.service) if pinned is not None else None, within)
+        servicer = RuntimeGatewayServicer(
+            reads, str(pinned.service) if pinned is not None else None, within, models=self.systems.models
+        )
         try:
             return await serve_gateway(servicer, self.env.gateway_socket)
         except (RuntimeError, OSError) as err:

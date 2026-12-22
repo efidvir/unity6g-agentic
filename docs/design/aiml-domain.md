@@ -38,8 +38,9 @@ requirement the framework places on the domain, is an entry of STATE.md's regist
 and R-2, and A-37 for the trust check), to settle with the domain's owners.
 
 The order of the work: the registry (1.12), admission with its feasibility exchange (1.11), the first evaluation
-(1.13); the Kubeflow adapters and the Analytics Engine's model gateway; then the charts, and the install on the
-lab once the lab's capacity and the downloads are known and approved.
+(1.13); the Kubeflow adapters and the Analytics Engine's model gateway, which reaches KServe and the Model
+Registry (`docs/design/runtime-process.md`), with the pipelines' adapter to follow; then the charts, and the
+install on the lab once the lab's capacity and the downloads are known and approved.
 
 ## Admission (Section 16.1; [FW] 3.4 and 3.5)
 

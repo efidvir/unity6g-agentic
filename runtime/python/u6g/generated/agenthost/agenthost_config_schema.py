@@ -525,6 +525,18 @@ class AgentHostSite(BaseModel):
     """
     What the pod of an Analytics Engine that reads the site's feature store reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the AI/ML domain's feature server and registry server. The name service and the platform's namespace are reached already. Required with featureStore.
     """
+    model_serving: Annotated[
+        defs_schema.ModelServing | None, Field(alias='modelServing')
+    ] = None
+    """
+    The model serving of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served; a site without it, or without an endpoint for the model, refuses such an agent's realization, naming it.
+    """
+    model_serving_reach: Annotated[
+        list[dict[str, Any]] | None, Field(alias='modelServingReach')
+    ] = None
+    """
+    What the pod of an Analytics Engine that calls the site's model serving reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints and the Model Registry. Required with modelServing.
+    """
     runtime_port: Annotated[int, Field(alias='runtimePort', ge=1, le=65535)]
     """
     The port each runtime container serves its flows on.

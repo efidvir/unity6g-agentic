@@ -155,6 +155,17 @@
             "type": "object"
           }
         },
+        "modelServing": {
+          "description": "The model serving of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served; a site without it, or without an endpoint for the model, refuses such an agent's realization, naming it.",
+          "$ref": "../common/defs.schema.json#/$defs/ModelServing"
+        },
+        "modelServingReach": {
+          "description": "What the pod of an Analytics Engine that calls the site's model serving reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints and the Model Registry. Required with modelServing.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
         "runtimePort": {
           "description": "The port each runtime container serves its flows on.",
           "type": "integer",
@@ -190,6 +201,9 @@
       "dependentRequired": {
         "featureStore": [
           "featureStoreReach"
+        ],
+        "modelServing": [
+          "modelServingReach"
         ]
       }
     },

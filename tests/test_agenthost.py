@@ -404,6 +404,32 @@ def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
     assert service_address(NAME, "ms", SITE) == CONFIGS["act"]["actuation"]["readBack"]["address"]
 
 
+SERVING: dict[str, Any] = {
+    "registry": "http://model-registry.u6g-aiml:8080",
+    "endpoints": [
+        {
+            "model": "mlflow://aiml-1/link-fade-forecaster",
+            "inference": "http://link-fade-predictor.u6g-aiml",
+            "name": "link-fade",
+        }
+    ],
+}
+
+
+def test_a_model_served_outside_the_logic_takes_the_site_s_model_serving() -> None:
+    """A hook the descriptor serves outside the logic gives its pin the model's reference and its serving,
+    and the Analytics Engine's settings the site's model serving; an embedded hook takes none."""
+    descriptor = copy.deepcopy(DESCRIPTOR)
+    descriptor["modelHooks"][0]["serving"] = "kserve"
+    site = replace(SITE, model_serving=SERVING, model_serving_reach=[{"ports": [{"port": 8080}]}])
+    analytics = resolve(descriptor, CATALOG, INSTANCE, PLACEMENT, site)["ae"]["analytics"]
+    assert analytics["modelServing"] == SERVING
+    (model,) = analytics["models"]
+    assert model["serving"] == "kserve" and model["model"] == "mlflow://aiml-1/link-fade-forecaster"
+    embedded = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, site)["ae"]["analytics"]
+    assert "modelServing" not in embedded and embedded["models"][0]["serving"] == "embedded"
+
+
 def test_a_capability_the_agent_does_not_realize_has_no_configuration() -> None:
     descriptor = copy.deepcopy(DESCRIPTOR)
     descriptor["tuple"]["ae"]["mode"] = "delegated"
@@ -473,6 +499,12 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         descriptor["functions"]["ae"]["models"] = ["other-forecaster"]
     elif change == "an input flow without its freshness":
         del descriptor["interfaces"]["flows"][0]["freshness"]
+    elif change == "a model served outside the logic, and no model serving":
+        descriptor["modelHooks"][0]["serving"] = "kserve"
+    elif change == "a model served outside the logic without its endpoint":
+        descriptor["modelHooks"][0]["serving"] = "kserve"
+        other = {**SERVING, "endpoints": [{**SERVING["endpoints"][0], "model": "mlflow://aiml-1/other"}]}
+        site = replace(SITE, model_serving=other)
     return descriptor, placement, site
 
 
@@ -510,6 +542,16 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         ("a logic without its image", "the descriptor pins no image of ms's logic"),
         ("a model hook the descriptor lacks", "uses the model hook other-forecaster"),
         ("an input flow without its freshness", "the Analytics Engine's input flow declares no freshness"),
+        (
+            "a model served outside the logic, and no model serving",
+            "the model link-fade-forecaster is served outside the logic (kserve), and the site names no "
+            "model serving",
+        ),
+        (
+            "a model served outside the logic without its endpoint",
+            "the site's model serving has no endpoint for mlflow://aiml-1/link-fade-forecaster, which the "
+            "model hook link-fade-forecaster pins",
+        ),
     ],
 )
 def test_what_the_resolution_refuses(change: str, expected: str) -> None:
