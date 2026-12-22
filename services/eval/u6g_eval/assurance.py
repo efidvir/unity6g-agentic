@@ -1,7 +1,7 @@
-"""The assurance of an agent (specification Section 16.4; [FW] 9.5; decision log 2026-12-13): the promotion
-evaluation decides where the grant's criteria hold over their window, the assurance state the five items of
-[FW] 9.5 give, and the AssuranceReport of one instance over one window, which the registry's relay publishes
-on the agent's topic for the requester.
+"""The assurance of an agent (specification Section 16.4; [FW] 9.4 and 9.5; decision log 2026-12-13 and
+2026-12-22): the promotion evaluation decides where the grant's criteria hold over their window, the demotion
+on divergence, the assurance state the five items of [FW] 9.5 give, and the AssuranceReport of one instance
+over one window, which the registry's relay publishes on the agent's topic for the requester.
 
 A promotion raises the enforced copy one state along LADDER, up to the grant's ceiling, where over the window
 every objective is met, the runtimes report no conformance fault, the final outcomes are at least the
@@ -9,6 +9,14 @@ criteria's least, and the share of the unverified and unresolved outcomes and th
 at most their bounds. A criterion over nothing holds nothing: a window without a verdict of the fabric shows
 no unresolved-conflict rate, and promotes nothing. Evaluation recommends; the owning DMO, or the owning AI/ML
 domain for a global agent, applies the lifecycle operation.
+
+A demotion on divergence (DEM-DIVERGENCE) lowers the copy one state along LADDER where an objective the
+instance declares was not met over the whole window at the copy's current state, and down to FLOOR at the
+lowest: an objective at risk or unknown lowers nothing, a window that began before the copy's last change
+lowers nothing, so that each state is held through a whole window before the next, and below advisory only
+the agent host's thresholds and an operator lower the copy. An objective missed for a cause outside the agent,
+the weather of a radio link or the traffic, thus leaves it observed and its intents approved by an operator,
+and the promotion criteria raise it again (the owner left the threshold to the implementation, 2026-12-22).
 
 The assurance state is the first that holds of: failed, an objective not met whose budget of re-decisions
 was spent within the window; unsafe, the copy suspended; restricted, the copy below the grant's ceiling;
@@ -30,6 +38,9 @@ from u6g_eval.summary import Summary, percentile
 LADDER = ("monitoringOnly", "advisory", "closedLoopReduced", "closedLoopFull")
 """The authority states evaluation promotes along, each to the next. admittedNotActive is the activation
 gate's to leave, suspended and terminated an operator's."""
+FLOOR = "advisory"
+"""The lowest state a divergence lowers the copy to, where the agent's intents wait for an operator's
+approval."""
 
 
 class AssuranceState(StrEnum):
@@ -92,6 +103,33 @@ class Promotion:
 
     to: str | None
     unmet: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Demotion:
+    """Evaluation's decision on a divergence: the state the copy falls to, or None with what stopped it, and
+    the objectives not met."""
+
+    to: str | None
+    objectives: tuple[str, ...]
+    unmet: tuple[str, ...]
+
+
+def demotion_of(
+    objectives: Mapping[str, Status], held: str, start: datetime, since: datetime
+) -> Demotion | None:
+    """The demotion on divergence over the window that began at start, the copy holding held since its last
+    change; None where no objective was not met."""
+    missed = tuple(sorted(kpi for kpi, status in objectives.items() if status is Status.NOT_MET))
+    if not missed:
+        return None
+    if _rank(held) <= _rank(FLOOR):
+        return Demotion(None, missed, (f"the copy stands at {held}, below which divergence lowers nothing",))
+    if start < since:
+        return Demotion(
+            None, missed, (f"the copy's state changed at {since.isoformat()}, within the window",)
+        )
+    return Demotion(LADDER[_rank(held) - 1], missed, ())
 
 
 def _rank(state: str) -> int:

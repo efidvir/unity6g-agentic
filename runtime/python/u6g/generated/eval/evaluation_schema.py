@@ -32,9 +32,36 @@ class EvaluationPromotion(BaseModel):
     """
 
 
+type Objective = Annotated[str, Field(min_length=1)]
+
+
+class EvaluationDemotion(BaseModel):
+    """
+    The state one below the copy's where the whole window lay at the copy's current state, down to advisory at the lowest, with the objectives not met and whether the registry decided it; to is null with each reason that stopped it.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    to: To | None
+    objectives: Annotated[list[Objective], Field(min_length=1)]
+    """
+    The objectives not met over the window.
+    """
+    unmet: list[UnmetItem]
+    """
+    What stopped the demotion: the copy at advisory or below, its state changed within the window, or the registry's refusal.
+    """
+    decided: bool
+    """
+    Whether the registry decided the state by an authority record.
+    """
+
+
 class Evaluation(BaseModel):
     """
-    An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, and the promotion where the grant carries criteria.
+    An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, the demotion on divergence where an objective was not met, and the promotion where the grant carries criteria.
     """
 
     model_config = ConfigDict(
@@ -54,6 +81,10 @@ class Evaluation(BaseModel):
     report: dict[str, Any]
     """
     The AssuranceReport of schemas/bus/assurance-report.schema.json over the evaluation's window.
+    """
+    demotion: EvaluationDemotion | None
+    """
+    The demotion on divergence (DEM-DIVERGENCE, decision log 2026-12-22) where an objective the instance declares was not met over the window, or null where none was.
     """
     promotion: EvaluationPromotion | None
     """

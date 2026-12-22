@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "Provisional: Annex A names GET /v1/evaluations/{id} of evaluation, an evaluation and its result; its form stands in until the specification gives one (decision log 2026-12-15).",
   "title": "Evaluation",
-  "description": "An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, and the promotion where the grant carries criteria.",
+  "description": "An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, the demotion on divergence where an objective was not met, and the promotion where the grant carries criteria.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,6 +11,7 @@
     "generation",
     "at",
     "report",
+    "demotion",
     "promotion"
   ],
   "properties": {
@@ -34,6 +35,17 @@
     "report": {
       "description": "The AssuranceReport of schemas/bus/assurance-report.schema.json over the evaluation's window.",
       "type": "object"
+    },
+    "demotion": {
+      "description": "The demotion on divergence (DEM-DIVERGENCE, decision log 2026-12-22) where an objective the instance declares was not met over the window, or null where none was.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/EvaluationDemotion"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "promotion": {
       "description": "The promotion over the criteria's window, or null where the grant carries no criteria.",
@@ -78,6 +90,51 @@
         },
         "decided": {
           "description": "Whether the registry decided the state by an authority record; a refusal of the registry leaves it false, with its reasons among unmet.",
+          "type": "boolean"
+        }
+      }
+    },
+    "EvaluationDemotion": {
+      "description": "The state one below the copy's where the whole window lay at the copy's current state, down to advisory at the lowest, with the objectives not met and whether the registry decided it; to is null with each reason that stopped it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "to",
+        "objectives",
+        "unmet",
+        "decided"
+      ],
+      "properties": {
+        "to": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "objectives": {
+          "description": "The objectives not met over the window.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "unmet": {
+          "description": "What stopped the demotion: the copy at advisory or below, its state changed within the window, or the registry's refusal.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "decided": {
+          "description": "Whether the registry decided the state by an authority record.",
           "type": "boolean"
         }
       }
