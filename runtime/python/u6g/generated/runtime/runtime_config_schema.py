@@ -579,7 +579,7 @@ class Monitoring(BaseModel):
 
 class ModelPin(BaseModel):
     """
-    A model hook with the version and digest it pins, its validity conditions and, where the hook keeps one, the previous version.
+    A model hook with the model it pins by its registry's reference, its version and digest, how it is served (embedded where the logic loads it, any other mode through the model gateway), its validity conditions and, where the hook keeps one, the previous version.
     """
 
     model_config = ConfigDict(
@@ -587,8 +587,16 @@ class ModelPin(BaseModel):
         populate_by_name=True,
     )
     hook: defs_schema.Name
+    model: Annotated[str, Field(pattern='^[a-z][a-z0-9+.-]*://\\S+$')]
+    """
+    The model's reference in the AI/ML domain's model registry, as the descriptor's hook names it.
+    """
     version: Annotated[str, Field(min_length=1)]
     digest: defs_schema.Digest
+    serving: defs_schema.CamelName
+    """
+    How the model is served, as the descriptor's hook declares it: embedded, loaded by the logic, which reports its digest through Describe; any other mode, at an endpoint of the AI/ML domain's model serving, through the runtime's model gateway.
+    """
     validity: defs_schema.Condition | None = None
     previous: PreviousModel | None = None
 
@@ -650,6 +658,12 @@ class Analytics(BaseModel):
     ] = None
     """
     The feature store the feature set is read from, with the feature set: the admitting AI/ML domain's, as the agent host's site configuration gives it. The runtime refuses a feature set without it.
+    """
+    model_serving: Annotated[
+        defs_schema.ModelServing | None, Field(alias='modelServing')
+    ] = None
+    """
+    The model serving the models served outside the logic are called through, with the model hooks: the admitting AI/ML domain's, as the agent host's site configuration gives it. The runtime refuses a model served outside the logic without it, or without an endpoint for the model.
     """
     fallback_declared: Annotated[bool, Field(alias='fallbackDeclared')]
     """

@@ -579,14 +579,19 @@
   observability/exporters.yaml lists with their assumptions (A-48 to A-52); the recording rules give
   u6g_clock_offset_seconds and each node's bound, and U6GClockOffset alerts on a node past it (decision log
   2026-12-22)
+- The model gateway on branch item-1.5-model-gateway (pull request #91, stacked on #90): an Analytics Engine
+  calls a model served outside its logic through the runtime's Infer, on the Open Inference Protocol at the
+  endpoint the site's model serving names, and the activation gate takes the served version's digest from the
+  Model Registry (A-53); the model pin carries the model and its serving, and the agent host writes the site's
+  model serving and its reach (decision log 2026-12-22)
 - The lab's work, the deployment and the end-to-end sequences through the laptop session, waits until the pull
   requests are done (the owner, 2026-12-22, as the reply understood a remark during a call); the handover
   notes 0022 and 0023 reached the laptop on 2026-12-22 and ask nothing of it
 - Next, in this order: evaluation's demotion on divergence once the owner answers on its threshold;
   admission's workflow, with Argo Workflows a new component for the owner to
   approve; the images' own signatures at admission's fetch, for the owner to approve as security work; the
-  global agents' admission once the agent-support module assigns their identity and generation; the Kubeflow
-  adapters of the minimal AI/ML domain over the lab's Kubeflow parts; on the lab with the laptop session, each
+  global agents' admission once the agent-support module assigns their identity and generation; the pipelines'
+  adapter of the minimal AI/ML domain over the lab's Kubeflow Pipelines; on the lab with the laptop session, each
   by the owner's go-ahead once the virus scan of 12-14 has ended and the pull requests are done:
   SPIRE with what the node lacks for it (the SPIFFE CSI driver, the tier's label, the seccomp profile's file:
   to-cloud/0024), the agent host's chart, the AI/ML domain's chart with its feature service and the domain's
@@ -610,7 +615,7 @@
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
 | 1.4 | in progress | the Monitoring System runtime, u6g.ms (pull request #13): the source adapter interface of Annex A.6, opened within the scope view; Collect at each boundary and on demand within its deadline, a failing call leaving its batches waiting; the post-gate of sources, metrics, values and scope (MS-OUT-OF-SCOPE, outOfScopeRecord); tumbling windows aligned to UTC, closed at their boundary and published once; coverage against the view the window opened with, loss against the expected count of the pattern, latency and jitter from event to acquisition, and the flags stale, late, supersededScope, gap and clockOffset; liveness at the health cadence and the four responses to a lost source; VerifyRead in process and over FlowService, each reading published once as evidence. 29 tests, 3 of them property tests naming [FW] 4.3.2 and 4.3.3 and the alignment of windows, and the Actuator verifying through it over gRPC; pipeline runs 46665589578 (push) and 46665599949 (pull request #13), both success. The publisher on the Data Continuum (pull request #16): u6g.stream, each observation a record of the domain's topic, keyed by object and metric ([FW] 5.6, a property test), through Kafka; 17 tests, its lab check against a stream layer in memory; pipeline runs 46925073433 (push) and 46926565852 (pull request #16), both success. The source of TeraFlowSDN's monitoring component (pull request #17): u6g_adapters_sources.tfs:MonitoringComponent and the source kind transport/source/sdn-monitoring@1.0.0, the radio KPIs of each end of the scope's links through SetKpi and MonitorKpi and their samples from QuestDB, each once; 41 tests, a property test naming [FW] 4.3.3, the runtime acquiring from it, its lab check against stand-ins. After the laptop session's review (pull request #20): each KPI with a link identity of its own, each session's window drawn, a refused KPI deleted, the source waiting for its devices after a restart of the device service; the stand-ins with SetKpi's identity of a KPI and the emulated driver's jobs; the lab checks of the stream and of the source with the same teardown and signal handling. On the lab, 2026-12-08: the stream check of cb57e41, 7 of 7, and the monitoring component's check, 10 of 10, each Job Complete and each teardown leaving nothing; the stream check's stop by SIGTERM and SIGINT and the monitoring check's held teardown (pull request #31). VerifyRead against the lab's TeraFlowSDN follows with the reference agent's logic for these samples. TeraFlowSDN's device state (pull request #66): u6g_adapters_sources.tfs:DeviceStateSource and the source kind transport/source/sdn-device-state@2.0.0, each end's carrier oper-status and selected-cm from the device service's GetInitialConfig at each poll, every device read at once, an end it could not read left out of the record and named in the liveness; link-state@1.1.0 and modulation@1.1.0 name it first; 30 tests in tests/test_tfs_device_state.py, a property test naming [FW] 4.3.3 over generated polls and answers of the devices; pipeline runs 49127653392 (push) and 49127681676 (pull request #66), both success | 2026-12-13 |
-| 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The model, feature and source gateways, the fallback check against Describe and delegated provenance follow | 2026-11-30 |
+| 1.5 | done | the Analytics Engine runtime, u6g.ae (pull request #9): input quality computed from the envelopes of the input set, with the subset the logic names; the five declared responses of Section 6.7 applied in the order thin input, model, drift, staleness, validity, the fallback selected by the runtime alone and stamped; validity evaluated per subject with u6g.cond and stamped on every insight, a condition without its values not holding; the post-gate of the declared insight types and their payload schemas; the envelope of Section 6.6. 27 tests, 2 of them property tests naming [FW] 5.2.1 and 5.6; pipeline runs 46432473912 (push) and 46432524508 (pull request #9), both success. The feature gateway (decision of 2026-12-13) and the model gateway (pull request #91): u6g.ae.models, the logic's Infer on the Open Inference Protocol to the pinned version at the site's endpoint and the gate's digest from the Model Registry; tests/test_models.py with a property test naming [FW] 9.3. The source gateway, the fallback check against Describe and delegated provenance follow | 2026-12-22 |
 | 1.6 | done | the Decision Engine runtime, u6g.de (pull request #11): the pre-gate of Section 11.2 (authority, budget, model validity, and degraded evidence, unavailable insight and low confidence evaluated apart with their declared responses, the safe intent formed by the runtime); the post-gate of Section 11.3 in its order with the stability controls against the state store; the budget of re-decisions from the outcomes; the mediation client failing closed, with deferral, modification checked again and the declared response to an unresolved conflict; advisory routing through the approval service. 87 tests, 4 of them property tests naming [FW] 6.5, 6.7, 6.6 and 6.3.1, against a real state store and the reference mediator over gRPC; pipeline runs 46626706444 (push) and 46626718085 (pull request #11), both success. The targets' state through the agent's Monitoring System (pull request #70): ReadState on its FlowService, u6g.de.states, decision.stateRead resolved by the agent host, the process running a Decision Engine on it; two property tests naming [FW] 6.5 | 2026-12-15 |
 | 1.7 | in progress | the Actuator runtime, u6g.act (pull request #12): the last-mile check of Section 12.5 (a repeat dropped, the verdict, the authority, the action space and control scope of the enforced copy with the grant of an unverifiable action type, the token and its first use recorded in the state store); the queue of each target and one transaction at a time; the steps of Section 12.1 recorded before they act (expiry, controller version, snapshot, preconditions, rate allowance and ceiling, Translate checked against the operations and the target, submission with the idempotency key of the transaction and the attempt, verification by readings through VerifyRead on the agent's Monitoring System or by a controller whose state reflects the device); the retry table of Section 12.3 with the failure policy of Section 4.3 with read-back, rollback from the snapshot and hold with its provisional feedback and escalation; resumption from the record after a restart; the southbound adapter interface of Annex A.6 and the client of FlowService's VerifyRead. 80 tests, 4 of them property tests naming [FW] 7.7, 7.6, Chapter 7 and 3.5.8, against a real state store with tokens signed as the mediator signs them and a simulated controller; pipeline runs 46662790049 (push) and 46662804662 (pull request #12), both success. The paths against the lab's TeraFlowSDN through the fault proxy and the TeraFlowSDN adapter follow with 0.7 | 2026-12-01 |
 | 1.15 | in progress | the observability package, first version (pull request #24): u6g.telemetry with the spans of the stages and the Actuator's steps, each cycle one trace from the observation's publication to the outcome, with the instance, generation, capability and domain on every span and metric; the loop's metrics (capability latency, overhead, binding latency, invocations, overruns, faults, verification latency, reconfiguration time, cycles without enforcement, outcomes and verdicts); observability/ with the Collector's node and gateway configurations and tail sampling, the recording rules of Section 23.3, the alerting rules, the domain overview and agent detail dashboards. The reference agent's fade is one trace, checked with an SDK in memory; 6 tests. The export over OTLP (pull request #79): u6g.telemetry.exporting and install, the runtime's entrypoint exporting to its configuration's Collector at its sampling ratio; tests/test_telemetry_export.py against a Collector in the process. The AI/ML domain's process (pull request #80), the agent host (pull request #81) and the fabric endpoint (pull request #82) export the same way, with the dashboards' gauges of the objectives' statuses, the assurance states and the authority states, and the fabric's verdict latency per mode, registrations and conformance faults; the fabric's dashboard (pull request #83), with every histogram in seconds exported with bounds from 100 us to five minutes; the holds board (pull request #84) from the agent host's gauges of the standing holds, with each manual hold's review interval and its alert (pull request #88); the processes' log records over OTLP with their trace and span (pull request #85); the gates' and demotions' counters the alerts read (pull request #86); the fabric endpoint's span of each submission in the cycle's trace (pull request #87); the platform health dashboard over the exporters observability/exporters.yaml lists, with each node's clock offset, its class bound and U6GClockOffset (pull request #90). The loop time waits for the intent to carry the event time of its earliest observation; the mirrors' lag follows with the registry's mirrors, and the unreachable domains with the domains' reachability | 2026-12-07 |
@@ -1972,7 +1977,30 @@
   left out of the metrics pipeline, every pod kept, an assumption renamed, and three faults of the name reader
   (groupings, partial names, matchers). make check -> pre-commit all hooks passed, mypy strict no issues in
   293 source files, pytest 2113 passed and 4 skipped (the two charts' rendering, which needs Helm), cargo test
-  passed, make gen with no drift
+  passed, make gen with no drift. Pipeline runs 51027078103 (push) and 51027085692 (pull request #90), both
+  success
+- 2026-12-22, branch item-1.5-model-gateway (stacked on item-1.15-platform-health): make gen for the model
+  serving, the pin's model and serving and the site's settings, and the agent host's chart written again.
+  tests/test_models.py, 7 tests: a hook's endpoint where the site's serving names one and the problems of one
+  without, the registered model's name, the artifact's digest from its OCI reference or its custom property;
+  the gate's digest of the version the endpoint names, read once, and none for another version, no versions,
+  an unknown version or no record, two digests and a failed or absent serving refused; an inference to the
+  pinned version as the logic sent it, its digest and latency, a response without a version taken, and the
+  refusals of another version, another digest, a failed serving and an answer without JSON; Infer on the
+  gateway socket, with PERMISSION_DENIED, INVALID_ARGUMENT, UNIMPLEMENTED, FAILED_PRECONDITION and
+  UNAVAILABLE; the settings check, the embedded reference passing; the entrypoint giving and closing the
+  served models; test_fw_9_3_the_model_check_and_each_inference_hold_to_the_pinned_version_and_digest over
+  generated versions and digests. tests/test_agenthost.py: a served hook taking the site's model serving, and
+  its two refusals; tests/test_realization.py: the engine pod's reach of the feature store and the model
+  serving; tests/test_process.py: the site's model serving without its reach refused; tests/test_features.py:
+  Infer of a capability without served models and the combined gateways. 22 mutations each fail a test, among
+  them the embedded hooks given endpoints, every version taken at the gate, the digests read each time, a
+  report artifact's digest taken, another version or digest answered, the unversioned path, a call without its
+  deadline taken, the pin refusal answered as unavailable, the agent host writing embedded or leaving the
+  serving out, and the reach and the site's check left out (the embedded skip of the settings check survived
+  until the test passed the embedded reference through it). make check -> pre-commit all hooks passed, mypy
+  strict no issues in 295 source files, pytest 2124 passed and 4 skipped (the two charts' rendering, which
+  needs Helm), cargo test passed, make gen with no drift
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -2340,7 +2368,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   names model digests or endpoint identities and feature sets; how KServe and the Model Registry expose a served
   model's digest is unconfirmed. Where it lives: u6g.ae.ModelGateway, which the Kubeflow adapters implement. If
   it does not hold: the gateway's adapter takes the digest from the Model Registry's record of the version
-  deployed, an adapter -> open
+  deployed, an adapter -> open; the model gateway (pull request #91) takes the digest from the registry's
+  record of the version the endpoint names (A-53)
 - A-43 The AI/ML domain serves each feature set a descriptor pins, by its feature service and version, with the
   values of its features for each entity, on an interface the runtime's feature gateway reaches; the minimal
   AI/ML domain of the lab holds no feature store, and the reference agent pins one (Questions for the owner,
@@ -2349,6 +2378,19 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   or the reference descriptor -> open; the owner decided on 2026-12-13 for a stand-in feature service on
   Feast's HTTP interface until Feast where the lab's resources allow (decision log); the stand-in is
   u6g_aiml.features (pull request #67)
+- A-53 The AI/ML domain's model serving and Model Registry answer as the model gateway reads them
+  (u6g.ae.models): each endpoint speaks the Open Inference Protocol's REST interface at
+  <inference>/v2/models/<name>/versions/<version>, its metadata naming the versions it serves (versions) and
+  its response to .../infer the version (model_version) where it names one; the Kubeflow Model Registry's
+  v1alpha3 REST interface finds a registered model by name (registered_model?name=), a version by name under
+  it (model_version?name=&parentResourceId=) and lists the version's artifacts
+  (model_versions/<id>/artifacts); the registered model's name is the path of the descriptor's model reference
+  (link-fade-forecaster of mlflow://aiml-1/link-fade-forecaster); and a model artifact's digest is the one its
+  URI carries after @, an OCI reference by digest, else its custom property digest. Basis: the Open Inference
+  Protocol's paths, and the Model Registry's REST interface as its client and documentation describe it; the
+  lab runs KServe v0.21.0 and the Model Registry v0.3.18, whose interface the lab can confirm. Where it lives:
+  u6g.ae.models and the site's modelServing. If it does not hold: the gateway's adapter, its paths and the
+  digest's place, or the endpoints' settings -> open
 - A-45 The agent host reaches the SPIRE server's entry service: at the server's admin socket mounted into its
   pod, or at its address over mutual TLS, the server's certificate naming the host the agent host dials and the
   agent host's SPIFFE ID among the server's admin identities. Basis: gRPC in Python checks a server's
@@ -4165,6 +4207,18 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   unreachable domains with the domains' reachability (source: implementation) [carries out: Section 23.5, the
   platform health dashboard and the alert on a clock offset beyond the class bound; Section 23.1, the clock
   offset]
+- 2026-12-22 The Analytics Engine's model gateway (u6g.ae.models, RuntimeGateway.Infer): a model hook whose
+  serving is other than embedded is called at an endpoint of the AI/ML domain's model serving, which the
+  site's configuration gives (site.modelServing, with site.modelServingReach), on the Open Inference
+  Protocol, the request posted as the logic sent it to the pinned version; the activation gate's model check
+  takes the digest of the version the endpoint names from the Model Registry's record, and an inference's
+  response of another version, or of a version recorded with another digest, is refused. The runtime
+  configuration's ModelPin gains model and serving, both required, and analytics gains modelServing; the agent
+  host and the runtime's settings check refuse a served model without the site's serving or its endpoint. A
+  call to Infer carries its deadline, a call without one refused, as nothing stands in for an absent value
+  (AGENTS.md); generate, for a language model, follows (source: implementation; A-39 and A-53) [carries out:
+  Section 15.4, the model check of a model served outside the logic; Annex A.2, Infer; Section 16.5, serving by
+  the Open Inference Protocol]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

@@ -186,6 +186,8 @@ def load(path: Path) -> AgentHostConfig:
             problems.append(f"{name}: {err}")
     if config.site.feature_store is not None and config.site.feature_store_reach is None:
         problems.append("site.featureStoreReach: the site names its feature store, and not how pods reach it")
+    if config.site.model_serving is not None and config.site.model_serving_reach is None:
+        problems.append("site.modelServingReach: the site names its model serving, and not how pods reach it")
     if problems:
         raise ConfigRefused(problems)
     return config
@@ -214,6 +216,12 @@ def site_of(config: AgentHostConfig) -> Site:
             else None
         ),
         feature_store_reach=[dict(rule) for rule in found.feature_store_reach or []],
+        model_serving=(
+            found.model_serving.model_dump(by_alias=True, mode="json")
+            if found.model_serving is not None
+            else None
+        ),
+        model_serving_reach=[dict(rule) for rule in found.model_serving_reach or []],
     )
 
 

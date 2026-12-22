@@ -63,9 +63,7 @@ it holds, and closes everything in the reverse order.
 ## Open points
 
 1. The secrets: each generation's credentials from OpenBao, read with the runtime's identity (Section 22).
-2. An Analytics Engine's model gateway, for a model served outside the logic: the AI/ML domain's serving by
-   the Open Inference Protocol.
-3. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
+2. The runtimes' SVIDs on a site: the agent host registers each capability's runtime in the SPIRE server
    through its entry service (`u6g_agenthost.spire`), with the DNS names its peers dial; the lab's SPIRE, its
    server, the entries' parent and the agents' attestors, comes with the laptop session's report (the owner's
    word of 2026-12-13).
@@ -231,8 +229,9 @@ The process serves the runtime's gateway (`RuntimeGateway`, Annex A.2) on the ga
 shared volume, the logic's only route out: `GetFeatures` reads the pinned feature set through the feature
 gateway within the call's deadline, refusing another feature service (`PERMISSION_DENIED`), a request without
 entities (`INVALID_ARGUMENT`) and, where the capability reads no feature set or has no feature gateway,
-answering `UNIMPLEMENTED`; a store that does not answer gives `UNAVAILABLE`. The source, model and tool
-gateways and the logic's own key space answer `UNIMPLEMENTED` until their items. A gateway socket that cannot
+answering `UNIMPLEMENTED`; a store that does not answer gives `UNAVAILABLE`. `Infer` goes through the model
+gateway (below). The source and tool gateways and the logic's own key space answer `UNIMPLEMENTED` until their
+items. A gateway socket that cannot
 be served refuses the process.
 
 ## The adapters' settings
@@ -303,3 +302,38 @@ the registry's version tag, `test_15_4_the_model_check_passes_the_feature_set_at
 generated records of the registry, the logic's `GetFeatures` and the gateway's refusals, the process serving
 its gateway, the entrypoint's feature gateway closed after, and the agent host writing the site's feature
 store or refusing the realization without one.
+
+## The model gateway
+
+A model hook whose serving is other than `embedded` is called outside the logic, at an endpoint of the admitting
+AI/ML domain's model serving on the Open Inference Protocol, with the digests its Model Registry records on
+Kubeflow's REST interface (A-5, A-39 and A-53 of STATE.md's register). The agent host writes into the runtime
+configuration each pin's model, by the reference of the descriptor's hook, its version, digest and serving, and,
+for an Analytics Engine with a model so served, the site's model serving (`site.modelServing`: the registry's
+URL and an endpoint for each model, its base URL and the name it serves the model under), refusing the
+realization where the site names none or no endpoint for the model; the runtime's settings check refuses the
+same. `u6g.ae.models.ServedModels`, which the entrypoint gives the capability, holds two roles:
+
+- the logic's `Infer`: the request of the Open Inference Protocol posted as the logic sent it to the pinned
+  version, `<inference>/v2/models/<name>/versions/<version>/infer`, within the call's deadline, and the
+  endpoint's response answered with the pinned digest and the time it took. A response that names another
+  version, or a version the registry records with another digest than the pin's, is refused
+  (`FAILED_PRECONDITION`); a hook with no served model (`PERMISSION_DENIED`), a call without its deadline
+  (`INVALID_ARGUMENT`) and a serving that does not answer (`UNAVAILABLE`) are refused too, and a language
+  model's `generate` answers `UNIMPLEMENTED` until its item;
+- the activation gate's model check: the endpoint's metadata of the pinned version names the versions it
+  serves, and where they include the pinned one, the digest is that version's as the registry records it,
+  compared with the pin; an endpoint that knows no such version, names none or names others gives no model,
+  and the check fails.
+
+The registry's record of a version: the registered model by the name the reference's path gives
+(`registered_model?name=`), its version by name (`model_version?name=&parentResourceId=`) and the version's
+model artifact (`model_versions/<id>/artifacts`), whose digest is the one its URI carries after `@`, an OCI
+reference by digest, else its custom property `digest`; a version with two digests is refused. A version's
+digest is read once and kept, as a version in the registry is immutable (R-2). The pod reaches the serving by
+the rules of `site.modelServingReach`. The tests (`tests/test_models.py`): a hook's endpoint and its refusals,
+the registered model's name and the artifact's digest; the gate's digest of the version served, read once, and
+none for another version, no versions, an unknown version or no record; an inference to the pinned version,
+its digest and latency, and the refusals of another version or digest and of a failed serving; `Infer` on the
+gateway socket with its refusals; the settings check and the entrypoint; and the property test
+`test_fw_9_3_the_model_check_and_each_inference_hold_to_the_pinned_version_and_digest`.

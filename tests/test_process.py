@@ -77,6 +77,7 @@ from u6g_agenthost.process import (
     platform_of,
     run,
     serve,
+    site_of,
 )
 from u6g_agenthost.realized import Realized
 from u6g_agenthost.registry import DescriptorRefused, RegistryDescriptors
@@ -261,6 +262,19 @@ def test_a_configuration_is_refused_with_every_problem(tmp_path: Path) -> None:
     ]
     del config["site"]["featureStore"]  # a site without a feature store names no reach of it
     assert load(written(tmp_path, config)).site.feature_store_reach is None
+    config["site"]["modelServing"] = {  # a model serving its callers cannot reach
+        "registry": "http://model-registry.u6g-aiml:8080",
+        "endpoints": [{"model": "mlflow://aiml-1/m", "inference": "http://m.u6g-aiml", "name": "m"}],
+    }
+    with pytest.raises(ConfigRefused) as refused:
+        load(written(tmp_path, config))
+    assert refused.value.problems == [
+        "site.modelServingReach: the site names its model serving, and not how pods reach it"
+    ]
+    config["site"]["modelServingReach"] = [{"ports": [{"protocol": "TCP", "port": 8080}]}]
+    site = site_of(load(written(tmp_path, config)))
+    assert site.model_serving is not None and site.model_serving["endpoints"][0]["name"] == "m"
+    assert site.model_serving_reach == [{"ports": [{"protocol": "TCP", "port": 8080}]}]
 
 
 def test_a_refused_configuration_ends_the_agent_host_with_its_problems(tmp_path: Path) -> None:

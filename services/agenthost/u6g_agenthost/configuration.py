@@ -109,6 +109,12 @@ class Site:
     feature_store_reach: Sequence[Mapping[str, Any]] = ()
     """What the pod of an Analytics Engine that reads the feature store reaches of it, as the egress rules
     of a network policy."""
+    model_serving: Mapping[str, Any] | None = None
+    """The model serving the site's agents call the models served outside their logic through, in the form of
+    the runtime configuration; None where the site gives none."""
+    model_serving_reach: Sequence[Mapping[str, Any]] = ()
+    """What the pod of an Analytics Engine that calls the model serving reaches of it, as the egress rules of
+    a network policy."""
 
 
 @dataclass(frozen=True)
@@ -464,10 +470,30 @@ class _Resolver:
                     f"the analytics function uses the model hook {name}, which the descriptor lacks"
                 )
                 continue
-            model: dict[str, Any] = {"hook": name, "version": hook["version"], "digest": hook["digest"]}
+            model: dict[str, Any] = {
+                "hook": name,
+                "model": hook["registry"],
+                "version": hook["version"],
+                "digest": hook["digest"],
+                "serving": hook["serving"],
+            }
             if "validity" in hook:
                 model["validity"] = hook["validity"]
             models.append(model)
+        served = [m for m in models if m["serving"] != "embedded"]
+        serving = self.site.model_serving
+        endpoints = {str(e.get("model")) for e in (serving or {}).get("endpoints") or []}
+        for model in served:
+            if serving is None:
+                self.problems.append(
+                    f"the model {model['hook']} is served outside the logic ({model['serving']}), and the "
+                    "site names no model serving"
+                )
+            elif model["model"] not in endpoints:
+                self.problems.append(
+                    f"the site's model serving has no endpoint for {model['model']}, which the model hook "
+                    f"{model['hook']} pins"
+                )
         failure = self.failure("ae")
         flow = self.flow_to("ae", "observation")
         policy: dict[str, Any] = {}
@@ -484,6 +510,8 @@ class _Resolver:
         found: dict[str, Any] = {"trigger": function.get("trigger"), "insightTypes": insight_types}
         if models:
             found["models"] = models
+        if served and serving is not None:
+            found["modelServing"] = dict(serving)
         if "featureSet" in function:
             found["featureSet"] = function["featureSet"]
             feature_set = function["featureSet"]

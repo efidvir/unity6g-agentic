@@ -133,6 +133,15 @@ def check_settings(config: RuntimeConfig) -> Analytics:
         problems.append(
             f"the feature set {settings.feature_set.service} needs the feature store it is read from"
         )
+    serving = settings.model_serving
+    endpoints = {str(e.model) for e in serving.endpoints} if serving is not None else set()
+    for model in models:
+        if str(model.serving) == "embedded":
+            continue
+        if serving is None:
+            problems.append(f"the model {model.hook} is served outside the logic and needs the model serving")
+        elif str(model.model) not in endpoints:
+            problems.append(f"the model serving has no endpoint for {model.model}, which {model.hook} pins")
     if problems:
         raise ConfigurationError("; ".join(problems))
     return settings

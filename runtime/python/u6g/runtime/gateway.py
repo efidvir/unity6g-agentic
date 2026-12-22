@@ -6,10 +6,19 @@ store, through the Analytics Engine's feature gateway (u6g.ae.features), within 
 within the store's refresh: a value for each feature and entity the store holds, its event time left out. A
 request for another feature service is refused with PERMISSION_DENIED, one that names no entity with
 INVALID_ARGUMENT, and a capability that reads no feature set, or has no feature gateway, answers
-UNIMPLEMENTED; a store that does not answer gives UNAVAILABLE. The source, model and tool gateways and the
-logic's own key space answer UNIMPLEMENTED until their items."""
+UNIMPLEMENTED; a store that does not answer gives UNAVAILABLE.
+
+Infer posts the logic's request of the Open Inference Protocol to the pinned version of a model the AI/ML
+domain serves outside the logic, through the Analytics Engine's model gateway (u6g.ae.models), within the
+call's deadline, and answers the endpoint's response with the pinned version's digest and the time it took. A
+hook the descriptor pins no served model for is refused with PERMISSION_DENIED, a call without its deadline
+with INVALID_ARGUMENT, a response of another version or digest with FAILED_PRECONDITION, and a serving that
+does not answer gives UNAVAILABLE; a capability without served models, and a language model's generate,
+answer UNIMPLEMENTED. The source and tool gateways and the logic's own key space answer UNIMPLEMENTED until
+their items."""
 
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any, NoReturn
 
 import grpc
@@ -17,6 +26,7 @@ import grpc.aio
 from google.protobuf import json_format, struct_pb2
 
 from u6g.ae.features import FeatureReads, FeaturesRefused
+from u6g.ae.models import ModelsRefused, PinRefused, ServedModels
 from u6g.logic.v1 import logic_pb2, logic_pb2_grpc
 
 
@@ -35,10 +45,18 @@ def value_of(value: Any) -> struct_pb2.Value:
 class RuntimeGatewayServicer(logic_pb2_grpc.RuntimeGatewayServicer):
     """The gateways the runtime serves its logic; features where the capability reads a feature set."""
 
-    def __init__(self, features: FeatureReads | None, service: str | None, within_s: float) -> None:
+    def __init__(
+        self,
+        features: FeatureReads | None,
+        service: str | None,
+        within_s: float,
+        *,
+        models: ServedModels | None = None,
+    ) -> None:
         self.features = features
         self.service = service
         self.within_s = within_s
+        self.models = models
 
     async def GetFeatures(self, request: logic_pb2.FeatureRequest, context: Any) -> logic_pb2.FeatureResponse:
         if self.service is None:
@@ -73,7 +91,27 @@ class RuntimeGatewayServicer(logic_pb2_grpc.RuntimeGatewayServicer):
         yield logic_pb2.RawBatch()
 
     async def Infer(self, request: logic_pb2.InferRequest, context: Any) -> logic_pb2.InferResponse:
-        await _end(context, grpc.StatusCode.UNIMPLEMENTED, "the runtime's model gateway follows")
+        if self.models is None:
+            await _end(
+                context, grpc.StatusCode.UNIMPLEMENTED, "the capability calls no model outside its logic"
+            )
+        if request.WhichOneof("input") != "tensors":
+            await _end(context, grpc.StatusCode.UNIMPLEMENTED, "the gateway of language models follows")
+        if request.hook not in self.models.served:
+            message = f"the descriptor pins no model {request.hook} served outside the logic"
+            await _end(context, grpc.StatusCode.PERMISSION_DENIED, message)
+        left = context.time_remaining()
+        if left is None:
+            await _end(context, grpc.StatusCode.INVALID_ARGUMENT, "an inference call carries its deadline")
+        try:
+            found = await self.models.infer(request.hook, request.tensors, left)
+        except PinRefused as err:
+            await _end(context, grpc.StatusCode.FAILED_PRECONDITION, str(err))
+        except ModelsRefused as err:
+            await _end(context, grpc.StatusCode.UNAVAILABLE, f"the model serving: {err}")
+        response = logic_pb2.InferResponse(tensors=found.body, model_digest=found.digest)
+        response.latency.FromTimedelta(timedelta(seconds=found.latency_s))
+        return response
 
     async def ListTools(
         self, request: logic_pb2.ListToolsRequest, context: Any

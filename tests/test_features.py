@@ -38,6 +38,7 @@ from test_runtime_process import environ
 from u6g import entrypoint
 from u6g.ae import AnalyticsRuntime
 from u6g.ae.features import STALE_READS, FeatureGateway, FeaturesRefused, values_of, version_of
+from u6g.ae.models import Gateways
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import WorkloadIdentity
 from u6g.logic.v1 import logic_pb2, logic_pb2_grpc
@@ -377,7 +378,7 @@ def test_the_logic_reads_its_feature_set_through_the_gateway_socket(sockets: Pat
     assert refused[2][1].startswith("the feature store: the feature server answered 500")
     assert refused[3][1] == "the site gives the runtime no feature gateway for the feature set link-fade-v3"
     assert refused[4][1] == "the capability reads no feature set"
-    assert refused[5][1] == "the runtime's model gateway follows"
+    assert refused[5][1] == "the capability calls no model outside its logic"
 
 
 def test_the_process_serves_its_gateway_and_refuses_a_socket_it_cannot_serve(sockets: Path) -> None:
@@ -429,7 +430,8 @@ def test_the_entrypoint_gives_an_analytics_engine_its_feature_gateway_and_closes
     systems, plain, running = asyncio.run(scenario())
     gateway = systems.feature_reads
     assert running and isinstance(gateway, FeatureGateway)
-    assert all(part is gateway for part in (systems.features, systems.gateway))
+    assert systems.features is gateway and isinstance(systems.gateway, Gateways)
+    assert systems.gateway.features is gateway and systems.gateway.models is None and systems.models is None
     assert gateway._task is None and gateway._client.is_closed
     assert plain.features is None and plain.gateway is None and plain.feature_reads is None
 

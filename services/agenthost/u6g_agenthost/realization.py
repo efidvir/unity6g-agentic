@@ -402,6 +402,16 @@ def assignment(descriptor: Mapping[str, Any], placement: Placement) -> tuple[lis
     ]
 
 
+def domain_reach(analytics: Mapping[str, Any], site: Site) -> list[dict[str, Any]]:
+    """What the pod of an Analytics Engine reaches of the AI/ML domain, as the egress rules the site gives:
+    its feature store where the engine reads a feature set, its model serving where it calls a model served
+    outside the logic."""
+    found = [dict(rule) for rule in site.feature_store_reach] if "featureStore" in analytics else []
+    if "modelServing" in analytics:
+        found += [dict(rule) for rule in site.model_serving_reach]
+    return found
+
+
 async def realize(host: Host, request: Request) -> Record:
     """Realizes one generation of a local agent, all or nothing: its resolved configuration, every entry open;
     RealizationFailed with the diagnosis otherwise, having removed everything it created."""
@@ -633,10 +643,10 @@ def _steps(
                     reach.setdefault(pod, []).extend(rules)
 
             await procedure.open("service", name, {"service": dict(service)}, act)
-        analytics = configs.get("ae", {}).get("analytics") or {}
+        rules = domain_reach(configs.get("ae", {}).get("analytics") or {}, site)
         pod = layout.pods.get("ae")
-        if "featureStore" in analytics and pod is not None:
-            reach.setdefault(pod, []).extend(dict(rule) for rule in site.feature_store_reach)
+        if rules and pod is not None:
+            reach.setdefault(pod, []).extend(rules)
 
     async def deploy() -> None:
         for pod in pods:
