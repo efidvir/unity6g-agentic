@@ -4299,6 +4299,46 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   gateway's endpoints from what the AI/ML domain serves; aerOS on the lab, with its downloads named for the
   owner's go-ahead, after the pull requests (source: the owner's word) [carries out: Section 16, the AI/ML
   domain's ports, as the proposal will amend them]
+- 2026-12-22 Change request to Section 11.5 (the mediation client), Section 15.5 (the triggers of demotion),
+  Section 18.7 (the row of an unreachable fabric) and Section 28.9 (a fabric outage), carrying out the owner's
+  decision of the same day: during an outage of the fabric, an agent keeps acting within the action envelopes it
+  holds. On a loss of the fabric binding, every decision stops at once apart from the intents within an action
+  envelope that is live at the loss, which go on until the envelope's expiry, checked against the live envelope by
+  the Decision Engine's runtime and at the last mile by the Actuator with the token of the envelope's grant
+  (Section 18.9); at the expiry, or at any other end of the envelope's grant that Section 18.9 lists, they stop as
+  well. The decision covers action envelopes alone: every other intent stops, including one that the screening
+  basis or a distributed policy would let proceed without a submission (Section 11.5, steps 1 and 2), as Section
+  15.5 has it now. The loss itself leaves the enforced copy as it is and is reported as the entry of 2026-12-11 on
+  readiness gives it, the demotion engine counting none of these reports, and decisions resume when the fabric
+  serves again. A lost state store stops every decision until it answers (Section 13.4), and the loss of the
+  copy's stream stops every decision once the copy's lease ends (Section 25.4; item 1.3); the exception leaves
+  both stops in force. The text for the next version: Section 11.5's last sentence ends "so with the fabric
+  unreachable, only the intents within an action envelope that is live at the loss of the fabric binding proceed
+  (Section 18.7)", which takes the place of "so an unreachable fabric yields no action"; Section 18.7's row for an
+  unreachable fabric reads "Decisions stop at once, apart from the intents within a held action envelope, which
+  continue to the envelope's expiry; the authority state stays as it is; observation and analysis continue";
+  Section 15.5's table gives the loss of the fabric binding a row of its own, "Decisions stop at once, apart from
+  the intents within an action envelope that is live at the loss, which continue to the envelope's expiry; the
+  registry is unchanged", and keeps "Decisions stop at once; the registry is unchanged" for the copy's stream and
+  the state store, the suggestion sg_q1c6dvcgbs that the entry of 2026-12-11 left on the same table being brought
+  into line with these rows; Section 28.9's third step ends "and the Decision Engines are ready again", which
+  takes the place of "and suspended agents return through their gate's conflict check". Item 2.5, which brings the
+  action envelopes and the distributed policies, carries the exception into the Decision Engine's runtime: its
+  mediation client lets an intent within a live envelope proceed without a submission (Section 11.5, local
+  authorization) while the fabric binding is lost, and the process goes on reporting the loss; DEM-FAIL-CLOSED
+  takes version 1.1.0 in the catalog, whose meaning and description gain "apart from the intents within a live
+  action envelope where the fabric binding was lost" after "decisions stopped in the runtime". Until item 2.5 the
+  code stays as it is. Reason: an envelope is a verdict the fabric gave in advance, so the intents within it hold
+  their verdict already; the real-time class runs with every action type covered by an envelope or a policy
+  (Section 18.9), and the envelope carries a hard real-time loop through a brief outage of the fabric, as [FW]
+  12.7 asks, to meet the target of service continuity of [FW] 12.2. The suspension that [FW] 12.7 also asks, at
+  the expiry and at once for an agent holding no envelope, gives way to the authority state left as it is, as the
+  entry of 2026-12-11 on readiness has it. The owner answered "Keep envelopes running" (2026-12-22) to the
+  question whether agents keep acting within a valid action envelope during an outage of the fabric, asked by the
+  session that rebuilt the framework's white paper; the white paper's edition of December 2026 states the decision
+  (source: the owner's word, implementation) [replaces: Section 18.7's suspension at the envelope's expiry and the
+  end of Section 28.9's third step, which the entry of 2026-12-11 on readiness had set aside] [refines: Sections
+  11.5 and 15.5; the readiness of a runtime's process (2026-12-11)]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
