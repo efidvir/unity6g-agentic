@@ -42,10 +42,11 @@ from u6g_adapters_idmo.bus import BusUnavailable
 from u6g_adapters_idmo.memory import MemoryBroker
 from u6g_adapters_idmo.messages import WHOLE, domain_party
 from u6g_eval import service as service_module
+from u6g_eval.assurance import FLOOR, LADDER, demotion_of
 from u6g_eval.events import EventLog, Taken
 from u6g_eval.objectives import Status
 from u6g_eval.outcomes import OutcomeLog
-from u6g_eval.service import EVALUATION, EvaluationRefused, EvaluationService, Logs, instrument
+from u6g_eval.service import DIVERGENCE, EVALUATION, EvaluationRefused, EvaluationService, Logs, instrument
 from u6g_eval.summary import Outcome
 from u6g_eval.verdicts import Given, VerdictLog
 from u6g_registry.store import RegistryRefused, Written
@@ -515,6 +516,91 @@ def test_the_service_refuses_a_window_its_logs_do_not_keep() -> None:
         EvaluationService(None, logs_of(), Fixed({}), window_s=0.0, refused=())  # type: ignore[arg-type]
 
 
+MISSED = {"link-availability": Status.MET, "link-capacity-ratio": Status.NOT_MET}
+
+
+def test_an_objective_missed_over_a_whole_window_lowers_the_copy_one_state_by_the_registry() -> None:
+    """The demotion on divergence: the registry decides the state below, the cause DEM-DIVERGENCE with the
+    objectives missed and the summary its evidence; the next window at the new state lowers once more, and
+    advisory is the lowest it reaches."""
+
+    async def scenario() -> None:
+        async with bench_of(state="closedLoopFull", statuses=MISSED) as b:
+            clock = [WALL]
+            b.domain.registry.clock = lambda: clock[0].timestamp()
+            found = await b.service.evaluate(INSTANCE, 4)
+            assert found.demotion is not None and found.promotion is None
+            assert (
+                found.demotion.to,
+                found.demotion.objectives,
+                found.demotion.unmet,
+                found.demotion.decided,
+            ) == (
+                "closedLoopReduced",
+                ["link-capacity-ratio"],
+                [],
+                True,
+            )
+            last = (await b.domain.registry.history(INSTANCE))[-1]
+            assert (last.from_, last.to, last.decider) == ("closedLoopFull", "closedLoopReduced", EVALUATION)
+            assert last.cause == f"{DIVERGENCE}: link-capacity-ratio not met over 900 s"
+            assert last.evidence["reasonCode"] == DIVERGENCE
+            assert last.evidence["objectives"] == {
+                "link-availability": "met",
+                "link-capacity-ratio": "notMet",
+            }
+            again = await b.service.evaluate(INSTANCE, 4)  # the window began before the change
+            assert again.demotion is not None and (again.demotion.to, again.demotion.decided) == (None, False)
+            assert again.demotion.unmet == [
+                f"the copy's state changed at {WALL.isoformat()}, within the window"
+            ]
+            later = WALL + timedelta(seconds=WINDOW_S)
+            b.service._wall = lambda: later
+            clock[0] = later
+            lowered = await b.service.evaluate(INSTANCE, 4)
+            assert lowered.demotion is not None and (lowered.demotion.to, lowered.demotion.decided) == (
+                "advisory",
+                True,
+            )
+            last_of_all = later + timedelta(seconds=2 * WINDOW_S)
+            b.service._wall = lambda: last_of_all
+            floor = await b.service.evaluate(INSTANCE, 4)
+            assert floor.demotion is not None and (floor.demotion.to, floor.demotion.decided) == (None, False)
+            assert floor.demotion.unmet == [
+                "the copy stands at advisory, below which divergence lowers nothing"
+            ]
+            entry = await b.domain.registry.entry(INSTANCE)
+            assert entry is not None and entry.state == "advisory"
+
+    asyncio.run(scenario())
+
+
+def test_met_at_risk_and_unknown_objectives_lower_nothing_and_a_refusal_is_kept() -> None:
+    async def scenario() -> None:
+        for status in (Status.MET, Status.AT_RISK, Status.UNKNOWN):
+            async with bench_of(state="closedLoopFull", statuses={"link-availability": status}) as b:
+                found = await b.service.evaluate(INSTANCE, 4)
+                entry = await b.domain.registry.entry(INSTANCE)
+                assert found.demotion is None and entry is not None and entry.state == "closedLoopFull"
+        async with bench_of(state="closedLoopFull", statuses=MISSED) as b:
+            refusing = EvaluationService(
+                Refusing(b.domain.registry),
+                b.logs,
+                b.objectives,
+                window_s=WINDOW_S,
+                refused=(RegistryRefused,),
+                wall=lambda: WALL,
+            )
+            found = await refusing.evaluate(INSTANCE, 4)
+            assert found.demotion is not None
+            assert (found.demotion.to, found.demotion.decided) == (None, False)
+            assert found.demotion.unmet == [
+                "the registry refused: closedLoopReduced lies above the ceiling advisory"
+            ]
+
+    asyncio.run(scenario())
+
+
 STATES = ["monitoringOnly", "advisory", "closedLoopReduced", "closedLoopFull"]
 
 
@@ -568,5 +654,36 @@ def test_fw_9_5_a_promotion_raises_the_copy_one_state_up_to_its_ceiling_and_only
     assert decided == holds
     if holds:
         assert rank(after) == rank(before) + 1 and rank(after) <= rank(ceiling)
+    elif status == Status.NOT_MET and rank(before) > rank("advisory"):
+        assert rank(after) == rank(before) - 1  # the demotion on divergence
     else:
         assert after == before
+
+
+@pytest.mark.property
+@settings(max_examples=200, deadline=None)
+@given(
+    held=st.sampled_from([*STATES, "admittedNotActive", "suspended"]),
+    statuses=st.dictionaries(st.sampled_from(["a", "b", "c"]), st.sampled_from(list(Status)), max_size=3),
+    changed=st.integers(min_value=-1800, max_value=1800),
+)
+def test_fw_9_4_divergence_lowers_one_state_per_whole_window_and_no_lower_than_advisory(
+    held: str, statuses: dict[str, Status], changed: int
+) -> None:
+    """[FW] 9.4: a demotion on divergence lowers the copy one state where an objective was not met over a
+    window that lay wholly at the copy's state; it lowers nothing for objectives met, at risk or unknown, nor
+    from advisory, monitoringOnly or a state off the ladder."""
+    start = WALL - timedelta(seconds=WINDOW_S)
+    since = start + timedelta(seconds=changed)
+    found = demotion_of(statuses, held, start, since)
+    missed = sorted(k for k, v in statuses.items() if v is Status.NOT_MET)
+    if not missed:
+        assert found is None
+        return
+    assert found is not None and list(found.objectives) == missed
+    lowers = held in LADDER and LADDER.index(held) > LADDER.index(FLOOR) and changed <= 0
+    if lowers:
+        assert found.to == LADDER[LADDER.index(held) - 1] and found.unmet == ()
+        assert LADDER.index(found.to) >= LADDER.index(FLOOR)
+    else:
+        assert found.to is None and len(found.unmet) == 1

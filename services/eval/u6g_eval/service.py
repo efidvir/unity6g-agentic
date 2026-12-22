@@ -13,6 +13,11 @@ to the evaluation's time, takes:
   registry's transitions as the authority changes;
 - the assurance report (u6g_eval.assurance.report_of), which the registry's relay publishes on the agent's
   topic; a report the bus does not take is logged, and the next evaluation reports again;
+- where an objective was not met over the window, the demotion on divergence
+  (u6g_eval.assurance.demotion_of): where the window lay at the copy's current state and the copy stands
+  above advisory, the registry decides the state one below by an authority record, the decider evaluation,
+  the cause DEM-DIVERGENCE with the objectives missed, and the summary its evidence with the reason code; a
+  refusal of the registry is kept among what stopped it;
 - where the grant carries promotion criteria, the promotion (u6g_eval.assurance.promotion_of) over the
   criteria's window at the copy's current state, since the generation's last transition and within the span
   the logs keep: where every criterion holds, the registry decides the next state by an authority record, the
@@ -22,9 +27,8 @@ to the evaluation's time, takes:
 The service evaluates each instance the registry holds in a state of the ladder or suspended, every period
 (run), and one instance at once (evaluate, POST /v1/evaluations); it keeps each instance's latest evaluation
 and the last KEPT evaluations by their identity. An instance admitted and not active has no window yet, and a
-terminated one none any more. Evaluation decides a promotion; the agent host's demotion engine lowers the
-copy on the grant's thresholds at once, and the demotion evaluation recommends on divergence waits for the
-owner's answer of 2026-12-15 on the KPIs' samples."""
+terminated one none any more. Evaluation decides a promotion and a demotion on divergence; the agent host's
+demotion engine lowers the copy on the grant's thresholds at once."""
 
 import asyncio
 import logging
@@ -46,7 +50,9 @@ from u6g_eval.assurance import (
     Authority,
     AuthorityChange,
     Criteria,
+    Demotion,
     Promotion,
+    demotion_of,
     promotion_of,
     report_of,
 )
@@ -60,6 +66,8 @@ logger = logging.getLogger(__name__)
 
 EVALUATION = "evaluation"
 """The decider of the transitions evaluation decides."""
+DIVERGENCE = "DEM-DIVERGENCE"
+"""The reason code of a demotion on divergence (catalog://platform/reason/dem-divergence)."""
 EVALUATED = (*LADDER, "suspended")
 """The states of the instances the service evaluates each period."""
 KEPT = 1000
@@ -208,6 +216,7 @@ class EvaluationService:
         spent = self.logs.events.spent(instance, start, end, entry.generation)
         report = report_of(objectives, summary, authority, spent=spent)
         since = history[-1].at if history else entry.admitted
+        demotion = await self._demotion(entry, objectives, summary, authority, start, since)
         promotion = await self._promotion(entry, since, end, authority)
         evaluation = Evaluation.model_validate(
             {
@@ -216,6 +225,7 @@ class EvaluationService:
                 "generation": entry.generation,
                 "at": end,
                 "report": report.model_dump(mode="json", by_alias=True),  # its nulls are its schema's
+                "demotion": demotion,
                 "promotion": promotion,
             }
         )
@@ -228,6 +238,38 @@ class EvaluationService:
         while len(self._kept) > KEPT:
             self._kept.popitem(last=False)
         return evaluation
+
+    async def _demotion(
+        self,
+        entry: RegistryEntry,
+        objectives: Mapping[str, Status],
+        summary: Summary,
+        authority: Authority,
+        start: datetime,
+        since: datetime,
+    ) -> dict[str, Any] | None:
+        """The demotion on divergence over the window, decided by the registry where it lowers the copy; None
+        where no objective was not met."""
+        demotion: Demotion | None = demotion_of(objectives, authority.held, start, since)
+        if demotion is None:
+            return None
+        found = {"to": demotion.to, "objectives": list(demotion.objectives), "unmet": list(demotion.unmet)}
+        if demotion.to is None:
+            return found | {"decided": False}
+        window = self.window.total_seconds()
+        try:
+            await self.registry.decide(
+                entry.instance,
+                entry.generation,
+                demotion.to,
+                cause=f"{DIVERGENCE}: {', '.join(demotion.objectives)} not met over {window:g} s",
+                evidence=_evidence(summary, objectives) | {"reasonCode": DIVERGENCE},
+                decider=EVALUATION,
+            )
+        except self.refused as err:
+            return found | {"to": None, "unmet": [f"the registry refused: {err}"], "decided": False}
+        logger.info("evaluation demotes %s from %s to %s", entry.instance, authority.held, demotion.to)
+        return found | {"decided": True}
 
     async def _promotion(
         self, entry: RegistryEntry, since: datetime, end: datetime, authority: Authority

@@ -177,6 +177,17 @@ registry decides the next state by an authority record, the decider `evaluation`
 each state is held through a whole window before the next. A refusal of the registry is kept among the criteria
 that do not hold.
 
+Where an objective the instance declares was not met over the window, the demotion on divergence
+(`u6g_eval.assurance.demotion_of`, DEM-DIVERGENCE) lowers the copy one state along the ladder, the registry
+deciding it by an authority record with the cause `DEM-DIVERGENCE: <objectives> not met over <window> s` and the
+summary its evidence with the reason code; a window that began before the copy's last change lowers nothing, so
+each state is held through a whole window before the next, and advisory is the lowest it reaches, below which
+the agent host's thresholds and an operator lower the copy. An objective at risk or unknown lowers nothing. The
+owner left the threshold to the implementation (decision log 2026-12-22): an objective missed for a cause outside
+the agent, a radio link's weather or the traffic, thus leaves it observed, its intents approved by an operator,
+and the promotion criteria raise it again. A refusal of the registry is kept among what stopped the demotion,
+and the evaluation records the demotion (`demotion`, null where no objective was not met).
+
 The service evaluates each instance in a state of the ladder or suspended every period, and one at once for
 `POST /v1/evaluations` (`schemas/eval/immediate-evaluation.schema.json`), which answers the evaluation
 (`schemas/eval/evaluation.schema.json`); `GET /v1/evaluations/{id}` answers an evaluation by its identity and
@@ -186,8 +197,11 @@ a window from the logs, published on the agent's topic and kept; the authority c
 where every criterion holds, and not again before the new state held a whole window; the criteria that do not
 hold, a window shorter than the criteria's, a window beyond the logs' span and the registry's refusal kept among
 them; the refusals and a round's instances; a report the bus does not take; the registry reporting the
-generation it holds alone; the report whole on the bus; the evaluations kept; and the property test
-`test_fw_9_5_a_promotion_raises_the_copy_one_state_up_to_its_ceiling_and_only_where_every_criterion_holds`.
+generation it holds alone; the report whole on the bus; the evaluations kept; the demotion on divergence decided
+by the registry, again after a whole window at the new state, and stopped at advisory; objectives met, at risk
+and unknown lowering nothing, and the registry's refusal kept; and the property tests
+`test_fw_9_5_a_promotion_raises_the_copy_one_state_up_to_its_ceiling_and_only_where_every_criterion_holds` and
+`test_fw_9_4_divergence_lowers_one_state_per_whole_window_and_no_lower_than_advisory`.
 `tests/test_aiml.py`: the readers of the configured domains, the HTTP routes, the declared objectives fetched
 once per hash and refused for another hash, the sampled objectives met, at risk and not met from the scope's
 objects and the site's plans, unknown for a KPI of version 1.0.0, a bound target and an object without its
@@ -238,7 +252,6 @@ topic not held, a failure while reading and a broker out of reach; and the prope
 
 ## What follows
 
-The demotion evaluation recommends on divergence (DEM-DIVERGENCE), whose threshold waits for the owner's answer
-of 2026-12-15. The targets bound at instantiation, once a request carries the bound value, and the reference
-descriptor's objectives on the KPIs' versions 1.1.0, with which its availability is decided. EvaluationRequest
-on the agent's topic, and the service's own process and chart once it parts from the AI/ML domain's.
+The targets bound at instantiation, once a request carries the bound value, and the reference descriptor's
+objectives on the KPIs' versions 1.1.0, with which its availability is decided. EvaluationRequest on the agent's
+topic, and the service's own process and chart once it parts from the AI/ML domain's.

@@ -11276,12 +11276,15 @@ impl<'de> ::serde::Deserialize<'de> for Duration {
             })
     }
 }
-///An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, and the promotion where the grant carries criteria.
+///An evaluation of one instance (specification Section 16.4): the assurance report of its window, which the registry's relay publishes on the agent's topic, the demotion on divergence where an objective was not met, and the promotion where the grant carries criteria.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Evaluation {
     ///When the evaluation ran, the end of its window.
     pub at: Timestamp,
+    ///The demotion on divergence (DEM-DIVERGENCE, decision log 2026-12-22) where an objective the instance declares was not met over the window, or null where none was.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub demotion: ::std::option::Option<EvaluationDemotion>,
     pub generation: ::std::num::NonZeroU64,
     ///The evaluation's identity, by which GET /v1/evaluations/{id} answers it.
     pub id: EvaluationId,
@@ -11291,6 +11294,185 @@ pub struct Evaluation {
     pub promotion: ::std::option::Option<EvaluationPromotion>,
     ///The AssuranceReport of schemas/bus/assurance-report.schema.json over the evaluation's window.
     pub report: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+}
+///The state one below the copy's where the whole window lay at the copy's current state, down to advisory at the lowest, with the objectives not met and whether the registry decided it; to is null with each reason that stopped it.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EvaluationDemotion {
+    ///Whether the registry decided the state by an authority record.
+    pub decided: bool,
+    ///The objectives not met over the window.
+    pub objectives: ::std::vec::Vec<EvaluationDemotionObjectivesItem>,
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub to: ::std::option::Option<EvaluationDemotionTo>,
+    ///What stopped the demotion: the copy at advisory or below, its state changed within the window, or the registry's refusal.
+    pub unmet: ::std::vec::Vec<EvaluationDemotionUnmetItem>,
+}
+///`EvaluationDemotionObjectivesItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EvaluationDemotionObjectivesItem(::std::string::String);
+impl ::std::ops::Deref for EvaluationDemotionObjectivesItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EvaluationDemotionObjectivesItem> for ::std::string::String {
+    fn from(value: EvaluationDemotionObjectivesItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EvaluationDemotionObjectivesItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for EvaluationDemotionObjectivesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for EvaluationDemotionObjectivesItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EvaluationDemotionObjectivesItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EvaluationDemotionTo`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EvaluationDemotionTo(::std::string::String);
+impl ::std::ops::Deref for EvaluationDemotionTo {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EvaluationDemotionTo> for ::std::string::String {
+    fn from(value: EvaluationDemotionTo) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EvaluationDemotionTo {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for EvaluationDemotionTo {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EvaluationDemotionTo {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EvaluationDemotionTo {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///`EvaluationDemotionUnmetItem`
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct EvaluationDemotionUnmetItem(::std::string::String);
+impl ::std::ops::Deref for EvaluationDemotionUnmetItem {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<EvaluationDemotionUnmetItem> for ::std::string::String {
+    fn from(value: EvaluationDemotionUnmetItem) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for EvaluationDemotionUnmetItem {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for EvaluationDemotionUnmetItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for EvaluationDemotionUnmetItem {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for EvaluationDemotionUnmetItem {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///The evaluation's identity, by which GET /v1/evaluations/{id} answers it.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
