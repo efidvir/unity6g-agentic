@@ -5531,12 +5531,14 @@ impl<'de> ::serde::Deserialize<'de> for AimlConfigTrustStore {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AimlEvaluation {
-    ///The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain> and u6g.verdicts.<domain> it reads.
+    ///The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain>, u6g.verdicts.<domain> and u6g.observations.<domain> it reads.
     pub domains: ::std::vec::Vec<AimlEvaluationDomainsItem>,
     ///The span the logs keep back from the wall clock, read again from the streams at each start: at least the window. A promotion window longer than it is covered for the span alone, and promotes nothing.
     pub keep: Duration,
     ///How often each instance the registry holds active or suspended is evaluated.
     pub period: Duration,
+    ///The site's plan for each object and KPI a KPI's samples are divided by (planRatio, the owner's ruling of 2026-12-22): an objective on such a KPI has no value for an object without a plan. May be empty.
+    pub plans: ::std::vec::Vec<AimlPlan>,
     ///The window of each assurance report, ending at the evaluation's time.
     pub window: Duration,
 }
@@ -6100,6 +6102,138 @@ impl<'de> ::serde::Deserialize<'de> for AimlFeaturesScenario {
 #[serde(deny_unknown_fields)]
 pub struct AimlInProcessStore {
     pub kind: ::serde_json::Value,
+}
+///The plan of one object for one KPI, in the unit of the KPI's metric: the planned capacity of a link, for kpi/link-capacity-ratio.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlPlan {
+    ///The KPI, by its catalog identity without a version, such as kpi/link-capacity-ratio.
+    pub kpi: AimlPlanKpi,
+    ///The object, as the observations name it.
+    pub object: AimlPlanObject,
+    ///The planned value, above 0.
+    pub value: f64,
+}
+///The KPI, by its catalog identity without a version, such as kpi/link-capacity-ratio.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlPlanKpi(::std::string::String);
+impl ::std::ops::Deref for AimlPlanKpi {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlPlanKpi> for ::std::string::String {
+    fn from(value: AimlPlanKpi) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlPlanKpi {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlPlanKpi {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags(
+                    "^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+$",
+                    "u",
+                )
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+$\""
+                    .into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlPlanKpi {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlPlanKpi {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The object, as the observations name it.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlPlanObject(::std::string::String);
+impl ::std::ops::Deref for AimlPlanObject {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlPlanObject> for ::std::string::String {
+    fn from(value: AimlPlanObject) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlPlanObject {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlPlanObject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlPlanObject {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlPlanObject {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
 }
 ///What the AI/ML domain grants beyond the descriptor (Section 16.1, the grant).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -15818,6 +15952,8 @@ pub struct ObjectiveKpiEntry {
     pub owner: Name,
     ///Where the entry's content comes from.
     pub provenance: ::std::vec::Vec<Provenance>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub samples: ::std::option::Option<ObjectiveKpiEntrySamples>,
     pub unit: ObjectiveKpiEntryUnit,
     ///The UNITY-6G KPI the objective KPI serves.
     #[serde(rename = "unity6gKpi")]
@@ -15987,6 +16123,71 @@ impl<'de> ::serde::Deserialize<'de> for ObjectiveKpiEntryMethodology {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+///Where the samples of the KPI come from and how a window's value is formed of them (the owner's ruling of 2026-12-22); an entry without it leaves the objectives on it unknown.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ObjectiveKpiEntrySamples {
+    ///availability: one minus the seconds the samples count over the seconds of the window; planRatio: the mean of the samples over the window, divided by the object's plan for the KPI in the site's settings.
+    pub formation: ObjectiveKpiEntrySamplesFormation,
+    ///The metric whose observations of the objects of an agent's scope are the KPI's samples.
+    pub metric: KindPathRef,
+}
+///availability: one minus the seconds the samples count over the seconds of the window; planRatio: the mean of the samples over the window, divided by the object's plan for the KPI in the site's settings.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum ObjectiveKpiEntrySamplesFormation {
+    #[serde(rename = "availability")]
+    Availability,
+    #[serde(rename = "planRatio")]
+    PlanRatio,
+}
+impl ::std::fmt::Display for ObjectiveKpiEntrySamplesFormation {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Availability => f.write_str("availability"),
+            Self::PlanRatio => f.write_str("planRatio"),
+        }
+    }
+}
+impl ::std::str::FromStr for ObjectiveKpiEntrySamplesFormation {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "availability" => Ok(Self::Availability),
+            "planRatio" => Ok(Self::PlanRatio),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for ObjectiveKpiEntrySamplesFormation {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for ObjectiveKpiEntrySamplesFormation {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 ///`ObjectiveKpiEntryUnit`

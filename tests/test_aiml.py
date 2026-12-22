@@ -24,7 +24,7 @@ of test_lifecycle as the DMO.
 import asyncio
 import copy
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +40,9 @@ from test_realization import GRANT, KEYS, NOW, REQUEST, SIGNER
 from test_registry import ENTRY, copy_state
 from u6g import jws
 from u6g.fabric.token import KeySet
+from u6g.generated.aiml.aiml_config_schema import AimlEvaluation
 from u6g.generated.registry.registry_entry_schema import RegistryEntry
+from u6g.integrity import content_hash
 from u6g.stream import StreamRecord, StreamUnavailable
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import Handler
@@ -51,7 +53,7 @@ from u6g_admission.postgres import PostgresRecords
 from u6g_admission.records import MemoryRecords
 from u6g_aiml.__main__ import main
 from u6g_aiml.app import create_app
-from u6g_aiml.evaluation import DeclaredObjectives, keep_reading, objective_names
+from u6g_aiml.evaluation import DeclaredObjectives, SampledObjectives, keep_reading, objective_names, plans_of
 from u6g_aiml.process import (
     ConfigRefused,
     Materials,
@@ -63,6 +65,7 @@ from u6g_aiml.process import (
     write_key_set,
 )
 from u6g_eval.objectives import Status
+from u6g_eval.samples import ObservationLog, Observed
 from u6g_registry.memory import MemoryStore
 from u6g_registry.postgres import PostgresStore
 
@@ -395,7 +398,13 @@ class NoRecords:
         yield StreamRecord(b"", b"", ())
 
 
-EVALUATION = {"domains": [DOMAIN], "window": "PT15M", "period": "PT5M", "keep": "PT1H"}
+EVALUATION = {
+    "domains": [DOMAIN],
+    "window": "PT15M",
+    "period": "PT5M",
+    "keep": "PT1H",
+    "plans": [{"object": "link-0041", "kpi": "kpi/link-capacity-ratio", "value": 1000}],
+}
 
 
 def test_the_http_interface_evaluates_an_instance_at_once_and_answers_its_assurance(tmp_path: Path) -> None:
@@ -421,7 +430,8 @@ def test_the_http_interface_evaluates_an_instance_at_once_and_answers_its_assura
         parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors, records_of=records_of)
         evaluation = parts.evaluation
         assert evaluation is not None and evaluation.period_s == 300.0
-        assert sorted(evaluation.readers) == [f"u6g.{s}.{DOMAIN}" for s in ("events", "outcomes", "verdicts")]
+        streamed = ("events", "observations", "outcomes", "verdicts")
+        assert sorted(evaluation.readers) == [f"u6g.{s}.{DOMAIN}" for s in streamed]
         assert {topic: since for topic, (_, since) in streams.items()} == dict.fromkeys(
             evaluation.readers, 3600.0
         )
@@ -515,3 +525,61 @@ def test_a_reader_that_lost_the_stream_layer_reads_again() -> None:
         reading.cancel()
 
     asyncio.run(scenario())
+
+
+def test_the_sampled_objectives_take_the_samples_their_kpis_name_from_the_scopes_objects() -> None:
+    """Each objective's status over the window from the samples its KPI's entry names, of the objects of the
+    entry's control scope, with the site's plans; unknown where the KPI's entry names no samples (version
+    1.0.0) and where the target is bound at instantiation, which no request carries yet."""
+    sampled = copy.deepcopy(dict(DESCRIPTOR))
+    for objective in sampled["objectives"]:
+        objective["kpi"] = objective["kpi"].replace("@1.0.0", "@1.1.0")
+    entry = RegistryEntry.model_validate(
+        ENTRY.model_dump(mode="json", by_alias=True, exclude_none=True)
+        | {"descriptor": {"ref": REQUEST.descriptor_ref, "contentHash": content_hash(sampled)}}
+    )
+    end = datetime.fromtimestamp(NOW, UTC)
+    start = end - timedelta(minutes=15)
+    capacity = "transport/metric/capacity"
+
+    async def statuses(descriptor: dict[str, Any], values: dict[str, float]) -> dict[str, Status]:
+        log = ObservationLog(3600.0, wall=lambda: end)
+        for name, value in values.items():
+            log.add(capacity, Observed(name, end, value))
+        log.add(capacity, Observed("link-0099", end, 1.0))  # beyond the scope
+        plans = plans_of(
+            load_evaluation(
+                {
+                    "plans": [
+                        {"object": "link-0041", "kpi": "kpi/link-capacity-ratio", "value": 1000},
+                        {"object": "link-0042", "kpi": "kpi/link-capacity-ratio", "value": 500},
+                    ]
+                }
+            )
+        )
+        descriptors = MemoryDescriptors({REQUEST.descriptor_ref: Fetched(descriptor, ())})
+        objectives = SampledObjectives(descriptors, CATALOG, log, plans)
+        found = await objectives.statuses(entry if descriptor is sampled else ENTRY, start, end)
+        return dict(found)
+
+    met = asyncio.run(statuses(sampled, {"link-0041": 900.0, "link-0042": 400.0}))
+    assert met == {"link-availability": Status.UNKNOWN, "link-capacity-ratio": Status.MET}
+    risky = asyncio.run(statuses(sampled, {"link-0041": 900.0, "link-0042": 310.0}))
+    assert risky["link-capacity-ratio"] == Status.AT_RISK
+    missed = asyncio.run(statuses(sampled, {"link-0041": 500.0}))
+    assert missed["link-capacity-ratio"] == Status.NOT_MET
+    unplanned = asyncio.run(statuses(sampled, {"link-0057": 500.0}))
+    assert unplanned["link-capacity-ratio"] == Status.UNKNOWN
+    unsampled = asyncio.run(statuses(dict(DESCRIPTOR), {"link-0041": 900.0}))
+    assert unsampled == {"link-availability": Status.UNKNOWN, "link-capacity-ratio": Status.UNKNOWN}
+
+
+def load_evaluation(changes: dict[str, Any]) -> AimlEvaluation:
+    """The evaluation settings of the tests, with the changes given."""
+    return AimlEvaluation.model_validate(EVALUATION | changes)
+
+
+def test_a_plan_given_twice_is_refused() -> None:
+    twice = {"object": "link-0041", "kpi": "kpi/link-capacity-ratio", "value": 1000}
+    with pytest.raises(ValueError, match="given twice"):
+        plans_of(load_evaluation({"plans": [twice, twice | {"value": 900}]}))

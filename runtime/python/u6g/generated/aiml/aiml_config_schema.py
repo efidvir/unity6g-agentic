@@ -120,6 +120,31 @@ Where a feature's value comes from: the latest window of a metric observed of th
 type Domain = Annotated[str, Field(min_length=1)]
 
 
+class AimlPlan(BaseModel):
+    """
+    The plan of one object for one KPI, in the unit of the KPI's metric: the planned capacity of a link, for kpi/link-capacity-ratio.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    object: Annotated[str, Field(min_length=1)]
+    """
+    The object, as the observations name it.
+    """
+    kpi: Annotated[
+        str, Field(pattern='^[a-z0-9]+(?:-[a-z0-9]+)*(?:/[a-z0-9]+(?:-[a-z0-9]+)*)+$')
+    ]
+    """
+    The KPI, by its catalog identity without a version, such as kpi/link-capacity-ratio.
+    """
+    value: Annotated[float, Field(gt=0.0)]
+    """
+    The planned value, above 0.
+    """
+
+
 class AimlAssessment(BaseModel):
     """
     A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
@@ -171,7 +196,7 @@ class AimlEvaluation(BaseModel):
     )
     domains: Annotated[list[Domain], Field(min_length=1)]
     """
-    The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain> and u6g.verdicts.<domain> it reads.
+    The domains whose streams u6g.outcomes.<domain>, u6g.events.<domain>, u6g.verdicts.<domain> and u6g.observations.<domain> it reads.
     """
     window: defs_schema.Duration
     """
@@ -184,6 +209,10 @@ class AimlEvaluation(BaseModel):
     keep: defs_schema.Duration
     """
     The span the logs keep back from the wall clock, read again from the streams at each start: at least the window. A promotion window longer than it is covered for the span alone, and promotes nothing.
+    """
+    plans: list[AimlPlan]
+    """
+    The site's plan for each object and KPI a KPI's samples are divided by (planRatio, the owner's ruling of 2026-12-22): an objective on such a KPI has no value for an object without a plan. May be empty.
     """
 
 

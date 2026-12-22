@@ -61,11 +61,13 @@ timeouts:
   feasibility: PT10S
   relay: PT1S
 telemetry: { endpoint: "http://otel-collector.u6g-system.svc:4317", sampling: 0.1 }
-evaluation:                         # the domains' outcome, event and verdict streams, on config.bus's stream layer
-  domains: [tx-1]
+evaluation:                         # the domains' outcome, event, verdict and observation streams, on config.bus's
+  domains: [tx-1]                   # stream layer
   window: PT15M
   period: PT5M
   keep: PT24H
+  plans:                            # the site's plan of each link for kpi/link-capacity-ratio, in Mbps
+    - { object: link-0041, kpi: kpi/link-capacity-ratio, value: 1000 }
 # The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast: the feature
 # service the reference agent pins, its mean received level from the domain's observations and its rain rate
 # from the scenario (examples/aiml/scenario.yaml).
