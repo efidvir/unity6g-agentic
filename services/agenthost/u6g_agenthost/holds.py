@@ -27,7 +27,9 @@ interface for it.
 
 The holds board (Section 23.5, observability/grafana/holds.json) reads the standing holds as the operator's
 events of the Hold resources show them (Holds.seen), through the gauges of instrument: u6g_hold_start_seconds,
-the start of each standing hold, and u6g_hold_affected, the instances it affects."""
+the start of each standing hold, u6g_hold_affected, the instances it affects, and u6g_hold_review_seconds, the
+review interval of each manual hold, which every manual hold names (spec.reviewInterval, an ISO 8601 duration)
+and the alert U6GManualHoldOverdue compares with the time the hold has stood."""
 
 import asyncio
 import logging
@@ -38,6 +40,7 @@ from typing import Any
 
 from u6g.authority.v1 import authority_pb2
 from u6g.names import InstanceName
+from u6g.runtime.config import duration_seconds
 
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.ports import Cluster
@@ -89,6 +92,17 @@ def problems_of(spec: Mapping[str, Any]) -> list[str]:
         allowed = sorted({CODES[kind], *(["HOLD-DETECTED"] if kind == "reserved" else [])})
         if code not in allowed:
             problems.append(f"the cause's reason code {code!r} is none of {', '.join(allowed)}")
+    review = spec.get("reviewInterval")
+    if kind == "manual":
+        try:
+            if duration_seconds(str(review)) <= 0:
+                raise ValueError("no length")
+        except ValueError:
+            problems.append(
+                f"a manual hold names its review interval, an ISO 8601 duration, found {review!r}"
+            )
+    elif review is not None:
+        problems.append("a review interval belongs to a manual hold")
     return problems
 
 
@@ -315,7 +329,8 @@ def board_of(name: str, spec: Mapping[str, Any], domain: str) -> dict[str, str]:
 
 def instrument(holds: Holds, meter: Any, domain: str) -> None:
     """The holds board's gauges: u6g_hold_start_seconds, the start of each standing hold in seconds since the
-    epoch, and u6g_hold_affected, the instances it affects, each with the hold's attributes (board_of)."""
+    epoch, u6g_hold_affected, the instances it affects, and u6g_hold_review_seconds, the review interval of
+    each manual hold, each with the hold's attributes (board_of)."""
     from opentelemetry.metrics import CallbackOptions, Observation
 
     def starts(options: CallbackOptions) -> Iterator[Observation]:
@@ -327,6 +342,11 @@ def instrument(holds: Holds, meter: Any, domain: str) -> None:
         for name, (spec, count) in list(holds.standing.items()):
             yield Observation(count, board_of(name, spec, domain))
 
+    def reviews(options: CallbackOptions) -> Iterator[Observation]:
+        for name, (spec, _) in list(holds.standing.items()):
+            if spec.get("reviewInterval"):
+                yield Observation(duration_seconds(str(spec["reviewInterval"])), board_of(name, spec, domain))
+
     meter.create_observable_gauge(
         "u6g_hold_start_seconds",
         callbacks=[starts],
@@ -335,4 +355,10 @@ def instrument(holds: Holds, meter: Any, domain: str) -> None:
     )
     meter.create_observable_gauge(
         "u6g_hold_affected", callbacks=[affected], description="The instances each standing hold affects"
+    )
+    meter.create_observable_gauge(
+        "u6g_hold_review_seconds",
+        callbacks=[reviews],
+        unit="s",
+        description="The review interval of each standing manual hold",
     )

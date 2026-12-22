@@ -14,8 +14,10 @@ HOLD-), on the reference agent realized against the stand-ins.
   capability's, or one without its target and transaction, holds nothing.
 - The operator applies a Hold it finds and releases one being deleted, and the holds board follows the Holds
   it sees.
-- The holds board's gauges: each standing hold's start and the instances it affects, with its kind, object,
-  parameter, holder and reason code; a Hold released, being deleted, deleted or without its form is off them.
+- The holds board's gauges: each standing hold's start and the instances it affects, and each manual hold's
+  review interval, with its kind, object, parameter, holder and reason code; a Hold released, being deleted,
+  deleted or without its form is off them. A manual hold names its review interval, of fixed length and above
+  zero, and only a manual hold names one.
 - [FW] 3.10: over generated sequences of holds, releases and realizations, every standing hold's entry is
   withdrawn from every copy whose scope holds its object, and an entry no standing hold withdraws is withdrawn
   from none; and so with holds placed and released while the agent is realized, at generated interleavings
@@ -60,6 +62,7 @@ def hold(
     holder: dict[str, str] | None = None,
     code: str | None = None,
 ) -> dict[str, Any]:
+    """A Hold of the namespace; a manual one reviewed every eight hours."""
     spec: dict[str, Any] = {
         "kind": kind,
         "object": obj,
@@ -69,6 +72,8 @@ def hold(
     }
     if parameter is not None:
         spec["parameter"] = parameter
+    if kind == "manual":
+        spec["reviewInterval"] = "PT8H"
     return {
         "apiVersion": API_VERSION,
         "kind": "Hold",
@@ -121,6 +126,14 @@ def test_a_hold_withdraws_its_entry_from_every_copy_whose_scope_holds_its_object
     assert copy_spec["cause"] == "HOLD-MANUAL"
 
 
+def reviewed(body: dict[str, Any], interval: str | None) -> dict[str, Any]:
+    """The Hold with the review interval given, or without one."""
+    spec = {k: v for k, v in body["spec"].items() if k != "reviewInterval"}
+    if interval is not None:
+        spec["reviewInterval"] = interval
+    return {**body, "spec": spec}
+
+
 def test_a_hold_without_its_form_is_refused_with_every_problem() -> None:
     w, copies = realized()
     holds = holds_of(w, copies)
@@ -143,6 +156,22 @@ def test_a_hold_without_its_form_is_refused_with_every_problem() -> None:
         (
             hold("h7", kind="reserved", code="DEM-LIFECYCLE"),
             ["the cause's reason code 'DEM-LIFECYCLE' is none of HOLD-DETECTED, HOLD-RESERVED"],
+        ),
+        (
+            reviewed(hold("h9"), None),
+            ["a manual hold names its review interval, an ISO 8601 duration, found None"],
+        ),
+        (
+            reviewed(hold("h10"), "P1M"),
+            ["a manual hold names its review interval, an ISO 8601 duration, found 'P1M'"],
+        ),
+        (
+            reviewed(hold("h11"), "PT0S"),
+            ["a manual hold names its review interval, an ISO 8601 duration, found 'PT0S'"],
+        ),
+        (
+            reviewed(hold("h12", parameter=None, kind="target", holder={"transaction": "txn-0041"}), "PT1H"),
+            ["a review interval belongs to a manual hold"],
         ),
     ]
     for body, expected in cases:
@@ -345,7 +374,7 @@ def test_the_holds_board_reads_each_standing_hold_with_its_start_holder_and_agen
         "status": {"released": {"by": "operator-1", "at": "2026-12-11T11:00:00Z"}},
     }
     unformed = hold("hold-bad", parameter=None)
-    bodies: list[dict[str, Any]] = [manual, target, released, unformed, {"metadata": {}}]
+    bodies: list[dict[str, Any]] = [target, manual, released, unformed, {"metadata": {}}]
     for body in bodies:
         holds.seen({"type": "ADDED", "object": body})
 
@@ -384,6 +413,7 @@ def test_the_holds_board_reads_each_standing_hold_with_its_start_holder_and_agen
     }
     assert values("u6g_hold_start_seconds") == [(on_target, start), (on_power, start)]
     assert values("u6g_hold_affected") == [(on_target, 0), (on_power, 1)]
+    assert values("u6g_hold_review_seconds") == [(on_power, 8 * 3600)]
     holds.seen({"type": "DELETED", "object": manual})
     leaving = {**target, "metadata": {**target["metadata"], "deletionTimestamp": "2026-12-11T12:00:00Z"}}
     holds.seen({"type": "MODIFIED", "object": leaving})

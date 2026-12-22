@@ -131,7 +131,7 @@ FIELDS = {
         {"watchers"},
     ),
     "Hold": (
-        {"kind", "object", "parameter", "holder", "cause", "start", "detected"},
+        {"kind", "object", "parameter", "holder", "cause", "start", "reviewInterval", "detected"},
         {"affected", "fabric", "signal", "released"},
     ),
     "Delegation": (
@@ -277,6 +277,7 @@ REFERENCE: dict[str, dict[str, Any]] = {
             "holder": {"person": "operator-1"},
             "cause": {"text": "maintenance", "reasonCode": "HOLD-MANUAL"},
             "start": "2026-12-07T15:00:00Z",
+            "reviewInterval": "PT8H",
             "detected": False,
         },
     ),

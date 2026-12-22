@@ -1,8 +1,8 @@
 # The alerting rules of the platform (specification Section 23.5). Alertmanager routes them to the domain's
 # operations and to the platform's maintainers by the label audience. The rules on gates and demotions read
 # the agent host's counters u6g_gate_failures_total and u6g_demotions_total (u6g_agenthost.gate and
-# .demotion); those on correlations, clocks, mirrors, unreachable domains and manual holds come with their
-# components, the last with the review interval of a manual hold (a question for the owner, 2026-12-15).
+# .demotion), and the one on manual holds its gauges of the holds board (u6g_agenthost.holds); those on
+# correlations, clocks, mirrors and unreachable domains come with their components.
 groups:
   - name: u6g-agents
     rules:
@@ -27,6 +27,13 @@ groups:
           audience: operations
         annotations:
           summary: "{{ $labels.u6g_instance }} holds a target unresolved ({{ $labels.u6g_action_type }})"
+      - alert: U6GManualHoldOverdue
+        expr: (time() - u6g_hold_start_seconds{kind="manual"}) > u6g_hold_review_seconds{kind="manual"}
+        labels:
+          severity: warning
+          audience: operations
+        annotations:
+          summary: "The manual hold {{ $labels.u6g_hold }} on {{ $labels.object }} stands past its review interval"
       - alert: U6GDeadlineOverruns
         expr: sum by (u6g_instance, u6g_capability) (increase(u6g_deadline_overrun_total[5m])) > 0
         labels:

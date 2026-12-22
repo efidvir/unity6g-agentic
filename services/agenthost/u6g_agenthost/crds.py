@@ -336,6 +336,7 @@ HOLD = (
             ),
             "cause": obj({"text": string(), "reasonCode": string(r"^HOLD-")}, ["text", "reasonCode"]),
             "start": time(),
+            "reviewInterval": duration(),
             "detected": boolean(),
         },
         ["kind", "object", "holder", "cause", "start"],

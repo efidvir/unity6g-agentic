@@ -526,7 +526,9 @@ events of the Hold resources show them (`Holds.seen`): `u6g_hold_start_seconds`,
 hold, and `u6g_hold_affected`, the instances it affects, each with the domain, the hold, its kind, object,
 parameter where it names one, holder (`<person|function|transaction>:<name>`) and reason code
 (`holds.instrument`, exported with the agent host's telemetry). A Hold released, being deleted or without its
-form is off the board.
+form is off the board. Every manual hold names its review interval (`spec.reviewInterval`, an ISO 8601
+duration of fixed length above zero), and only a manual hold names one: `u6g_hold_review_seconds` carries it,
+and the alert `U6GManualHoldOverdue` fires for a manual hold standing longer than its interval.
 
 The tests (`tests/test_holds.py`): a hold withdrawing its entry from the reference agent's copy and from no copy
 whose scope lacks the object, applied again changing nothing; seven Holds without their form, each refused with
