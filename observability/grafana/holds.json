@@ -43,7 +43,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 6
       },
       "datasource": {
@@ -68,9 +68,9 @@
       "type": "stat",
       "title": "Agents affected",
       "gridPos": {
-        "x": 8,
+        "x": 6,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 6
       },
       "datasource": {
@@ -95,9 +95,9 @@
       "type": "stat",
       "title": "Standing longest",
       "gridPos": {
-        "x": 16,
+        "x": 12,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 6
       },
       "datasource": {
@@ -122,6 +122,33 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Manual holds past their review",
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "u6g-prometheus"
+      },
+      "targets": [
+        {
+          "expr": "count((time() - u6g_hold_start_seconds{u6g_domain=\"$domain\", kind=\"manual\"}) > u6g_hold_review_seconds{u6g_domain=\"$domain\"}) or vector(0)",
+          "legendFormat": "overdue",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          }
+        }
+      ],
+      "description": "The manual holds standing longer than the review interval each names, as the alert U6GManualHoldOverdue finds them."
     },
     {
       "id": 4,
@@ -170,9 +197,20 @@
           },
           "instant": true,
           "format": "table"
+        },
+        {
+          "expr": "u6g_hold_review_seconds{u6g_domain=\"$domain\"} - (time() - u6g_hold_start_seconds{u6g_domain=\"$domain\"})",
+          "legendFormat": "",
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "u6g-prometheus"
+          },
+          "instant": true,
+          "format": "table"
         }
       ],
-      "description": "Each standing hold with its kind, object, parameter, holder, reason code, start, how long it has stood and the agents it affects.",
+      "description": "Each standing hold with its kind, object, parameter, holder, reason code, start, how long it has stood, the agents it affects and, for a manual hold, the time left before its review is due (below zero once it is overdue).",
       "transformations": [
         {
           "id": "merge",
@@ -197,7 +235,8 @@
               "reason_code": "Reason code",
               "Value #A": "Start",
               "Value #B": "Standing for",
-              "Value #C": "Agents affected"
+              "Value #C": "Agents affected",
+              "Value #D": "Review due in"
             }
           }
         }
@@ -221,6 +260,18 @@
             "matcher": {
               "id": "byName",
               "options": "Standing for"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Review due in"
             },
             "properties": [
               {
