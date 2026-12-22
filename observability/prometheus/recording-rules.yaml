@@ -1,6 +1,12 @@
 # The recording rules of the platform (specification Sections 23.2 and 23.3): the UNITY-6G KPIs that bind the
 # framework, over the runtimes' own metrics. Labels u6g_* are the runtimes' attributes; domain_kind and
 # latency_class are the resource attributes the agent host sets on each capability.
+#
+# The group u6g-clocks records the clock offset of each node (Section 23.1) from the exporters of its host
+# (exporters.yaml): from chrony, the clock's largest error as chrony bounds it, the last offset with the root
+# dispersion and half the root delay; from PTP, the offsets of ptp4l to its master and of phc2sys to the
+# hardware clock, added. u6g:clock_bound_seconds is each node's bound, that of the strictest latency class among
+# the capabilities that run there: 100 us for realTime, 1 ms for nearRealTime, 10 ms for nonRealTime.
 groups:
   - name: u6g-loop
     rules:
@@ -52,3 +58,19 @@ groups:
         expr: sum by (u6g_domain, u6g_instance, u6g_kind) (rate(u6g_conformance_faults_total[5m]))
       - record: u6g:cycles_without_enforcement:rate5m
         expr: sum by (u6g_domain, u6g_instance) (rate(u6g_cycles_without_enforcement_total[5m]))
+  - name: u6g-clocks
+    rules:
+      - record: u6g_clock_offset_seconds
+        expr: |
+          label_replace(max by (u6g_site, k8s_node_name) (
+            abs(chrony_tracking_last_offset_seconds) + chrony_tracking_root_dispersion_seconds
+            + 0.5 * chrony_tracking_root_delay_seconds), "source", "chrony", "", "")
+      - record: u6g_clock_offset_seconds
+        expr: |
+          label_replace(sum by (u6g_site, k8s_node_name) (
+            abs(openshift_ptp_offset_ns{process=~"ptp4l|phc2sys"})) / 1e9, "source", "ptp", "", "")
+      - record: u6g:clock_bound_seconds
+        expr: |
+          max by (u6g_site, k8s_node_name) (u6g_capability_invocations_total{latency_class="realTime"}) * 0 + 1e-4
+          or max by (u6g_site, k8s_node_name) (u6g_capability_invocations_total{latency_class="nearRealTime"}) * 0 + 1e-3
+          or max by (u6g_site, k8s_node_name) (u6g_capability_invocations_total{latency_class="nonRealTime"}) * 0 + 1e-2

@@ -13,6 +13,8 @@ per cycle, the loop's metrics, and the domain overview and agent detail dashboar
 | `grafana/domain-overview.json`, `grafana/agent-detail.json` | The domain overview and agent detail dashboards |
 | `grafana/fabric.json` | The fabric: registrations, verdict latency per mode, verdicts by kind, the endpoint's faults |
 | `grafana/holds.json` | The holds board: every standing hold with its kind, object, holder, start and agents affected |
+| `grafana/platform-health.json` | The platform health: Kafka, the state stores, the clocks, the SPIRE servers, the fabric endpoints, the gate runner |
+| `exporters.yaml` | The exporters whose metrics the package reads beside the platform's own, each with its assumption |
 | `grafana/provisioning/datasources.yaml` | Prometheus, Tempo and Loki under the uids the dashboards name |
 
 ## What the runtimes record
@@ -77,3 +79,34 @@ screening, escalation and attribution. Each submission is a span, `u6g.fabric.su
 the Decision Engine's client sends the trace context of its mediation stage in the call's metadata
 (`u6g.de.transport.GrpcFabric`), and the span carries the endpoint's domain and mode, the instance, its
 generation, the verdict and its reason code, or the reason code of a refusal.
+
+## What the platform health dashboard reads
+
+The platform health dashboard (`grafana/platform-health.json`) reads, for the sites chosen, the exporters of
+the components the platform runs on and the platform's own metrics:
+
+- Kafka, the bus at the inter-domain site and each domain's stream layer at its site: the brokers and the
+  consumer groups' lag from the Kafka Exporter Strimzi deploys, the active controllers, the under-replicated
+  and the offline partitions from the nodes' JMX Prometheus exporter with Strimzi's example rules.
+- The state stores: each DMO's Valkey through redis_exporter (reachable, its append-only persistence on, its
+  memory), and the platform's PostgreSQL servers through postgres_exporter. The mirrors' lag follows with the
+  registry's mirrors.
+- The clocks: `u6g_clock_offset_seconds` of each node, which the recording rules of the group `u6g-clocks`
+  take from its host's exporters, chrony's bound of the clock's error (the last offset with the root
+  dispersion and half the root delay) and PTP's offsets of ptp4l and phc2sys, against
+  `u6g:clock_bound_seconds`, the bound of the strictest latency class among the capabilities that run on the
+  node: 100 us for realTime, 1 ms for nearRealTime and 10 ms for nonRealTime. The alert `U6GClockOffset`
+  (critical, maintainers) fires for a node past its bound for a minute.
+- The SPIRE servers: each server's start, the expiry of its X.509 CA, the SVIDs it signs and the requests it
+  refuses, from its Prometheus telemetry.
+- The fabric endpoints' registrations and verdict latency, and the gate runner's gates by outcome and its
+  failures by check, from the platform's own metrics.
+- The exporters the node Collectors fail to reach (`up` of the scrape job `u6g-exporters`).
+
+The node's Collector scrapes these exporters on its own node: each pod annotated `prometheus.io/scrape: "true"`
+with its `prometheus.io/port` and, where it is not `/metrics`, its `prometheus.io/path`, and its service account
+may get, list and watch the pods (`collector/agent.yaml`). The exporters are the site's to run; `exporters.yaml`
+lists each with the metrics the package reads of it and the assumption of STATE.md's register that holds what
+the package takes of it, and a test holds every metric a dashboard, rule or alert reads to the platform's
+code, its recording rules or that list. The recovery window of an unreachable domain follows with the domains'
+reachability.

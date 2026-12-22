@@ -1,0 +1,57 @@
+# The exporters whose metrics the observability package reads beside the platform's own: the platform health
+# dashboard (grafana/platform-health.json) and the clock offset of each node (prometheus/recording-rules.yaml).
+# Each runs on the site, in the site's hands, and the node's Collector scrapes it where its pod is annotated
+# for it (collector/agent.yaml). What the package takes of each, its metrics' names above all, is an
+# assumption in STATE.md's register, to verify with the site's owners; a test holds every metric the package
+# reads to the platform's code, its recording rules or this list.
+exporters:
+  - name: the Collector's Prometheus receiver
+    component: every exporter the node's Collector scrapes
+    project: https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/prometheusreceiver
+    assumption: A-48
+    metrics: [up]
+  - name: the Kafka Exporter Strimzi deploys with a cluster
+    component: the bus and each domain's stream layer
+    project: https://github.com/danielqsj/kafka_exporter
+    assumption: A-49
+    metrics: [kafka_brokers, kafka_consumergroup_lag]
+  - name: the Kafka nodes' JMX Prometheus exporter with the rules of Strimzi's example kafka-metrics.yaml
+    component: the bus and each domain's stream layer
+    project: https://github.com/strimzi/strimzi-kafka-operator/tree/main/packaging/examples/metrics
+    assumption: A-49
+    metrics:
+      - kafka_server_replicamanager_underreplicatedpartitions
+      - kafka_controller_kafkacontroller_activecontrollercount
+      - kafka_controller_kafkacontroller_offlinepartitionscount
+  - name: redis_exporter beside each DMO's Valkey
+    component: the runtimes' state stores
+    project: https://github.com/oliver006/redis_exporter
+    assumption: A-50
+    metrics: [redis_up, redis_memory_used_bytes, redis_aof_enabled]
+  - name: postgres_exporter beside each of the platform's PostgreSQL servers
+    component: the registry's and the AI/ML domain's stores
+    project: https://github.com/prometheus-community/postgres_exporter
+    assumption: A-50
+    metrics: [pg_up]
+  - name: chrony_exporter on each host
+    component: the clocks
+    project: https://github.com/SuperQ/chrony_exporter
+    assumption: A-51
+    metrics:
+      - chrony_tracking_last_offset_seconds
+      - chrony_tracking_root_dispersion_seconds
+      - chrony_tracking_root_delay_seconds
+  - name: the linuxptp daemon of the PTP operator on each host synchronized by PTP
+    component: the clocks
+    project: https://github.com/openshift/linuxptp-daemon
+    assumption: A-51
+    metrics: [openshift_ptp_offset_ns]
+  - name: the SPIRE server's Prometheus telemetry
+    component: the SPIRE servers
+    project: https://spiffe.io/docs/latest/deploying/telemetry_config/
+    assumption: A-52
+    metrics:
+      - spire_server_started
+      - spire_server_server_ca_sign_x509_svid
+      - spire_server_rpc_svid_v1_svid_batch_new_x509svid
+      - spire_server_manager_x509_ca_rotate_expiration
