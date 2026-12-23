@@ -2,7 +2,8 @@
 One pod: a request's run waits for the DMO's answers in the process that asked, the relay publishes from one
 process, and where config.store says inProcess the registry's store and admission's records are the process's
 too. Recreate stops the old pod before the new one starts, and the configuration's checksum starts a new pod
-when it changes.
+when it changes. The pod carries its service account's token only where config.workflow is argo, for the
+workflows it creates through the Kubernetes API (workflows.yaml).
 */}}
 {{- include "aiml.checks" . }}
 apiVersion: apps/v1
@@ -27,7 +28,7 @@ spec:
         checksum/config: {{ toYaml .Values.config | sha256sum | quote }}
     spec:
       serviceAccountName: {{ .Release.Name }}
-      automountServiceAccountToken: false
+      automountServiceAccountToken: {{ include "aiml.argo" . | eq "true" }}
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- if hasKey .Values "nodeSelector" }}
       nodeSelector:

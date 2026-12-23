@@ -13,6 +13,22 @@ app.kubernetes.io/name: u6g-aiml
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+{{/* The labels that select the pods of the steps of admission's workflows. */}}
+{{- define "aiml.stepSelector" -}}
+app.kubernetes.io/name: u6g-aiml-steps
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/* The service account of the steps of admission's workflows. */}}
+{{- define "aiml.steps" -}}
+{{- printf "%s-steps" .Release.Name -}}
+{{- end }}
+
+{{/* Whether admission runs each request as an Argo Workflow, config.workflow of kind argo. */}}
+{{- define "aiml.argo" -}}
+{{- if eq .Values.config.workflow.kind "argo" -}}true{{- end -}}
+{{- end }}
+
 {{/* The port of an address <host>:<port>. */}}
 {{- define "aiml.port" -}}
 {{- $parts := splitList ":" . -}}
@@ -35,9 +51,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/*
 What the values' schema cannot check: the key set is written into a directory of its own below the root, no
 mount covers the configuration's file, /tmp or that directory, the feature service names its readers, as
-an ingress rule without peers would let everyone in, and a PostgreSQL store names the rules that reach it.
+an ingress rule without peers would let everyone in, a PostgreSQL store names the rules that reach it, and
+workflows of Argo are created in the release's namespace, with the step's values and the rules that reach the
+Kubernetes API.
 */}}
 {{- define "aiml.checks" -}}
+{{- if include "aiml.argo" . -}}
+{{- if ne .Values.config.workflow.namespace .Release.Namespace -}}
+{{- fail (printf "config.workflow.namespace is %q: the workflows are created in the release's namespace, %q" .Values.config.workflow.namespace .Release.Namespace) -}}
+{{- end -}}
+{{- if not .Values.workflowSteps -}}
+{{- fail "workflowSteps: config.workflow runs each request as a workflow of Argo, and its step's values are named" -}}
+{{- end -}}
+{{- if not .Values.networkPolicy.egress.kubernetes -}}
+{{- fail "networkPolicy.egress.kubernetes: config.workflow runs each request as a workflow of Argo, and the rules that reach the Kubernetes API are named" -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.config.features (not .Values.networkPolicy.featureClients) -}}
 {{- fail "networkPolicy.featureClients: config.features serves the feature service, and its readers are named" -}}
 {{- end -}}

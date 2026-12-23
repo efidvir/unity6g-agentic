@@ -2,9 +2,16 @@
 
 - POST /v1/instantiations            an instantiation request (schemas/admission/instantiation-request);
                                      202 and its record in progress, at its Location, while admission runs
-                                     its steps; 200 and its record for a request taken already, which a run
-                                     that stopped runs again; 409 for its identity with other content; 422 for
-                                     a request of another form
+                                     its steps, in the process or as the request's Argo Workflow
+                                     (u6g_aiml.workflows); 200 and its record for a request taken already,
+                                     which a run that stopped runs again; 409 for its identity with other
+                                     content; 422 for a request of another form; 503 where the Kubernetes API
+                                     did not take the request's workflow, its record left in progress
+- POST /v1/instantiations/{id}/run   the call back of the request's workflow: runs the steps of a request
+                                     taken whose run is to run, and answers its record, admitted or refused,
+                                     200; 409 and its record while it runs in the process; 503 where a run
+                                     stopped on an error of what admission reaches, which the workflow runs
+                                     again; 404 for a request not taken
 - GET  /v1/instantiations/{id}       the record of a request, with the steps run so far
 - GET  /v1/entries/{instance}        the registry's entry of an instance
 - GET  /v1/history/{instance}        the transitions of its authority state, in their order
@@ -38,6 +45,8 @@ from u6g_admission.admission import Admission, Conflict
 from u6g_eval.service import EvaluationRefused, EvaluationService
 from u6g_registry.registry import Registry
 
+from u6g_aiml.workflows import WorkflowRefused, Workflows
+
 logger = logging.getLogger(__name__)
 
 
@@ -58,7 +67,10 @@ def _problems(err: ValidationError) -> list[str]:
 
 
 def create_app(
-    admission: Admission, registry: Registry, evaluation: EvaluationService | None = None
+    admission: Admission,
+    registry: Registry,
+    evaluation: EvaluationService | None = None,
+    workflows: Workflows | None = None,
 ) -> FastAPI:
     app = FastAPI(title="u6g-aiml", description=__doc__)
     running: set[asyncio.Task[Any]] = set()
@@ -91,13 +103,39 @@ def create_app(
             return JSONResponse(status_code=409, content={"message": str(err)})
         if not taken.runs:
             return JSONResponse(status_code=200, content=_json(taken.record))
+        headers = {"Location": f"/v1/instantiations/{asked.id}"}
+        if workflows is not None:
+            admission.release(asked.id)
+            try:
+                await workflows.submit(asked.id)
+            except WorkflowRefused as err:
+                message = f"the request's workflow was not taken: {err}"
+                return JSONResponse(status_code=503, content={"message": message}, headers=headers)
+            return JSONResponse(
+                status_code=202 if taken.new else 200, content=_json(taken.record), headers=headers
+            )
         task = asyncio.create_task(admission.run(asked), name=f"admission {asked.id}")
         running.add(task)
         task.add_done_callback(ended)
-        headers = {"Location": f"/v1/instantiations/{asked.id}"}
         return JSONResponse(
             status_code=202 if taken.new else 200, content=_json(taken.record), headers=headers
         )
+
+    @app.post("/v1/instantiations/{request_id}/run")
+    async def run_steps(request_id: str) -> JSONResponse:
+        asked = await admission.records.request(request_id)
+        if asked is None:
+            return missing(f"request {request_id}")
+        taken = await admission.take(asked)
+        if not taken.runs:
+            decided = taken.record.state != "inProgress"
+            return JSONResponse(status_code=200 if decided else 409, content=_json(taken.record))
+        try:
+            found = await admission.run(asked)
+        except Exception as err:
+            logger.warning("the run of %s stopped, its record left in progress: %s", request_id, err)
+            return JSONResponse(status_code=503, content={"message": f"the run stopped: {err}"})
+        return JSONResponse(content=_json(found))
 
     @app.get("/v1/instantiations/{request_id}")
     async def instantiation(request_id: str) -> JSONResponse:

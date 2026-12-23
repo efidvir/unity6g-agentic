@@ -59,6 +59,20 @@ networkPolicy:
     store:                        # the domain's PostgreSQL of config.store; [] where the store is the process's
       - to: [ { podSelector: { matchLabels: { app.kubernetes.io/name: postgresql } } } ]
         ports: [ { protocol: TCP, port: 5432 } ]
+    kubernetes:                   # the API server's endpoints, for admission's workflows; [] where config.workflow
+      - to: [ { ipBlock: { cidr: 192.0.2.10/32 } } ]   # runs the steps in the process
+        ports: [ { protocol: TCP, port: 6443 } ]
+# The step of admission's workflows (config.workflow), which the site's Argo Workflows controller runs.
+workflowSteps:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+  retries: 5
+  backoffSeconds: 10
+  deadlineSeconds: 300
 config:
   domain: aiml-1
   listen: 0.0.0.0:8080
@@ -112,6 +126,10 @@ config:
     kind: postgres
     dsn: postgresql://u6g_registry@postgres.u6g-aiml.svc:5432/u6g_registry
     passwordFile: /run/secrets/u6g/store/password
+  workflow:                       # each request as an Argo Workflow; a site without Argo sets { kind: inProcess }
+    kind: argo
+    namespace: u6g-aiml
+    template: u6g-admission
   platform:
     platform/runtime: 1.0.0
     platform/fabric: 1.0.0

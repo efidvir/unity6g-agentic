@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$comment": "Written by python -m u6g_aiml chart from u6g_aiml.chart and schemas/aiml; change that and write again.",
   "title": "u6g-aiml",
-  "description": "The values of the chart of the framework's process in an AI/ML domain: its image, its resources, its stop, the Secrets and ConfigMaps that hold the files its configuration names, the peers of its network policy, and that configuration. Nothing has a default.",
+  "description": "The values of the chart of the framework's process in an AI/ML domain: its image, its resources, its stop, the Secrets and ConfigMaps that hold the files its configuration names, the peers of its network policy, the step of admission's workflows, and that configuration. Nothing has a default.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -55,6 +55,9 @@
     },
     "networkPolicy": {
       "$ref": "#/definitions/ChartNetworkPolicy"
+    },
+    "workflowSteps": {
+      "$ref": "#/definitions/ChartWorkflowSteps"
     },
     "config": {
       "$ref": "#/definitions/AimlConfig"
@@ -146,7 +149,7 @@
       ]
     },
     "ChartNetworkPolicy": {
-      "description": "The peers of the process's network policy, which lets its pod no traffic but this: the clients of its HTTP interface and the kubelet's probes on its port, the feature service's readers on its ports, the name service of kube-system, and the egress rules given here.",
+      "description": "The peers of the process's network policy, which lets its pod no traffic but this: the clients of its HTTP interface and the kubelet's probes on its port, the steps of admission's workflows on it where config.workflow is argo, the feature service's readers on its ports, the name service of kube-system, and the egress rules given here. The steps' own policy lets them reach the name service, the process's port and the Kubernetes API.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -187,7 +190,8 @@
             "bus",
             "descriptors",
             "store",
-            "collector"
+            "collector",
+            "kubernetes"
           ],
           "properties": {
             "bus": {
@@ -220,8 +224,44 @@
               "items": {
                 "$ref": "#/definitions/ChartEgress"
               }
+            },
+            "kubernetes": {
+              "description": "The Kubernetes API server, by the address and port its endpoints listen on, which the process creates admission's workflows through and the steps' executor reports to. Empty where config.workflow runs the steps in the process; the chart refuses workflows of Argo without them.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ChartEgress"
+              }
             }
           }
+        }
+      }
+    },
+    "ChartWorkflowSteps": {
+      "description": "The step of admission's workflows where config.workflow is argo, which the chart's WorkflowTemplate runs in the process's image: its resources, how many times Argo runs it again after it fails, the wait before the first of them, which doubles at each, and the seconds a run of it has before Argo stops it, beyond the longest run of admission's steps. The chart refuses workflows of Argo without it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "resources",
+        "retries",
+        "backoffSeconds",
+        "deadlineSeconds"
+      ],
+      "properties": {
+        "resources": {
+          "$ref": "#/definitions/ChartResources"
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "backoffSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "deadlineSeconds": {
+          "type": "integer",
+          "minimum": 30
         }
       }
     },
@@ -409,6 +449,7 @@
         "fabric",
         "policy",
         "store",
+        "workflow",
         "platform",
         "timeouts",
         "features",
@@ -478,6 +519,17 @@
             },
             {
               "$ref": "#/definitions/AimlInProcessStore"
+            }
+          ]
+        },
+        "workflow": {
+          "description": "How admission runs each request's steps (Section 16.1): as an Argo Workflow in the AI/ML domain's namespace, whose step calls the process back to run them and which Argo runs again where a run stops on an error of what admission reaches; or in the process alone, for a site that runs no Argo Workflows.",
+          "oneOf": [
+            {
+              "$ref": "#/definitions/AimlArgoWorkflow"
+            },
+            {
+              "$ref": "#/definitions/AimlInProcessWorkflow"
             }
           ]
         },
@@ -655,6 +707,31 @@
           "description": "The PEM file of the trust bundle the peers' certificates verify against.",
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "AimlArgoWorkflow": {
+      "description": "Each request as a Workflow of Argo Workflows from a WorkflowTemplate (the chart installs one, deploy/charts/u6g-aiml), created through the Kubernetes API with the pod's service account, named after the request and its attempt, so that a request taken again finds its workflow and makes another only where each before it ended (u6g_aiml.workflows).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "namespace",
+        "template"
+      ],
+      "properties": {
+        "kind": {
+          "const": "argo"
+        },
+        "namespace": {
+          "description": "The namespace the workflows are created in, the process's own.",
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+        },
+        "template": {
+          "description": "The WorkflowTemplate each workflow refers to, whose step runs python -m u6g_aiml admit with the request.",
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
         }
       }
     },
@@ -880,6 +957,19 @@
     },
     "AimlInProcessStore": {
       "description": "The store and the records in the process (u6g_registry.memory, u6g_admission.records): what they hold is lost when the process ends.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
+        }
+      }
+    },
+    "AimlInProcessWorkflow": {
+      "description": "Each request's steps run in the process that took it, and a run that stopped runs again when the request is posted again.",
       "type": "object",
       "additionalProperties": false,
       "required": [

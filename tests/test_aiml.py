@@ -103,6 +103,7 @@ def config_of(
         "trust": {"example": {"limit": "closedLoopFull"}},
         "fabric": {"kind": "inProcess"},
         "store": {"kind": "inProcess"},
+        "workflow": {"kind": "inProcess"},
         "policy": {
             "bands": {"standard": {"name": "standard", "rank": 2}},
             "narrowedBounds": {DOMAIN: [dict(b) for b in GRANT.narrowed_bounds]},

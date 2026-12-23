@@ -8,9 +8,13 @@ image (services/aiml/Dockerfile).
   (examples/aiml/aiml-config.yaml) and one the process reads, and each file it names lies under a mount or in
   the image, apart from the key set the process writes.
 - Rendered by Helm where it is installed (the pipeline has it): the chart lints, its objects hold the
-  example's values, one pod with no token of the cluster, its network policy reaching the domain's PostgreSQL
-  where the store is there, and a mount over the configuration's file or the key set's directory, a key set in
-  /tmp, a PostgreSQL store without the rules that reach it and values without what a site names are refused.
+  example's values, one pod, its network policy reaching the domain's PostgreSQL where the store is there;
+  where config.workflow is argo, admission's WorkflowTemplate with its step against the release's Service, the
+  roles of the process and the steps, the steps' policy, and the pod with its token; where the steps run in
+  the process, none of these and no token of the cluster; and a mount over the configuration's file or the key
+  set's directory, a key set in /tmp, a PostgreSQL store without the rules that reach it, workflows without
+  the step's values, the rules that reach the Kubernetes API or in another namespace, and values without what
+  a site names are refused.
 - The image installs the lock's packages with their hashes, and builds the platform's seven with the locked
   backend."""
 
@@ -109,6 +113,18 @@ def test_values_without_what_a_site_names_are_refused() -> None:
     assert any(p.startswith("config: 'platform' is a required property") for p in found), found
     assert any(p.startswith("config/policy/validity") for p in found), found
     assert any(p.startswith(f"mounts/{len(values['mounts']) - 1}") for p in found), found
+    for key in ("resources", "retries", "backoffSeconds", "deadlineSeconds"):
+        values = example()
+        del values["workflowSteps"][key]
+        assert problems(values) == [f"workflowSteps: '{key}' is a required property"]
+    values = example()
+    del values["workflowSteps"]  # the schema takes it; the chart refuses workflows of Argo without it
+    assert problems(values) == []
+    values["workflowSteps"] = example()["workflowSteps"] | {"retries": 21, "deadlineSeconds": 10}
+    assert sorted(p.split(":")[0] for p in problems(values)) == [
+        "workflowSteps/deadlineSeconds",
+        "workflowSteps/retries",
+    ]
 
 
 def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
@@ -129,11 +145,12 @@ def test_the_network_policys_values_name_its_clients_probes_and_rules() -> None:
         assert problems(values) == [f"networkPolicy/egress/{key}: [] should be non-empty"]
         del values["networkPolicy"]["egress"][key]
         assert problems(values) == [f"networkPolicy/egress: '{key}' is a required property"]
-    values = example()
-    values["networkPolicy"]["egress"]["store"] = []  # taken here; the chart refuses it for PostgreSQL
-    assert problems(values) == []
-    del values["networkPolicy"]["egress"]["store"]
-    assert problems(values) == ["networkPolicy/egress: 'store' is a required property"]
+    for key in ("store", "kubernetes"):  # taken empty here; the chart refuses them for PostgreSQL and Argo
+        values = example()
+        values["networkPolicy"]["egress"][key] = []
+        assert problems(values) == []
+        del values["networkPolicy"]["egress"][key]
+        assert problems(values) == [f"networkPolicy/egress: '{key}' is a required property"]
     values = example()
     values["networkPolicy"]["clients"] = [{"podSelector": {}, "ipBlock": {"cidr": "10.0.0.0/8"}}]
     values["networkPolicy"]["egress"]["bus"][0]["ports"] = [{"port": 9092}]
@@ -173,19 +190,24 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
     for obj in (o for o in yaml.safe_load_all(found.stdout) if o):
         by_kind.setdefault(obj["kind"], []).append(obj)
     assert {kind: len(found) for kind, found in by_kind.items()} == {
-        "ServiceAccount": 1,
+        "ServiceAccount": 2,
         "ConfigMap": 1,
         "Service": 1,
         "Deployment": 1,
-        "NetworkPolicy": 1,
+        "NetworkPolicy": 2,
+        "Role": 2,
+        "RoleBinding": 2,
+        "WorkflowTemplate": 1,
     }
-    assert by_kind["ServiceAccount"][0]["automountServiceAccountToken"] is False
+    accounts = {a["metadata"]["name"]: a for a in by_kind["ServiceAccount"]}
+    assert accounts["aiml-1"]["automountServiceAccountToken"] is False
+    assert "automountServiceAccountToken" not in accounts["aiml-1-steps"]  # the executor's reports
     assert yaml.safe_load(by_kind["ConfigMap"][0]["data"]["aiml.yaml"]) == values["config"]
 
     spec = by_kind["Deployment"][0]["spec"]
     assert spec["replicas"] == 1 and spec["strategy"] == {"type": "Recreate"}
     pod = spec["template"]["spec"]
-    assert pod["serviceAccountName"] == "aiml-1" and pod["automountServiceAccountToken"] is False
+    assert pod["serviceAccountName"] == "aiml-1" and pod["automountServiceAccountToken"] is True
     assert pod["terminationGracePeriodSeconds"] == 30 and pod["securityContext"]["runAsNonRoot"] is True
     assert len(spec["template"]["metadata"]["annotations"]["checksum/config"]) == 64
     (container,) = pod["containers"]
@@ -211,25 +233,81 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         else:
             assert source["configMap"] == {"name": mount["configMap"]}
 
-    policy = by_kind["NetworkPolicy"][0]["spec"]
+    policies = {p["metadata"]["name"]: p["spec"] for p in by_kind["NetworkPolicy"]}
+    policy = policies["aiml-1"]
     assert policy["podSelector"] == {"matchLabels": spec["selector"]["matchLabels"]}
     assert policy["policyTypes"] == ["Ingress", "Egress"]
     http = [{"protocol": "TCP", "port": "http"}]
     named = values["networkPolicy"]
     features = [{"protocol": "TCP", "port": "features"}, {"protocol": "TCP", "port": "feature-reg"}]
+    stepping = {"app.kubernetes.io/name": "u6g-aiml-steps", "app.kubernetes.io/instance": "aiml-1"}
     assert policy["ingress"] == [
         {"from": named["clients"], "ports": http},
         {"from": named["probes"], "ports": http},
+        {"from": [{"podSelector": {"matchLabels": stepping}}], "ports": http},
         {"from": named["featureClients"], "ports": features},
     ]
     names = {"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "kube-system"}}}
+    dns = {"to": [names], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]}
     assert policy["egress"] == [
-        {"to": [names], "ports": [{"protocol": "UDP", "port": 53}, {"protocol": "TCP", "port": 53}]},
+        dns,
         *named["egress"]["bus"],
         *named["egress"]["descriptors"],
         *named["egress"]["collector"],
         *named["egress"]["store"],
+        *named["egress"]["kubernetes"],
     ]
+    steps_policy = policies["aiml-1-steps"]
+    assert steps_policy["podSelector"] == {"matchLabels": stepping}
+    assert steps_policy["policyTypes"] == ["Ingress", "Egress"] and "ingress" not in steps_policy
+    assert steps_policy["egress"] == [
+        dns,
+        {"to": [{"podSelector": {"matchLabels": spec["selector"]["matchLabels"]}}], "ports": http},
+        *named["egress"]["kubernetes"],
+    ]
+
+    (template,) = by_kind["WorkflowTemplate"]
+    assert template["metadata"]["name"] == values["config"]["workflow"]["template"]
+    assert template["metadata"]["namespace"] == "u6g-aiml"
+    flow = template["spec"]
+    assert flow["entrypoint"] == "admit" and flow["serviceAccountName"] == "aiml-1-steps"
+    assert flow["arguments"] == {"parameters": [{"name": "request"}]}
+    assert flow["podMetadata"] == {"labels": stepping} and flow["securityContext"]["runAsNonRoot"] is True
+    (admit,) = flow["templates"]
+    steps = values["workflowSteps"]
+    assert admit["activeDeadlineSeconds"] == steps["deadlineSeconds"]
+    assert admit["retryStrategy"] == {
+        "limit": steps["retries"],
+        "retryPolicy": "Always",
+        "backoff": {"duration": f"{steps['backoffSeconds']}s", "factor": 2},
+    }
+    stepped = admit["container"]
+    assert stepped["image"] == values["image"] and stepped["resources"] == steps["resources"]
+    assert stepped["args"] == [
+        "admit",
+        "--request",
+        "{{workflow.parameters.request}}",
+        "--service",
+        "http://aiml-1.u6g-aiml.svc:8080",
+    ]
+    assert stepped["securityContext"]["readOnlyRootFilesystem"] is True
+    roles = {r["metadata"]["name"]: r["rules"] for r in by_kind["Role"]}
+    assert roles == {
+        "aiml-1-workflows": [
+            {
+                "apiGroups": ["argoproj.io"],
+                "resources": ["workflowtemplates"],
+                "resourceNames": [values["config"]["workflow"]["template"]],
+                "verbs": ["get"],
+            },
+            {"apiGroups": ["argoproj.io"], "resources": ["workflows"], "verbs": ["create", "list"]},
+        ],
+        "aiml-1-steps": [
+            {"apiGroups": ["argoproj.io"], "resources": ["workflowtaskresults"], "verbs": ["create", "patch"]}
+        ],
+    }
+    bound = {b["roleRef"]["name"]: [s["name"] for s in b["subjects"]] for b in by_kind["RoleBinding"]}
+    assert bound == {"aiml-1-workflows": ["aiml-1"], "aiml-1-steps": ["aiml-1-steps"]}
 
     service = by_kind["Service"][0]
     assert service["metadata"]["name"] == "aiml-1"
@@ -237,6 +315,27 @@ def test_the_chart_renders_a_sites_values(tmp_path: Path) -> None:
         ("http", 8080, "http"),
         ("features", 6566, "features"),
         ("feature-reg", 6572, "feature-reg"),
+    ]
+
+    values["config"]["workflow"] = {"kind": "inProcess"}  # steps in the process: no workflow and no token
+    values["networkPolicy"]["egress"]["kubernetes"] = []
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode == 0, found.stderr
+    objects = [o for o in yaml.safe_load_all(found.stdout) if o]
+    assert sorted(o["kind"] for o in objects) == [
+        "ConfigMap",
+        "Deployment",
+        "NetworkPolicy",
+        "Service",
+        "ServiceAccount",
+    ]
+    (deployment,) = [o for o in objects if o["kind"] == "Deployment"]
+    assert deployment["spec"]["template"]["spec"]["automountServiceAccountToken"] is False
+    (policy_found,) = [o for o in objects if o["kind"] == "NetworkPolicy"]
+    assert [rule["from"] for rule in policy_found["spec"]["ingress"]] == [
+        named["clients"],
+        named["probes"],
+        named["featureClients"],
     ]
 
     values["config"]["features"] = None  # a domain without the feature service opens no port of it
@@ -279,6 +378,18 @@ def test_the_chart_refuses_what_it_cannot_serve(tmp_path: Path) -> None:
     values["networkPolicy"]["egress"]["store"] = []  # the PostgreSQL store without the rules that reach it
     found = rendered(binary, values, tmp_path)
     assert found.returncode != 0 and "networkPolicy.egress.store" in found.stderr, found.stderr
+    values = example()
+    del values["workflowSteps"]  # workflows of Argo without the step's values
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode != 0 and "workflowSteps: config.workflow" in found.stderr, found.stderr
+    values = example()
+    values["networkPolicy"]["egress"]["kubernetes"] = []  # workflows of Argo without the API's rules
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode != 0 and "networkPolicy.egress.kubernetes" in found.stderr, found.stderr
+    values = example()
+    values["config"]["workflow"]["namespace"] = "elsewhere"  # workflows in another namespace
+    found = rendered(binary, values, tmp_path)
+    assert found.returncode != 0 and "the release's namespace" in found.stderr, found.stderr
     found = rendered(binary, {}, tmp_path)
     assert found.returncode != 0 and "image" in found.stderr, found.stderr
 

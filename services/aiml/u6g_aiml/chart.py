@@ -16,8 +16,10 @@ from u6g.charts import DRAFT_7, IMAGE, MOUNTED, POLICY_DEFINITIONS, RESOURCES, W
 NETWORK_POLICY = {
     "description": (
         "The peers of the process's network policy, which lets its pod no traffic but this: the clients of "
-        "its HTTP interface and the kubelet's probes on its port, the feature service's readers on its "
-        "ports, the name service of kube-system, and the egress rules given here."
+        "its HTTP interface and the kubelet's probes on its port, the steps of admission's workflows on it "
+        "where config.workflow is argo, the feature service's readers on its ports, the name service of "
+        "kube-system, and the egress rules given here. The steps' own policy lets them reach the name "
+        "service, the process's port and the Kubernetes API."
     ),
     "type": "object",
     "additionalProperties": False,
@@ -53,7 +55,7 @@ NETWORK_POLICY = {
             ),
             "type": "object",
             "additionalProperties": False,
-            "required": ["bus", "descriptors", "store", "collector"],
+            "required": ["bus", "descriptors", "store", "collector", "kubernetes"],
             "properties": {
                 "bus": {
                     "description": "The bus's brokers of config.bus.bootstrap.",
@@ -81,11 +83,41 @@ NETWORK_POLICY = {
                     "type": "array",
                     "items": {"$ref": "#/definitions/ChartEgress"},
                 },
+                "kubernetes": {
+                    "description": (
+                        "The Kubernetes API server, by the address and port its endpoints listen on, which "
+                        "the process creates admission's workflows through and the steps' executor reports "
+                        "to. Empty where config.workflow runs the steps in the process; the chart refuses "
+                        "workflows of Argo without them."
+                    ),
+                    "type": "array",
+                    "items": {"$ref": "#/definitions/ChartEgress"},
+                },
             },
         },
     },
 }
 """The values of the process's network policy: the peers and rules the site gives."""
+
+WORKFLOW_STEPS = {
+    "description": (
+        "The step of admission's workflows where config.workflow is argo, which the chart's WorkflowTemplate "
+        "runs in the process's image: its resources, how many times Argo runs it again after it fails, the "
+        "wait before the first of them, which doubles at each, and the seconds a run of it has before Argo "
+        "stops it, beyond the longest run of admission's steps. The chart refuses workflows of Argo without "
+        "it."
+    ),
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["resources", "retries", "backoffSeconds", "deadlineSeconds"],
+    "properties": {
+        "resources": {"$ref": "#/definitions/ChartResources"},
+        "retries": {"type": "integer", "minimum": 0, "maximum": 20},
+        "backoffSeconds": {"type": "integer", "minimum": 1},
+        "deadlineSeconds": {"type": "integer", "minimum": 30},
+    },
+}
+"""The values of the step of admission's workflows."""
 
 
 def values_schema(schemas: Path) -> dict[str, Any]:
@@ -98,7 +130,8 @@ def values_schema(schemas: Path) -> dict[str, Any]:
         "description": (
             "The values of the chart of the framework's process in an AI/ML domain: its image, its "
             "resources, its stop, the Secrets and ConfigMaps that hold the files its configuration names, "
-            "the peers of its network policy, and that configuration. Nothing has a default."
+            "the peers of its network policy, the step of admission's workflows, and that configuration. "
+            "Nothing has a default."
         ),
         "type": "object",
         "additionalProperties": False,
@@ -142,12 +175,14 @@ def values_schema(schemas: Path) -> dict[str, Any]:
                 "items": {"$ref": "#/definitions/ChartMount"},
             },
             "networkPolicy": {"$ref": "#/definitions/ChartNetworkPolicy"},
+            "workflowSteps": {"$ref": "#/definitions/ChartWorkflowSteps"},
             "config": {"$ref": "#/definitions/AimlConfig"},
         },
         "definitions": {
             "ChartResources": RESOURCES,
             "ChartMount": MOUNTED,
             "ChartNetworkPolicy": NETWORK_POLICY,
+            "ChartWorkflowSteps": WORKFLOW_STEPS,
             **POLICY_DEFINITIONS,
             "AimlConfig": config,
             **definitions,

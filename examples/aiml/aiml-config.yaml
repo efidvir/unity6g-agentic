@@ -54,6 +54,10 @@ store:                              # the registry's store; a domain without its
   kind: postgres
   dsn: postgresql://u6g_registry@postgres.u6g-aiml.svc:5432/u6g_registry
   passwordFile: /run/secrets/u6g/store/password
+workflow:                           # each request as an Argo Workflow; a site without Argo sets { kind: inProcess }
+  kind: argo
+  namespace: u6g-aiml
+  template: u6g-admission
 platform:
   platform/runtime: 1.0.0
   platform/fabric: 1.0.0

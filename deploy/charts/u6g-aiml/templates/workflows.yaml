@@ -1,0 +1,161 @@
+{{- /*
+Admission's workflows (Section 16.1; u6g_aiml.workflows), where config.workflow is argo: the WorkflowTemplate
+each request's workflow refers to, whose one step runs python -m u6g_aiml admit in the process's image against
+the release's Service and which Argo runs again by its retry strategy where the step fails; the role that lets
+the process read that template and create and list workflows in the namespace; the steps' service account,
+whose token carries no right beyond the reports of Argo's executor; and the steps' network policy, which lets
+them reach the name service, the process's port and the Kubernetes API alone. The site's Argo Workflows
+controller watches the namespace (register A-55).
+*/}}
+{{- if include "aiml.argo" . }}
+{{- include "aiml.checks" . }}
+{{- $steps := .Values.workflowSteps }}
+apiVersion: argoproj.io/v1alpha1
+kind: WorkflowTemplate
+metadata:
+  name: {{ .Values.config.workflow.template }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+spec:
+  entrypoint: admit
+  serviceAccountName: {{ include "aiml.steps" . }}
+  arguments:
+    parameters:
+      - name: request
+  podMetadata:
+    labels:
+      {{- include "aiml.stepSelector" . | nindent 6 }}
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  templates:
+    - name: admit
+      activeDeadlineSeconds: {{ int $steps.deadlineSeconds }}
+      retryStrategy:
+        limit: {{ int $steps.retries }}
+        retryPolicy: Always
+        backoff:
+          duration: {{ printf "%ds" (int $steps.backoffSeconds) | quote }}
+          factor: 2
+      container:
+        image: {{ .Values.image | quote }}
+        imagePullPolicy: {{ .Values.imagePullPolicy }}
+        args:
+          - admit
+          - --request
+          - {{ "{{workflow.parameters.request}}" | quote }}
+          - --service
+          - {{ printf "http://%s.%s.svc:%s" .Release.Name .Release.Namespace (include "aiml.port" .Values.config.listen) | quote }}
+        resources:
+          {{- toYaml $steps.resources | nindent 10 }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "aiml.steps" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ printf "%s-workflows" .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["workflowtemplates"]
+    resourceNames: [{{ .Values.config.workflow.template | quote }}]
+    verbs: ["get"]
+  - apiGroups: ["argoproj.io"]
+    resources: ["workflows"]
+    verbs: ["create", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ printf "%s-workflows" .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ printf "%s-workflows" .Release.Name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "aiml.steps" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["argoproj.io"]
+    resources: ["workflowtaskresults"]
+    verbs: ["create", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "aiml.steps" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "aiml.steps" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "aiml.steps" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "aiml.steps" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "aiml.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "aiml.stepSelector" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "aiml.selector" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: http
+    {{- toYaml .Values.networkPolicy.egress.kubernetes | nindent 4 }}
+{{- end }}

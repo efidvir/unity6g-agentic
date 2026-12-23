@@ -18,6 +18,7 @@
     "fabric",
     "policy",
     "store",
+    "workflow",
     "platform",
     "timeouts",
     "features",
@@ -87,6 +88,17 @@
         },
         {
           "$ref": "#/$defs/AimlInProcessStore"
+        }
+      ]
+    },
+    "workflow": {
+      "description": "How admission runs each request's steps (Section 16.1): as an Argo Workflow in the AI/ML domain's namespace, whose step calls the process back to run them and which Argo runs again where a run stops on an error of what admission reaches; or in the process alone, for a site that runs no Argo Workflows.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AimlArgoWorkflow"
+        },
+        {
+          "$ref": "#/$defs/AimlInProcessWorkflow"
         }
       ]
     },
@@ -493,6 +505,44 @@
         "sampling": {
           "description": "The ratio of the traces started in the process it samples; a trace that continues a remote one follows its parent.",
           "$ref": "../common/defs.schema.json#/$defs/Ratio"
+        }
+      }
+    },
+    "AimlArgoWorkflow": {
+      "description": "Each request as a Workflow of Argo Workflows from a WorkflowTemplate (the chart installs one, deploy/charts/u6g-aiml), created through the Kubernetes API with the pod's service account, named after the request and its attempt, so that a request taken again finds its workflow and makes another only where each before it ended (u6g_aiml.workflows).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "namespace",
+        "template"
+      ],
+      "properties": {
+        "kind": {
+          "const": "argo"
+        },
+        "namespace": {
+          "description": "The namespace the workflows are created in, the process's own.",
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+        },
+        "template": {
+          "description": "The WorkflowTemplate each workflow refers to, whose step runs python -m u6g_aiml admit with the request.",
+          "type": "string",
+          "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+        }
+      }
+    },
+    "AimlInProcessWorkflow": {
+      "description": "Each request's steps run in the process that took it, and a run that stopped runs again when the request is posted again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "const": "inProcess"
         }
       }
     }

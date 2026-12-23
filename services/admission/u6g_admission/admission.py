@@ -230,6 +230,12 @@ class Admission:
             raise
         return Taken(InstantiationRecord.model_validate(record), runs=True, new=known is None)
 
+    def release(self, request_id: str) -> None:
+        """Lets go of a request take said is to run, its record kept in progress in the records: its steps run
+        where the request is taken again, by this process or another, as the request's workflow does
+        (u6g_aiml.workflows)."""
+        del self._live[request_id]
+
     async def run(self, request: InstantiationRequest) -> InstantiationRecord:
         """Runs the steps of Section 16.1 for a request take said are to run, and keeps its record at the end;
         a run that stopped on an error of what admission reaches keeps its record in progress."""

@@ -145,6 +145,38 @@ class AimlPlan(BaseModel):
     """
 
 
+class AimlArgoWorkflow(BaseModel):
+    """
+    Each request as a Workflow of Argo Workflows from a WorkflowTemplate (the chart installs one, deploy/charts/u6g-aiml), created through the Kubernetes API with the pod's service account, named after the request and its attempt, so that a request taken again finds its workflow and makes another only where each before it ended (u6g_aiml.workflows).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['argo']
+    namespace: Annotated[str, Field(pattern='^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')]
+    """
+    The namespace the workflows are created in, the process's own.
+    """
+    template: Annotated[str, Field(pattern='^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$')]
+    """
+    The WorkflowTemplate each workflow refers to, whose step runs python -m u6g_aiml admit with the request.
+    """
+
+
+class AimlInProcessWorkflow(BaseModel):
+    """
+    Each request's steps run in the process that took it, and a run that stopped runs again when the request is posted again.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['inProcess']
+
+
 class AimlAssessment(BaseModel):
     """
     A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
@@ -355,6 +387,10 @@ class AimlConfig(BaseModel):
     store: AimlPostgresStore | AimlInProcessStore
     """
     Where the registry keeps its entries, their history and the outbox of its records (Section 16.2), and admission the requests and their records (Section 16.1): the domain's PostgreSQL, or the process alone, what it holds lasting as long as the process does.
+    """
+    workflow: AimlArgoWorkflow | AimlInProcessWorkflow
+    """
+    How admission runs each request's steps (Section 16.1): as an Argo Workflow in the AI/ML domain's namespace, whose step calls the process back to run them and which Argo runs again where a run stops on an error of what admission reaches; or in the process alone, for a site that runs no Argo Workflows.
     """
     platform: dict[
         Annotated[str, StringConstraints(pattern=r'^[a-z0-9-]+/[a-z0-9-]+$')],

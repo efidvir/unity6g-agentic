@@ -106,8 +106,16 @@ and the diagnosis. A request's identity makes it idempotent:
   pull from, is refused under ADM-SIGNATURE at its artifact. The runtime's images are the platform's, which
   the site's admission control verifies at deployment; the attestations of the bills of materials and the
   provenance on the images follow.
-- Section 16.1 runs each request as an Argo Workflow behind `POST /v1/instantiations`; this version runs the
-  steps in the process of `u6g_aiml` (below), and the workflow follows. The requests, the time each was first
+- Section 16.1 runs each request as an Argo Workflow behind `POST /v1/instantiations` (decision log
+  2026-12-23): where `config.workflow` is `argo`, the process takes the request and hands it to its workflow
+  (`u6g_aiml.workflows`), made from the WorkflowTemplate the chart installs, whose one step, `python -m
+  u6g_aiml admit`, calls the process back (`POST /v1/instantiations/{id}/run`) to run the ten steps and ends
+  once the request is decided. A step that ends otherwise, after a run that stopped on an error of what
+  admission reaches or after the process restarted, is run again by the template's retry strategy, and a
+  request whose workflow failed every retry makes the next attempt when it is posted again. The ten steps run
+  in one step of the workflow, in the process, as the DMOs' answers reach the process that asked; a step of
+  the workflow for each of them follows once the products of each are kept in the records. Where
+  `config.workflow` is `inProcess`, the process runs the steps itself. The requests, the time each was first
   taken and their records are kept in admission's records (`u6g_admission.records`): in the process, or on the
   domain's PostgreSQL beside the registry's store (`u6g_admission.postgres`, the tables `admission_requests` and
   `admission_records`), where a process started again finds them, and a request whose run stopped runs again
@@ -134,7 +142,8 @@ the registry's store and admission's records, so that the two services Sections 
 
 | Route | What it answers |
 | --- | --- |
-| `POST /v1/instantiations` | an instantiation request: 202 and its record in progress at its Location while admission runs its steps; 200 and its record for a request taken already, which a run that stopped runs again; 409 for its identity with other content; 422 for a request of another form, with its problems |
+| `POST /v1/instantiations` | an instantiation request: 202 and its record in progress at its Location while admission runs its steps, in the process or as the request's workflow; 200 and its record for a request taken already, which a run that stopped runs again; 409 for its identity with other content; 422 for a request of another form, with its problems; 503 where the Kubernetes API did not take the request's workflow, its record left in progress |
+| `POST /v1/instantiations/{id}/run` | the call back of the request's workflow: runs the steps of a request taken whose run is to run, 200 and its record, admitted or refused; 409 and its record while it runs in the process; 503 where the run stopped on an error of what admission reaches; 404 for a request not taken |
 | `GET /v1/instantiations/{id}` | the record of a request, with the steps run so far |
 | `GET /v1/entries/{instance}` | the registry's entry of an instance, its identity written in the path as it stands |
 | `GET /v1/history/{instance}` | the transitions of its authority state, in their order |

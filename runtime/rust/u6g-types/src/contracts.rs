@@ -5062,6 +5062,140 @@ impl<'de> ::serde::Deserialize<'de> for AgentTerminationUnresolvedItem {
             })
     }
 }
+///Each request as a Workflow of Argo Workflows from a WorkflowTemplate (the chart installs one, deploy/charts/u6g-aiml), created through the Kubernetes API with the pod's service account, named after the request and its attempt, so that a request taken again finds its workflow and makes another only where each before it ended (u6g_aiml.workflows).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlArgoWorkflow {
+    pub kind: ::serde_json::Value,
+    ///The namespace the workflows are created in, the process's own.
+    pub namespace: AimlArgoWorkflowNamespace,
+    ///The WorkflowTemplate each workflow refers to, whose step runs python -m u6g_aiml admit with the request.
+    pub template: AimlArgoWorkflowTemplate,
+}
+///The namespace the workflows are created in, the process's own.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlArgoWorkflowNamespace(::std::string::String);
+impl ::std::ops::Deref for AimlArgoWorkflowNamespace {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlArgoWorkflowNamespace> for ::std::string::String {
+    fn from(value: AimlArgoWorkflowNamespace) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlArgoWorkflowNamespace {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlArgoWorkflowNamespace {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlArgoWorkflowNamespace {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlArgoWorkflowNamespace {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The WorkflowTemplate each workflow refers to, whose step runs python -m u6g_aiml admit with the request.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlArgoWorkflowTemplate(::std::string::String);
+impl ::std::ops::Deref for AimlArgoWorkflowTemplate {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlArgoWorkflowTemplate> for ::std::string::String {
+    fn from(value: AimlArgoWorkflowTemplate) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlArgoWorkflowTemplate {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlArgoWorkflowTemplate {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlArgoWorkflowTemplate {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlArgoWorkflowTemplate {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 ///A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -5228,6 +5362,8 @@ pub struct AimlConfig {
     ///The trust store of the publishers' keys, which verify the descriptors' signatures (u6g.integrity).
     #[serde(rename = "trustStore")]
     pub trust_store: AimlConfigTrustStore,
+    ///How admission runs each request's steps (Section 16.1): as an Argo Workflow in the AI/ML domain's namespace, whose step calls the process back to run them and which Argo runs again where a run stops on an error of what admission reaches; or in the process alone, for a site that runs no Argo Workflows.
+    pub workflow: AimlConfigWorkflow,
 }
 ///The catalog the descriptors are checked against: its signed snapshot, or the catalog as code for development.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
@@ -5540,6 +5676,23 @@ impl<'de> ::serde::Deserialize<'de> for AimlConfigTrustStore {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+///How admission runs each request's steps (Section 16.1): as an Argo Workflow in the AI/ML domain's namespace, whose step calls the process back to run them and which Argo runs again where a run stops on an error of what admission reaches; or in the process alone, for a site that runs no Argo Workflows.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(untagged)]
+pub enum AimlConfigWorkflow {
+    ArgoWorkflow(AimlArgoWorkflow),
+    InProcessWorkflow(AimlInProcessWorkflow),
+}
+impl ::std::convert::From<AimlArgoWorkflow> for AimlConfigWorkflow {
+    fn from(value: AimlArgoWorkflow) -> Self {
+        Self::ArgoWorkflow(value)
+    }
+}
+impl ::std::convert::From<AimlInProcessWorkflow> for AimlConfigWorkflow {
+    fn from(value: AimlInProcessWorkflow) -> Self {
+        Self::InProcessWorkflow(value)
     }
 }
 ///What evaluation reads and how often it evaluates; every field is required.
@@ -6116,6 +6269,12 @@ impl<'de> ::serde::Deserialize<'de> for AimlFeaturesScenario {
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AimlInProcessStore {
+    pub kind: ::serde_json::Value,
+}
+///Each request's steps run in the process that took it, and a run that stopped runs again when the request is posted again.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlInProcessWorkflow {
     pub kind: ::serde_json::Value,
 }
 ///The plan of one object for one KPI, in the unit of the KPI's metric: the planned capacity of a link, for kpi/link-capacity-ratio.

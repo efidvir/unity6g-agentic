@@ -45,7 +45,13 @@ from pydantic import ValidationError
 from u6g import telemetry
 from u6g.fabric.token import KeySet, LocalSigner
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostBasicAuth, AgentHostCatalogSnapshot
-from u6g.generated.aiml.aiml_config_schema import AimlConfig, AimlFeature2, AimlFeatures, AimlPostgresStore
+from u6g.generated.aiml.aiml_config_schema import (
+    AimlArgoWorkflow,
+    AimlConfig,
+    AimlFeature2,
+    AimlFeatures,
+    AimlPostgresStore,
+)
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.integrity import IntegrityError, TrustStore
 from u6g.runtime.config import duration_seconds
@@ -70,6 +76,7 @@ from u6g_registry.store import Store
 
 from u6g_aiml.evaluation import Evaluation, evaluation_of, kafka_records, keep_reading
 from u6g_aiml.features import FeatureService, Observed, Scenario, ScenarioRefused, TopicEnds, follow
+from u6g_aiml.workflows import Account, ArgoWorkflows
 
 logger = logging.getLogger(__name__)
 
@@ -336,6 +343,22 @@ def write_key_set(config: AimlConfig, materials: Materials) -> None:
     Path(config.key_set_out).write_text(json.dumps(document, indent=2) + "\n")
 
 
+async def workflows_of(config: AimlConfig) -> ArgoWorkflows | None:
+    """The workflows of config.workflow, their template checked; None where the steps run in the process.
+    ValueError where the pod carries no service account, WorkflowRefused where the template is not given."""
+    if not isinstance(config.workflow, AimlArgoWorkflow):
+        return None
+    account = Account.in_cluster()
+    workflows = ArgoWorkflows(account, config.workflow.namespace, config.workflow.template, account.client())
+    try:
+        await workflows.check()
+    except BaseException:
+        await workflows.aclose()
+        raise
+    logger.info("admission runs each request as a workflow of %s", config.workflow.template)
+    return workflows
+
+
 async def run(config: AimlConfig, materials: Materials) -> None:
     """Serves until SIGTERM or SIGINT."""
     import uvicorn
@@ -381,9 +404,12 @@ async def run(config: AimlConfig, materials: Materials) -> None:
         await bus.start()
     await parts.registry.start()
     relay = asyncio.create_task(parts.relay.run(), name="relay")
+    workflows = await workflows_of(config)
     host, port = config.listen.rsplit(":", 1)
     evaluation = parts.evaluation
-    app = create_app(parts.admission, parts.registry, None if evaluation is None else evaluation.service)
+    app = create_app(
+        parts.admission, parts.registry, None if evaluation is None else evaluation.service, workflows
+    )
     server = Server(uvicorn.Config(app, host=host, port=int(port), log_config=None))
     stopping = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -428,6 +454,8 @@ async def run(config: AimlConfig, materials: Materials) -> None:
         await bus.stop()
     if postgres is not None:
         await postgres.stop()
+    if workflows is not None:
+        await workflows.aclose()
     exported.shutdown()
 
 
@@ -443,5 +471,6 @@ __all__ = [
     "run",
     "store_of",
     "unknown_series",
+    "workflows_of",
     "write_key_set",
 ]
