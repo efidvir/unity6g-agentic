@@ -4,8 +4,10 @@ diagnosis listing every violation it found, each under the reason code of that s
 ADM-).
 
 1. fetch (ADM-SIGNATURE): the descriptor by its artifact's reference and its referrers; its content hash and
-   its publisher's signature against the trust store (u6g.integrity), the signature among its referrers, and
-   a bill of materials among them for each artifact its integrity lists, before any other check;
+   its publisher's signature against the trust store (u6g.integrity), the signature among its referrers, a
+   bill of materials among them for each artifact its integrity lists, and each logic image's own cosign
+   signature in its repository, verifying with a key of the publisher (u6g_admission.images), before any
+   other check;
 2. structure (ADM-STRUCTURE): the descriptor schema and the structure rules of the toolchain's lint, each
    violation with its rule (SCH-01, STR-...), and its dependencies: each platform service it requires, run by
    the platform at the version required or a later one;
@@ -61,6 +63,7 @@ from u6g_registry.registry import Registry
 from u6g_registry.store import RegistryRefused
 
 from u6g_admission.classify import ceiling_of, composition_of, conformance_of, mode_of, scope_of
+from u6g_admission.images import Image, image_problems, images_of, publisher_keys
 from u6g_admission.ports import (
     DescriptorMissing,
     Descriptors,
@@ -311,6 +314,19 @@ class Admission:
         problems += [
             Problem("ADM-SIGNATURE", message, at)
             for at, message in referrer_problems(descriptor, fetched.referrers)
+        ]
+        signatures = {}
+        for at, artifact in images_of(descriptor):
+            if Image.parse(artifact) is None:
+                continue
+            try:
+                signatures[artifact] = await self.descriptors.signatures(artifact)
+            except DescriptorMissing as err:
+                problems.append(Problem("ADM-SIGNATURE", str(err), at))
+        keys = publisher_keys(descriptor, self.trust_store)
+        problems += [
+            Problem("ADM-SIGNATURE", message, at)
+            for at, message in image_problems(descriptor, signatures, keys)
         ]
         if problems:
             raise Refusal("fetch", problems)

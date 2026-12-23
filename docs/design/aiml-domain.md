@@ -98,7 +98,14 @@ and the diagnosis. A request's identity makes it idempotent:
   agent-support module (Section 17) and runs in the AI/ML domain's own agent host (Section 16.6), which
   admission reaches once they are built.
 - The attestations of the images: admission checks the descriptor's signature and bills of materials among its
-  referrers; each image's own signature in its repository follows with the next version of the OCI adapter.
+  referrers, and each logic image's own cosign signature in its repository (`u6g_admission.images`, decision
+  log 2026-12-22): the signature manifest tagged `sha256-<hex>.sig`, a layer's simple-signing payload naming
+  the image's digest and repository, its signature verifying with a key the trust store registers for the
+  descriptor's publisher, the Ed25519 key of OpenBao's transit engine, without the transparency log. An image
+  without one, signed by a key of another publisher or for another image, or in a registry admission does not
+  pull from, is refused under ADM-SIGNATURE at its artifact. The runtime's images are the platform's, which
+  the site's admission control verifies at deployment; the attestations of the bills of materials and the
+  provenance on the images follow.
 - Section 16.1 runs each request as an Argo Workflow behind `POST /v1/instantiations`; this version runs the
   steps in the process of `u6g_aiml` (below), and the workflow follows. The requests, the time each was first
   taken and their records are kept in admission's records (`u6g_admission.records`): in the process, or on the

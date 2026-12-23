@@ -33,7 +33,9 @@ request and hosts the reference agent.
   interpretability, conformance and trust limits (a property test)."""
 
 import asyncio
+import base64
 import copy
+import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -62,6 +64,7 @@ from u6g_adapters_idmo.messages import agent_message, domain_party
 from u6g_admission.admission import Admission, Conflict, Policy
 from u6g_admission.classify import MODE_CEILING, ceiling_of, composition_of
 from u6g_admission.exchange import BusDomains
+from u6g_admission.images import ANNOTATION, Image, signed_with
 from u6g_admission.memory import MemoryDescriptors, MemoryFabric, MemoryTrust, published_referrers
 from u6g_admission.oci import OciDescriptors
 from u6g_admission.ports import Assessment, Domains, DomainSilent, Fetched
@@ -83,7 +86,11 @@ from u6g_registry.relay import Relay
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = CatalogView.from_directory(ROOT / "catalog")
-TRUST_STORE = TrustStore.load(ROOT / "examples" / "contracts" / "keys" / "publishers.json")
+IMAGES_KEY = Ed25519PrivateKey.generate()
+"""A key of the example publisher that signs the reference images as cosign signs them."""
+TRUST_STORE = TrustStore.load(ROOT / "examples" / "contracts" / "keys" / "publishers.json").with_key(
+    "unity6g.example", "example", "test-images", IMAGES_KEY.public_key()
+)
 PUBLISHER_KEY = Ed25519PrivateKey.generate()
 TEST_STORE = TRUST_STORE.with_key("unity6g.example", "example", "test-publisher", PUBLISHER_KEY.public_key())
 PUBLISHER = PublisherSigner("test-publisher", PUBLISHER_KEY)
@@ -196,7 +203,9 @@ def admission_of(
     records: Records | None = None,
 ) -> Admission:
     """Admission over the descriptors given as u6g publish leaves them, or the artifacts given."""
-    published = MemoryDescriptors.published(descriptors or {REQUEST.descriptor_ref: DESCRIPTOR})
+    published = MemoryDescriptors.published(
+        descriptors or {REQUEST.descriptor_ref: DESCRIPTOR}, signer=IMAGES_KEY
+    )
     return Admission(
         issuer=ISSUER,
         signer=SIGNER,
@@ -307,7 +316,10 @@ def test_a_descriptor_missing_changed_or_without_its_referrers_is_refused_at_fet
         kept = tuple(
             r for r in published_referrers(DESCRIPTOR) if r.annotations.get(ARTIFACT) != "link-assurance-ae"
         )
-        bare = MemoryDescriptors({REQUEST.descriptor_ref: Fetched(dict(DESCRIPTOR), kept[1:])})
+        bare = MemoryDescriptors(
+            {REQUEST.descriptor_ref: Fetched(dict(DESCRIPTOR), kept[1:])},
+            MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR}, signer=IMAGES_KEY).images,
+        )
         lacking = await admission_of(artifacts=bare).admit(request_of())
         assert refused(lacking) == ("fetch", ["ADM-SIGNATURE"] * 2)
         assert broken(lacking) == [(None, "/integrity/signature"), (None, "/integrity/sbom/1")]
@@ -721,6 +733,26 @@ def test_the_catalog_holds_every_reason_code_admission_gives() -> None:
 # The descriptors in an OCI registry
 
 
+def cosign(client: OciClient, image: Image) -> None:
+    """The image's signature manifest pushed as cosign pushes it, signed with the publisher's images key."""
+    found = signed_with(image, IMAGES_KEY)
+    layer, config = client.push_blob(found.payload), client.push_blob(b"{}")
+    manifest = {
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": config, "size": 2},
+        "layers": [
+            {
+                "mediaType": "application/vnd.dev.cosign.simplesigning.v1+json",
+                "digest": layer,
+                "size": len(found.payload),
+                "annotations": {ANNOTATION: base64.b64encode(found.signature).decode()},
+            }
+        ],
+    }
+    client.push_manifest(json.dumps(manifest).encode(), image.tag)
+
+
 def test_a_descriptor_published_to_an_oci_registry_is_admitted_and_one_lacking_or_elsewhere_refused() -> None:
     """Refused: one published without its bills of materials, one of a registry admission does not pull from,
     one the registry lacks, and one pushed to a repository of another descriptor."""
@@ -736,10 +768,35 @@ def test_a_descriptor_published_to_an_oci_registry_is_admitted_and_one_lacking_o
         return str(publish(Document(value, {}), registry, TEST_STORE, sboms=boms).artifact)
 
     def version(d: dict[str, Any]) -> None:
+        local(d)
         d["identity"]["version"] = "1.4.3"
 
-    whole = published(signed(lambda d: None), sboms=True)
+    def local(d: dict[str, Any]) -> None:
+        """The reference images in the stand-in registry, each signed there as cosign signs it."""
+        for capability in ("ms", "ae", "de", "act"):
+            placed = d["deployment"][capability]
+            placed["artifact"] = "registry/" + placed["artifact"].split("/", 1)[1]
+            image = Image.parse(placed["artifact"])
+            assert image is not None
+            cosign(OciClient("http://registry", image.repository, transport=SyncAsgi(standin.app)), image)
+
+    def unsigned(d: dict[str, Any]) -> None:
+        local(d)
+        d["deployment"]["ae"]["artifact"] = (
+            d["deployment"]["ae"]["artifact"].rsplit("@", 1)[0] + "@sha256:" + "e" * 64
+        )
+        d["identity"]["version"] = "1.4.4"
+
+    def away(d: dict[str, Any]) -> None:
+        local(d)
+        placed = d["deployment"]["de"]
+        placed["artifact"] = "harbor.u6g.lab/" + placed["artifact"].split("/", 1)[1]
+        d["identity"]["version"] = "1.4.5"
+
+    whole = published(signed(local), sboms=True)
     lacking = published(signed(version), sboms=False)
+    bare = published(signed(unsigned), sboms=True)
+    outside = published(signed(away), sboms=True)
     misplaced = OciClient("http://registry", "example/other", transport=SyncAsgi(standin.app)).push_artifact(
         DESCRIPTOR_TYPE, [Blob(DESCRIPTOR_TYPE, rfc8785.dumps(signed(lambda d: None)))]
     )
@@ -754,6 +811,16 @@ def test_a_descriptor_published_to_an_oci_registry_is_admitted_and_one_lacking_o
         found = await admission.admit(request_of(id="req-0045", descriptorRef=lacking))
         assert refused(found) == ("fetch", ["ADM-SIGNATURE"] * 4)
         assert [at for _, at in broken(found)] == [f"/integrity/sbom/{i}" for i in range(4)]
+        without = await admission.admit(request_of(id="req-0046", descriptorRef=bare))
+        assert refused(without) == ("fetch", ["ADM-SIGNATURE"])
+        assert broken(without) == [(None, "/deployment/ae/artifact")]
+        assert without.diagnosis[0].message.startswith(
+            "no cosign signature of registry/example/link-assurance-ae"
+        )
+        elsewhere_image = await admission.admit(request_of(id="req-0047", descriptorRef=outside))
+        assert refused(elsewhere_image) == ("fetch", ["ADM-SIGNATURE"])
+        assert broken(elsewhere_image) == [(None, "/deployment/de/artifact")]
+        assert "the image names harbor.u6g.lab" in elsewhere_image.diagnosis[0].message
         elsewhere = whole.replace("oci://registry/", "oci://harbor.u6g.lab/")
         absent = whole.rsplit("@", 1)[0] + "@sha256:" + "f" * 64
         other_repository = f"oci://registry/example/other@{misplaced['digest']}"

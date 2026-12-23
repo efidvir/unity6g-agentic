@@ -5,9 +5,11 @@ registration."""
 from collections.abc import Mapping
 from typing import Any
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from u6g_cli.descriptor.publish import ARTIFACT, CONTENT_HASH, SBOM, SIGNATURE
 
-from u6g_admission.ports import Assessment, DescriptorMissing, FabricRefused, Fetched, Referrer
+from u6g_admission.images import Image, images_of, signed_with
+from u6g_admission.ports import Assessment, DescriptorMissing, FabricRefused, Fetched, ImageSigned, Referrer
 
 
 def published_referrers(descriptor: Mapping[str, Any]) -> tuple[Referrer, ...]:
@@ -20,21 +22,37 @@ def published_referrers(descriptor: Mapping[str, Any]) -> tuple[Referrer, ...]:
 
 
 class MemoryDescriptors:
-    """The descriptor artifacts by their references, each with its referrers."""
+    """The descriptor artifacts by their references, each with its referrers, and the images' signatures by
+    their artifacts; an image it was not given has no signature."""
 
-    def __init__(self, artifacts: Mapping[str, Fetched]) -> None:
+    def __init__(
+        self, artifacts: Mapping[str, Fetched], images: Mapping[str, tuple[ImageSigned, ...]]
+    ) -> None:
         self.artifacts = dict(artifacts)
+        self.images = dict(images)
 
     @classmethod
-    def published(cls, descriptors: Mapping[str, Mapping[str, Any]]) -> "MemoryDescriptors":
-        """The descriptors as u6g publish leaves them, with the referrers it attaches."""
-        return cls({ref: Fetched(dict(d), published_referrers(d)) for ref, d in descriptors.items()})
+    def published(
+        cls, descriptors: Mapping[str, Mapping[str, Any]], *, signer: Ed25519PrivateKey
+    ) -> "MemoryDescriptors":
+        """The descriptors as u6g publish leaves them, with the referrers it attaches, and each logic image
+        signed with the publisher's key as cosign signs it."""
+        images = {
+            artifact: (signed_with(image, signer),)
+            for d in descriptors.values()
+            for _, artifact in images_of(d)
+            if (image := Image.parse(artifact)) is not None
+        }
+        return cls({ref: Fetched(dict(d), published_referrers(d)) for ref, d in descriptors.items()}, images)
 
     async def fetch(self, ref: str) -> Fetched:
         found = self.artifacts.get(ref)
         if found is None:
             raise DescriptorMissing(f"the platform's registries hold no artifact {ref}")
         return Fetched(dict(found.descriptor), found.referrers)
+
+    async def signatures(self, artifact: str) -> tuple[ImageSigned, ...]:
+        return self.images.get(artifact, ())
 
 
 class MemoryTrust:

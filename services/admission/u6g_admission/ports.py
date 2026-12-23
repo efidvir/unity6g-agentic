@@ -1,7 +1,8 @@
 """What admission reaches beyond its process (specification Sections 16.1 and 20.7): the descriptors and their
-referrers by their artifacts' references, the trust service's assessment, the fabric's registration and the
-DMOs over the bus. u6g_admission.memory holds a stand-in of each; u6g_admission.oci reaches the platform's
-registries, and u6g_admission.exchange the DMOs over the bus."""
+referrers by their artifacts' references, the images' signatures in their repositories, the trust service's
+assessment, the fabric's registration and the DMOs over the bus. u6g_admission.memory holds a stand-in of
+each; u6g_admission.oci reaches the platform's registries, and u6g_admission.exchange the DMOs over the
+bus."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -45,6 +46,15 @@ class Fetched:
 
 
 @dataclass(frozen=True)
+class ImageSigned:
+    """A signature of an image as cosign writes it (u6g_admission.images): the simple-signing payload and the
+    signature over it."""
+
+    payload: bytes
+    signature: bytes
+
+
+@dataclass(frozen=True)
 class Assessment:
     """The trust service's assessment of a descriptor's publisher and artifacts: whether they are trusted, and
     the highest authority state it allows the agent ([FW] 3.4.7, the trust limit of the ceiling)."""
@@ -58,6 +68,12 @@ class Descriptors(Protocol):
     async def fetch(self, ref: str) -> Fetched:
         """The descriptor the artifact holds, and its referrers; DescriptorMissing where the platform's
         registries give none."""
+        ...
+
+    async def signatures(self, artifact: str) -> tuple[ImageSigned, ...]:
+        """The cosign signatures of the image the artifact names by its digest, from its repository's
+        signature manifest, none where it has none; DescriptorMissing where the image lies outside the
+        platform's registries or they cannot be read."""
         ...
 
 
