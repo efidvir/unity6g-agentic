@@ -29,6 +29,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from oci_standin import OciRegistry, SyncAsgi
+from test_descriptor_images import with_images
+from u6g.integrity import private_jwk
 from u6g_catalog.app import create_app
 from u6g_catalog.build import build_index, load
 from u6g_catalog.oci import ArtifactReference, Blob, Registry, registry_url
@@ -352,45 +354,56 @@ def test_u6g_publish_registers_the_version_over_tcp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     standin = OciRegistry()
-    trust = TrustStore.load(TRUST)
+    trust = tmp_path / "publishers.json"
+    trust.write_text(json.dumps(TEST_TRUST.to_json()))
+    key = tmp_path / "example-publisher.jwk"
+    key.write_text(json.dumps(private_jwk(KEY, "example-publisher")))
     agent = tmp_path / "agent"
     agent.mkdir()
-    (agent / "u6g-agent.yaml").write_text(f"descriptor: {REFERENCE}\n")
+    descriptor = tmp_path / "link-assurance.yaml"
+    (agent / "u6g-agent.yaml").write_text(f"descriptor: {descriptor}\n")
     sbom = tmp_path / "ms.spdx.json"
     sbom.write_text('{"spdxVersion": "SPDX-2.3"}')
     with served(standin.app) as registry:
         host = registry.removeprefix("http://")
+        value = sign(with_images(standin, reference(), host), SIGNER)  # the images in the registry
+        descriptor.write_text(yaml.safe_dump(value, sort_keys=False))
         allowed = frozenset({host})
-        catalog = Registrar(Register(tmp_path / "register"), trust, resolver(INDEX), over_http, allowed)
-        refusing = Registrar(Register(tmp_path / "other"), TEST_TRUST, resolver(INDEX), over_http, allowed)
+        catalog = Registrar(Register(tmp_path / "register"), TEST_TRUST, resolver(INDEX), over_http, allowed)
+        refusing = Registrar(
+            Register(tmp_path / "other"), TrustStore.load(TRUST), resolver(INDEX), over_http, allowed
+        )
         with (
             served(create_app(INDEX, registrar=catalog)) as service,
             served(create_app(INDEX, registrar=refusing)) as other,
         ):
             args = ["publish", str(agent), "--registry", host, "--plain-http", "--catalog", service]
-            args += ["--trust", str(TRUST)]
+            args += ["--trust", str(trust), "--key", str(key)]
             assert main([*args, "--sbom", f"link-assurance-ms={sbom}"]) == 0
             first = capsys.readouterr().out.splitlines()
             assert main(args) == 0
             second = capsys.readouterr().out.splitlines()
-            refused = [*args[:-4], "--catalog", other, "--trust", str(TRUST)]
+            refused = [*args[:-6], "--catalog", other, "--trust", str(trust), "--key", str(key)]
             assert main(refused) == 2
             assert "refused example.link-assurance@1.4.2 (422)" in capsys.readouterr().err
-            artifact = first[0].split(" ")[1].rstrip(",")
-            assert first[0] == f"published {artifact}, tagged {host}/example/link-assurance:1.4.2"
+            images = [value["deployment"][c]["artifact"] for c in ("ms", "ae", "de", "act")]
+            assert first[:4] == [f"signed the image {image}" for image in images]
+            assert second[:4] == [f"the image {image} is signed already" for image in images]
+            artifact = first[4].split(" ")[1].rstrip(",")
+            assert first[4] == f"published {artifact}, tagged {host}/example/link-assurance:1.4.2"
             assert artifact.startswith(f"oci://{host}/example/link-assurance@sha256:")
             assert sum(line.startswith("attached ") for line in first) == 2
             when = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
             added = rf"registered example\.link-assurance@1\.4\.2 in {re.escape(service)} on {when}"
             assert re.fullmatch(added, first[-1])
-            assert second[0] == first[0] and sum(line.startswith("already attached ") for line in second) == 1
+            assert second[4] == first[4] and sum(line.startswith("already attached ") for line in second) == 1
             assert second[-1].startswith("already registered example.link-assurance@1.4.2")
 
-            assert main(["descriptor", "verify", artifact, "--trust", str(TRUST), "--plain-http"]) == 0
+            assert main(["descriptor", "verify", artifact, "--trust", str(trust), "--plain-http"]) == 0
             verified = capsys.readouterr().out.strip()
-            content = reference()["integrity"]["contentHash"]
+            content = value["integrity"]["contentHash"]
             assert verified == f"verified {artifact}: {content}, signed with example-publisher"
-            assert main(["descriptor", "verify", artifact, "--trust", str(TRUST)]) == 2  # TLS on a plain port
+            assert main(["descriptor", "verify", artifact, "--trust", str(trust)]) == 2  # TLS on a plain port
             capsys.readouterr()
             assert main(["descriptor", "resolve", str(REFERENCE), "--catalog", service]) == 0
             resolved = capsys.readouterr().out.splitlines()
@@ -411,14 +424,11 @@ def test_u6g_publish_registers_the_version_over_tcp(
 
     empty = tmp_path / "empty"
     empty.mkdir()
-    assert (
-        main(["publish", str(empty), "--registry", "r", "--catalog", "http://c", "--trust", str(TRUST)]) == 2
-    )
+    nowhere = ["--registry", "r", "--catalog", "http://c", "--trust", str(TRUST), "--key", str(key)]
+    assert main(["publish", str(empty), *nowhere]) == 2
     assert "holds neither an agent file u6g-agent.yaml nor descriptor.yaml" in capsys.readouterr().err
     (empty / "u6g-agent.yaml").write_text("catalog: ../catalog\n")
-    assert (
-        main(["publish", str(empty), "--registry", "r", "--catalog", "http://c", "--trust", str(TRUST)]) == 2
-    )
+    assert main(["publish", str(empty), *nowhere]) == 2
     assert "names no descriptor" in capsys.readouterr().err
     assert main(["descriptor", "resolve", str(REFERENCE), "--catalog", "http://127.0.0.1:9"]) == 2
     assert "the catalog at http://127.0.0.1:9: ConnectError" in capsys.readouterr().err
