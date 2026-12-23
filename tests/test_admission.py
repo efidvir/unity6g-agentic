@@ -33,9 +33,7 @@ request and hosts the reference agent.
   interpretability, conformance and trust limits (a property test)."""
 
 import asyncio
-import base64
 import copy
-import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
@@ -64,13 +62,14 @@ from u6g_adapters_idmo.messages import agent_message, domain_party
 from u6g_admission.admission import Admission, Conflict, Policy
 from u6g_admission.classify import MODE_CEILING, ceiling_of, composition_of
 from u6g_admission.exchange import BusDomains
-from u6g_admission.images import ANNOTATION, Image, signed_with
+from u6g_admission.images import Image, signed_with
 from u6g_admission.memory import MemoryDescriptors, MemoryFabric, MemoryTrust, published_referrers
 from u6g_admission.oci import OciDescriptors
 from u6g_admission.ports import Assessment, Domains, DomainSilent, Fetched
 from u6g_admission.records import MemoryRecords, Records
 from u6g_agenthost.grant import verify_grant
 from u6g_catalog.build import load
+from u6g_catalog.cosign import attach
 from u6g_catalog.oci import DESCRIPTOR as DESCRIPTOR_TYPE
 from u6g_catalog.oci import ArtifactReference, Blob
 from u6g_catalog.oci import Registry as OciClient
@@ -736,21 +735,7 @@ def test_the_catalog_holds_every_reason_code_admission_gives() -> None:
 def cosign(client: OciClient, image: Image) -> None:
     """The image's signature manifest pushed as cosign pushes it, signed with the publisher's images key."""
     found = signed_with(image, IMAGES_KEY)
-    layer, config = client.push_blob(found.payload), client.push_blob(b"{}")
-    manifest = {
-        "schemaVersion": 2,
-        "mediaType": "application/vnd.oci.image.manifest.v1+json",
-        "config": {"mediaType": "application/vnd.oci.image.config.v1+json", "digest": config, "size": 2},
-        "layers": [
-            {
-                "mediaType": "application/vnd.dev.cosign.simplesigning.v1+json",
-                "digest": layer,
-                "size": len(found.payload),
-                "annotations": {ANNOTATION: base64.b64encode(found.signature).decode()},
-            }
-        ],
-    }
-    client.push_manifest(json.dumps(manifest).encode(), image.tag)
+    attach(client, image, found.payload, found.signature)
 
 
 def test_a_descriptor_published_to_an_oci_registry_is_admitted_and_one_lacking_or_elsewhere_refused() -> None:

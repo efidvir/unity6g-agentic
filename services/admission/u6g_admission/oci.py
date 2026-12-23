@@ -6,13 +6,11 @@ named when admission starts alone. The client checks what it pulls against its d
 checks, its content hash, its signature and its referrers, and the images' signatures are admission's."""
 
 import asyncio
-import base64
-import binascii
 from collections.abc import Callable
 
+from u6g_catalog.cosign import Image, signatures
 from u6g_catalog.oci import ArtifactReference, Registry, RegistryError, descriptor_repository
 
-from u6g_admission.images import ANNOTATION, Image
 from u6g_admission.ports import DescriptorMissing, Fetched, ImageSigned, Referrer
 
 
@@ -69,19 +67,9 @@ class OciDescriptors:
             raise DescriptorMissing(
                 f"admission pulls from {', '.join(sorted(self.registries))}; the image names {image.registry}"
             )
-        found: list[ImageSigned] = []
         try:
             with self.client_of(ArtifactReference(image.registry, image.repository, image.digest)) as client:
-                held = client.manifest(image.tag)
-                for layer in (held[2].get("layers") or []) if held is not None else []:
-                    signature = (layer.get("annotations") or {}).get(ANNOTATION)
-                    if not isinstance(signature, str):
-                        continue
-                    try:
-                        raw = base64.b64decode(signature, validate=True)
-                    except (binascii.Error, ValueError):
-                        continue
-                    found.append(ImageSigned(client.blob(str(layer.get("digest"))), raw))
+                found = [ImageSigned(payload, raw) for payload, raw in signatures(client, image)]
         except RegistryError as err:
             raise DescriptorMissing(f"{artifact}: {err}") from err
         return tuple(found)

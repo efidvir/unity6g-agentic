@@ -22,6 +22,13 @@ import httpx
 
 MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 INDEX = "application/vnd.oci.image.index.v1+json"
+IMAGES = (
+    MANIFEST,
+    INDEX,
+    "application/vnd.docker.distribution.manifest.v2+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+)
+"""The media types of an image's manifest, as the builders push them."""
 EMPTY = "application/vnd.oci.empty.v1+json"
 EMPTY_BLOB = b"{}"
 DESCRIPTOR = "application/vnd.unity6g.agent-descriptor.v3+json"
@@ -152,9 +159,23 @@ class Registry:
             raise RegistryError(f"{repository!r} is no repository name of the distribution API")
         self.base = url.rstrip("/")
         self.repository = repository
+        self._credentials = (username, password)
+        self._transport, self._timeout_s = transport, timeout_s
         self._basic = httpx.BasicAuth(username, password) if username and password else None
         self._token: str | None = None
         self._client = httpx.Client(transport=transport, timeout=timeout_s, follow_redirects=True)
+
+    def at(self, repository: str) -> "Registry":
+        """A client of another repository of the same registry, with the same credentials."""
+        username, password = self._credentials
+        return Registry(
+            self.base,
+            repository,
+            username=username,
+            password=password,
+            transport=self._transport,
+            timeout_s=self._timeout_s,
+        )
 
     def close(self) -> None:
         self._client.close()
@@ -246,6 +267,14 @@ class Registry:
             raise RegistryError(f"the registry answered {done.status_code} to the blob {found}")
         return found
 
+    def has_manifest(self, reference: str) -> bool:
+        """Whether the repository holds a manifest of a tag or digest, of any of the image's media types."""
+        accept = {"Accept": ", ".join(IMAGES)}
+        answer = self.request("HEAD", self._url(f"manifests/{reference}"), headers=accept)
+        if answer.status_code not in (200, 404):
+            raise RegistryError(f"the registry answered {answer.status_code} for the manifest {reference}")
+        return answer.status_code == 200
+
     def manifest(self, reference: str) -> tuple[str, int, dict[str, Any]] | None:
         """The digest, the size and the manifest of a tag or digest; None where the registry has none. A
         manifest asked for by its digest is checked against it."""
@@ -335,6 +364,7 @@ class Registry:
 __all__ = [
     "DESCRIPTOR",
     "EMPTY",
+    "IMAGES",
     "INDEX",
     "MANIFEST",
     "ArtifactReference",

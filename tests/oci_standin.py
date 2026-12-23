@@ -9,7 +9,9 @@ toolchain uses, in memory.
 - Referrers: GET /referrers/<digest>, an image index of the repository's manifests whose subject is that
   digest, each with its artifactType and annotations; filtered by ?artifactType=.
 - Optionally token authentication: 401 with a Bearer challenge naming the token service, which answers a
-  token to the basic credentials given."""
+  token to the basic credentials given.
+- Images: an image's manifest held in a repository as a build pushes it (image), for the images a descriptor
+  names."""
 
 import asyncio
 import base64
@@ -53,6 +55,26 @@ class OciRegistry:
                 Route("/v2/{rest:path}", self.handle, methods=["GET", "HEAD", "POST", "PUT"]),
             ]
         )
+
+    def image(self, repository: str, name: str) -> str:
+        """An image's manifest held in the repository, as a build pushes it, with no layers; its digest."""
+        config = json.dumps({"architecture": "amd64", "os": "linux", "config": {"Labels": {"name": name}}})
+        self.blobs[sha256(config.encode())] = config.encode()
+        body = json.dumps(
+            {
+                "schemaVersion": 2,
+                "mediaType": MANIFEST,
+                "config": {
+                    "mediaType": "application/vnd.oci.image.config.v1+json",
+                    "digest": sha256(config.encode()),
+                    "size": len(config.encode()),
+                },
+                "layers": [],
+            }
+        ).encode()
+        self.manifests[sha256(body)] = body
+        self.held.add((repository, sha256(body)))
+        return sha256(body)
 
     async def issue(self, request: Request) -> Response:
         expected = "Basic " + base64.b64encode(":".join(self.credentials or ("", "")).encode()).decode()

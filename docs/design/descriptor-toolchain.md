@@ -39,6 +39,7 @@ u6g descriptor verify <descriptor | oci://<registry>/<publisher>/<name>@sha256:<
 u6g descriptor keygen --kid <kid> --out <jwk file>
 u6g descriptor diff <old descriptor> <new descriptor>
 u6g publish <dir | descriptor> --registry <registry> --catalog <url> --trust <file>
+            --key <openbao://<mount>/keys/<name> | jwk file>
             [--sbom <artifact>=<file>]... [--provenance <file>] [--plain-http] [--username <user>]
 u6g publisher create <org> --trust-domain <domain> [--mount <transit mount>] [--trust <file>]
             (BAO_ADDR, BAO_TOKEN)
@@ -252,6 +253,18 @@ otherwise.
 | its signature, a referrer | `application/vnd.unity6g.agent-descriptor.signature.v1` | the detached JWS, `application/jose` | the content hash and the key |
 | each bill of materials, a referrer | `application/spdx+json` | the SPDX document | the artifact it describes |
 | the provenance, a referrer | `application/vnd.in-toto+json` | the in-toto statement | the content hash |
+
+Before the descriptor, `u6g publish` signs each logic image the descriptor's deployment names by its digest, as
+cosign signs an image with a key (`u6g_cli.descriptor.images`, the format of `u6g_catalog.cosign`; decision log
+2026-12-23): the simple-signing payload naming the image's digest and repository, signed with the publisher's
+key that `--key` names, a key of OpenBao's transit engine or a JWK file, and added as a layer to the image's
+signature manifest, tagged `sha256-<hex>.sig` in the image's repository, its signature in the layer's
+annotation `dev.cosignproject.cosign/signature`. Admission verifies it at its fetch with the keys the trust store
+registers for the publisher. The key is one the trust store registers for the publisher by its kid, and each
+signature verifies with it before it is pushed; each image lies in the registry the descriptor is published
+to and is in its repository already, as the build pushes it first. An image signed with the key already is left
+as it is, and a signature of another key stands beside the new one. Every image is checked and every signature
+made before the first is pushed, so that a refused publication leaves the registry as it found it.
 
 The same descriptor is the same artifact, by the same digest, however it was written. A published version is
 immutable: the tag of a version whose content hash differs is refused. A version with build metadata is refused,
