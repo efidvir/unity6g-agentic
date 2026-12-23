@@ -33,7 +33,7 @@ import pytest
 import yaml
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from test_admission import CATALOG, TRUST_STORE, AnsweringDomains
+from test_admission import CATALOG, IMAGES_KEY, TRUST_STORE, AnsweringDomains
 from test_agenthost import DESCRIPTOR, NAME
 from test_lifecycle import DOMAIN, bench_of, quiet, stopped, until
 from test_realization import GRANT, KEYS, NOW, REQUEST, SIGNER
@@ -90,6 +90,7 @@ def config_of(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
     (tmp_path / "aiml.pem").write_bytes(pem)
+    (tmp_path / "publishers.json").write_text(json.dumps(TRUST_STORE.to_json()))
     found: dict[str, Any] = {
         "domain": "aiml-1",
         "listen": "0.0.0.0:8080",
@@ -98,7 +99,7 @@ def config_of(
         "bus": {"bootstrap": "kafka.u6g-aeros.svc:9092", "clientId": "u6g-aiml-1", "tls": None},
         "descriptors": {"kind": "registry", "url": "https://harbor.u6g.lab", "auth": {"kind": "anonymous"}},
         "catalog": {"directory": str(ROOT / "catalog")},
-        "trustStore": str(ROOT / "examples" / "contracts" / "keys" / "publishers.json"),
+        "trustStore": str(tmp_path / "publishers.json"),
         "trust": {"example": {"limit": "closedLoopFull"}},
         "fabric": {"kind": "inProcess"},
         "store": {"kind": "inProcess"},
@@ -258,7 +259,7 @@ def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp
             return buses[-1]
 
         materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
-        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR})
+        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR}, signer=IMAGES_KEY)
         parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors)
         await parts.registry.start()
         relay = asyncio.create_task(parts.relay.run())
@@ -331,7 +332,7 @@ def test_a_request_the_bus_stopped_runs_again_when_it_is_posted_again(tmp_path: 
             return MemoryBus(broker, group=group, handler=ignore)
 
         materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
-        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR})
+        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR}, signer=IMAGES_KEY)
         parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors)
         domains = AnsweringDomains(failing=1)
         parts.admission.domains = domains
@@ -364,7 +365,7 @@ def test_an_unknown_publisher_is_refused_through_the_http_interface(tmp_path: Pa
             return MemoryBus(broker, group=group, handler=ignore)
 
         materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
-        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR})
+        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR}, signer=IMAGES_KEY)
         parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors)
         app = create_app(parts.admission, parts.registry)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://aiml") as c:
@@ -426,7 +427,7 @@ def test_the_http_interface_evaluates_an_instance_at_once_and_answers_its_assura
             return streams[topic][0]
 
         materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
-        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR})
+        descriptors = MemoryDescriptors.published({REQUEST.descriptor_ref: DESCRIPTOR}, signer=IMAGES_KEY)
         parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors, records_of=records_of)
         evaluation = parts.evaluation
         assert evaluation is not None and evaluation.period_s == 300.0
@@ -488,7 +489,7 @@ def test_the_declared_objectives_are_the_descriptors_each_unknown_and_fetched_on
             return await super().fetch(ref)
 
     async def scenario() -> None:
-        descriptors = Counting({REQUEST.descriptor_ref: Fetched(dict(DESCRIPTOR), ())})
+        descriptors = Counting({REQUEST.descriptor_ref: Fetched(dict(DESCRIPTOR), ())}, {})
         declared = DeclaredObjectives(descriptors)
         moment = datetime.fromtimestamp(NOW, UTC)
         for _ in range(2):
@@ -557,7 +558,7 @@ def test_the_sampled_objectives_take_the_samples_their_kpis_name_from_the_scopes
                 }
             )
         )
-        descriptors = MemoryDescriptors({REQUEST.descriptor_ref: Fetched(descriptor, ())})
+        descriptors = MemoryDescriptors({REQUEST.descriptor_ref: Fetched(descriptor, ())}, {})
         objectives = SampledObjectives(descriptors, CATALOG, log, plans)
         found = await objectives.statuses(entry if descriptor is sampled else ENTRY, start, end)
         return dict(found)
