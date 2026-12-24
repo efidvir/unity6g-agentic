@@ -13,7 +13,9 @@ the environment and the configuration, refusing them with every problem found, a
 5. the flow port on U6G_PORT: the FlowService with GateCheck;
 6. the bindings, each input delivered to the pipeline and each output published on its binding, the binding
    layer following each set of the bindings the agent host realized for the capability, which the process
-   watches on WatchBindings from the start (u6g.authority.bindings; decision of 2026-12-13).
+   watches on WatchBindings from the start (u6g.authority.bindings; decision of 2026-12-13). Each set moves
+   the binding records the pipeline fences generations by, which refresh on GetBindings before a message of a
+   newer generation is taken ([FW] 3.11; u6g.runtime.records).
 
 The site's systems come as ports (Systems): the identity that gives the clients' credentials and serves the
 flow port, the binding layer, a Monitoring System's source adapters and their credentials, a Decision Engine's
@@ -85,6 +87,7 @@ from u6g.runtime.gate import GateServicer
 from u6g.runtime.gateway import RuntimeGatewayServicer, serve_gateway
 from u6g.runtime.logic import BuildCheck, LogicClient, LogicError, check_build
 from u6g.runtime.pipeline import Bindings, Cycle
+from u6g.runtime.records import BindingRecords
 from u6g.state import StateStore, StoreUnavailable
 from u6g.stream import OutcomeSink
 
@@ -372,6 +375,9 @@ class RuntimeProcess:
         self.reporter: EventReporter | None = None
         self.authority: AuthorityClient | None = None
         self.realized: BindingsClient | None = None
+        self.records = BindingRecords.of(config, refresh=self._refreshed)
+        """The binding records of the capability's inputs, moved by each set of the realized bindings the
+        client takes."""
         self._followed: RealizedSet | None = None
         self._following: asyncio.Task[None] | None = None
         self.logic: LogicClient | None = None
@@ -423,6 +429,7 @@ class RuntimeProcess:
             capability=env.capability,
             generation=env.generation,
             retry=self._retry,
+            records=self.records,
             credentials=credentials,
         )
         self._tasks.append(asyncio.ensure_future(self.realized.run()))
@@ -507,6 +514,7 @@ class RuntimeProcess:
                 bindings=self._outputs,
                 failure_policy=actuation.failure_policy,
                 authority=authority,
+                records=self.records,
                 faults=faults,
             )
             resumed = await actuation.start()
@@ -531,6 +539,7 @@ class RuntimeProcess:
                 bindings=self._outputs,
                 failure_policy=analytics.failure_policy,
                 authority=authority,
+                records=self.records,
                 faults=faults,
             )
             return GateServicer(analytics.gate_checks(logic))
@@ -571,6 +580,7 @@ class RuntimeProcess:
             failure_policy=decision.failure_policy,
             authority=authority,
             mediation=decision.mediation,
+            records=self.records,
             faults=faults,
         )
         return GateServicer(decision.gate_checks(logic))
@@ -602,6 +612,12 @@ class RuntimeProcess:
                 found.version,
                 ", ".join(sorted(found.bindings)) or "none",
             )
+
+    async def _refreshed(self) -> Mapping[str, int] | None:
+        """The binding records as the agent host holds them now, on GetBindings; None before the client of
+        the realized bindings starts and where the agent host did not answer."""
+        found = await self.realized.refresh() if self.realized is not None else None
+        return found.generations if found is not None else None
 
     def _binding_fault(self, binding: str, detail: str) -> None:
         """A failure of one of the bindings, to the agent host as a BINDING_FAULT."""

@@ -13,7 +13,10 @@
 - [FW] 8.1.2: whatever the stream loses, the runtime ends with the set the agent host realized last, the sets
   it takes rising in version.
 - A process is not ready while the agent host has not realized a binding its configuration names, and is once
-  it has, its binding layer following each set."""
+  it has, its binding layer following each set.
+- [FW] 3.11: GetBindings answers the current set, each binding with the generation its record holds, refused
+  as a watch is; the runtime refreshes its records on it, and a process asks it before it takes a message of a
+  newer generation than a record holds, discarding one the refreshed record does not hold."""
 
 import asyncio
 import contextlib
@@ -31,6 +34,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_ae_runtime import BASE as AE_BASE
+from test_ae_runtime import observation
 from test_agenthost import NAME, SITE
 from test_copies import INSTANCE, realized, until
 from test_realization import REQUEST, RESOURCE, World, world
@@ -48,6 +52,7 @@ from u6g.authority.bindings import BindingsClient, RealizedBinding, RealizedSet
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.errors import reason_of
 from u6g.process import RuntimeProcess, Systems, read_configuration, read_environment
+from u6g.runtime.records import BindingRecords
 from u6g_agenthost import objects
 from u6g_agenthost.bindings import Manager
 from u6g_agenthost.copies import Copies
@@ -123,7 +128,8 @@ async def service(
 
 
 class Cutting(AuthorityServicer):
-    """The AuthorityService, each set it sends kept by capability and version."""
+    """The AuthorityService, each set it sends kept by capability and version, and each refresh by
+    capability and generation."""
 
     def __init__(self, copies: Copies, events: Events, realized_bindings: Realized, cuts: list[int]) -> None:
         super().__init__(
@@ -135,6 +141,13 @@ class Cutting(AuthorityServicer):
         )
         self.cuts = cuts
         self.sent: list[tuple[str, int]] = []
+        self.fetched: list[tuple[str, int]] = []
+
+    async def GetBindings(
+        self, request: authority_pb2.WatchBindingsRequest, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> authority_pb2.RealizedBindings:
+        self.fetched.append((request.capability, request.generation))
+        return await super().GetBindings(request, context)
 
     async def WatchBindings(
         self, request: authority_pb2.WatchBindingsRequest, context: "grpc.aio.ServicerContext[Any, Any]"
@@ -220,24 +233,28 @@ def test_each_capability_s_set_holds_the_bindings_it_produces_or_consumes() -> N
         flow="obs-links",
         kind=Binding.LOCAL,
         endpoint="unix:///run/u6g/flows/b-0042-88e3ed9f-ms-ae.sock",
+        generation=4,
     )
     insights = Binding(
         binding="b-0042-88e3ed9f-ae-de",
         flow="ins-forecast",
         kind=Binding.DIRECT,
         endpoint=f"{RESOURCE}-ae.u6g-agents.svc:8443",
+        generation=4,
     )
     intents = Binding(
         binding="b-0042-88e3ed9f-de-act",
         flow="int-actions",
         kind=Binding.DIRECT,
         endpoint=f"{RESOURCE}-act.u6g-agents.svc:8443",
+        generation=4,
     )
     feedback = Binding(
         binding="b-0042-88e3ed9f-act-de",
         flow="out-feedback",
         kind=Binding.DIRECT,
         endpoint=f"{RESOURCE}-act.u6g-agents.svc:8443",
+        generation=4,
     )
 
     def peer(binding: authority_pb2.RealizedBinding, capability: str) -> authority_pb2.RealizedBinding:
@@ -353,8 +370,11 @@ def test_the_watch_sends_the_current_set_then_each_later_version_once() -> None:
 
 def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -> None:
     """A set of another instance, generation or capability changes nothing, nor does the set held sent
-    again; a binding of a kind the runtime does not know is left out."""
-    client = BindingsClient("127.0.0.1:1", instance=INSTANCE, capability="de", generation=4)
+    again; a binding of a kind the runtime does not know is left out, and so is one without its record's
+    generation. Each set taken moves the binding records forward to the generation each binding's record
+    holds."""
+    records = BindingRecords({"b-0042-88e3ed9f-ae-de": 4})
+    client = BindingsClient("127.0.0.1:1", instance=INSTANCE, capability="de", generation=4, records=records)
     own = authority_pb2.RealizedBindings(
         instance=INSTANCE,
         generation=4,
@@ -367,9 +387,20 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
                 kind=Binding.DATA_CONTINUUM,
                 stream=f"u6g.flow.{RESOURCE}.ins-forecast",
                 peer=identity("ae"),
+                generation=6,
             ),
             Binding(
-                binding="b-0042-88e3ed9f-de-act", flow="int-actions", endpoint="actions.u6g-agents.svc:8443"
+                binding="b-0042-88e3ed9f-de-act",
+                flow="int-actions",
+                endpoint="actions.u6g-agents.svc:8443",
+                generation=4,
+            ),
+            Binding(
+                binding="b-0042-88e3ed9f-act-de",
+                flow="out-feedback",
+                kind=Binding.DIRECT,
+                endpoint="feedback.u6g-agents.svc:8443",
+                peer=identity("act"),
             ),
         ],
     )
@@ -388,6 +419,7 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
             changed(capability="act"),
         ]
         refused = [await client.receive(m) for m in foreign]
+        assert records.record("b-0042-88e3ed9f-ae-de") == 4, "a set of another runtime moves nothing"
         held = client.current()
         taken = await client.receive(own)
         again = await client.receive(own)
@@ -407,7 +439,9 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
                 identity("ae"),
             )
         },
+        {"b-0042-88e3ed9f-ae-de": 6},
     )
+    assert records.record("b-0042-88e3ed9f-ae-de") == 6
 
 
 def test_a_watch_the_agent_host_cannot_serve_is_refused() -> None:
@@ -447,13 +481,86 @@ def test_a_watch_the_agent_host_cannot_serve_is_refused() -> None:
                     async for _ in stub.WatchBindings(request):
                         pass
                 found.append((raised.value.code(), reason_of(raised.value), raised.value.details() or ""))
+                with pytest.raises(grpc.aio.AioRpcError) as raised:
+                    await stub.GetBindings(request)
+                found.append((raised.value.code(), reason_of(raised.value), raised.value.details() or ""))
         return found
 
+    found = asyncio.run(scenario())
     for (_, code, reason, phrases), (found_code, found_reason, details) in zip(
-        cases, asyncio.run(scenario()), strict=True
+        [case for case in cases for _ in range(2)], found, strict=True
     ):
         assert (found_code, found_reason) == (code, reason)
         assert all(phrase in details for phrase in phrases), details
+
+
+def test_fw_3_11_get_bindings_answers_the_current_records_which_the_runtime_refreshes() -> None:
+    """[FW] 3.11: GetBindings answers the set the agent host holds now, each binding with the generation its
+    record holds, without waiting for a watch; the client takes it as a set the watch sent, and a refresh of a
+    generation the agent host no longer holds answers nothing and leaves the set held."""
+    w, copies = realized()
+
+    async def scenario() -> tuple[
+        RealizedSet | None, RealizedSet | None, RealizedSet | None, RealizedSet | None
+    ]:
+        async with serving(copies) as (target, _):
+            client = BindingsClient(target, instance=INSTANCE, capability="de", generation=4)
+            first = await client.refresh()
+            await realize_again(w, "ins-forecast", {"endpoint": "forecasts.u6g-agents.svc:8443"})
+            second = await client.refresh()
+            w.cluster.objects[("AgentInstance", NAMESPACE, RESOURCE)]["spec"]["generation"] = 5
+            gone = await client.refresh()
+            return first, second, gone, client.current()
+
+    first, second, gone, held = asyncio.run(scenario())
+    assert first is not None and second is not None
+    assert first.generations == {
+        "b-0042-88e3ed9f-act-de": 4,
+        "b-0042-88e3ed9f-ae-de": 4,
+        "b-0042-88e3ed9f-de-act": 4,
+    }
+    assert second.version > first.version
+    assert second.bindings["b-0042-88e3ed9f-ae-de"].endpoint == "forecasts.u6g-agents.svc:8443"
+    assert gone is None and held == second
+
+
+def test_fw_3_11_a_process_refreshes_its_records_before_it_takes_a_newer_generation(sockets: Path) -> None:
+    """[FW] 3.11: the process's binding records follow the sets the agent host realized. An observation of a
+    newer generation than its binding's record makes the process ask GetBindings first; the agent host's
+    record holds generation 4, so the observation is discarded with GEN-STALE. One of an older generation is
+    discarded without asking."""
+    _, copies = realized()
+    layer = MemoryBindings()
+
+    async def scenario() -> tuple[list[Any], int, int | None, list[tuple[str, int]]]:
+        async with service(copies) as (target, servicer):
+            env = read_environment(environ(sockets, "ae"))
+            configured(AE_BASE, sockets, authority={"address": target, "lease": "PT5S"})
+            systems = Systems(identity=Plaintext(), bindings=layer, gateway=Gateway())
+            process = RuntimeProcess(
+                env, read_configuration(env), systems, retry=(0.01, 0.05), readiness_s=0.02
+            )
+            async with logic_serving(Analyst(), "ae", sockets / "logic.sock", pinned(AE_BASE, models=True)):
+                await process.start()
+                try:
+                    await until(lambda: process.ready)
+                    outcomes = []
+                    for generation in (5, 3):
+                        document = observation()
+                        document["envelope"]["generation"] = generation
+                        cycle = await layer.feed("b-0042-88e3ed9f-ms-ae", document)
+                        outcomes.append(
+                            (cycle.outcome.value, [f.kind.value for f in cycle.faults]) if cycle else None
+                        )
+                    refreshes = process.records.refreshes
+                    record = process.records.record("b-0042-88e3ed9f-ms-ae")
+                finally:
+                    await process.stop(5)
+        return outcomes, refreshes, record, servicer.fetched
+
+    outcomes, refreshes, record, fetched = asyncio.run(scenario())
+    assert outcomes == [("discarded", ["GEN-STALE"]), ("discarded", ["GEN-STALE"])]
+    assert refreshes == 1 and record == 4 and fetched == [("ae", 4)]
 
 
 FLOWS = ("obs-links", "ins-forecast", "int-actions", "out-feedback")

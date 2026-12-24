@@ -6,8 +6,10 @@ keeps what each flow's kind realized in its Binding resource (status.realized): 
 on the pod's shared volume, the serving runtime's Service of a direct one, the stream of one over the Data
 Continuum (u6g_agenthost.bindings). A runtime watches its capability's: every Binding of the instance's
 generation whose producer or consumer is the capability, from the moment its realization is written, before
-the probe, each with its kind, its endpoint or stream and the workload identity of the capability at its other
-end.
+the probe, each with its kind, its endpoint or stream, the workload identity of the capability at its other
+end and the producing end's generation its record holds, the instance's own, as both ends are the instance's
+capabilities. A runtime asks for the current set on GetBindings to refresh its binding records before it takes
+a message of a newer generation ([FW] 3.11).
 
 Each realization of a binding has a version above every other binding's of the instance (status.version), and
 the set of a capability the highest of its bindings', so the set's version increases with every binding
@@ -55,11 +57,13 @@ def realized_of(
     if capability not in (producer, consumer) or spec.get("kind") not in KINDS or "version" not in status:
         return None
     peer = consumer if capability == producer else producer
+    labels = resource["metadata"].get("labels") or {}
     found = authority_pb2.RealizedBinding(
-        binding=(resource["metadata"].get("labels") or {}).get(BINDING, ""),
+        binding=labels.get(BINDING, ""),
         flow=spec["flow"],
         kind=KINDS[spec["kind"]],
         peer=name.workload_identity(trust_domain, peer) if peer else "",
+        generation=int(labels[GENERATION]),
     )
     if realized.get("stream"):
         found.stream = realized["stream"]

@@ -169,6 +169,20 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
         async for found in self.realized.watch(request.instance, request.generation, request.capability):
             yield found
 
+    async def GetBindings(
+        self, request: authority_pb2.WatchBindingsRequest, context: "grpc.aio.ServicerContext[Any, Any]"
+    ) -> authority_pb2.RealizedBindings:
+        """The capability's realized bindings now, refused as WatchBindings is ([FW] 3.11)."""
+        problems = watch_problems(request)
+        if problems:
+            refusal = ServiceError(grpc.StatusCode.INVALID_ARGUMENT, "ING-SCHEMA", "; ".join(problems))
+            await abort(context, refusal, DOMAIN)
+        try:
+            return await self.realized.bindings(request.instance, request.generation, request.capability)
+        except BindingsRefused as err:
+            refusal = ServiceError(grpc.StatusCode.FAILED_PRECONDITION, "GEN-STALE", err.reason)
+            await abort(context, refusal, DOMAIN)
+
 
 async def _refuse(context: "grpc.aio.ServicerContext[Any, Any]", err: CopyRefused) -> None:
     await abort(

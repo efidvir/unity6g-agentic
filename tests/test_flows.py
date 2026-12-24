@@ -62,7 +62,7 @@ from u6g.identity import WorkloadIdentity
 from u6g.logic.v1 import logic_pb2
 from u6g.names import InstanceName
 from u6g.process import RuntimeProcess, Systems, read_configuration, read_environment
-from u6g.runtime import Fault, FaultKind
+from u6g.runtime import BindingRecords, Fault, FaultKind
 from u6g.runtime.pipeline import Cycle, Inbound, Outcome
 from u6g_agenthost.service import Events
 
@@ -88,7 +88,8 @@ def sockets() -> Iterator[Path]:
 
 class Runtime:
     """One runtime's binding layer in a test: what it delivered, the faults it reported, and the cycle it
-    answers each input with."""
+    answers each input with; an input its binding records discard, as the pipeline's ingress does, is kept
+    apart ([FW] 3.11)."""
 
     def __init__(
         self,
@@ -102,14 +103,23 @@ class Runtime:
             identity, retry=(0.01, 0.05), call_timeout_s=0.5, streams=self.streams.layer
         )
         self.taken: list[Inbound] = []
+        self.discarded: list[tuple[Inbound, str]] = []
         self.faults: list[tuple[str, str]] = []
         self.answer: Callable[[Inbound], Cycle] = lambda _: Cycle(Outcome.PUBLISHED)
+        self.records = BindingRecords({})
 
     async def open(self) -> None:
         config = RuntimeConfig.model_validate(CONFIGS[self.capability])
+        self.records = BindingRecords.of(config)
         await self.layer.open(config, self.deliver, lambda b, d: self.faults.append((b, d)))
 
     async def deliver(self, inbound: Inbound) -> Cycle:
+        envelope = inbound.document.get("envelope")
+        if isinstance(envelope, Mapping) and isinstance(envelope.get("generation"), int):
+            fenced = await self.records.check(inbound.binding, envelope["generation"])
+            if fenced is not None:
+                self.discarded.append((inbound, fenced))
+                return Cycle(Outcome.DISCARDED, faults=(Fault(FaultKind.GEN_STALE, inbound.binding, fenced),))
         self.taken.append(inbound)
         return self.answer(inbound)
 
@@ -118,7 +128,8 @@ class Runtime:
 
 
 def realized(version: int, *bindings: RealizedBinding) -> RealizedSet:
-    return RealizedSet(version, {b.binding: b for b in bindings})
+    """The set of the bindings given, each record at the runtimes' generation."""
+    return RealizedSet(version, {b.binding: b for b in bindings}, {b.binding: 4 for b in bindings})
 
 
 def local(binding: str, flow: str, socket: Path, peer: str) -> RealizedBinding:
@@ -273,7 +284,8 @@ def test_a_consumer_resumes_after_the_last_it_processed_whatever_identities_it_k
 
 def test_insights_resume_over_a_direct_binding_from_the_last_processed_each_once(sockets: Path) -> None:
     """The flow port stops and comes back: the consumer resumes after the last insight it processed; the
-    producer starts again, a new epoch: the consumer takes its insights from the first."""
+    producer starts again, a new epoch: the consumer takes its insights from the first. A message of an older
+    generation reaches the consumer's ingress, which discards it ([FW] 3.11)."""
 
     async def scenario() -> Runtime:
         async with identities(sockets, "ae", "de") as ids:
@@ -286,6 +298,17 @@ def test_insights_resume_over_a_direct_binding_from_the_last_processed_each_once
             for n in (1, 2):
                 await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(n))
             await until(lambda: len(de.taken) == 2)
+            stale = insight(9)
+            stale["envelope"]["generation"] = 3
+            await ae.layer.outbox("b-0042-88e3ed9f-ae-de").put(
+                binding_pb2.FlowMessage(
+                    binding="b-0042-88e3ed9f-ae-de",
+                    id="stale",
+                    generation=3,
+                    payload=json.dumps(stale).encode(),
+                )
+            )
+            await until(lambda: len(de.discarded) == 1)
             await server.stop(None)
             await until(lambda: len(de.faults) == 1)
             await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(3))
@@ -309,6 +332,9 @@ def test_insights_resume_over_a_direct_binding_from_the_last_processed_each_once
 
     de = asyncio.run(scenario())
     assert de.documents() == [insight(n) for n in (1, 2, 3, 4, 5)]
+    assert [(i.document["n"], why) for i, why in de.discarded] == [
+        (9, "generation 3, the binding record holds 4")
+    ]
     assert {b for b, _ in de.faults} == {"b-0042-88e3ed9f-ae-de"}
     assert "was lost" in de.faults[0][1]
 
@@ -358,6 +384,22 @@ def test_an_intent_is_sent_until_a_receipt_answers_it_and_taken_once(sockets: Pa
                 answers.append(
                     f"{binding_pb2.IntentReceipt.Result.Name(refused.result)} {refused.reason_code}"
                 )
+                stale = intent(9)
+                stale["envelope"]["generation"] = 3
+                for call in (
+                    binding_pb2.FlowMessage(
+                        binding="b-0042-88e3ed9f-de-act",
+                        id="s",
+                        generation=3,
+                        payload=json.dumps(stale).encode(),
+                    ),
+                    binding_pb2.FlowMessage(
+                        binding="b-0042-88e3ed9f-de-act", id="p", generation=5, probe=True
+                    ),
+                ):
+                    with pytest.raises(grpc.aio.AioRpcError) as raised:
+                        await stub.Intent(call, timeout=2)
+                    answers.append(f"{raised.value.code().name} {reason_of(raised.value)}")
             await server.stop(None)
             await de.layer.publish("b-0042-88e3ed9f-de-act", intent(4, valid_s=0.3))
             await until(lambda: len(de.faults) == 1)
@@ -373,7 +415,14 @@ def test_an_intent_is_sent_until_a_receipt_answers_it_and_taken_once(sockets: Pa
         None,
         None,
     ]
-    assert answers == ["ACCEPTED", "DUPLICATE", "REFUSED ING-SCHEMA"]
+    assert answers == [
+        "ACCEPTED",
+        "DUPLICATE",
+        "REFUSED ING-SCHEMA",
+        "FAILED_PRECONDITION GEN-STALE",  # an intent of a retired generation, refused as on every interface
+        "FAILED_PRECONDITION GEN-STALE",  # a probe of another generation than the binding's
+    ]
+    assert [why for _, why in act.discarded] == ["generation 3, the binding record holds 4"]
     assert [b for b, _ in de.faults] == ["b-0042-88e3ed9f-de-act"]
     assert "unanswered within its validity" in de.faults[0][1]
 

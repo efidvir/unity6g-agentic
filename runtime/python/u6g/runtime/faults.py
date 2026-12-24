@@ -26,7 +26,8 @@ class FaultKind(StrEnum):
     ING_SCHEMA = "ING-SCHEMA"
     """The message fails its schema outside the envelope: rejected at ingress ([FW] 3.3.4)."""
     GEN_STALE = "GEN-STALE"
-    """The message is of an older generation than the binding record: discarded ([FW] 3.3.4)."""
+    """The message is of an older generation than the binding record, or of a newer one the refreshed record
+    does not hold: discarded ([FW] 3.3.4, 3.11)."""
     DEADLINE_OVERRUN = "deadlineOverrun"
     """The logic did not answer within its deadline: abandoned, an error of the logic ([FW] 3.7.3)."""
     LOGIC_RESTARTED = "logicRestarted"

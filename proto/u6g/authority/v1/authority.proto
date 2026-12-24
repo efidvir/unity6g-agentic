@@ -23,6 +23,10 @@ service AuthorityService {
   // its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
   // ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
   rpc WatchBindings (WatchBindingsRequest) returns (stream RealizedBindings);
+  // The capability's realized bindings as the agent host holds them now: the records a runtime refreshes
+  // before it takes a message of a newer generation than its binding record holds ([FW] 3.11). Refused as
+  // WatchBindings is.
+  rpc GetBindings (WatchBindingsRequest) returns (RealizedBindings);
 }
 
 service ApprovalService {
@@ -116,6 +120,7 @@ message RealizedBinding {                      // Annex A.4's Binding as its run
     string stream = 5;                         // the stream of a binding over the Data Continuum
   }
   string peer = 6;                             // the workload identity of the capability at the other end
+  uint64 generation = 7;                       // the producing end's generation the binding record holds
 }
 
 message Recommendation {

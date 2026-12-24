@@ -360,6 +360,7 @@ class RealizedBinding(_message.Message):
     ENDPOINT_FIELD_NUMBER: _builtins.int
     STREAM_FIELD_NUMBER: _builtins.int
     PEER_FIELD_NUMBER: _builtins.int
+    GENERATION_FIELD_NUMBER: _builtins.int
     binding: _builtins.str
     """b-<number>-<producer>-<consumer>, as the configuration names it"""
     flow: _builtins.str
@@ -371,6 +372,8 @@ class RealizedBinding(_message.Message):
     """the stream of a binding over the Data Continuum"""
     peer: _builtins.str
     """the workload identity of the capability at the other end"""
+    generation: _builtins.int
+    """the producing end's generation the binding record holds"""
     def __init__(
         self,
         *,
@@ -380,10 +383,11 @@ class RealizedBinding(_message.Message):
         endpoint: _builtins.str = ...,
         stream: _builtins.str = ...,
         peer: _builtins.str = ...,
+        generation: _builtins.int = ...,
     ) -> None: ...
     _HasFieldArgType: _TypeAlias = _typing.Literal["endpoint", b"endpoint", "realized", b"realized", "stream", b"stream"]  # noqa: Y015
     def HasField(self, field_name: _HasFieldArgType) -> _builtins.bool: ...
-    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "endpoint", b"endpoint", "flow", b"flow", "kind", b"kind", "peer", b"peer", "realized", b"realized", "stream", b"stream"]  # noqa: Y015
+    _ClearFieldArgType: _TypeAlias = _typing.Literal["binding", b"binding", "endpoint", b"endpoint", "flow", b"flow", "generation", b"generation", "kind", b"kind", "peer", b"peer", "realized", b"realized", "stream", b"stream"]  # noqa: Y015
     def ClearField(self, field_name: _ClearFieldArgType) -> None: ...
     _WhichOneofReturnType_realized: _TypeAlias = _typing.Literal["endpoint", "stream"]  # noqa: Y015
     _WhichOneofArgType_realized: _TypeAlias = _typing.Literal["realized", b"realized"]  # noqa: Y015

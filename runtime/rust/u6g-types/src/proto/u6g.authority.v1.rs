@@ -207,6 +207,9 @@ pub struct RealizedBinding {
     /// the workload identity of the capability at the other end
     #[prost(string, tag = "6")]
     pub peer: ::prost::alloc::string::String,
+    /// the producing end's generation the binding record holds
+    #[prost(uint64, tag = "7")]
+    pub generation: u64,
     #[prost(oneof = "realized_binding::Realized", tags = "4, 5")]
     pub realized: ::core::option::Option<realized_binding::Realized>,
 }

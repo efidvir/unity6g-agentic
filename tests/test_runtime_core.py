@@ -29,6 +29,7 @@ from u6g.logic.v1 import logic_pb2, logic_pb2_grpc
 from u6g.runtime import (
     CONFORMANCE_FAULTS,
     Admitted,
+    BindingRecords,
     CapabilityPipeline,
     DeadlineExceeded,
     FaultKind,
@@ -195,6 +196,7 @@ def pipeline(
     envelope: EnvelopeFields | None = None,
     deadline: str = DEADLINE,
     mediation: Any = None,
+    records: BindingRecords | None = None,
 ) -> tuple[CapabilityPipeline, Bindings, Policy]:
     bindings, policy = Bindings(), Policy()
     p = CapabilityPipeline(
@@ -207,6 +209,7 @@ def pipeline(
         failure_policy=policy,
         authority=Authority(),
         mediation=mediation,
+        records=records,
     )
     return p, bindings, policy
 
@@ -292,22 +295,85 @@ def test_fw_3_3_4_a_message_missing_a_mandatory_structure_is_rejected_where_it_a
     assert p.faults.count(FaultKind.ING_ENVELOPE) + p.faults.count(FaultKind.ING_SCHEMA) == 1
 
 
+class Refreshes:
+    """The agent host's records on GetBindings: the input's at the generation given, or no answer; slow by
+    the delay given."""
+
+    def __init__(self, generation: int | None, delay: float = 0.0) -> None:
+        self.generation = generation
+        self.delay = delay
+        self.asked = 0
+
+    async def __call__(self) -> Mapping[str, int] | None:
+        self.asked += 1
+        await asyncio.sleep(self.delay)
+        return None if self.generation is None else {INPUT: self.generation}
+
+
 @pytest.mark.property
-@settings(max_examples=60, deadline=None)
-@given(fence=st.integers(1, 40), generation=st.integers(1, 40))
-def test_fw_3_3_4_a_message_of_an_older_generation_than_the_binding_record_is_discarded(
-    fence: int, generation: int
+@settings(max_examples=120, deadline=None)
+@given(
+    record=st.integers(1, 40),
+    generation=st.integers(1, 40),
+    refreshed=st.one_of(st.none(), st.integers(1, 40)),
+)
+def test_fw_3_11_a_message_is_fenced_by_its_binding_record_refreshed_before_a_newer_generation(
+    record: int, generation: int, refreshed: int | None
 ) -> None:
-    """[FW] 3.3.4: a message of an older generation than the receiver's binding record is discarded."""
-    logic = FakeLogic()
-    p, bindings, _ = pipeline(logic)
-    p.fence(INPUT, fence)
+    """[FW] 3.11, 3.3.4: a message of an older generation than its binding record is discarded and one of the
+    generation it holds taken, neither asking anything; before one of a newer generation is taken the record
+    is refreshed from the agent host, and the message is taken where the refreshed record holds its
+    generation, discarded otherwise. The record moves only forward."""
+    logic, refresh = FakeLogic(), Refreshes(refreshed)
+    records = BindingRecords({INPUT: record}, refresh)
+    p, bindings, _ = pipeline(logic, records=records)
     cycle = run(p.on_input(Inbound(INPUT, insight(generation=generation))))
-    if generation < fence:
+    newer = generation > record
+    held = max(record, refreshed) if newer and refreshed is not None else record
+    assert refresh.asked == int(newer) and records.record(INPUT) == held
+    if generation == held:
+        assert cycle.outcome is Outcome.PUBLISHED and len(logic.requests) == 1
+    else:
         assert cycle.outcome is Outcome.DISCARDED and logic.requests == [] and bindings.published == []
         assert p.faults.count(FaultKind.GEN_STALE, INPUT) == 1
-    else:
-        assert cycle.outcome is Outcome.PUBLISHED and len(logic.requests) == 1
+
+
+def test_a_pipeline_without_the_process_s_records_fences_by_the_configuration_s_generation() -> None:
+    """The records of a pipeline given none: each input at the configuration's generation, the instance's
+    own, and no refresh, so that a newer generation is discarded as an older one is."""
+    own = int(CONFIG.generation)
+    outcomes = []
+    for generation in (own - 1, own, own + 1):
+        p, _, _ = pipeline()
+        outcomes.append(run(p.on_input(Inbound(INPUT, insight(generation=generation)))).outcome)
+    assert outcomes == [Outcome.DISCARDED, Outcome.PUBLISHED, Outcome.DISCARDED]
+    assert p.records.record(INPUT) == own and p.records.record("b-unknown") is None
+
+
+def test_messages_of_a_newer_generation_wait_for_one_refresh() -> None:
+    """Two messages of a newer generation arriving while the records are refreshed share the refresh, and
+    both are taken once it holds their generation; a refresh that fails leaves the record."""
+
+    async def scenario() -> tuple[list[Outcome], int, int]:
+        refresh = Refreshes(9, delay=0.05)
+        logic = FakeLogic()
+        p, _, _ = pipeline(logic, records=BindingRecords({INPUT: 4}, refresh))
+        first = insight(generation=9, id="ins-1")
+        second = insight(generation=9, id="ins-2")
+        cycles = await asyncio.gather(p.on_input(Inbound(INPUT, first)), p.on_input(Inbound(INPUT, second)))
+        return [c.outcome for c in cycles], refresh.asked, len(logic.requests)
+
+    outcomes, asked, invoked = run(scenario())
+    assert outcomes == [Outcome.PUBLISHED, Outcome.PUBLISHED] and asked == 1 and invoked == 2
+
+    async def failing() -> None:
+        raise OSError("the agent host is unreachable")
+
+    records = BindingRecords({INPUT: 4}, failing)
+    assert run(records.check(INPUT, 5)) == (
+        "generation 5, newer than the binding record, which holds 4 once refreshed"
+    )
+    assert records.refreshes == 1 and records.record(INPUT) == 4
 
 
 def test_the_binding_record_only_moves_forward() -> None:

@@ -100,7 +100,9 @@ resource (`u6g_agenthost.bindings`, Annex A.4). A runtime watches its capability
   the moment its realization is written, before the probe, so that the runtimes open it for the probe to
   arrive. Each comes with its name as the configuration gives it, its flow, its kind, its endpoint
   (`unix://<socket>` of a local binding, the serving runtime's Service of a direct one) or its stream (one over
-  the Data Continuum), and the workload identity of the capability at its other end.
+  the Data Continuum), the workload identity of the capability at its other end and the producing end's
+  generation its record holds. A binding without that generation, or of a kind the runtime does not know, is
+  left out of the set, with a warning.
 - Each realization of a binding takes a version above every other binding's of the instance, whatever their
   generation (`status.version`); a set's version is the highest of its bindings'. It increases with every
   binding realized, the first time or again, and holds across the agent host's restarts, the resources being
@@ -116,6 +118,16 @@ resource (`u6g_agenthost.bindings`, Annex A.4). A runtime watches its capability
   binding the set holds that it does not, opens again each whose realization changed and closes each the set
   left; a binding the configuration names that the set the layer follows lacks keeps the process from being
   ready.
+- The binding records ([FW] 3.11; `u6g.runtime.records.BindingRecords`): of each input binding the producing
+  end's generation, from the configuration's generation, the instance's own, and moved forward by each set the
+  process follows. The pipeline's ingress discards a message of an older generation than its binding's record
+  with `GEN-STALE`; before it takes one of a newer generation, the process asks the agent host for the current
+  set on `GetBindings` (`BindingsClient.refresh`), and the message is taken where the refreshed record holds
+  its generation, discarded with `GEN-STALE` otherwise. Messages that come while a refresh is under way wait
+  for it. The tests (`tests/test_runtime_core.py`, `tests/test_bindings_watch.py`):
+  `test_fw_3_11_a_message_is_fenced_by_its_binding_record_refreshed_before_a_newer_generation` over generated
+  records, generations and refreshes; the configuration's records; one refresh for messages that wait; and a
+  process that refreshes on `GetBindings` before a newer generation.
 
 ## The image and its entrypoint
 
@@ -166,16 +178,17 @@ SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
   message's place; from the oldest kept where the producer started again), then each one published; one
   delivered at most once receives those published from then on.
 - The consuming end subscribes from the last message it processed, again after a loss with a delay that doubles
-  up to the ceiling, each loss reported once as a `BINDING_FAULT`, and delivers each message of its binding and
-  generation whose identity is none of the latest 1000 it took.
+  up to the ceiling, each loss reported once as a `BINDING_FAULT`, and delivers each message of its binding
+  whose identity is none of the latest 1000 it took; the pipeline's ingress fences its generation.
 - The Decision Engine's runtime sends the intents of each binding in order, each again with the same identity
   until a receipt answers it, or the intent's validity ends, which counts as a `BINDING_FAULT`. The Actuator's
   runtime answers `ACCEPTED` once it delivered the intent, `DUPLICATE` for an identity it took already, and
   `REFUSED` with the code of the check that rejected it.
 - The serving end refuses a binding it does not serve for the flow, another transport than the binding's
-  realization, and a caller other than the binding's peer with `PERMISSION_DENIED` and `ING-ORIGIN`, and
-  another generation with `FAILED_PRECONDITION` and `GEN-STALE`; it answers a binding whose realization it has
-  not taken yet with `UNAVAILABLE`, as the calling end may take it first.
+  realization, and a caller other than the binding's peer with `PERMISSION_DENIED` and `ING-ORIGIN`, and a
+  subscription or a probe of another generation, and an intent its binding records discard, with
+  `FAILED_PRECONDITION` and `GEN-STALE`; it answers a binding whose realization it has not taken yet with
+  `UNAVAILABLE`, as the calling end may take it first.
 - The probe (Section 14.3): the agent host calls `Probe` on the flow port of the runtime at the binding's
   calling end (`u6g_agenthost.links`), which sends one probe over the binding (a subscription asking for one, or
   an intent marked as one) and answers whether it arrived and validated within the deadline, with the time from
@@ -194,8 +207,9 @@ SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
   and insight type, the flow's headers) and sends them in order: delivered at least once, each again until the
   stream layer takes it, from the oldest the outbox keeps, and on a new stream from the first it has not
   taken; at most once, each once, from the realization on. The consuming end reads the stream in its
-  capability's group, `<instance resource name>-<capability>` as the access lists name it, fences each record
-  by its binding and generation, and delivers each message whose identity is none of the latest 1000 it took,
+  capability's group, `<instance resource name>-<capability>` as the access lists name it, leaves out a record
+  of another binding, and delivers each message whose identity is none of the latest 1000 it took, its
+  generation fenced at the pipeline's ingress,
   the group's position committed past the record before the delivery at most once and after it at least once
   (Section 14.5). Each end reports each loss of the stream layer once as a `BINDING_FAULT` and reaches it again
   after a delay that doubles up to the ceiling. A flow of intents or outcomes realized there, a realization

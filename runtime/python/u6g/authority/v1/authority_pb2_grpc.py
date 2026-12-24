@@ -50,6 +50,11 @@ class AuthorityServiceStub:
                 request_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.SerializeToString,
                 response_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.FromString,
                 _registered_method=True)
+        self.GetBindings = channel.unary_unary(
+                '/u6g.authority.v1.AuthorityService/GetBindings',
+                request_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.SerializeToString,
+                response_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.FromString,
+                _registered_method=True)
 
 
 class AuthorityServiceServicer:
@@ -82,6 +87,15 @@ class AuthorityServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetBindings(self, request, context):
+        """The capability's realized bindings as the agent host holds them now: the records a runtime refreshes
+        before it takes a message of a newer generation than its binding record holds ([FW] 3.11). Refused as
+        WatchBindings is.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AuthorityServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -97,6 +111,11 @@ def add_AuthorityServiceServicer_to_server(servicer, server):
             ),
             'WatchBindings': grpc.unary_stream_rpc_method_handler(
                     servicer.WatchBindings,
+                    request_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.FromString,
+                    response_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.SerializeToString,
+            ),
+            'GetBindings': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetBindings,
                     request_deserializer=u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.FromString,
                     response_serializer=u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.SerializeToString,
             ),
@@ -181,6 +200,33 @@ class AuthorityService:
             request,
             target,
             '/u6g.authority.v1.AuthorityService/WatchBindings',
+            u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.SerializeToString,
+            u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetBindings(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/u6g.authority.v1.AuthorityService/GetBindings',
             u6g_dot_authority_dot_v1_dot_authority__pb2.WatchBindingsRequest.SerializeToString,
             u6g_dot_authority_dot_v1_dot_authority__pb2.RealizedBindings.FromString,
             options,

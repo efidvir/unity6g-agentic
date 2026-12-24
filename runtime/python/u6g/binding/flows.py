@@ -14,8 +14,9 @@ binding delivered at least once receives those after the last its consumer proce
 by the producer's epoch and the message's place, then each one published; one delivered at most once
 receives those published from then on. The consuming end subscribes from the last message it processed, and
 again after a loss with a delay that doubles up to the ceiling, each loss reported once as a BINDING_FAULT; it
-delivers each message of its binding and generation whose identity is none of the latest SEEN it took, and a
-probe to nothing.
+delivers each message of its binding whose identity is none of the latest SEEN it took, and a probe to
+nothing. The pipeline's ingress fences each message's generation by the binding records ([FW] 3.11;
+u6g.runtime.records).
 
 The Decision Engine's runtime sends its intents of each binding in order, each again with the same identity
 until a receipt answers it or the intent's validity ends, which counts as a BINDING_FAULT. The Actuator's
@@ -24,8 +25,9 @@ already, REFUSED with the code of the check that rejected it.
 
 The serving end refuses a call of a binding it does not serve for the flow, one on another transport than the
 binding's realization, and one whose caller is not the binding's peer, with PERMISSION_DENIED and ING-ORIGIN,
-one of another generation with FAILED_PRECONDITION and GEN-STALE, and one of a binding whose realization it
-has not taken yet with UNAVAILABLE, as the calling end may take it first.
+a subscription or a probe of another generation, and an intent the binding records discard, with
+FAILED_PRECONDITION and GEN-STALE, and one of a binding whose realization it has not taken yet with
+UNAVAILABLE, as the calling end may take it first.
 
 The probe (Section 14.3): the agent host asks the runtime at a binding's calling end, which sends one probe
 over the binding, a subscription asking for one or an intent marked as one, and answers whether it arrived and
@@ -72,6 +74,7 @@ from u6g.errors import ServiceError, abort, reason_of
 from u6g.generated.runtime.runtime_config_schema import RuntimeConfig
 from u6g.identity import Credentials, channel_of, peer_of
 from u6g.names import InstanceName
+from u6g.runtime.faults import FaultKind
 from u6g.runtime.gate import GateServicer
 from u6g.runtime.pipeline import Bindings, Cycle, Inbound, Outcome
 from u6g.stream import (
@@ -313,11 +316,10 @@ class _Inbox:
         return None
 
     async def take(self, message: binding_pb2.FlowMessage) -> None:
-        """Delivers a message of the binding and generation once, and counts it processed after."""
-        if message.binding != self.binding or message.generation != self.layer.generation:
-            logger.warning(
-                "a message of %s generation %d on %s", message.binding, message.generation, self.binding
-            )
+        """Delivers a message of the binding once, and counts it processed after; the pipeline fences its
+        generation."""
+        if message.binding != self.binding:
+            logger.warning("a message of %s on %s", message.binding, self.binding)
             return
         if not message.probe and self.seen.take(message.id):
             try:
@@ -461,16 +463,16 @@ class _StreamIn:
             delay = min(delay * 2, ceiling)
 
     async def take(self, consumer: StreamConsumer, received: Received) -> bool:
-        """One record: a probe noted, a message of the binding and generation delivered once; False where the
-        runtime stops before the delivery, the record left for its next start."""
+        """One record: a probe noted, a message of the binding delivered once, the pipeline fencing its
+        generation; False where the runtime stops before the delivery, the record left for its next start."""
         layer, binding, record = self.layer, self.end.binding, received.record
         if record.header(PROBE) is not None:
             await layer.note_probe(binding, received)
             await consumer.commit(received)
             return True
-        named, generation = record.header("u6g-binding"), record.header("u6g-generation")
-        if named != binding or generation != str(layer.generation):
-            logger.warning("a record of %s generation %s on the stream of %s", named, generation, binding)
+        named = record.header("u6g-binding")
+        if named != binding:
+            logger.warning("a record of %s on the stream of %s", named, binding)
             await consumer.commit(received)
             return True
         at_most_once = self.end.delivery == "atMostOnce"
@@ -744,16 +746,13 @@ class FlowBindings:
 
     # The serving end (Flows)
 
-    async def _admit(self, binding: str, generation: int, context: Any, transport: str, flow: str) -> _End:
+    async def _admit(self, binding: str, context: Any, transport: str, flow: str) -> _End:
         """The binding a call names, where the runtime serves it for the flow, on the transport and to the
         caller of its realization; the call refused otherwise."""
         end = self._ends.get(binding)
         realized = self._realized.get(binding)
         if end is None or not end.serves or end.flow != flow:
             await _refuse(context, "ING-ORIGIN", f"the runtime serves no {flow} binding {binding}")
-        if generation != self.generation:
-            message = f"generation {generation}, the runtime runs {self.generation}"
-            await _refuse(context, "GEN-STALE", message, grpc.StatusCode.FAILED_PRECONDITION)
         if realized is None:
             await _end(
                 context, grpc.StatusCode.UNAVAILABLE, f"the runtime holds no realization of {binding} yet"
@@ -770,10 +769,18 @@ class FlowBindings:
                 )
         return end
 
+    async def _of_generation(self, generation: int, context: Any) -> None:
+        """A subscription or a probe of the runtime's generation, the one its binding was realized for; the
+        call refused otherwise."""
+        if generation != self.generation:
+            message = f"generation {generation}, the runtime runs {self.generation}"
+            await _refuse(context, "GEN-STALE", message, grpc.StatusCode.FAILED_PRECONDITION)
+
     async def subscribe(
         self, flow: str, request: binding_pb2.Subscribe, context: Any, transport: str
     ) -> AsyncIterator[binding_pb2.FlowMessage]:
-        await self._admit(request.binding, request.generation, context, transport, flow)
+        await self._admit(request.binding, context, transport, flow)
+        await self._of_generation(request.generation, context)
         if request.probe:
             yield binding_pb2.FlowMessage(
                 binding=request.binding,
@@ -790,9 +797,10 @@ class FlowBindings:
     async def intent(
         self, request: binding_pb2.FlowMessage, context: Any, transport: str
     ) -> binding_pb2.IntentReceipt:
-        await self._admit(request.binding, request.generation, context, transport, "intent")
+        await self._admit(request.binding, context, transport, "intent")
         Receipt = binding_pb2.IntentReceipt
         if request.probe:
+            await self._of_generation(request.generation, context)
             return Receipt(result=Receipt.ACCEPTED)
         if not self._intents[request.binding].take(request.id):
             return Receipt(result=Receipt.DUPLICATE)
@@ -809,6 +817,8 @@ class FlowBindings:
         if cycle.outcome in (Outcome.REJECTED, Outcome.DISCARDED):
             code = cycle.faults[0].kind.value if cycle.faults else ""
             detail = cycle.faults[0].detail if cycle.faults else cycle.outcome.value
+            if code == FaultKind.GEN_STALE.value:  # a request of a retired generation, on every interface
+                await _refuse(context, code, detail, grpc.StatusCode.FAILED_PRECONDITION)
             return Receipt(result=Receipt.REFUSED, reason_code=code, detail=detail)
         return Receipt(result=Receipt.ACCEPTED)
 
