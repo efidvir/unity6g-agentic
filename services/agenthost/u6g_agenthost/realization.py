@@ -20,12 +20,12 @@ generation can be realized and gated beside the one in service ([FW] 9.6.1); the
 instance's topic, its workload identities, a SPIRE entry of each generation selecting its own pods, and its
 KafkaUsers (u6g_agenthost.bindings.records_beside).
 
-Termination suspends emission (the enforced copy, through u6g_agenthost.copies), lets open transactions
-finish verification or their permitted rollback and reports those left unresolved, releases the controller
-bindings, closes every entry of the resolved configuration, deregisters the agent from the fabric, retires the
-generation and publishes AgentTermination; the agent's topic goes once every participating domain has
-confirmed, for a local agent its own domain, and once no other generation's record holds it. The resolved
-configuration is then empty."""
+Termination suspends emission (the enforced copy, through u6g_agenthost.copies), lets open transactions finish
+verification or their permitted rollback and reports those left unresolved, releases the controller bindings,
+closes every entry of the resolved configuration, deregisters the agent from the fabric where no other
+generation of it holds a record, retires the generation and publishes AgentTermination; the agent's topic goes
+once every participating domain has confirmed, for a local agent its own domain, and once no other
+generation's record holds it. The resolved configuration is then empty."""
 
 import asyncio
 import contextlib
@@ -830,7 +830,9 @@ async def terminate(host: Host, instance: InstanceName, generation: int) -> Reco
         [e for e in record.closing_order() if e.kind != "topic" and e not in left]
     )
     await host.secrets.revoke(name, generation)
-    await host.fabric.deregister(name, generation)
+    beside = await records_beside(host.cluster, namespace, instance, generation)
+    if not any(other.entries for other in beside):  # the last generation the agent host holds
+        await host.fabric.deregister(name)
     await host.fabric.retire(name, generation)
     confirmation = {
         "instance": name,

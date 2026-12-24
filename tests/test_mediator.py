@@ -11,6 +11,7 @@ import functools
 import itertools
 import json
 import uuid
+from collections import Counter
 from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -404,6 +405,158 @@ def test_retirement_releases_the_occupancies_and_makes_the_generation_stale() ->
     assert m.decide(submission(intent(A, generation=5)), de(A)).kind == "allow"
     m.deregister(A, ADMISSION)
     assert m.registration(A) is None and m.occupancies() == ()
+
+
+def refusal(m: Mediator, doc: Mapping[str, Any], *, dry_run: bool = False) -> str | None:
+    """The reason code of the refusal of a submission, or None where it is decided."""
+    try:
+        m.decide(submission(doc, dry_run=dry_run), de(doc["envelope"]["producer"]))
+    except ServiceError as err:
+        return err.reason
+    return None
+
+
+def test_fw_9_6_1_a_replacement_is_registered_beside_the_incumbent_and_in_force_at_its_switch() -> None:
+    """[FW] 9.6.1, Section 19.6: the replacement's registration is complete beside the incumbent's, which
+    keeps deciding alone; the replacement's gate decides its dry runs against its own registration, and its
+    submissions with effect wait for the switch, the incumbent's retirement, after which the incumbent's are
+    refused."""
+    clock = Clock()
+    m = mediator(clock)
+    result = m.register(registration(A, generation=5, objects=["link-0041"]), ADMISSION)
+    assert result.status == fabric_pb2.RegistrationResult.COMPLETE and result.registration_id.endswith("-g5")
+    assert (m.registration(A).generation, m.replacement(A).generation) == (4, 5)  # type: ignore[union-attr]
+    assert m.decide(submission(intent(A)), de(A)).kind == "allow"
+    gate = m.decide(submission(intent(A, generation=5), dry_run=True), de(A))
+    assert (gate.kind, gate.generation) == ("allow", 5)
+    beyond = m.decide(submission(intent(A, generation=5, targets=["link-0042"]), dry_run=True), de(A))
+    assert (beyond.kind, beyond.reason) == ("deny", "FAB-SCOPE-EXCEEDED"), "the replacement's own scope"
+    assert refusal(m, intent(A, generation=5)) == "FAB-NOT-REGISTERED"
+    assert m.faults == Counter() and len(m.occupancies()) == 1
+
+    assert m.retire(A, 4, ADMISSION) == (0, 1)
+    assert m.registration(A).generation == 5 and m.replacement(A) is None  # type: ignore[union-attr]
+    assert refusal(m, intent(A)) == "GEN-STALE"
+    assert m.decide(submission(intent(A, generation=5)), de(A)).kind == "allow"
+    with pytest.raises(ServiceError) as again:
+        m.register(registration(A, generation=4), ADMISSION)
+    assert again.value.reason == "GEN-STALE"
+
+
+def test_a_replacement_retired_before_its_switch_leaves_the_incumbent_in_force() -> None:
+    """A replacement that fails its gate is terminated, and the incumbent keeps its authority and continues
+    (Section 19.6): the replacement's retirement withdraws its registration alone, and its generation is
+    refused from then on; a new attempt registers a newer one."""
+    clock = Clock()
+    m = mediator(clock)
+    m.register(registration(A, generation=5), ADMISSION)
+    assert m.retire(A, 5, ADMISSION) == (0, 0)
+    assert m.registration(A).generation == 4 and m.replacement(A) is None  # type: ignore[union-attr]
+    assert m.decide(submission(intent(A)), de(A)).kind == "allow"
+    assert refusal(m, intent(A, generation=5), dry_run=True) == "GEN-STALE"
+    with pytest.raises(ServiceError) as again:
+        m.register(registration(A, generation=5), ADMISSION)
+    assert again.value.reason == "GEN-STALE"
+    m.register(registration(A, generation=6), ADMISSION)
+    assert m.replacement(A).generation == 6  # type: ignore[union-attr]
+    with pytest.raises(ServiceError) as older:
+        m.register(registration(A, generation=5), ADMISSION)
+    assert older.value.reason == "GEN-STALE"
+
+
+def test_every_generation_up_to_a_withdrawn_replacement_is_retired_but_the_one_in_force() -> None:
+    clock = Clock()
+    m = mediator(clock)
+    m.register(registration(A, generation=7), ADMISSION)
+    m.retire(A, 7, ADMISSION)
+    with pytest.raises(ServiceError) as below:
+        m.register(registration(A, generation=6), ADMISSION)
+    assert below.value.reason == "GEN-STALE"
+    assert refusal(m, intent(A, generation=6), dry_run=True) == "GEN-STALE"
+    assert m.decide(submission(intent(A)), de(A)).kind == "allow"
+    m.register(registration(A, generation=4), ADMISSION)
+    assert m.registration(A).generation == 4, "the one in force registered again"  # type: ignore[union-attr]
+    m.register(registration(A, generation=8), ADMISSION)
+    assert m.replacement(A).generation == 8  # type: ignore[union-attr]
+
+
+def test_deregistration_ends_the_incumbent_and_its_replacement() -> None:
+    clock = Clock()
+    m = mediator(clock)
+    m.register(registration(A, generation=5), ADMISSION)
+    m.deregister(A, ADMISSION)
+    assert m.registration(A) is None and m.replacement(A) is None
+    for generation in (4, 5):
+        assert refusal(m, intent(A, generation=generation), dry_run=True) == "GEN-STALE"
+    m.register(registration(A, generation=6), ADMISSION)
+    assert m.registration(A).generation == 6 and m.replacement(A) is None  # type: ignore[union-attr]
+
+
+HANDOVER = st.lists(
+    st.one_of(
+        st.tuples(st.just("register"), st.integers(min_value=4, max_value=8)),
+        st.tuples(st.just("retire"), st.integers(min_value=4, max_value=8)),
+        st.tuples(st.just("submit"), st.integers(min_value=4, max_value=8)),
+        st.tuples(st.just("dry run"), st.integers(min_value=4, max_value=8)),
+        st.tuples(st.just("deregister"), st.just(0)),
+    ),
+    max_size=30,
+)
+
+
+@settings(max_examples=300, deadline=None)
+@given(HANDOVER)
+def test_fw_9_6_1_at_no_moment_do_two_generations_of_an_instance_act(steps: list[tuple[str, int]]) -> None:
+    """[FW] 9.6.1: over generated registrations, retirements, submissions and dry runs of the generations of
+    one instance, a submission with effect is decided for the generation in force alone, a replacement's
+    generation is newer than the incumbent's, a retirement of the incumbent puts the replacement in force
+    and a retirement of the replacement leaves the incumbent in force, and a generation retired is refused
+    from then on."""
+    clock = Clock()
+    m = mediator(clock, {A: 2})
+    retired: set[int] = set()
+    for kind, generation in steps:
+        clock.now += 1
+        before, staged = m.registration(A), m.replacement(A)
+        if kind == "register":
+            newest = max((r.generation for r in (before, staged) if r is not None), default=0)
+            try:
+                m.register(registration(A, generation=generation), ADMISSION)
+            except ServiceError as err:
+                assert err.reason == "GEN-STALE"
+                assert generation in retired or generation < newest
+            else:
+                assert generation not in retired and generation >= newest
+        elif kind == "retire":
+            m.retire(A, generation, ADMISSION)
+            if staged is not None and generation == staged.generation:
+                assert before is not None and m.registration(A) == before and m.replacement(A) is None
+                retired.update(range(before.generation + 1, generation + 1))
+            else:
+                retired.update(range(1, generation + 1))
+                if before is not None and before.generation <= generation and staged is not None:
+                    if staged.generation > generation:
+                        assert m.registration(A) == staged and m.replacement(A) is None
+        elif kind == "deregister":
+            m.deregister(A, ADMISSION)
+            retired.update(r.generation for r in (before, staged) if r is not None)
+            retired.update(range(1, max([0, *retired]) + 1))
+            assert m.registration(A) is None and m.replacement(A) is None
+        else:
+            reason = refusal(m, intent(A, generation=generation, formed=clock.now), dry_run=kind == "dry run")
+            current = m.registration(A)
+            if reason is None:
+                assert generation not in retired
+                if kind == "submit":
+                    assert current is not None and generation == current.generation
+                else:
+                    assert generation in {r.generation for r in (current, m.replacement(A)) if r is not None}
+            elif generation in retired:
+                assert reason == "GEN-STALE"
+        current, staged = m.registration(A), m.replacement(A)
+        if staged is not None:
+            assert current is not None and staged.generation > current.generation
+        assert all(o.generation == current.generation for o in m.occupancies() if current is not None)
 
 
 def test_a_malformed_intent_is_refused() -> None:

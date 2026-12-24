@@ -162,9 +162,14 @@ class Secrets(Protocol):
 class Fabric(Protocol):
     """The domain endpoint of the conflict fabric (Section 18)."""
 
-    async def deregister(self, instance: str, generation: int) -> None: ...
+    async def deregister(self, instance: str) -> None:
+        """Ends the instance at the endpoint: every registration of it."""
+        ...
 
-    async def retire(self, instance: str, generation: int) -> None: ...
+    async def retire(self, instance: str, generation: int) -> None:
+        """Ends a generation: the incumbent's, which puts a replacement's registration in force, or a
+        replacement's before its switch, the incumbent's staying in force ([FW] 9.6.1)."""
+        ...
 
 
 class Transactions(Protocol):
