@@ -600,6 +600,14 @@
   key, the publisher's key that --key names in OpenBao's transit engine or a JWK file, and added to the
   image's signature manifest in its repository, where admission's fetch verifies it; cosign's format is shared
   in u6g_catalog.cosign (decision log 2026-12-23, A-54)
+- The owner's word of 2026-12-24 at 10:50 and 11:13, by voice: the proposal of the pipeline operations is
+  approved with its first and third decisions as [FW] has them, a version trained for an agent entering as a
+  new descriptor version at a new generation and each agent having its own model endpoint; and the work built
+  follows [FW] where the day's check against [FW] v8 found it departs: the DMO assigns a local agent's
+  identity and generation as it realizes the agent, the IDMO a global agent's, the grant naming the admission
+  request; the generation rises at every placement, restart, migration, model update and change of binding; a
+  new generation is realized and gated beside the incumbent; each agent's model endpoint is a service of its
+  own tree (decision log 2026-12-24). The global agents begin with their first step once these are built
 - The stacked pull requests are merged in one pass at the end, bottom up, each once its pipeline passes, with a
   review pass that names what needs the owner's eye (the owner, 2026-12-22); GitHub keeps the account that
   opened a pull request from approving it, so the pass merges without a formal approval unless the owner
@@ -607,11 +615,17 @@
 - The lab's work, the deployment and the end-to-end sequences through the laptop session, waits until the pull
   requests are done (the owner, 2026-12-22, as the reply understood a remark during a call); the handover
   notes 0022 and 0023 reached the laptop on 2026-12-22 and ask nothing of it
-- Next, in this order: the proposal of the pipeline operations an agent asks for at its instantiation, which
-  the AI/ML domain carries out through aerOS's orchestration, for the owner's approval (the owner's direction of
-  2026-12-22 and his word of 2026-12-23); the global agents' admission with the agent-support module, which
-  registers them and assigns their identity and generation (Section 17); on the
-  lab with the laptop session, each by the owner's go-ahead once the virus scan of 12-14 has ended and the pull
+- Next, in this order (decision log 2026-12-24): the identity and generation assigned by the DMO as it
+  realizes an instance, the grant naming the admission request; the generation raised at every placement,
+  restart, migration, model update and change of binding, every message carrying its producer's generation and
+  each receiver fencing by its binding record, which it refreshes before it takes a newer generation; a new
+  generation realized and gated beside the incumbent, which keeps its authority until the new one passes its
+  gate; the model endpoint as a service of the tree, the agent's own, with the served artifact's digest at the
+  gate; the domains a global agent spans and a shared collector in the service tree, and the realization's
+  pattern and each capability's mode in the resolved configuration; the global agents' first step, the
+  agent-support module's registration with the identity and generations it assigns and admission's path for a
+  global agent (Section 17); the pipeline operations through aerOS; on the lab with the laptop session, each
+  by the owner's go-ahead once the virus scan of 12-14 has ended and the pull
   requests are done: aerOS with its endpoints, model serving among them (the owner's direction of
   2026-12-22, its downloads named first); SPIRE with what the node lacks for it (the SPIFFE CSI driver, the
   tier's label, the seccomp profile's file:
@@ -2075,6 +2089,9 @@
   51306066553 (pull request #96), both success. make check on the moved branch -> pre-commit all hooks passed,
   mypy strict no issues in 300 source files, pytest 2135 passed and 4 skipped (the two charts' rendering,
   which needs Helm), cargo test passed, make gen with no drift
+- 2026-12-24, branch claude/decision-framework-conformance (records only): pull request #96's pipeline on its
+  moved branch, run 51310714187 (push of fbb26eb) -> success. The approvals and the work built read against
+  [FW] v8 (T23_D24_Complete_v8.docx) and the specification: the departures the decision log of the day lists
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -2453,7 +2470,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   generation before the agent host sees the request. Basis: Section 19.2's first step names the descriptor version
   and the values; the rest is the framework's reading (schemas/admission/instantiation-request.schema.json,
   provisional; decision log 2026-12-10). If it does not hold: the request's schema and the orchestrator's adapter
-  -> open
+  -> replaced by the owner's word of 2026-12-24 (decision log): the DMO assigns the identity and generation as
+  it realizes the instance, and the grant names the admission request
 - R-1 The admitting AI/ML domain signs grants and authority records, JSON Web Signatures with EdDSA over Ed25519,
   with keys the DMOs verify, and its relay publishes each record once on the agent's topic as AuthorityRecord
   (Sections 15.3 and 16.2) -> open, to present to the owner
@@ -4444,6 +4462,37 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   cosign's format moves to u6g_catalog.cosign, which publish writes and admission reads (source:
   implementation; A-54) [carries out: Section 22.4; Section 4.4, u6g publish; [FW] 3.5.16]
 
+- 2026-12-24 The owner's word at 10:50, by voice, on the proposal of the pipeline operations an agent asks for
+  at its instantiation (its document, published for the owner on 2026-12-23): its six recommendations are
+  approved, and the global agents begin with their first step alone, the agent-support module's registration
+  of a global agent with its identity and generations and admission's path for a global agent. He asked,
+  before the approvals were recorded, for the context of the work to be read again from its sources, [FW] v8
+  and the specification (source: the owner's word) [carries out: Sections 16 and 17]
+- 2026-12-24 The check against [FW] v8 that the owner asked for, of the approvals and, at 10:58, of the work
+  built, and his word at 11:13, by voice. Two approved recommendations depart from [FW]: the AI/ML domain's
+  signed approval of a version trained at instantiation, where [FW] binds a model by its pinned identity and
+  digest, makes any change of a model a new descriptor version and has a promoted model enter service as a new
+  generation ([FW] 3.5.15, 3.5.19, 3.11, 5.4); and one inference server shared by the agents that pin a
+  version, where each service of an agent's tree is its own and a Monitoring System's collection service alone
+  may be declared shared and read-only ([FW] 3.5.20, 3.11). The work built departs from [FW] where the agent
+  host refuses a new generation of an instance while the incumbent runs ([FW] 9.6.1), where one model endpoint
+  of a site serves every agent of the site ([FW] 3.5.20), and where the request names the instance and its
+  generation, which a restart or a move of a pod keeps ([FW] 9.1, 3.11); smaller gaps are the generation fence
+  at ingress, which nothing sets, the unreachable domains and their return, the registry's mirrors, the
+  service tree's fields, the realization's pattern and the served artifact's digest. The owner's word: follow
+  [FW] in all of it, with one design for local and global agents. The grant names the admission request; the
+  DMO assigns a local agent's identity and generation as it realizes the agent, and the IDMO, through the
+  agent-support module, a global agent's on the request of its owning AI/ML domain; the generation rises at
+  every placement, restart, migration, model update and change of binding; a new generation is realized and
+  gated beside the incumbent, which keeps its authority until the new one passes its gate; each agent has its
+  own model endpoint, a service of its tree; a version trained or retrained for an agent enters as a new
+  descriptor version that its publisher signs, at a new generation, and the training reads its data from the
+  Data Continuum. The proposal's decisions stand so: a new descriptor version, the five operations, one
+  endpoint for each agent, Kubeflow's Model Registry and object store alone, the pipeline service in the AI/ML
+  domain's process, and the bus through the IDMO between AI/ML domains. The global agents' first step follows
+  these (source: the owner's word) [replaces: the first and third decisions as approved at 10:50; the entry of
+  2026-12-10 on the instantiation request naming the instance and its generation (A-38)] [carries out: [FW]
+  3.5.15, 3.5.19, 3.5.20, 3.11, 5.4, 9.1, 9.6.1]
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work
