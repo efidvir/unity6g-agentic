@@ -49,6 +49,11 @@ class AuthorityServiceStub:
     its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
     ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
     """
+    GetBindings: _grpc.UnaryUnaryMultiCallable[_authority_pb2.WatchBindingsRequest, _authority_pb2.RealizedBindings]
+    """The capability's realized bindings as the agent host holds them now: the records a runtime refreshes
+    before it takes a message of a newer generation than its binding record holds ([FW] 3.11). Refused as
+    WatchBindings is.
+    """
 
 @_typing.type_check_only
 class AuthorityServiceAsyncStub(AuthorityServiceStub):
@@ -67,6 +72,11 @@ class AuthorityServiceAsyncStub(AuthorityServiceStub):
     realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
     its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
     ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
+    """
+    GetBindings: _aio.UnaryUnaryMultiCallable[_authority_pb2.WatchBindingsRequest, _authority_pb2.RealizedBindings]  # type: ignore[assignment]
+    """The capability's realized bindings as the agent host holds them now: the records a runtime refreshes
+    before it takes a message of a newer generation than its binding record holds ([FW] 3.11). Refused as
+    WatchBindings is.
     """
 
 class AuthorityServiceServicer(metaclass=_abc_1.ABCMeta):
@@ -101,6 +111,17 @@ class AuthorityServiceServicer(metaclass=_abc_1.ABCMeta):
         realized again reaches the runtime within its generation (decision of 2026-12-13). A request without
         its instance, one of the four capabilities or its generation is refused with INVALID_ARGUMENT and
         ING-SCHEMA; one of a generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE.
+        """
+
+    @_abc_1.abstractmethod
+    def GetBindings(
+        self,
+        request: _authority_pb2.WatchBindingsRequest,
+        context: _ServicerContext,
+    ) -> _typing.Union[_authority_pb2.RealizedBindings, _abc.Awaitable[_authority_pb2.RealizedBindings]]:
+        """The capability's realized bindings as the agent host holds them now: the records a runtime refreshes
+        before it takes a message of a newer generation than its binding record holds ([FW] 3.11). Refused as
+        WatchBindings is.
         """
 
 def add_AuthorityServiceServicer_to_server(servicer: AuthorityServiceServicer, server: _typing.Union[_grpc.Server, _aio.Server]) -> None: ...

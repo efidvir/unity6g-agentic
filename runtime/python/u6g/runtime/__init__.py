@@ -39,6 +39,7 @@ from u6g.runtime.pipeline import (
     new_traceparent,
     parameters_struct,
 )
+from u6g.runtime.records import BindingRecords
 
 __all__ = [
     "CAPABILITY_METHOD",
@@ -49,6 +50,7 @@ __all__ = [
     "LOGIC_SOCKET",
     "Admitted",
     "AuthoritySource",
+    "BindingRecords",
     "Bindings",
     "BuildCheck",
     "CapabilityPipeline",

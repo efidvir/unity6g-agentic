@@ -1,7 +1,8 @@
 """The five stages around every invocation of contributed logic ([FW] 3.7.1, guide Section 3.2).
 
 1. Ingress: the message must arrive on a declared input binding, hold every mandatory structure and pass its
-   schema, and be of the generation of the binding record or a later one.
+   schema, and be of the generation its binding record holds, a newer one taken once the refreshed record
+   holds it ([FW] 3.11; u6g.runtime.records).
 2. Pre-gate: the capability's checks decide whether the logic is invoked; where one fails, the declared
    failure behavior applies in its place.
 3. The logic, under its function contract and within its deadline.
@@ -45,6 +46,7 @@ from u6g.runtime.config import duration_seconds
 from u6g.runtime.faults import Fault, FaultKind, FaultLog
 from u6g.runtime.latency import SlidingQuantile
 from u6g.runtime.logic import BuildCheck, DeadlineExceeded, Logic, LogicError, check_build
+from u6g.runtime.records import BindingRecords
 from u6g.telemetry import Telemetry, attributes_of, parent, traceparent_of
 from u6g.telemetry import new_traceparent as new_traceparent
 
@@ -269,6 +271,7 @@ class CapabilityPipeline:
         failure_policy: FailurePolicy,
         authority: AuthoritySource,
         mediation: Mediation | None = None,
+        records: BindingRecords | None = None,
         faults: FaultLog | None = None,
         restart_after: int = 3,
         clock: Callable[[], float] = time.perf_counter,
@@ -299,12 +302,15 @@ class CapabilityPipeline:
         self._outputs: dict[str, list[str]] = {}
         for out in config.outputs:
             self._outputs.setdefault(str(out.flow), []).append(str(out.binding))
-        self._fences: dict[str, int] = {}
+        self.records = records if records is not None else BindingRecords.of(config)
+        """The binding records the ingress fences each message's generation by: the process's, which follow
+        the realized bindings and refresh from the agent host, or the configuration's alone."""
         self._overruns = 0
 
     def fence(self, binding: str, generation: int) -> None:
-        """Set the binding record's generation; messages of an older generation are discarded from now on."""
-        self._fences[binding] = max(generation, self._fences.get(binding, 0))
+        """Moves the binding record to the generation given; messages of an older one are discarded from now
+        on."""
+        self.records.hold(binding, generation)
 
     async def check_build(self) -> BuildCheck:
         """Ask the logic for its build and compare it with the descriptor's pins (guide 3.3, 10.5)."""
@@ -332,7 +338,7 @@ class CapabilityPipeline:
                 self.telemetry.record(
                     self.telemetry.binding_latency, max(0.0, transport), binding=inbound.binding
                 )
-            admitted = self._ingress(inbound, state)
+            admitted = await self._ingress(inbound, state)
             if not isinstance(admitted, Admitted):
                 span.set_attribute("u6g.outcome", admitted.value)
                 return self._close(state, admitted, logic_seconds=0.0)
@@ -438,7 +444,7 @@ class CapabilityPipeline:
                 self.telemetry.record(self.telemetry.verdicts, 1, verdict=verdict)
             return documents
 
-    def _ingress(self, inbound: Inbound, state: _CycleState) -> Admitted | Outcome:
+    async def _ingress(self, inbound: Inbound, state: _CycleState) -> Admitted | Outcome:
         binding = self._inputs.get(inbound.binding)
         if binding is None:
             self._record(state, Fault(FaultKind.ING_ORIGIN, inbound.binding, "not a declared input"))
@@ -454,10 +460,9 @@ class CapabilityPipeline:
             self._record(state, Fault(kind, inbound.binding, detail))
             return Outcome.REJECTED
         generation = int(inbound.document["envelope"]["generation"])
-        fence = self._fences.get(inbound.binding, 0)
-        if generation < fence:
-            detail = f"generation {generation}, the binding record holds {fence}"
-            self._record(state, Fault(FaultKind.GEN_STALE, inbound.binding, detail))
+        fenced = await self.records.check(inbound.binding, generation)
+        if fenced is not None:
+            self._record(state, Fault(FaultKind.GEN_STALE, inbound.binding, fenced))
             return Outcome.DISCARDED
         return Admitted(binding=binding, message=message, document=inbound.document, generation=generation)
 

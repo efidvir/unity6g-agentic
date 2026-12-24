@@ -14,7 +14,7 @@ message of Annex A. The code is `u6g.stream`; the tests are `tests/test_stream.p
 | value | the observation's JSON form, the envelope unchanged, canonical (RFC 8785) |
 | header `u6g-binding` | the binding the Monitoring System published on |
 | header `u6g-message` | the envelope's `id`, by which a consumer drops a repeat within its duplicate window |
-| header `u6g-generation` | the producer's generation, fenced at a consumer's ingress |
+| header `u6g-generation` | the producer's generation, which the consumer's ingress fences as the envelope carries it |
 | header `u6g-schema` | the envelope's `contract` |
 | header `u6g-egress` | the time the record left the producer, RFC 3339 in UTC to the millisecond |
 

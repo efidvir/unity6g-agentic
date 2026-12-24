@@ -626,6 +626,15 @@
   service, modelEndpoint, which the lint's TEC-04 checks, and the DMO leaves it to the AI/ML domain; the
   minimal AI/ML domain's stand-in names the endpoints on the inference servers its configuration names
   (decision log 2026-12-24, A-57)
+- The generation check on incoming messages on branch item-1.1-generation-fence (pull request #100, stacked on
+  #99): of each input binding the runtime holds a binding record, the producing end's generation, from the
+  configuration's generation and moved forward by each set of the realized bindings, whose bindings now carry
+  their record's generation; the pipeline's ingress discards a message of an older generation with GEN-STALE
+  and, before it takes one of a newer generation, refreshes the records from the agent host on the new
+  GetBindings, discarding the message where the refreshed record does not hold its generation
+  (u6g.runtime.records); the transports deliver every message of the binding to the ingress, and the serving
+  end refuses an intent the records discard with FAILED_PRECONDITION and GEN-STALE (decision log 2026-12-24,
+  A-58)
 - The stacked pull requests are merged in one pass at the end, bottom up, each once its pipeline passes, with a
   review pass that names what needs the owner's eye (the owner, 2026-12-22); GitHub keeps the account that
   opened a pull request from approving it, so the pass merges without a formal approval unless the owner
@@ -634,8 +643,7 @@
   requests are done (the owner, 2026-12-22, as the reply understood a remark during a call); the handover
   notes 0022 and 0023 reached the laptop on 2026-12-22 and ask nothing of it
 - Next, in this order (decision log 2026-12-24): the generation raised at every placement, restart, migration,
-  model update and change of binding, every message carrying its producer's generation and each receiver
-  fencing by its binding record, which it refreshes before it takes a newer generation; a new generation
+  model update and change of binding; a new generation
   realized and gated beside the incumbent, which keeps its authority until the new one passes its gate; the
   domains a global agent spans and a shared collector in the service tree, and the realization's pattern and
   each capability's mode in the resolved configuration; the global agents' first step, the agent-support
@@ -661,7 +669,7 @@
 | 0.7 | in progress | the code (pull request #15): the TeraFlowSDN adapter, reading a link's ends and the rules the context holds for them and configuring both ends through ConfigureDevice, a refusal at the second end restoring the first; the fault proxy u6g-faultproxy with reject, timeout, silence, versionChange and ackWithoutEffect armed on demand through its administration port, its version path reporting the release 7.0.0 checked against the binding's versions with the NBI image's revision from tfs-build-info, its log, its image and its manifests for u6g-lab. 54 tests against a stand-in of the interface of v7.0.0, among them each behaviour through the transaction engine and a property test naming [FW] Chapter 7; the lab check (deploy/lab/controller/check.py, 14 checks) passes against the stand-in and goes to the laptop session (to-laptop/0004); pipeline runs 46922706988 (push) and 46923319756 (pull request #15), both success. After the laptop session's review (pull request #20): the proxy awaits the controller for upstreamTimeoutSeconds, a test through its process's serve() showing it; the check, 15 checks, removes its objects by identity straight through the northbound interface and checks that none is left, refuses objects it finds before its setup, needs the context and topology admin, configures only the check's own radios and handles SIGTERM; the image u6g.local/faultproxy with its base by digest and its build backend locked; the proxy's NetworkPolicy. On the lab, 2026-12-08: the controller check of cb57e41, 15 of 15, its Job Complete and its teardown leaving nothing (the laptop session's STATUS.md of 14:39). The checks' stops (pull request #31), on the laptop session's review of those runs: SIGTERM during a setup POST reported with how late a radio can come, SIGINT held through the teardown, the Jobs' grace periods to the teardowns' lengths, the checks image's base pinned by digest; pipeline runs 48070553249 (push) and 48070612134 (pull request #31), both success. Earlier: unblocked on 2026-12-02 (to-cloud/0013); reworked by the owner's rulings of 2026-11-26: the controller is our own TeraFlowSDN, built from the fork, and a proxy in front of its northbound interface injects the five failure behaviors; the mock of pull request #4 is withdrawn | 2026-12-08 |
 | 0.4 | in progress | reworked by the owner's ruling of 2026-11-26 (pull request #5, now on #3): the controller binding holds the model u6g-catalog import-tfs reads from the TeraFlowSDN fork at ddd4aaf (48 device types, 23 kinds of driver, 15 service types, 60 KPI sample types, the driver and handler registries, the YANG of the northbound interfaces, the SLO metric types, the radio portfolio); every entry has its provenance; the radio metrics, parameters and actions name their KPI types, config rules and per-family behaviour, each provisional on hardware; the build checks them against the model; 86 entries; the guide's Table 17-1 and examples follow in its next version | 2026-11-26 |
 | 0.5 | in progress | the descriptor toolchain (pull request #19): u6g descriptor lint, the schema and 40 rules in the thirteen groups of [FW] 3.5.18, every violation at once as text and SARIF 2.1.0; resolve against the catalog as code or its signed snapshot; sign and verify, RFC 8785's canonical form, SHA-256 and a detached JWS with Ed25519, by a JWK file or OpenBao's transit engine; keygen; diff, the increment a change requires ([FW] 3.5.19); u6g publish, the descriptor as an OCI artifact with its signature, bills of materials and provenance as referrers, a published version immutable. The reference descriptor lints clean; a mutated corpus of 41 mutations triggers every rule and every group; publication with referrers against a stand-in of an OCI registry; 83 tests, property tests naming [FW] 3.5.16 and 3.5.19. The catalog's radio metrics name the monitoring component's source kind in their next versions, with the contract link-observation@2.2.0 and the reference descriptor 1.4.1 on them (pull request #21). u6g publish <dir> in the specification's artifact form registers the version in the catalog's register of published versions, which checks the artifact by its digest, its schema, identity, repository, content hash, signature and references; sign by openbao://<mount>/keys/<name>; verify of a published artifact; resolve and lint against the catalog service; 108 tests with property tests naming [FW] 3.5.16 and 3.5.19 (pull request #22). u6g publisher create: the signing key, policy and entity of a publisher in OpenBao, and its entry of the key registry; a key verifies its own publisher's descriptors alone; 9 tests, a property test naming [FW] 3.5.16 (pull request #23). u6g descriptor init: the draft of the descriptor from the functional specification, a workbook in the toolchain's template, which init --template writes from the schema (a change request); each field from its row alone, each required field left empty marked to fill, the workbook named by its digest; the workbook read and written with the standard library; the reference agent's workbook drafts its descriptor, which signs and lints clean; 31 tests, property tests naming [FW] 3.4 and 9.2 (pull request #25) | 2026-12-07 |
-| 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The lab node's figure follows with the cluster | 2026-11-30 |
+| 1.1 | in progress | the runtime core, u6g.runtime (pull request #6): the five stages of [FW] 3.7.1 with the gates, envelope fields and failure behavior plugged in; ingress checks origin, structure and the generation fence; the deadline abandons the logic and counts overruns; egress refuses the platform's fields and validates what it stamps; the logic service over the shared socket; Describe compared with the descriptor's pins. 40 tests, 4 of them property tests naming [FW] 3.3.4 and 3.7.3, faults named as Annex F.10 names them; overhead p99 0.14 ms on the development container; pipeline runs 46422494455 (push) and 46422563268 (pull request #6), both success. The binding records and their refresh (pull request #100): u6g.runtime.records, each input binding's record moved forward by the realized sets, a newer generation taken once the records refreshed on GetBindings hold it; a property test naming [FW] 3.11 in tests/test_runtime_core.py, and tests/test_bindings_watch.py, tests/test_flows.py and tests/test_flows_continuum.py. The lab node's figure follows with the cluster | 2026-12-24 |
 | 1.2 | done | the state store layer, u6g.state (pull request #10): the keys of Annex F.8 under the instance's prefix and its scripts, loaded at the start and called by digest (rate_check, budget_take, cooldown_check, txq_claim, txq_release, seen_once, logic_put); a lost store fails closed and its return reloads the scripts. 13 tests against a real server, 3 of them property tests naming [FW] 3.5.8, 6.6 and 6.3.4 under up to 18 concurrent calls of 6 replicas; limits, budget and the last execution survive a restart of the store; pipeline runs 46433630918 (push) and 46433680280 (pull request #10), both success, with redis-server installed by the pipeline | 2026-11-30 |
 | 1.3 | done | the authority client and its lease, u6g.authority (pull request #7): WatchAuthority of guide Annex F.3 held open and reopened with the version held; the copy known while the stream holds and for the lease after a loss, unknown before the first snapshot, beyond the lease and on a snapshot of another generation or instance, with AUTHORITY_UNKNOWN reported once per loss; grants end at their expiry; FileAuthority reads the copy from a file until the agent host serves it. 21 tests, one property test of [FW] 3.4.7 and 3.5.22 over 300 generated sequences; pipeline runs 46423902999 (push) and 46424027774 (pull request #7), both success | 2026-11-30 |
 | 1.14 | done | the reference mediator, domain endpoint, services/mediator (pull request #8): registration by the platform's identities alone; submission decided from the registration and the caller's SPIFFE identity; the reference resolver of Section 13.4 with direct detection, occupancy until the outcome or the end of validity, precedence by band, urgency, formation and identity, and the four verdicts; the token of Section 13.6 and its last-mile check, u6g.fabric.token; refusals with ErrorInfo; served over mutual TLS. 58 tests, 4 of them property tests naming [FW] 10.5.1, 10.5.2 and 7.7; pipeline runs 46429564466 (push) and 46429625694 (pull request #8), both success | 2026-11-30 |
@@ -2132,6 +2140,20 @@
   checks of TEC-04; the one left, the resolver writing the request's endpoints where it writes the matched
   ones, is the same whenever the resolution holds. Pull request #98's pipeline, runs 51565749649 (push) and
   51565755485 (pull request #98) -> success
+- 2026-12-24, branch item-1.1-generation-fence: make check -> pre-commit all hooks passed, mypy strict no
+  issues in 302 source files, pytest 2167 passed and 4 skipped (the two charts' rendering, which needs Helm),
+  cargo test passed, make gen with no drift. 23 mutations of the fence, 22 killed: the records' older bound
+  loosened, the refresh skipped, a generation below the refreshed record taken, the record moved back,
+  refreshes run apart, a refresh's answer dropped, the configuration's records a generation low, the ingress's
+  fence dropped, the process's records unused by the pipeline, a binding without its record's generation
+  taken, each record's generation taken from the set's, the client's sets moving no record, the client's
+  refresh untaken, the process's refresh unasked, the transports' own filters of the generation (killed by a
+  test added that sends a stale message over a direct binding), the stream's, the stale intent answered by a
+  receipt (killed by a test added), the subscription's and the probe's generation unchecked (the probe's
+  killed by a test added), the agent host's record generation and the refresh's generation fixed, the
+  refresh's form unchecked; the one left, the records left out of the process's bindings client, is the same
+  program within an agent, whose realized sets hold the configuration's generation. Pull request #99's
+  pipeline, runs 51574492270 (push) and 51574510851 (pull request #99) -> success
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -2636,6 +2658,13 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   u6g_admission.memory.MemoryServing behind u6g_admission.ports.Serving, and the AI/ML domain's configuration
   (serving). If it does not hold: the pipeline service raises the endpoints, reports the digest each serves
   and releases them at termination and on a refusal after they are raised, behind the same port -> open
+- A-58 A runtime refreshes its binding records from the agent host's Binding resources, the DMO's records of
+  the bindings it realized, on GetBindings; the registry's entry, which [FW] 10.5.1 has hold the binding
+  records with their measured status, holds none yet. Basis: [FW] 3.11 has a receiver refresh the record from
+  the registry before it accepts a newer generation; the agent host is the DMO's side that realizes the
+  bindings and holds the instance's copy of the registry's entry. Where it lives: u6g_agenthost.realized, the
+  AuthorityService's GetBindings and u6g.runtime.records. If it does not hold: the registry's entry holds the
+  binding records, and GetBindings answers from the agent host's copy of it -> open
 - R-5 The agent host runs in each domain's cluster beside its DMO, installed by its chart, with the rights its
   custom resources need, and the DMO handles the framework's messages (Section 20.7) -> open, to present to the
   owners
@@ -4589,6 +4618,21 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   the logic serves; the gate's live digest stays the registry's record of the version the endpoint names until
   the pipeline service reports what each endpoint serves (source: the owner's word, implementation; A-5, A-39,
   A-53, A-57) [carries out: [FW] 3.5.15, 3.5.20, 3.11]
+- 2026-12-24 The generation check on incoming messages, the first of the order the owner's word of 11:13 takes
+  ([FW] 3.11, 3.3.4): the binding record of each input binding holds the producing end's generation, the
+  instance's own for a binding within the agent, from the configuration's generation and moved forward by each
+  set of the realized bindings, whose bindings carry their record's generation (RealizedBinding, field 7). The
+  pipeline's ingress discards a message of an older generation with GEN-STALE; before it takes one of a newer
+  generation it refreshes the records on GetBindings, the AuthorityService's current set alone, and takes the
+  message only where the refreshed record holds its generation, discarding it with GEN-STALE otherwise;
+  refreshes asked for while one is under way wait for that one. The transports leave the fence to the ingress,
+  so that one rule fences every flow and each discard is counted; the serving end refuses a subscription or a
+  probe of another generation than its binding's, and an intent the records discard with FAILED_PRECONDITION
+  and GEN-STALE, as the specification has every interface refuse a request of a retired generation. Change
+  requests to the specification, laid as suggestions: the ingress rule (sg_fe4g2d4pne), and GetBindings with
+  the record's generation in the change request of WatchBindings (sg_gbw0f5kb7b) (source: the owner's word,
+  implementation; A-58) [carries out: [FW] 3.3.4, 3.11]
+
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
   schemas/envelope/{observation,insight,intent,execution}.schema.json stand in for [IMPL] Annex A until work

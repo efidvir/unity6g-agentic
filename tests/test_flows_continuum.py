@@ -144,6 +144,9 @@ def test_insights_go_at_least_once_through_losses_and_repeats_and_a_restart_take
 
     restarted = run(scenario)
     assert [i.document["envelope"]["id"] for i in de.taken] == ["ins-1", "ins-2", "ins-3"]
+    assert [(i.document["envelope"]["id"], why) for i, why in de.discarded] == [
+        ("ins-9", "generation 3, the binding record holds 4")
+    ], "a record of an older generation reaches the ingress, which discards it ([FW] 3.11)"
     assert restarted == ["ins-4"]
     assert ae.faults[0][1].startswith(f"the stream layer did not take the records of {INS_STREAM}")
     assert de.faults[0][1].startswith(f"the stream {INS_STREAM} was lost")

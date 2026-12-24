@@ -390,17 +390,22 @@ events kept, by its id, is acknowledged and counts for nothing.
 WatchBindings serves each runtime the bindings realized for its capability (decision of 2026-12-13;
 `u6g_agenthost.realized`): every Binding of the instance's generation whose producer or consumer is the
 capability, once its realization is written, each with its name as the runtime configurations give it, its
-flow, its kind, its endpoint or stream and the workload identity of the capability at its other end. A set's
+flow, its kind, its endpoint or stream, the workload identity of the capability at its other end and the
+producing end's generation its record holds, the instance's own, as both ends are the instance's capabilities
+([FW] 3.11). A set's
 version is the highest of its bindings' `status.version`, so it increases with every binding realized, the
 first time or again, and holds across the agent host's restarts. The watch sends the current set and then each
 later version once, until the agent host holds the generation no more; the operator wakes the watchers at every
 change of a Binding. A watch without its instance, a capability of the four or its generation is refused with
 INVALID_ARGUMENT and ING-SCHEMA, naming every problem, and one of a generation the agent host does not hold with
-FAILED_PRECONDITION and GEN-STALE. The tests (`tests/test_bindings_watch.py`): the versions of a realization
+FAILED_PRECONDITION and GEN-STALE. GetBindings answers the current set alone, refused alike: the records a
+runtime refreshes before it takes a message of a newer generation than one of its records holds. The tests
+(`tests/test_bindings_watch.py`): the versions of a realization
 above a binding of the instance's earlier generation; each capability's set, a binding over the Data Continuum
 with its stream, and the bindings not yet realized or of another generation left out; a binding realized again
 reaching the runtime's client within the generation, and the watch ending once the agent host holds another
-generation; each version sent once; the watches refused; and
+generation; each version sent once; the watches and the refreshes refused;
+`test_fw_3_11_get_bindings_answers_the_current_records_which_the_runtime_refreshes`; and
 `test_fw_8_1_2_the_runtime_ends_with_the_bindings_the_agent_host_realized_last_whatever_the_stream_loses`
 over generated realizations and losses of the stream.
 

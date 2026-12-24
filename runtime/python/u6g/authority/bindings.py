@@ -2,11 +2,14 @@
 Annex A.4).
 
 The agent host serves them on WatchBindings: the current set first, then every change, each binding with its
-kind, its endpoint or stream and the workload identity of the capability at its other end
-(u6g_agenthost.realized). The runtime holds the latest set the agent host sent, for the stream lost too: a
-binding stays as the agent host realized it until a later set changes it. A set of another instance,
-generation or capability is no set of the runtime's and changes nothing; a binding of a kind the runtime does
-not know is left out of the set, with a warning.
+kind, its endpoint or stream, the workload identity of the capability at its other end and the producing end's
+generation its binding record holds (u6g_agenthost.realized). The runtime holds the latest set the agent host
+sent, for the stream lost too: a binding stays as the agent host realized it until a later set changes it. A
+set of another instance, generation or capability is no set of the runtime's and changes nothing; a binding of
+a kind the runtime does not know, or without its record's generation, is left out of the set, with a warning.
+Each set the runtime takes moves its binding records forward, and the runtime refreshes them on
+GetBindings, which answers the current set alone, before it takes a message of a newer generation than a
+record holds ([FW] 3.11; u6g.runtime.records).
 
 Each set that differs from the one held goes to the process (sets()), which hands it to its binding layer; the
 bindings its configuration names that the set lacks keep it from being ready (u6g.process). The set's version
@@ -25,6 +28,7 @@ import grpc.aio
 
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.identity import Credentials, channel_of
+from u6g.runtime.records import BindingRecords
 
 logger = logging.getLogger(__name__)
 
@@ -51,20 +55,26 @@ class RealizedBinding:
 
 @dataclass(frozen=True)
 class RealizedSet:
-    """The capability's bindings realized so far, by name, and their version."""
+    """The capability's bindings realized so far, by name, their version, and the producing end's generation
+    the record of each holds ([FW] 3.11)."""
 
     version: int
     bindings: Mapping[str, RealizedBinding]
+    generations: Mapping[str, int]
 
     @classmethod
     def of(cls, message: authority_pb2.RealizedBindings) -> "RealizedSet":
         found = {}
+        generations = {}
         for binding in message.bindings:
             kind = KINDS.get(binding.kind)
             if kind is None:
                 logger.warning(
                     "the binding %s is of a kind %d the runtime does not know", binding.binding, binding.kind
                 )
+                continue
+            if binding.generation == 0:
+                logger.warning("the binding %s comes without its record's generation", binding.binding)
                 continue
             where = binding.WhichOneof("realized")
             found[binding.binding] = RealizedBinding(
@@ -75,7 +85,8 @@ class RealizedSet:
                 stream=binding.stream if where == "stream" else None,
                 peer=binding.peer,
             )
-        return cls(version=message.version, bindings=found)
+            generations[binding.binding] = binding.generation
+        return cls(version=message.version, bindings=found, generations=generations)
 
     def lacks(self, names: list[str]) -> list[str]:
         """The names given that the set does not hold, in their order."""
@@ -83,7 +94,8 @@ class RealizedSet:
 
 
 class BindingsClient:
-    """WatchBindings on the agent host, held open and opened again, with the latest set in memory."""
+    """WatchBindings on the agent host, held open and opened again, with the latest set in memory; each set
+    taken moves the binding records given forward."""
 
     def __init__(
         self,
@@ -93,6 +105,8 @@ class BindingsClient:
         capability: str,
         generation: int,
         retry: tuple[float, float] = (0.05, 2.0),
+        refresh_s: float = 2.0,
+        records: BindingRecords | None = None,
         credentials: Credentials | grpc.ChannelCredentials | None = None,
     ) -> None:
         self.instance = instance
@@ -101,6 +115,8 @@ class BindingsClient:
         self._target = target
         self._credentials = credentials
         self._retry = retry
+        self._refresh_s = refresh_s
+        self._records = records
         self._latest: RealizedSet | None = None
         self._changes = 0
         self._changed = asyncio.Condition()
@@ -138,6 +154,22 @@ class BindingsClient:
                 await asyncio.wait_for(self._stopping.wait(), delay)
             delay = min(delay * 2, ceiling)
 
+    async def refresh(self) -> RealizedSet | None:
+        """The current set, asked of the agent host on GetBindings within refresh_s and taken as a set the
+        watch sent; None where the agent host did not answer it."""
+        channel = channel_of(self._target, self._credentials)
+        request = self._request()
+        try:
+            stub = authority_pb2_grpc.AuthorityServiceStub(channel)
+            message = await stub.GetBindings(request, timeout=self._refresh_s)
+        except grpc.aio.AioRpcError as err:
+            logger.warning("the refresh of the bindings: %s %s", err.code().name, err.details())
+            return None
+        finally:
+            await channel.close()
+        await self.receive(message)
+        return self._latest
+
     async def stop(self) -> None:
         self._stopping.set()
         async with self._changed:
@@ -159,6 +191,8 @@ class BindingsClient:
             )
             return False
         found = RealizedSet.of(message)
+        if self._records is not None:
+            self._records.take(found.generations)
         if found == self._latest:
             return False
         async with self._changed:
@@ -170,10 +204,7 @@ class BindingsClient:
     async def _watch_once(self) -> bool:
         channel = channel_of(self._target, self._credentials)
         received = False
-        request = authority_pb2.WatchBindingsRequest(
-            instance=self.instance, capability=self.capability, generation=self.generation
-        )
-        self.requests.append(request)
+        request = self._request()
         try:
             call = authority_pb2_grpc.AuthorityServiceStub(channel).WatchBindings(request)
             stopping = asyncio.ensure_future(self._stopping.wait())
@@ -198,6 +229,13 @@ class BindingsClient:
         finally:
             await channel.close()
         return received
+
+    def _request(self) -> authority_pb2.WatchBindingsRequest:
+        request = authority_pb2.WatchBindingsRequest(
+            instance=self.instance, capability=self.capability, generation=self.generation
+        )
+        self.requests.append(request)
+        return request
 
 
 __all__ = ["KINDS", "BindingsClient", "RealizedBinding", "RealizedSet"]
