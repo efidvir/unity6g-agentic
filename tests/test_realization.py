@@ -29,6 +29,7 @@ import yaml
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from test_agenthost import CATALOG, CONFIGS, DESCRIPTOR, NAME, PLACEMENT, SITE
+from u6g import jws
 from u6g.fabric.token import KeySet, LocalSigner
 from u6g.integrity import content_hash
 from u6g_agenthost import objects
@@ -120,6 +121,7 @@ SCOPE = CONFIGS["ms"]["monitoring"]["scope"]
 GRANT = Grant(
     registry="aiml-1",
     ref="grt-0042",
+    request="0042",
     instance=str(NAME),
     generation=4,
     descriptor=content_hash(DESCRIPTOR),
@@ -150,6 +152,7 @@ SIGNED = asyncio.run(sign_grant(GRANT, SIGNER))
 REQUEST = Request(
     instance=NAME,
     generation=4,
+    admission="0042",
     descriptor_ref="oci://harbor.u6g.lab/example/link-assurance@sha256:" + "a" * 64,
     descriptor=DESCRIPTOR,
     grant=SIGNED,
@@ -220,7 +223,7 @@ def held(w: World) -> dict[str, list[str]]:
     objects_held = asyncio.run(w.cluster.labelled({INSTANCE: RESOURCE}))
     return {
         "objects": sorted(f"{o['kind']}/{o['metadata']['name']}" for o in objects_held),
-        "identities": sorted(i for i in w.identities.entries if "link-assurance-i-0042" in i),
+        "identities": sorted(i for i in w.identities.entries if "link-assurance-0042-88e3ed9f" in i),
         "topics": sorted(t for t in w.bus.topics if RESOURCE in t),
         "services": sorted(s for s in w.services.services if s.startswith(RESOURCE)),
     }
@@ -439,7 +442,7 @@ def test_the_binding_manager_binds_each_flow() -> None:
         "out-feedback": "direct",
     }
     obs = bindings[f"{RESOURCE}-obs-links"]
-    assert obs["metadata"]["labels"]["agents.unity6g.io/binding"] == "b-0042-ms-ae"
+    assert obs["metadata"]["labels"]["agents.unity6g.io/binding"] == "b-0042-88e3ed9f-ms-ae"
     assert obs["spec"]["schema"] == {
         "subject": "transport/contract/link-observation",
         "version": "3.0.0",
@@ -447,7 +450,7 @@ def test_the_binding_manager_binds_each_flow() -> None:
     }
     assert obs["spec"]["demands"] == {"latencyP99": "PT0.05S", "rate": "50/s", "freshness": "PT2S"}
     assert obs["status"]["state"] == "Recorded"
-    assert obs["status"]["realized"] == {"endpoint": "unix:///run/u6g/flows/b-0042-ms-ae.sock"}
+    assert obs["status"]["realized"] == {"endpoint": "unix:///run/u6g/flows/b-0042-88e3ed9f-ms-ae.sock"}
     assert obs["status"]["measured"]["latencyP99"] == "PT0.00005S"
     actions = bindings[f"{RESOURCE}-int-actions"]["status"]["realized"]
     assert actions == {"endpoint": f"{RESOURCE}-act.u6g-agents.svc:8443"}
@@ -581,8 +584,11 @@ def test_a_workload_not_ready_in_time_leaves_nothing_behind() -> None:
     [
         ("another key", "the key"),
         ("another AI/ML domain", "the agent host holds no keys of the AI/ML domain aiml-2"),
-        ("another instance", "the grant's sub is"),
-        ("another generation", "the grant's gen is 5, where 4 is expected"),
+        ("another request", "the grant's sub is '0043', where '0042' is expected"),
+        (
+            "another reference",
+            "the grant's reference is 'grt-0043', where the request's 'grt-0042' is expected",
+        ),
         ("another descriptor", "the grant's descriptor is"),
         ("expired", "the grant has expired"),
         ("issued in the future", "the grant is issued in the future"),
@@ -595,10 +601,10 @@ def test_a_grant_that_does_not_hold_is_refused_before_anything_is_created(change
         signer = LocalSigner.generate()
     elif change == "another AI/ML domain":
         grant = replace(GRANT, registry="aiml-2")
-    elif change == "another instance":
-        grant = replace(GRANT, instance="tx-1/example.link-assurance/i-0043")
-    elif change == "another generation":
-        grant = replace(GRANT, generation=5)
+    elif change == "another request":
+        grant = replace(GRANT, request="0043")
+    elif change == "another reference":
+        grant = replace(GRANT, ref="grt-0043")
     elif change == "another descriptor":
         grant = replace(GRANT, descriptor="sha256:" + "b" * 64)
     elif change == "expired":
@@ -618,13 +624,43 @@ def test_a_grant_that_does_not_hold_is_refused_before_anything_is_created(change
 
 
 def test_the_grant_verifies_and_gives_its_claims() -> None:
+    digest = content_hash(DESCRIPTOR)
     verified = verify_grant(
-        SIGNED, KEYS, instance=str(NAME), generation=4, descriptor=content_hash(DESCRIPTOR), now=NOW
+        SIGNED, KEYS, request="0042", instance=str(NAME), generation=4, descriptor=digest, now=NOW
     )
     assert verified == GRANT
     with pytest.raises(GrantRefused) as raised:
-        verify_grant({"registry": "aiml-1"}, KEYS, instance=str(NAME), generation=4, descriptor="", now=NOW)
+        verify_grant(
+            {"registry": "aiml-1"},
+            KEYS,
+            request="0042",
+            instance=str(NAME),
+            generation=4,
+            descriptor="",
+            now=NOW,
+        )
     assert raised.value.reasons == ["a grant names its registry, its reference and its signature"]
+
+
+@settings(max_examples=25, deadline=None)
+@given(generation=st.integers(min_value=1, max_value=10_000))
+def test_fw_9_1_the_grant_names_the_request_and_holds_for_every_generation_the_dmo_assigns(
+    generation: int,
+) -> None:
+    """[FW] 9.1: the DMO assigns the instance its generations, so the grant, which answers the admission
+    request, names no generation, and verifies for each one the DMO assigned the instance."""
+    claims = jws.claims_of(SIGNED["signature"])
+    assert claims["sub"] == "0042" and claims["jti"] == "grt-0042" and "gen" not in claims
+    verified = verify_grant(
+        SIGNED,
+        KEYS,
+        request="0042",
+        instance=str(NAME),
+        generation=generation,
+        descriptor=content_hash(DESCRIPTOR),
+        now=NOW,
+    )
+    assert verified.generation == generation and verified.request == "0042"
 
 
 def test_a_request_that_cannot_be_realized_is_refused_with_every_problem_before_anything_is_created() -> None:

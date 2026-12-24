@@ -8,20 +8,20 @@
 # the source kind transport/source/sdn-device-state@2.0.0, which the modulation and the link state name. Each
 # source's settings are the site's settings of its adapter, from the agent host's site configuration; the
 # credentials stay in OpenBao.
-instance: tx-1/example.link-assurance/i-0042
+instance: tx-1/example.link-assurance/0042-88e3ed9f
 capability: ms
 generation: 4
 latencyClass: nonRealTime
 deadline: PT0.2S                                 # for each call of Collect
 authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
-state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
+state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-0042-88e3ed9f:" }
 descriptor:
   digest: "sha256:f4b94c1994fb3afa9c74639b9a2dc287db2ae78cc3e7b0e71e61cca4f4324dbf"
   parameters: {}
 logic: { image: "sha256:559dc715f0f4afda5520213bd4ac1c742b67e164a6107623ab6f4a2da57c6903" }
 inputs: []
 outputs:
-  - { binding: b-0042-ms-ae, flow: observation, delivery: atMostOnce }
+  - { binding: b-0042-88e3ed9f-ms-ae, flow: observation, delivery: atMostOnce }
 streamLayer: { address: "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092" }   # Section 14.4
 monitoring:
   contract: transport/contract/link-observation@3.0.0

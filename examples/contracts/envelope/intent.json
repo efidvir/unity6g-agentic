@@ -1,7 +1,7 @@
 {
   "envelope": {
     "id": "int-a90c33f1",
-    "producer": "tx-1/example.link-assurance/i-0042",
+    "producer": "tx-1/example.link-assurance/0042-88e3ed9f",
     "generation": 4,
     "contract": "catalog://transport/contract/link-intent@1.1.0",
     "formed": "2026-11-21T10:15:20.455Z",

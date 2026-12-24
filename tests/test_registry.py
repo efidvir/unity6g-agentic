@@ -120,8 +120,8 @@ async def ended(d: Domain) -> None:
     await d.bus.stop()
 
 
-def copy_state(b: Bench) -> str | None:
-    found = b.w.cluster.objects.get(("AuthorityCopy", SITE.namespace, RESOURCE))
+def copy_state(b: Bench, resource: str = RESOURCE) -> str | None:
+    found = b.w.cluster.objects.get(("AuthorityCopy", SITE.namespace, resource))
     return None if found is None else str(found["spec"]["state"])
 
 

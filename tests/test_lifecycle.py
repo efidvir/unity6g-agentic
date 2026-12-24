@@ -43,9 +43,17 @@ from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiat
 from u6g.generated.bus.agent_termination_schema import AgentTermination
 from u6g.generated.bus.authority_record_schema import AuthorityRecord
 from u6g.generated.bus.message_schema import BusMessage
+from u6g.names import InstanceName
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
-from u6g_adapters_idmo.messages import agent_message, domain_party, encode, message_id_of
+from u6g_adapters_idmo.messages import (
+    agent_message,
+    domain_party,
+    encode,
+    message_id_of,
+    request_correlation,
+    request_key,
+)
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.feasibility import Facts
 from u6g_agenthost.gate import CHECKS, GateRunner
@@ -186,19 +194,21 @@ def request(
     )
 
 
-def feasibility(*, key: str = f"{NAME}/4/{DOMAIN}/feasibility", sender: str = "aiml-1") -> BusMessage:
+def feasibility(*, request: str = "0042", sender: str = "aiml-1", key: str | None = None) -> BusMessage:
+    """AgentFeasibilityRequest of the sender's admission request, naming no instance ([FW] 9.1)."""
     return agent_message(
         AgentFeasibilityRequest.model_validate(
-            {"descriptorRef": REQUEST.descriptor_ref, "values": dict(REQUEST.values)}
+            {"request": request, "descriptorRef": REQUEST.descriptor_ref, "values": dict(REQUEST.values)}
         ),
         domain_id=DOMAIN,
         sender=domain_party(sender),
         recipient=US,
-        instance=str(NAME),
-        generation=4,
-        key=key,
+        instance=None,
+        generation=None,
+        key=key or request_key(sender, request, DOMAIN),
         causation_id=None,
         now=MOMENT,
+        correlation=request_correlation(sender, request),
     )
 
 
@@ -223,7 +233,7 @@ async def held(w: World) -> dict[str, list[str]]:
     objects_held = await w.cluster.labelled({INSTANCE: RESOURCE})
     return {
         "objects": sorted(f"{o['kind']}/{o['metadata']['name']}" for o in objects_held),
-        "identities": sorted(i for i in w.identities.entries if "link-assurance-i-0042" in i),
+        "identities": sorted(i for i in w.identities.entries if "link-assurance-0042-88e3ed9f" in i),
         "topics": sorted(t for t in w.bus.topics if RESOURCE in t),
         "services": sorted(s for s in w.services.services if s.startswith(RESOURCE)),
     }
@@ -772,25 +782,29 @@ def test_a_feasibility_answer_fixes_the_placement_the_instantiation_takes() -> N
             assert answer.message_type == "AgentFeasibilityResponse"
             assert (
                 found["causationId"] == message_id_of(asked)
-                and found["idempotencyKey"] == f"{NAME}/4/{DOMAIN}/feasibility"
+                and found["idempotencyKey"] == f"aiml-1/0042/{DOMAIN}/feasibility"
+                and found["correlationId"] == "aiml-1/0042"
             )
+            assert (found["agentInstanceId"], found["generation"]) == (str(NAME), 1)  # [FW] 9.1
             payload = found["payload"]
             for name, schema in (("payload", "bus/agent-feasibility-response.schema.json"),):
                 assert [e.message for e in validator(schema).iter_errors(payload)] == [], name
             assert payload["feasible"] and payload["assignment"]["latencyClass"] == "nonRealTime"
-            kept = await b.lifecycle.answers.get(NAME, 4, FEASIBILITY)
+            kept = await b.lifecycle.answers.get(NAME, 1, FEASIBILITY)
             assert kept is not None and kept.state == "answered"
 
             await b.requester.publish(DOWN, asked)  # a repeat under its key: the same answer
             await quiet(b)
             assert [message_id_of(m) for m in answers_on(b, UP)] == [message_id_of(answer)] * 2
 
-            await b.requester.publish(DOWN, request())
+            await b.requester.publish(DOWN, request(generation=1, key=f"{NAME}/1/{DOMAIN}/instantiate"))
             await quiet(b)
             assert ("AgentInstantiationStatus", "realized", "") in [summary(m) for m in answers_on(b, AGENT)]
-            record = b.w.cluster.objects[("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g4")]
+            record = b.w.cluster.objects[("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g1")]
             kept = json.loads(record["data"]["record.json"])
-            assert kept["generation"] == 4
+            assert kept["generation"] == 1
+            held = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+            assert held["spec"]["instance"] == str(NAME) and held["spec"]["generation"] == 1
             assert kept["warnings"] == [  # [FW] 3.8: the lowering, a warning of the resolved configuration
                 "the agent is lowered to nonRealTime with the loop budget "
                 f"{payload['assignment']['budget']}, declared nonRealTime with PT5S, as its class policy "
@@ -806,21 +820,121 @@ def test_a_feasibility_request_the_domain_cannot_answer_is_refused() -> None:
     async def scenario() -> None:
         b = await bench_of(answered=True)
         try:
-            await b.requester.publish(DOWN, feasibility(sender="aiml-9", key="k-other"))
+            await b.requester.publish(DOWN, feasibility(sender="aiml-9"))
             await quiet(b)
             (refused,) = answers_on(b, UP)
-            payload = envelope_of(refused)["payload"]
+            found = envelope_of(refused)
+            payload = found["payload"]
             assert not payload["feasible"]
             assert payload["diagnosis"] == [
                 "the domain aiml-9 is no AI/ML domain of this domain, nor the IDMO"
             ]
-            assert await b.lifecycle.answers.get(NAME, 4, FEASIBILITY) is None
+            assert found["correlationId"] == "aiml-9/0042" and "agentInstanceId" not in found
+            assert await b.lifecycle.answers.get(NAME, 1, FEASIBILITY) is None
 
             await b.requester.publish(DOWN, request())  # no feasibility answer fixed a placement
             await quiet(b)
             (failed,) = answers_on(b, UP)[1:]
             diagnosis = envelope_of(failed)["payload"]["diagnosis"]
             assert diagnosis == [f"no placement of generation 4 of {NAME} was fixed in this domain"]
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_fw_9_1_the_domain_assigns_each_request_its_own_instance_at_generation_1() -> None:
+    """[FW] 9.1: the DMO assigns the instance its identity and first generation as it answers; the same
+    request is answered for the same instance, two requests for two, and the request names neither."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            for request in ("0042", "0042", "req-7.B"):
+                await b.requester.publish(DOWN, feasibility(request=request))
+                await quiet(b)
+            answered = [envelope_of(m) for m in answers_on(b, UP)]
+            assert [(a["agentInstanceId"], a["generation"]) for a in answered] == [
+                (str(NAME), 1),
+                (str(NAME), 1),
+                (str(InstanceName.assigned("tx-1", "example.link-assurance", "aiml-1", "req-7.B")), 1),
+            ]
+            assert answered[0]["messageId"] == answered[1]["messageId"]  # the repeat, the same answer
+            assert [a["correlationId"] for a in answered] == ["aiml-1/0042", "aiml-1/0042", "aiml-1/req-7.B"]
+            assert all(a["payload"]["feasible"] for a in answered)
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_feasibility_request_under_another_key_or_correlation_than_its_requests_is_refused() -> None:
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await b.requester.publish(DOWN, feasibility(key="k-other"))
+            asked = feasibility(request="0043")
+            envelope = dict(asked.payload or {}) | {"correlationId": "aiml-1/0042"}
+            moved = asked.model_copy(update={"payload": envelope, "correlation_id": "aiml-1/0042"})
+            await b.requester.publish(DOWN, moved)
+            await quiet(b)
+            first, second = (envelope_of(m) for m in answers_on(b, UP))
+            assert first["payload"]["diagnosis"] == [
+                f"the key of the request 0042 is aiml-1/0042/{DOMAIN}/feasibility"
+            ]
+            assert second["payload"]["diagnosis"] == ["the correlationId of the request 0043 is aiml-1/0043"]
+            assert not first["payload"]["feasible"] and not second["payload"]["feasible"]
+            assert await b.lifecycle.answers.get(NAME, 1, FEASIBILITY) is None
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_feasibility_request_naming_an_instance_is_refused_under_its_correlation() -> None:
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            asked = feasibility()
+            envelope = dict(asked.payload or {})
+            envelope |= {"agentInstanceId": str(NAME), "generation": 4}
+            await b.requester.publish(DOWN, asked.model_copy(update={"payload": envelope}))
+            await quiet(b)
+            (refused,) = answers_on(b, UP)
+            found = envelope_of(refused)
+            assert found["correlationId"] == "aiml-1/0042" and "agentInstanceId" not in found
+            assert found["payload"]["diagnosis"] == [
+                "a feasibility request names no instance: the DMO assigns it"
+            ]
+            assert await b.lifecycle.answers.get(NAME, 4, FEASIBILITY) is None
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_an_instantiation_of_an_instance_the_domain_does_not_assign_the_grants_request_is_refused() -> None:
+    """The instance named is not the one the domain assigns the request the grant answers, or the sender's."""
+
+    async def scenario() -> None:
+        other = InstanceName.parse("tx-1/example.link-assurance/0043-00000000")
+        b = await bench_of(w=world(), runtimes=None)
+        try:
+            message = request()
+            envelope = dict(message.payload or {})
+            envelope |= {
+                "agentInstanceId": str(other),
+                "correlationId": f"{other}/4",
+                "idempotencyKey": f"{other}/4/{DOMAIN}/instantiate",
+            }
+            await b.requester.publish(
+                DOWN, message.model_copy(update={"payload": envelope, "correlation_id": f"{other}/4"})
+            )
+            await quiet(b)
+            (failed,) = answers_on(b, UP)
+            diagnosis = envelope_of(failed)["payload"]["diagnosis"]
+            assert f"{other} is not the instance this domain assigns the request 0042 of aiml-1" in diagnosis
+            assert ("AgentInstance", SITE.namespace, other.resource_name) not in b.w.cluster.objects
         finally:
             await stopped(b)
 

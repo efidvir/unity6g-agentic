@@ -4,7 +4,8 @@ AgentInstantiationRequest on the down topic.
 
 Admission reads each domain's up topic it asks from the moment before its first request, in its own consumer
 group, and hands an answer to the request that awaits it by the idempotency key the answer echoes,
-<instance>/<generation>/<domain>/feasibility. An answer nobody awaits is left."""
+<AI/ML domain>/<request>/<domain>/feasibility, with the identity and generation the DMO assigned the instance,
+which the answer's envelope names ([FW] 9.1). An answer nobody awaits is left."""
 
 import asyncio
 import logging
@@ -24,9 +25,11 @@ from u6g_adapters_idmo.messages import (
     domain_party,
     idempotency_key,
     read_agent,
+    request_correlation,
+    request_key,
 )
 
-from u6g_admission.ports import DomainSilent
+from u6g_admission.ports import DomainSilent, Feasibility
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +42,7 @@ class BusDomains:
         self.issuer = issuer
         self.clock = clock
         self.within = within
-        self._waiting: dict[str, asyncio.Future[AgentFeasibilityResponse]] = {}
+        self._waiting: dict[str, asyncio.Future[Feasibility]] = {}
 
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), UTC)
@@ -57,20 +60,33 @@ class BusDomains:
             return
         waiting = self._waiting.get(found.envelope.idempotency_key or "")
         if waiting is not None and not waiting.done():
-            waiting.set_result(found.payload)
+            envelope = found.envelope
+            waiting.set_result(Feasibility(found.payload, envelope.agent_instance_id, envelope.generation))
 
     async def feasibility(
-        self, domain: str, instance: str, generation: int, descriptor_ref: str, values: Mapping[str, Any]
-    ) -> AgentFeasibilityResponse:
-        key = idempotency_key(instance, generation, domain, "feasibility")
-        answer: asyncio.Future[AgentFeasibilityResponse] = asyncio.get_running_loop().create_future()
+        self, domain: str, request: str, descriptor_ref: str, values: Mapping[str, Any]
+    ) -> Feasibility:
+        key = request_key(self.issuer, request, domain)
+        answer: asyncio.Future[Feasibility] = asyncio.get_running_loop().create_future()
         self._waiting[key] = answer
         try:
             await self.bus.subscribe(topics.domain_up(domain), start="latest")
-            request = AgentFeasibilityRequest.model_validate(
-                {"descriptorRef": descriptor_ref, "values": dict(values)}
+            payload = AgentFeasibilityRequest.model_validate(
+                {"request": request, "descriptorRef": descriptor_ref, "values": dict(values)}
             )
-            await self._send(domain, instance, generation, key, request)
+            message = agent_message(
+                payload,
+                domain_id=domain,
+                sender=domain_party(self.issuer),
+                recipient=domain_party(domain),
+                instance=None,
+                generation=None,
+                key=key,
+                causation_id=None,
+                now=self._now(),
+                correlation=request_correlation(self.issuer, request),
+            )
+            await self._publish(domain, message)
             return await asyncio.wait_for(answer, self.within)
         except TimeoutError as err:
             raise DomainSilent(
@@ -82,28 +98,20 @@ class BusDomains:
     async def instantiate(
         self, domain: str, instance: str, generation: int, request: AgentInstantiationRequest
     ) -> None:
-        key = idempotency_key(instance, generation, domain, "instantiate")
-        await self._send(domain, instance, generation, key, request)
-
-    async def _send(
-        self,
-        domain: str,
-        instance: str,
-        generation: int,
-        key: str,
-        payload: AgentFeasibilityRequest | AgentInstantiationRequest,
-    ) -> None:
         message = agent_message(
-            payload,
+            request,
             domain_id=domain,
             sender=domain_party(self.issuer),
             recipient=domain_party(domain),
             instance=instance,
             generation=generation,
-            key=key,
+            key=idempotency_key(instance, generation, domain, "instantiate"),
             causation_id=None,
             now=self._now(),
         )
+        await self._publish(domain, message)
+
+    async def _publish(self, domain: str, message: BusMessage) -> None:
         try:
             await self.bus.publish(topics.domain_down(domain), message)
         except BusUnavailable as err:

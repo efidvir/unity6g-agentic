@@ -47,6 +47,10 @@ spec:
           spec:
             type: object
             properties:
+              instance:
+                type: string
+                pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:[.-][a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$
+                description: the instance's identity, which the DMO assigned ([FW] 9.1)
               descriptor:
                 type: object
                 properties:
@@ -123,6 +127,7 @@ spec:
                 required:
                 - kind
             required:
+            - instance
             - descriptor
             - grant
             - owner

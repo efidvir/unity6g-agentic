@@ -74,7 +74,7 @@ def observation(link: str, value: Any, end: datetime, metric: str = RSL) -> Stre
     document = {
         "envelope": {
             "id": f"obs-{link}-{end.timestamp():.0f}",
-            "producer": "tx-1/example.link-assurance/i-0042",
+            "producer": "tx-1/example.link-assurance/0042-88e3ed9f",
             "contract": "catalog://transport/contract/link-observation@2.2.0",
             "generation": 4,
             "times": {

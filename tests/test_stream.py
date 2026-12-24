@@ -49,7 +49,7 @@ def observation(
     return {
         "envelope": {
             "id": "obs-7f3c9a52",
-            "producer": "tx-1/example.link-assurance/i-0042",
+            "producer": "tx-1/example.link-assurance/0042-88e3ed9f",
             "contract": "catalog://transport/contract/link-observation@2.2.0",
             "generation": 4,
             "times": {"event": "2026-11-21T10:15:20Z"},
@@ -148,7 +148,7 @@ def test_the_publisher_carries_the_observations_of_its_bindings() -> None:
         producer = Recorded()
         publisher = ContinuumPublisher(producer, TOPIC, [OUT], delivery="atMostOnce", wall=lambda: EGRESS)
         await publisher.publish(OUT, observation())
-        await publisher.publish("b-0042-ae-de", observation())
+        await publisher.publish("b-0042-88e3ed9f-ae-de", observation())
         ((topic, record),) = producer.sent
         assert topic == TOPIC and record == observation_record(OUT, observation(), EGRESS)
         assert (publisher.counts.published, publisher.counts.dropped) == (1, 0)
@@ -198,7 +198,7 @@ def execution() -> dict[str, Any]:
     return {
         "envelope": {
             "id": "txn-c41b7e05",
-            "producer": "tx-1/example.link-assurance/i-0042",
+            "producer": "tx-1/example.link-assurance/0042-88e3ed9f",
             "generation": 4,
             "correlation": "cor-8d21c5aa",
             "intent": "int-a90c33f1",
@@ -216,12 +216,12 @@ INTENTS_CONTRACT = "transport/contract/link-intent@1.1.0"
 
 def test_an_outcome_record_is_keyed_by_its_instance() -> None:
     egress = datetime(2026, 11, 21, 10, 15, 34, 100000, tzinfo=UTC)
-    record = outcome_record("b-0042-act-de", INTENTS_CONTRACT, execution(), egress)
-    assert record.key == rfc8785.dumps("tx-1/example.link-assurance/i-0042")
+    record = outcome_record("b-0042-88e3ed9f-act-de", INTENTS_CONTRACT, execution(), egress)
+    assert record.key == rfc8785.dumps("tx-1/example.link-assurance/0042-88e3ed9f")
     assert json.loads(record.value) == execution()
     assert [name for name, _ in record.headers] == list(HEADERS)
     assert (record.header("u6g-binding"), record.header("u6g-message"), record.header("u6g-generation")) == (
-        "b-0042-act-de",
+        "b-0042-88e3ed9f-act-de",
         "txn-c41b7e05",
         "4",
     )
@@ -229,7 +229,7 @@ def test_an_outcome_record_is_keyed_by_its_instance() -> None:
     assert record.header("u6g-egress") == "2026-11-21T10:15:34.100Z"
     with pytest.raises(RecordError, match="producer"):
         outcome_record(
-            "b-0042-act-de", INTENTS_CONTRACT, {"envelope": {"id": "txn-1", "generation": 4}}, egress
+            "b-0042-88e3ed9f-act-de", INTENTS_CONTRACT, {"envelope": {"id": "txn-1", "generation": 4}}, egress
         )
 
 
@@ -237,7 +237,11 @@ def test_the_outcome_publisher_puts_each_outcome_on_the_stream_at_least_once() -
     async def main() -> None:
         producer = Recorded()
         publisher = OutcomePublisher(
-            producer, "u6g.outcomes.tx-1", binding="b-0042-act-de", schema=INTENTS_CONTRACT, timeout_s=0.05
+            producer,
+            "u6g.outcomes.tx-1",
+            binding="b-0042-88e3ed9f-act-de",
+            schema=INTENTS_CONTRACT,
+            timeout_s=0.05,
         )
         await publisher.publish(execution())
         assert [(topic, record.header("u6g-message")) for topic, record in producer.sent] == [
@@ -246,12 +250,16 @@ def test_the_outcome_publisher_puts_each_outcome_on_the_stream_at_least_once() -
         assert publisher.counts.published == 1
         for failing in (Recorded(fail=True), Recorded(delay=1.0)):
             publisher = OutcomePublisher(
-                failing, "u6g.outcomes.tx-1", binding="b-0042-act-de", schema=INTENTS_CONTRACT, timeout_s=0.05
+                failing,
+                "u6g.outcomes.tx-1",
+                binding="b-0042-88e3ed9f-act-de",
+                schema=INTENTS_CONTRACT,
+                timeout_s=0.05,
             )
             with pytest.raises(StreamUnavailable, match=r"u6g\.outcomes\.tx-1"):
                 await publisher.publish(execution())
         with pytest.raises(ValueError, match="topic"):
-            OutcomePublisher(Recorded(), "", binding="b-0042-act-de", schema=INTENTS_CONTRACT)
+            OutcomePublisher(Recorded(), "", binding="b-0042-88e3ed9f-act-de", schema=INTENTS_CONTRACT)
 
     run(main())
 

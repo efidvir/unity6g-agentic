@@ -75,7 +75,7 @@ EXAMPLE_INTENT: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "intent.jso
 A = str(BASE["instance"])
 AUDIENCE = str(BASE["actuation"]["audience"])
 ISSUER = "fabric://tx-1"
-INTENTS, OUTCOMES = "b-0042-de-act", "b-0042-act-de"
+INTENTS, OUTCOMES = "b-0042-88e3ed9f-de-act", "b-0042-88e3ed9f-act-de"
 PROFILE = "transport/action/set-modulation-profile@1.1.0"
 POWER = "transport/action/set-tx-power@1.0.0"
 LINKS = ("link-0041", "link-0042", "link-0043")
@@ -773,7 +773,7 @@ def test_fw_7_7_a_token_is_used_once_and_a_repeated_delivery_runs_once(server: S
 
     def second_binding(data: dict[str, Any]) -> None:
         data["inputs"].append(
-            {"binding": "b-0042-de2-act", "flow": "intent", "schema": data["inputs"][0]["schema"]}
+            {"binding": "b-0042-88e3ed9f-de2-act", "flow": "intent", "schema": data["inputs"][0]["schema"]}
         )
 
     async def main() -> None:
@@ -787,7 +787,7 @@ def test_fw_7_7_a_token_is_used_once_and_a_repeated_delivery_runs_once(server: S
             assert [f["outcome"] for f in r.feedback()] == ["acknowledgedVerified"]
             assert len(r.situations("duplicate")) == 1 and r.faults.conformance("refusedToken") == 0
         async with rig(server, change=second_binding, key_space=key_space) as r:
-            await r.send(doc, binding="b-0042-de2-act")
+            await r.send(doc, binding="b-0042-88e3ed9f-de2-act")
             await r.settle()
             assert r.controller.submissions == []
             (feedback,) = r.feedback()

@@ -308,7 +308,7 @@ def _agent_file(tmp_path: Path, **change: Any) -> Path:
 def test_the_reference_agent_file_loads() -> None:
     agent = load_agent(AGENT)
     assert list(agent.capabilities) == ["ms", "ae", "de", "act"]
-    assert agent.instance == "tx-1/example.link-assurance/i-0042" and agent.generation == 4
+    assert agent.instance == "tx-1/example.link-assurance/0042-88e3ed9f" and agent.generation == 4
     assert agent.trust_domain == "unity6g.example" and agent.replay == FADE
     assert type(agent.load(agent.capabilities["de"].logic)).__name__ == "Planner"
 
@@ -589,7 +589,9 @@ def test_a_configuration_that_disagrees_with_the_descriptor_stops_conformance_be
     tmp_path: Path,
 ) -> None:
     act = yaml.safe_load((CONTRACTS / "runtime" / "runtime-config.act.yaml").read_text())
-    act["actuation"]["audience"] = "spiffe://unity6g.example/d/tx-1/agent/example.link-assurance-i-0042/act"
+    act["actuation"]["audience"] = (
+        "spiffe://unity6g.example/d/tx-1/agent/example.link-assurance-0042-88e3ed9f/act"
+    )
     (tmp_path / "act.yaml").write_text(yaml.safe_dump(act))
     data = yaml.safe_load(_agent_file(tmp_path).read_text())
     data["capabilities"]["act"]["config"] = str(tmp_path / "act.yaml")

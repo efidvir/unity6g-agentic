@@ -38,7 +38,7 @@ class BusEnvelope(BaseModel):
     """
     correlation_id: Annotated[str, Field(alias='correlationId', min_length=1)]
     """
-    <instance>/<generation> for an agent exchange; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
+    <instance>/<generation> for an agent exchange, and <sender>/<request> for a feasibility exchange, whose request names no instance; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
     """
     causation_id: Annotated[str | None, Field(alias='causationId', min_length=1)] = None
     """

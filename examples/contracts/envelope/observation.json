@@ -1,7 +1,7 @@
 {
   "envelope": {
     "id": "obs-7f3c9a52",
-    "producer": "tx-1/example.link-assurance/i-0042",
+    "producer": "tx-1/example.link-assurance/0042-88e3ed9f",
     "contract": "catalog://transport/contract/link-observation@3.0.0",
     "generation": 4,
     "times": {

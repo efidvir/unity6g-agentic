@@ -22,6 +22,8 @@ import pytest
 from aiokafka.errors import KafkaTimeoutError
 from pydantic import BaseModel
 from test_contracts import validator
+from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
+from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
@@ -38,12 +40,15 @@ from u6g_adapters_idmo.messages import (
     encode,
     message_id_of,
     read_agent,
+    request_correlation,
+    request_key,
+    request_of_key,
 )
 
 DOMAIN = "tx_1-3f9a"
 """The identifier the IDMO assigned the domain at registration."""
 NOW = datetime(2026, 12, 8, 14, 0, 0, 120000, tzinfo=UTC)
-INSTANCE = "tx-1/example.link-assurance/i-0042"
+INSTANCE = "tx-1/example.link-assurance/0042-88e3ed9f"
 JWS = "eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
 REQUEST = AgentInstantiationRequest.model_validate(
     {
@@ -110,8 +115,13 @@ def test_the_topics_carry_the_reference_implementations_names() -> None:
     assert topics.domain_up(DOMAIN) == "unity6g.domain.up.tx_1-3f9a"
     assert topics.domain_down(DOMAIN) == "unity6g.domain.down.tx_1-3f9a"
     assert topics.service("svc-17") == "unity6g.service.svc-17"
-    assert topics.agent("tx-1-link-assurance-i-0042") == "unity6g.agent.tx-1-link-assurance-i-0042"
-    assert topics.agent_resource("unity6g.agent.tx-1-link-assurance-i-0042") == "tx-1-link-assurance-i-0042"
+    assert (
+        topics.agent("tx-1-link-assurance-0042-88e3ed9f") == "unity6g.agent.tx-1-link-assurance-0042-88e3ed9f"
+    )
+    assert (
+        topics.agent_resource("unity6g.agent.tx-1-link-assurance-0042-88e3ed9f")
+        == "tx-1-link-assurance-0042-88e3ed9f"
+    )
     assert topics.agent_resource("unity6g.domain.down.tx_1-3f9a") is None
     assert topics.agent_resource("unity6g.agent.") is None
     with pytest.raises(ValueError, match="non-empty"):
@@ -262,6 +272,89 @@ def test_a_message_whose_envelope_does_not_hold_is_refused_without_it() -> None:
     assert refused.value.envelope is None
     assert any(p.startswith("the envelope: sender") for p in refused.value.problems)
     assert any(p.startswith("the envelope: unknown") for p in refused.value.problems)
+
+
+def feasibility_answer(instance: str | None, generation: int | None) -> BusMessage:
+    return agent_message(
+        AgentFeasibilityResponse.model_validate({"feasible": True, "diagnosis": []}),
+        domain_id=DOMAIN,
+        sender=domain_party(DOMAIN),
+        recipient=domain_party("aiml-1"),
+        instance=instance,
+        generation=generation,
+        key=request_key("aiml-1", "0042", DOMAIN),
+        causation_id=None,
+        now=NOW,
+        correlation=request_correlation("aiml-1", "0042"),
+    )
+
+
+def test_fw_9_1_a_feasibility_exchange_is_correlated_by_its_request_and_its_answer_names_the_instance() -> (
+    None
+):
+    """[FW] 9.1: the DMO assigns the instance, so the request names none and is correlated by its sender
+    and request; the answer names the instance with its generation, both or neither."""
+    asked = agent_message(
+        AgentFeasibilityRequest.model_validate(
+            {"request": "0042", "descriptorRef": REQUEST.descriptor_ref, "values": dict(REQUEST.values)}
+        ),
+        domain_id=DOMAIN,
+        sender=domain_party("aiml-1"),
+        recipient=domain_party(DOMAIN),
+        instance=None,
+        generation=None,
+        key=request_key("aiml-1", "0042", DOMAIN),
+        causation_id=None,
+        now=NOW,
+        correlation=request_correlation("aiml-1", "0042"),
+    )
+    found = read_agent(asked, AgentFeasibilityRequest, NOW)
+    assert found.envelope.correlation_id == "aiml-1/0042" and found.envelope.agent_instance_id is None
+    assert request_of_key(str(found.envelope.idempotency_key)) == ("aiml-1", "0042")
+    assert request_of_key(f"{INSTANCE}/4/{DOMAIN}/feasibility") is None
+    answered = read_agent(feasibility_answer(INSTANCE, 1), AgentFeasibilityResponse, NOW)
+    assert (answered.envelope.agent_instance_id, answered.envelope.generation) == (INSTANCE, 1)
+    assert (
+        read_agent(feasibility_answer(None, None), AgentFeasibilityResponse, NOW).envelope.generation is None
+    )
+
+    def half(found: dict[str, Any]) -> None:
+        del found["payload"]["generation"]
+
+    with pytest.raises(MessageRefused) as refused:
+        read_agent(tampered(feasibility_answer(INSTANCE, 1), half), AgentFeasibilityResponse, NOW)
+    assert refused.value.problems == [
+        "a feasibility answer names the instance it assigned with its generation"
+    ]
+    payload = AgentFeasibilityRequest.model_validate(
+        {"request": "0042", "descriptorRef": REQUEST.descriptor_ref, "values": {}}
+    )
+    sender, recipient = domain_party("aiml-1"), domain_party(DOMAIN)
+    with pytest.raises(ValueError, match="names its instance and generation as the exchange has them"):
+        agent_message(
+            payload,
+            domain_id=DOMAIN,
+            sender=sender,
+            recipient=recipient,
+            instance=INSTANCE,
+            generation=1,
+            key="k",
+            causation_id=None,
+            now=NOW,
+            correlation="aiml-1/0042",
+        )
+    with pytest.raises(ValueError, match="is correlated by its request"):
+        agent_message(
+            payload,
+            domain_id=DOMAIN,
+            sender=sender,
+            recipient=recipient,
+            instance=None,
+            generation=None,
+            key="k",
+            causation_id=None,
+            now=NOW,
+        )
 
 
 def test_a_message_is_read_as_its_own_type() -> None:

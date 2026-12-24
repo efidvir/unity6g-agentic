@@ -177,7 +177,7 @@ def test_the_binding_manager_versions_each_realization_above_the_instance_s_othe
         3,
         NAMESPACE,
         flow="old-links",
-        binding="b-0042-ms-ae",
+        binding="b-0042-88e3ed9f-ms-ae",
         kind="local",
         producer={"capability": "ms"},
         consumer={"capability": "ae"},
@@ -198,7 +198,12 @@ def test_the_binding_manager_versions_each_realization_above_the_instance_s_othe
         for o in w.cluster.objects.values()
         if o["kind"] == "Binding" and o["metadata"]["labels"][objects.GENERATION] == "4"
     }
-    assert found == {"b-0042-ms-ae": 10, "b-0042-ae-de": 11, "b-0042-de-act": 12, "b-0042-act-de": 13}
+    assert found == {
+        "b-0042-88e3ed9f-ms-ae": 10,
+        "b-0042-88e3ed9f-ae-de": 11,
+        "b-0042-88e3ed9f-de-act": 12,
+        "b-0042-88e3ed9f-act-de": 13,
+    }
     assert following_version == 14
 
 
@@ -211,25 +216,25 @@ def test_each_capability_s_set_holds_the_bindings_it_produces_or_consumes() -> N
 
     found = asyncio.run(sets())
     observations = Binding(
-        binding="b-0042-ms-ae",
+        binding="b-0042-88e3ed9f-ms-ae",
         flow="obs-links",
         kind=Binding.LOCAL,
-        endpoint="unix:///run/u6g/flows/b-0042-ms-ae.sock",
+        endpoint="unix:///run/u6g/flows/b-0042-88e3ed9f-ms-ae.sock",
     )
     insights = Binding(
-        binding="b-0042-ae-de",
+        binding="b-0042-88e3ed9f-ae-de",
         flow="ins-forecast",
         kind=Binding.DIRECT,
         endpoint=f"{RESOURCE}-ae.u6g-agents.svc:8443",
     )
     intents = Binding(
-        binding="b-0042-de-act",
+        binding="b-0042-88e3ed9f-de-act",
         flow="int-actions",
         kind=Binding.DIRECT,
         endpoint=f"{RESOURCE}-act.u6g-agents.svc:8443",
     )
     feedback = Binding(
-        binding="b-0042-act-de",
+        binding="b-0042-88e3ed9f-act-de",
         flow="out-feedback",
         kind=Binding.DIRECT,
         endpoint=f"{RESOURCE}-act.u6g-agents.svc:8443",
@@ -271,10 +276,10 @@ def test_each_capability_s_set_holds_the_bindings_it_produces_or_consumes() -> N
         asyncio.run(bindings.bindings(INSTANCE, 4, "de")),
     )
     assert [(b.binding, b.kind, b.WhichOneof("realized"), b.stream) for b in ae.bindings] == [
-        ("b-0042-ms-ae", Binding.DATA_CONTINUUM, "stream", stream)
+        ("b-0042-88e3ed9f-ms-ae", Binding.DATA_CONTINUUM, "stream", stream)
     ]
     assert ae.version == 1
-    assert [b.binding for b in de.bindings] == ["b-0042-de-act"]
+    assert [b.binding for b in de.bindings] == ["b-0042-88e3ed9f-de-act"]
     assert de.version == 3
 
 
@@ -303,15 +308,19 @@ def test_a_binding_realized_again_reaches_the_runtime_within_its_generation() ->
 
     taken, current, requests = asyncio.run(scenario())
     assert [s.version for s in taken] == [4, 5]
-    assert sorted(taken[0].bindings) == ["b-0042-act-de", "b-0042-ae-de", "b-0042-de-act"]
-    insights = taken[1].bindings["b-0042-ae-de"]
+    assert sorted(taken[0].bindings) == [
+        "b-0042-88e3ed9f-act-de",
+        "b-0042-88e3ed9f-ae-de",
+        "b-0042-88e3ed9f-de-act",
+    ]
+    insights = taken[1].bindings["b-0042-88e3ed9f-ae-de"]
     assert (insights.kind, insights.endpoint, insights.stream, insights.peer) == (
         "direct",
         "forecasts.u6g-agents.svc:8443",
         None,
         identity("ae"),
     )
-    assert taken[1].bindings["b-0042-de-act"] == taken[0].bindings["b-0042-de-act"]
+    assert taken[1].bindings["b-0042-88e3ed9f-de-act"] == taken[0].bindings["b-0042-88e3ed9f-de-act"]
     assert current == taken[1]
     assert {(r.instance, r.capability, r.generation) for r in requests} == {(INSTANCE, "de", 4)}
 
@@ -353,13 +362,15 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
         version=7,
         bindings=[
             Binding(
-                binding="b-0042-ae-de",
+                binding="b-0042-88e3ed9f-ae-de",
                 flow="ins-forecast",
                 kind=Binding.DATA_CONTINUUM,
                 stream=f"u6g.flow.{RESOURCE}.ins-forecast",
                 peer=identity("ae"),
             ),
-            Binding(binding="b-0042-de-act", flow="int-actions", endpoint="actions.u6g-agents.svc:8443"),
+            Binding(
+                binding="b-0042-88e3ed9f-de-act", flow="int-actions", endpoint="actions.u6g-agents.svc:8443"
+            ),
         ],
     )
 
@@ -387,8 +398,8 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
     assert current == RealizedSet(
         7,
         {
-            "b-0042-ae-de": RealizedBinding(
-                "b-0042-ae-de",
+            "b-0042-88e3ed9f-ae-de": RealizedBinding(
+                "b-0042-88e3ed9f-ae-de",
                 "ins-forecast",
                 "dataContinuum",
                 None,
@@ -486,7 +497,7 @@ def test_fw_8_1_2_the_runtime_ends_with_the_bindings_the_agent_host_realized_las
     assert versions == sorted(set(versions)), versions
 
 
-UNREALIZED = "the agent host has not realized the bindings b-0042-ae-de"
+UNREALIZED = "the agent host has not realized the bindings b-0042-88e3ed9f-ae-de"
 
 
 def test_a_process_is_ready_once_the_agent_host_realized_its_bindings(sockets: Path) -> None:
@@ -528,8 +539,8 @@ def test_a_process_is_ready_once_the_agent_host_realized_its_bindings(sockets: P
     waiting, took = asyncio.run(scenario())
     assert waiting == (UNREALIZED,)
     assert [sorted(s.bindings) for s in layer.followed] == [
-        ["b-0042-ms-ae"],
-        ["b-0042-ae-de", "b-0042-ms-ae"],
+        ["b-0042-88e3ed9f-ms-ae"],
+        ["b-0042-88e3ed9f-ae-de", "b-0042-88e3ed9f-ms-ae"],
     ]
     assert [s.version for s in layer.followed] == [1, 2]
     assert layer.closed and took < 2.5, took

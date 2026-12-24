@@ -1,7 +1,7 @@
 {
   "envelope": {
     "id": "txn-c41b7e05",
-    "producer": "tx-1/example.link-assurance/i-0042",
+    "producer": "tx-1/example.link-assurance/0042-88e3ed9f",
     "generation": 4,
     "correlation": "cor-8d21c5aa",
     "intent": "int-a90c33f1",

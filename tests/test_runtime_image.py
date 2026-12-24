@@ -344,7 +344,7 @@ def test_the_process_runs_until_stopped_and_stops_within_its_grace(sockets: Path
             await host.stop(None)
 
     def ready(found: Events) -> list[str]:
-        kept = found.latest.get(("tx-1/example.link-assurance/i-0042", 4), ())
+        kept = found.latest.get(("tx-1/example.link-assurance/0042-88e3ed9f", 4), ())
         return [
             str(e.detail["ready"]) for e in kept if e.kind == authority_pb2.RuntimeEvent.READINESS_CHANGED
         ]

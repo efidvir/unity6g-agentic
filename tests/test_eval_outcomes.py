@@ -50,9 +50,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXECUTION: dict[str, Any] = json.loads(
     (ROOT / "examples" / "contracts" / "envelope" / "execution.json").read_text()
 )
-INSTANCE = "tx-1/example.link-assurance/i-0042"
+INSTANCE = "tx-1/example.link-assurance/0042-88e3ed9f"
 OTHER = "tx-1/example.link-assurance/i-0043"
-BINDING = "b-0042-act-de"
+BINDING = "b-0042-88e3ed9f-act-de"
 INTENTS_CONTRACT = "transport/contract/link-intent@1.1.0"
 TOPIC = "u6g.outcomes.tx-1"
 T0 = datetime(2026, 12, 11, 10, 0, tzinfo=UTC)
@@ -132,9 +132,9 @@ def test_a_record_of_the_outcome_stream_is_read_as_its_instance_generation_and_o
 
 GOOD = record(feedback())
 REFUSED = [
-    (replace(GOOD, key=b"tx-1/example.link-assurance/i-0042"), "the key is no JSON"),
+    (replace(GOOD, key=b"tx-1/example.link-assurance/0042-88e3ed9f"), "the key is no JSON"),
     (replace(GOOD, key=b'"\xff"'), "the key is no JSON"),
-    (replace(GOOD, key=b'["tx-1/example.link-assurance/i-0042"]'), "names no instance"),
+    (replace(GOOD, key=b'["tx-1/example.link-assurance/0042-88e3ed9f"]'), "names no instance"),
     (replace(GOOD, key=b'""'), "names no instance"),
     (with_header(GOOD, "u6g-generation", None), "None is no generation"),
     (with_header(GOOD, "u6g-generation", b"4a"), "'4a' is no generation"),
@@ -242,7 +242,7 @@ def test_the_reader_counts_what_it_reads_and_goes_on_past_a_refused_record(
         record(feedback("txn-0001")),
         record(feedback("txn-0001")),
         record(feedback("txn-0002", final=False)),
-        replace(record(feedback("txn-0003")), key=b"tx-1/example.link-assurance/i-0042"),
+        replace(record(feedback("txn-0003")), key=b"tx-1/example.link-assurance/0042-88e3ed9f"),
         record(feedback("txn-0004", instance=OTHER)),
         record(feedback("txn-0001", outcome="rejected")),
         record(feedback("txn-0005", at=T0 - timedelta(hours=2))),

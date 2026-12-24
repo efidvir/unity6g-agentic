@@ -276,12 +276,12 @@ def test_a_lost_store_suspends_and_its_return_restores_the_scripts(server: Serve
 
     async def work() -> bool:
         store = await StateStore.open(server.url, key)
-        await store.seen_once("b-0042-ms-ae", "obs-1", window_ms=60_000)
+        await store.seen_once("b-0042-88e3ed9f-ms-ae", "obs-1", window_ms=60_000)
         server.restart()
         try:
             with pytest.raises(StoreUnavailable):
-                await store.seen_once("b-0042-ms-ae", "obs-2", window_ms=60_000)
-            return await store.seen_once("b-0042-ms-ae", "obs-2", window_ms=60_000)
+                await store.seen_once("b-0042-88e3ed9f-ms-ae", "obs-2", window_ms=60_000)
+            return await store.seen_once("b-0042-88e3ed9f-ms-ae", "obs-2", window_ms=60_000)
         finally:
             await store.close()
 
@@ -295,10 +295,10 @@ def test_a_repeated_message_runs_once(server: Server) -> None:
     async def work(replica: Callable[[], Awaitable[StateStore]]) -> tuple[list[bool], bool]:
         stores = [await replica() for _ in range(5)]
         first = await asyncio.gather(
-            *(s.seen_once("b-0042-ms-ae", "obs-7f3c9a52", window_ms=50) for s in stores)
+            *(s.seen_once("b-0042-88e3ed9f-ms-ae", "obs-7f3c9a52", window_ms=50) for s in stores)
         )
         await asyncio.sleep(0.12)
-        again = await stores[0].seen_once("b-0042-ms-ae", "obs-7f3c9a52", window_ms=50)
+        again = await stores[0].seen_once("b-0042-88e3ed9f-ms-ae", "obs-7f3c9a52", window_ms=50)
         return list(first), again
 
     first, again = run(server, work)
@@ -395,10 +395,10 @@ def test_prefixes_and_keys_keep_their_form() -> None:
     for bad in ("u6g:tx-1:", "tx-1:tx-1-a:", "u6g:TX:tx-1-a:", "u6g:tx-1:tx-1-a"):
         with pytest.raises(ValueError):
             StateStore(None, bad)  # type: ignore[arg-type]
-    store = StateStore(None, "u6g:tx-1:tx-1-link-assurance-i-0042:")  # type: ignore[arg-type]
+    store = StateStore(None, "u6g:tx-1:tx-1-link-assurance-0042-88e3ed9f:")  # type: ignore[arg-type]
     assert (
         store.key("rate", ACTION, "link-0041")
-        == f"u6g:tx-1:tx-1-link-assurance-i-0042:rate:{ACTION}:link-0041"
+        == f"u6g:tx-1:tx-1-link-assurance-0042-88e3ed9f:rate:{ACTION}:link-0041"
     )
     with pytest.raises(ValueError):
         store.key("rate", "a:b")

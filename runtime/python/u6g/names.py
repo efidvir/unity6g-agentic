@@ -1,6 +1,7 @@
 """The names the platform assigns (guide Annex F.9): identities of instances and workloads, resource names,
 issuers of tokens and catalog references."""
 
+import hashlib
 import re
 from dataclasses import dataclass
 
@@ -10,6 +11,8 @@ _INSTANCE = re.compile(
 )
 _SERVICE_IDENTITY = re.compile(r"^spiffe://(?P<trust>[^/]+)/s/(?P<site>[^/]+)/(?P<service>[^/]+)$")
 CATALOG_SCHEME = "catalog://"
+LABEL = 63
+"""The longest label value of Kubernetes, which an instance's resource name is."""
 
 
 @dataclass(frozen=True)
@@ -26,6 +29,23 @@ class InstanceName:
         if match is None:
             raise ValueError(f"not an instance identity: {instance!r}")
         return cls(match["domain"], match["descriptor"], match["local"])
+
+    @classmethod
+    def assigned(cls, domain: str, descriptor_id: str, requester: str, request: str) -> "InstanceName":
+        """The identity a DMO assigns the instance a request asks for ([FW] 9.1): its domain, the
+        descriptor's identity, and a local identity derived from the requester and the request, <the request
+        in lower case, each run of other characters a hyphen, at most 20 characters>-<the first eight hex
+        digits of the SHA-256 of requester/request>, so that the same request is answered for the same
+        instance, two requests for two, and the request can be read in the name. The readable part is
+        shortened, down to i, so that the resource name stays a label value of at most 63 characters;
+        ValueError where even then it is not."""
+        digest = hashlib.sha256(f"{requester}/{request}".encode()).hexdigest()[:8]
+        room = LABEL - len(f"{domain}-{descriptor_id.rsplit('.', 1)[-1]}--{digest}")
+        readable = re.sub(r"[^a-z0-9]+", "-", request.lower()).strip("-")[: min(20, room)].strip("-")
+        name = cls.parse(f"{domain}/{descriptor_id}/{readable or 'i'}-{digest}")
+        if len(name.resource_name) > LABEL:
+            raise ValueError(f"the resource name of {name} is longer than {LABEL} characters")
+        return name
 
     def __str__(self) -> str:
         return f"{self.domain}/{self.descriptor_id}/{self.local_id}"

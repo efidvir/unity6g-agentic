@@ -415,7 +415,7 @@ def test_an_analytics_engines_process_is_ready_answers_the_gate_and_stops(socket
                     ask.deadline.FromSeconds(2)
                     answer = await stub.GateCheck(ask, timeout=5)
                 sent = await process.stop(5)
-                assert await bindings.feed("b-0042-ms-ae", {}) is None
+                assert await bindings.feed("b-0042-88e3ed9f-ms-ae", {}) is None
         finally:
             await host.stop(None)
         return answer, sent
@@ -530,7 +530,7 @@ def test_before_it_starts_the_process_is_not_ready_for_each_reason(sockets: Path
         "the authority is unknown: no client",
         "the logic is not reached yet",
         "the bindings are not open",
-        "the agent host has not realized the bindings b-0042-ms-ae, b-0042-ae-de",
+        "the agent host has not realized the bindings b-0042-88e3ed9f-ms-ae, b-0042-88e3ed9f-ae-de",
     )
 
 
@@ -558,7 +558,7 @@ def test_a_copy_the_agent_host_does_not_hold_keeps_the_process_from_being_ready(
                 )
                 found = process.readiness
                 process.faults.record(
-                    Fault(FaultKind.POST_PLATFORM_FIELD, "b-0042-ms-ae", "a platform field set")
+                    Fault(FaultKind.POST_PLATFORM_FIELD, "b-0042-88e3ed9f-ms-ae", "a platform field set")
                 )
                 sent = await process.stop(0.3)
         finally:
@@ -568,7 +568,7 @@ def test_a_copy_the_agent_host_does_not_hold_keeps_the_process_from_being_ready(
     found, sent, pending = asyncio.run(scenario())
     assert found == (
         "the authority is unknown: no snapshot of the enforced copy yet",
-        "the agent host has not realized the bindings b-0042-ms-ae, b-0042-ae-de",
+        "the agent host has not realized the bindings b-0042-88e3ed9f-ms-ae, b-0042-88e3ed9f-ae-de",
     )
     assert not sent and pending == 1 and events.counts == {}
 
@@ -703,7 +703,8 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
                     await process.start()
                     await until(lambda: process.ready)
                     cycles = [
-                        await bindings.feed("b-0042-ae-de", insight("link-0041", at=now)) for _ in range(2)
+                        await bindings.feed("b-0042-88e3ed9f-ae-de", insight("link-0041", at=now))
+                        for _ in range(2)
                     ]
                     await process.stop(5)
         finally:
@@ -713,7 +714,7 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
     cycles = asyncio.run(scenario())
     assert all(c is not None for c in cycles)
     [(binding, intent)] = bindings.published
-    assert binding == "b-0042-de-act" and intent["parameters"] == {"profile": "qam-64"}
+    assert binding == "b-0042-88e3ed9f-de-act" and intent["parameters"] == {"profile": "qam-64"}
     assert intent["envelope"]["verdict"]["kind"] == "allow" and intent["envelope"]["verdict"]["token"]
     faults = [e for e in events.latest[(INSTANCE, 4)] if e.kind == Event.CONFORMANCE_FAULT]
     assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
@@ -724,7 +725,7 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
 def test_the_configuration_names_the_monitoring_system_and_the_read_back_of_each_parameter() -> None:
     config = RuntimeConfig.model_validate(DE_BASE)
     read = state_read(config)
-    assert read is not None and read.address == "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443"
+    assert read is not None and read.address == "tx-1-link-assurance-0042-88e3ed9f-ms.u6g-agents.svc:8443"
     assert parameter_metrics(read) == {"modulation-profile": "modulation", "tx-power": "tx-power"}
     decision = {k: v for k, v in DE_BASE["decision"].items() if k != "stateRead"}
     assert state_read(RuntimeConfig.model_validate({**DE_BASE, "decision": decision})) is None
@@ -790,7 +791,7 @@ def test_a_decision_engines_process_checks_on_the_state_its_monitoring_system_ho
                     await process.start()
                     await until(lambda: process.ready)
                     cycles = [
-                        await bindings.feed("b-0042-ae-de", insight(link, at=now))
+                        await bindings.feed("b-0042-88e3ed9f-ae-de", insight(link, at=now))
                         for link in ("link-0041", "link-0042")
                     ]
                     await process.stop(5)
@@ -802,7 +803,7 @@ def test_a_decision_engines_process_checks_on_the_state_its_monitoring_system_ho
     cycles = asyncio.run(scenario())
     assert all(c is not None for c in cycles)
     [(binding, intent)] = bindings.published
-    assert binding == "b-0042-de-act" and intent["targets"] == ["link-0041"]
+    assert binding == "b-0042-88e3ed9f-de-act" and intent["targets"] == ["link-0041"]
     assert intent["parameters"] == {"profile": "qam-64"} and intent["envelope"]["verdict"]["kind"] == "allow"
     faults = [e for e in events.latest[(INSTANCE, 4)] if e.kind == Event.CONFORMANCE_FAULT]
     assert [(e.capability, e.reason_code, detail(e)["conformance"]) for e in faults] == [
@@ -960,7 +961,7 @@ def test_an_advisory_decision_engines_process_publishes_its_intent_once_an_appro
                 async with logic_serving(Decider(), "de", sockets / "logic.sock", pinned(DE_BASE)):
                     await process.start()
                     await until(lambda: process.ready)
-                    await bindings.feed("b-0042-ae-de", insight("link-0041", at=now))
+                    await bindings.feed("b-0042-88e3ed9f-ae-de", insight("link-0041", at=now))
                     await until(lambda: approvals.waiting() != [])
                     assert bindings.published == []
                     (waiting,) = approvals.waiting()
@@ -973,7 +974,7 @@ def test_an_advisory_decision_engines_process_publishes_its_intent_once_an_appro
 
     waiting, decision = asyncio.run(scenario())
     [(binding, intent)] = bindings.published
-    assert binding == "b-0042-de-act" and intent["envelope"]["approval"] == decision.approval_ref
+    assert binding == "b-0042-88e3ed9f-de-act" and intent["envelope"]["approval"] == decision.approval_ref
     assert intent["envelope"]["verdict"]["kind"] == "allow" and intent["envelope"]["verdict"]["token"]
     assert "approval" not in waiting.document["envelope"] and waiting.instance == INSTANCE
     assert intent["envelope"]["validUntil"] == waiting.document["envelope"]["validUntil"]
@@ -1121,7 +1122,7 @@ def test_an_actuators_process_verifies_through_its_monitoring_systems_process(
     (sockets / "act").mkdir()
 
     def outcomes() -> list[Mapping[str, Any]]:
-        return [d for b, d in acted.published if b == "b-0042-act-de" and d.get("final")]
+        return [d for b, d in acted.published if b == "b-0042-88e3ed9f-act-de" and d.get("final")]
 
     async def scenario() -> tuple[Mapping[str, Any], set[str]]:
         await copies.apply_record(await record(1, "closedLoopFull"))
@@ -1166,7 +1167,7 @@ def test_an_actuators_process_verifies_through_its_monitoring_systems_process(
                 )
                 await act.start()
                 await until(lambda: ms.ready and act.ready)
-                await acted.feed("b-0042-de-act", await signed_intent("link-0041"))
+                await acted.feed("b-0042-88e3ed9f-de-act", await signed_intent("link-0041"))
                 await until(lambda: len(outcomes()) == 1, within=10)
                 await act.stop(5)
                 await ms.stop(5)

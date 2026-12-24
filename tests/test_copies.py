@@ -162,7 +162,7 @@ def test_a_signed_record_of_the_admitting_domain_raises_the_copy() -> None:
         ("terminated", "the record decides 'terminated'"),
         (
             "another generation",
-            "the copy of tx-1/example.link-assurance/i-0042 is of generation 4; 5 is asked",
+            "the copy of tx-1/example.link-assurance/0042-88e3ed9f is of generation 4; 5 is asked",
         ),
         ("another instance", "the agent host holds no instance tx-1/example.link-assurance/i-0043"),
         ("a grant in its place", "the document is a 'u6g-grant+jwt'"),

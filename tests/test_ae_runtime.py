@@ -34,7 +34,7 @@ EXAMPLES = ROOT / "examples" / "contracts"
 BASE: dict[str, Any] = yaml.safe_load((EXAMPLES / "runtime" / "runtime-config.ae.yaml").read_text())
 OBSERVATION: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "observation.json").read_text())
 NOW = datetime(2026, 11, 21, 10, 15, 21, tzinfo=UTC)
-INPUT = "b-0042-ms-ae"
+INPUT = "b-0042-88e3ed9f-ms-ae"
 RSL_INSIDE = {"all": [{"metric": "rsl", "between": [-75, -25]}]}
 PREVIOUS = {"version": "6", "digest": "sha256:" + "6" * 64}
 
@@ -437,7 +437,7 @@ def test_the_envelope_is_the_platforms() -> None:
     (insight,) = engine.insights()
     envelope = insight["envelope"]
     assert envelope["contract"] == "catalog://transport/contract/link-forecast@1.3.0"
-    assert envelope["producer"] == "tx-1/example.link-assurance/i-0042" and envelope["generation"] == 4
+    assert envelope["producer"] == "tx-1/example.link-assurance/0042-88e3ed9f" and envelope["generation"] == 4
     assert envelope["times"] == {"event": iso(NOW - timedelta(seconds=0.5)), "produced": iso(NOW)}
     assert envelope["model"] == {
         "hook": "link-fade-forecaster",

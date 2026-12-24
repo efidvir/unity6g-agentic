@@ -67,7 +67,7 @@ CONFIG = MediatorConfig(
 )
 ADMISSION = f"spiffe://{TRUST}/s/aiml-1/admission"
 
-A = "tx-1/example.link-assurance/i-0042"
+A = "tx-1/example.link-assurance/0042-88e3ed9f"
 B = "tx-1/example.link-capacity/i-0007"
 C = "tx-1/example.energy-saver/i-0003"
 PROFILE = "catalog://transport/action/set-modulation-profile@1.1.0"
@@ -354,7 +354,7 @@ def test_registration_is_a_call_of_the_platform_alone() -> None:
         assert (err.value.code, err.value.reason) == (grpc.StatusCode.PERMISSION_DENIED, "FAB-IDENTITY")
     result = m.register(registration(A), f"spiffe://{TRUST}/s/tx-1/agenthost")
     assert result.status == fabric_pb2.RegistrationResult.COMPLETE
-    assert result.registration_id == "tx-1-link-assurance-i-0042-g4"
+    assert result.registration_id == "tx-1-link-assurance-0042-88e3ed9f-g4"
 
 
 @pytest.mark.parametrize(
@@ -420,7 +420,7 @@ def test_a_malformed_intent_is_refused() -> None:
 
 OTHER_CALLERS = st.one_of(
     st.sampled_from(
-        [de(B), act(A), ADMISSION, "spiffe://other.example/d/tx-1/agent/link-assurance-i-0042/de"]
+        [de(B), act(A), ADMISSION, "spiffe://other.example/d/tx-1/agent/link-assurance-0042-88e3ed9f/de"]
     ),
     st.text(max_size=40),
     st.none(),
@@ -578,7 +578,7 @@ def test_an_allowed_intent_carries_a_token_the_actuator_accepts_once() -> None:
     claims = read_claims(verdict.token)
     assert claims.to_json() == {
         "iss": "fabric://tx-1",
-        "aud": "spiffe://unity6g.example/d/tx-1/agent/link-assurance-i-0042/act",
+        "aud": "spiffe://unity6g.example/d/tx-1/agent/link-assurance-0042-88e3ed9f/act",
         "sub": A,
         "gen": 4,
         "jti": verdict.verdict_id,

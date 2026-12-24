@@ -66,7 +66,7 @@ from u6g.runtime import Fault, FaultKind
 from u6g.runtime.pipeline import Cycle, Inbound, Outcome
 from u6g_agenthost.service import Events
 
-INSTANCE = "tx-1/example.link-assurance/i-0042"
+INSTANCE = "tx-1/example.link-assurance/0042-88e3ed9f"
 TRUST = "unity6g.example"
 Event = authority_pb2.RuntimeEvent
 NAME = InstanceName.parse(INSTANCE)
@@ -199,7 +199,7 @@ def test_observations_flow_over_a_local_binding_from_the_subscription_where_deli
     """The socket a stopped process left is taken; the observation published before the Analytics Engine
     subscribed is not delivered, those after it are, each as it was published."""
     ms, ae = Runtime("ms"), Runtime("ae")
-    socket = sockets / "b-0042-ms-ae.sock"
+    socket = sockets / "b-0042-88e3ed9f-ms-ae.sock"
     left = socketlib.socket(socketlib.AF_UNIX)
     left.bind(str(socket))
     left.close()
@@ -208,13 +208,13 @@ def test_observations_flow_over_a_local_binding_from_the_subscription_where_deli
         assert socket.exists()
         await ms.open()
         await ae.open()
-        await ms.layer.follow(realized(1, local("b-0042-ms-ae", "obs-links", socket, "ae")))
-        await ms.layer.publish("b-0042-ms-ae", observation(1))
-        await ae.layer.follow(realized(1, local("b-0042-ms-ae", "obs-links", socket, "ms")))
-        outbox = ms.layer._outboxes["b-0042-ms-ae"]
+        await ms.layer.follow(realized(1, local("b-0042-88e3ed9f-ms-ae", "obs-links", socket, "ae")))
+        await ms.layer.publish("b-0042-88e3ed9f-ms-ae", observation(1))
+        await ae.layer.follow(realized(1, local("b-0042-88e3ed9f-ms-ae", "obs-links", socket, "ms")))
+        outbox = ms.layer._outboxes["b-0042-88e3ed9f-ms-ae"]
         await until(lambda: outbox.streams == 1)
         for n in (2, 3):
-            await ms.layer.publish("b-0042-ms-ae", observation(n))
+            await ms.layer.publish("b-0042-88e3ed9f-ms-ae", observation(n))
         await until(lambda: len(ae.taken) == 2)
         await asyncio.sleep(0.05)
         found = ae.documents()
@@ -223,7 +223,7 @@ def test_observations_flow_over_a_local_binding_from_the_subscription_where_deli
         return found
 
     assert asyncio.run(scenario()) == [observation(2), observation(3)]
-    assert all(i.binding == "b-0042-ms-ae" and i.egress is not None for i in ae.taken)
+    assert all(i.binding == "b-0042-88e3ed9f-ms-ae" and i.egress is not None for i in ae.taken)
     assert ms.faults == [] and ae.faults == []
     assert not socket.exists()
     blocked = sockets / "blocked.sock"
@@ -232,11 +232,13 @@ def test_observations_flow_over_a_local_binding_from_the_subscription_where_deli
 
     async def refused() -> None:
         await other.open()
-        await other.layer.follow(realized(1, local("b-0042-ms-ae", "obs-links", blocked, "ae")))
+        await other.layer.follow(realized(1, local("b-0042-88e3ed9f-ms-ae", "obs-links", blocked, "ae")))
         await other.layer.close()
 
     asyncio.run(refused())
-    assert [b for b, _ in other.faults] == ["b-0042-ms-ae"] and "cannot be served" in other.faults[0][1]
+    assert [b for b, _ in other.faults] == ["b-0042-88e3ed9f-ms-ae"] and "cannot be served" in other.faults[
+        0
+    ][1]
     assert blocked.read_text() == "not a socket"
 
 
@@ -246,20 +248,20 @@ def test_a_consumer_resumes_after_the_last_it_processed_whatever_identities_it_k
     """The consumer keeps one identity alone: resumed after a loss, it still takes each insight once, as it
     subscribes after the last it processed."""
     monkeypatch.setattr(flows, "SEEN", 1)
-    socket = sockets / "b-0042-ae-de.sock"
+    socket = sockets / "b-0042-88e3ed9f-ae-de.sock"
 
     async def scenario() -> list[Mapping[str, Any]]:
         ae, de = Runtime("ae"), Runtime("de")
         await ae.open()
         await de.open()
-        await ae.layer.follow(realized(2, local("b-0042-ae-de", "ins-forecast", socket, "de")))
-        await de.layer.follow(realized(4, local("b-0042-ae-de", "ins-forecast", socket, "ae")))
+        await ae.layer.follow(realized(2, local("b-0042-88e3ed9f-ae-de", "ins-forecast", socket, "de")))
+        await de.layer.follow(realized(4, local("b-0042-88e3ed9f-ae-de", "ins-forecast", socket, "ae")))
         for n in (1, 2, 3):
-            await ae.layer.publish("b-0042-ae-de", insight(n))
+            await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(n))
         await until(lambda: len(de.taken) == 3)
         await ae.layer.follow(realized(3))
-        await ae.layer.follow(realized(5, local("b-0042-ae-de", "ins-forecast", socket, "de")))
-        await ae.layer.publish("b-0042-ae-de", insight(4))
+        await ae.layer.follow(realized(5, local("b-0042-88e3ed9f-ae-de", "ins-forecast", socket, "de")))
+        await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(4))
         await until(lambda: len(de.taken) >= 4)
         await asyncio.sleep(0.1)
         await de.layer.close()
@@ -279,24 +281,24 @@ def test_insights_resume_over_a_direct_binding_from_the_last_processed_each_once
             await ae.open()
             await de.open()
             server, port = await flow_port(ae, ids["ae"])
-            await ae.layer.follow(realized(2, direct("b-0042-ae-de", "ins-forecast", port, "de")))
-            await de.layer.follow(realized(4, direct("b-0042-ae-de", "ins-forecast", port, "ae")))
+            await ae.layer.follow(realized(2, direct("b-0042-88e3ed9f-ae-de", "ins-forecast", port, "de")))
+            await de.layer.follow(realized(4, direct("b-0042-88e3ed9f-ae-de", "ins-forecast", port, "ae")))
             for n in (1, 2):
-                await ae.layer.publish("b-0042-ae-de", insight(n))
+                await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(n))
             await until(lambda: len(de.taken) == 2)
             await server.stop(None)
             await until(lambda: len(de.faults) == 1)
-            await ae.layer.publish("b-0042-ae-de", insight(3))
+            await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(3))
             server, _ = await flow_port(ae, ids["ae"], port)
             await until(lambda: len(de.taken) == 3)
-            await ae.layer.publish("b-0042-ae-de", insight(4))
+            await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(4))
             await until(lambda: len(de.taken) == 4)
             await server.stop(None)
             await ae.layer.close()
             again = Runtime("ae", ids["ae"])
             await again.open()
-            await again.layer.follow(realized(2, direct("b-0042-ae-de", "ins-forecast", port, "de")))
-            await again.layer.publish("b-0042-ae-de", insight(5))
+            await again.layer.follow(realized(2, direct("b-0042-88e3ed9f-ae-de", "ins-forecast", port, "de")))
+            await again.layer.publish("b-0042-88e3ed9f-ae-de", insight(5))
             server, _ = await flow_port(again, ids["ae"], port)
             await until(lambda: len(de.taken) == 5)
             await asyncio.sleep(0.1)
@@ -307,7 +309,7 @@ def test_insights_resume_over_a_direct_binding_from_the_last_processed_each_once
 
     de = asyncio.run(scenario())
     assert de.documents() == [insight(n) for n in (1, 2, 3, 4, 5)]
-    assert {b for b, _ in de.faults} == {"b-0042-ae-de"}
+    assert {b for b, _ in de.faults} == {"b-0042-88e3ed9f-ae-de"}
     assert "was lost" in de.faults[0][1]
 
 
@@ -323,16 +325,18 @@ def test_an_intent_is_sent_until_a_receipt_answers_it_and_taken_once(sockets: Pa
             await de.open()
             await act.open()
             server, port = await flow_port(act, ids["act"])
-            await act.layer.follow(realized(3, direct("b-0042-de-act", "int-actions", port, "de")))
-            await de.layer.follow(realized(4, direct("b-0042-de-act", "int-actions", port, "act")))
-            await de.layer.publish("b-0042-de-act", intent(1))
+            await act.layer.follow(realized(3, direct("b-0042-88e3ed9f-de-act", "int-actions", port, "de")))
+            await de.layer.follow(realized(4, direct("b-0042-88e3ed9f-de-act", "int-actions", port, "act")))
+            await de.layer.publish("b-0042-88e3ed9f-de-act", intent(1))
             await until(lambda: len(act.taken) == 1)
             await server.stop(None)
-            await de.layer.publish("b-0042-de-act", intent(2))  # sent again until the Actuator answers
+            await de.layer.publish(
+                "b-0042-88e3ed9f-de-act", intent(2)
+            )  # sent again until the Actuator answers
             await asyncio.sleep(0.2)
             server, _ = await flow_port(act, ids["act"], port)
             await until(lambda: len(act.taken) == 2)
-            await de.layer.publish("b-0042-de-act", {**intent(3), "refuse": True})
+            await de.layer.publish("b-0042-88e3ed9f-de-act", {**intent(3), "refuse": True})
             await until(lambda: len(act.taken) == 3)
             answers = []
             async with grpc.aio.secure_channel(
@@ -340,14 +344,14 @@ def test_an_intent_is_sent_until_a_receipt_answers_it_and_taken_once(sockets: Pa
             ) as channel:
                 stub = binding_pb2_grpc.FlowServiceStub(channel)
                 again = binding_pb2.FlowMessage(
-                    binding="b-0042-de-act", id="repeated", generation=4, payload=b'{"envelope": {}}'
+                    binding="b-0042-88e3ed9f-de-act", id="repeated", generation=4, payload=b'{"envelope": {}}'
                 )
                 for _ in range(2):
                     receipt = await stub.Intent(again, timeout=2)
                     answers.append(binding_pb2.IntentReceipt.Result.Name(receipt.result))
                 refused = await stub.Intent(
                     binding_pb2.FlowMessage(
-                        binding="b-0042-de-act", id="r", generation=4, payload=b'{"refuse": 1}'
+                        binding="b-0042-88e3ed9f-de-act", id="r", generation=4, payload=b'{"refuse": 1}'
                     ),
                     timeout=2,
                 )
@@ -355,7 +359,7 @@ def test_an_intent_is_sent_until_a_receipt_answers_it_and_taken_once(sockets: Pa
                     f"{binding_pb2.IntentReceipt.Result.Name(refused.result)} {refused.reason_code}"
                 )
             await server.stop(None)
-            await de.layer.publish("b-0042-de-act", intent(4, valid_s=0.3))
+            await de.layer.publish("b-0042-88e3ed9f-de-act", intent(4, valid_s=0.3))
             await until(lambda: len(de.faults) == 1)
             await de.layer.close()
             await act.layer.close()
@@ -370,12 +374,12 @@ def test_an_intent_is_sent_until_a_receipt_answers_it_and_taken_once(sockets: Pa
         None,
     ]
     assert answers == ["ACCEPTED", "DUPLICATE", "REFUSED ING-SCHEMA"]
-    assert [b for b, _ in de.faults] == ["b-0042-de-act"]
+    assert [b for b, _ in de.faults] == ["b-0042-88e3ed9f-de-act"]
     assert "unanswered within its validity" in de.faults[0][1]
 
 
 def test_a_call_the_serving_end_does_not_serve_is_refused(sockets: Path) -> None:
-    socket = sockets / "b-0042-ae-de.sock"
+    socket = sockets / "b-0042-88e3ed9f-ae-de.sock"
 
     async def scenario() -> list[tuple[grpc.StatusCode, str | None, str]]:
         found = []
@@ -395,21 +399,25 @@ def test_a_call_the_serving_end_does_not_serve_is_refused(sockets: Path) -> None
                 error = raised.value
                 found.append((error.code(), reason_of(error), error.details() or ""))
 
-            insights = binding_pb2.Subscribe(binding="b-0042-ae-de", generation=4)
+            insights = binding_pb2.Subscribe(binding="b-0042-88e3ed9f-ae-de", generation=4)
             async with grpc.aio.secure_channel(
                 f"localhost:{port}", ids["de"].channel_credentials()
             ) as de_channel:
                 await subscription(de_channel, "Insights", insights)  # not realized for the runtime yet
-                await ae.layer.follow(realized(2, direct("b-0042-ae-de", "ins-forecast", port, "de")))
+                await ae.layer.follow(
+                    realized(2, direct("b-0042-88e3ed9f-ae-de", "ins-forecast", port, "de"))
+                )
                 await subscription(de_channel, "Observations", insights)  # not an observation of it
                 await subscription(
-                    de_channel, "Insights", binding_pb2.Subscribe(binding="b-0042-ae-de", generation=5)
+                    de_channel,
+                    "Insights",
+                    binding_pb2.Subscribe(binding="b-0042-88e3ed9f-ae-de", generation=5),
                 )
             async with grpc.aio.secure_channel(
                 f"localhost:{port}", ids["ms"].channel_credentials()
             ) as ms_channel:
                 await subscription(ms_channel, "Insights", insights)  # another caller than the peer
-            await ae.layer.follow(realized(3, local("b-0042-ae-de", "ins-forecast", socket, "de")))
+            await ae.layer.follow(realized(3, local("b-0042-88e3ed9f-ae-de", "ins-forecast", socket, "de")))
             async with grpc.aio.secure_channel(
                 f"localhost:{port}", ids["de"].channel_credentials()
             ) as de_channel:
@@ -427,10 +435,13 @@ def test_a_call_the_serving_end_does_not_serve_is_refused(sockets: Path) -> None
         (denied, "ING-ORIGIN"),
         (denied, "ING-ORIGIN"),
     ]
-    assert found[0][2] == "the runtime holds no realization of b-0042-ae-de yet"
-    assert "serves no observation binding b-0042-ae-de" in found[1][2]
-    assert f"the caller {identity_of('ms')} is not b-0042-ae-de's peer {identity_of('de')}" in found[3][2]
-    assert "b-0042-ae-de is a local binding, called as direct" in found[4][2]
+    assert found[0][2] == "the runtime holds no realization of b-0042-88e3ed9f-ae-de yet"
+    assert "serves no observation binding b-0042-88e3ed9f-ae-de" in found[1][2]
+    assert (
+        f"the caller {identity_of('ms')} is not b-0042-88e3ed9f-ae-de's peer {identity_of('de')}"
+        in found[3][2]
+    )
+    assert "b-0042-88e3ed9f-ae-de is a local binding, called as direct" in found[4][2]
 
 
 def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None:
@@ -443,13 +454,15 @@ def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None
             ae_server, ae_port = await flow_port(ae, ids["ae"])
             de_server, de_port = await flow_port(de, ids["de"])
             act_server, act_port = await flow_port(act, ids["act"])
-            await ae.layer.follow(realized(2, direct("b-0042-ae-de", "ins-forecast", ae_port, "de")))
-            await act.layer.follow(realized(3, direct("b-0042-de-act", "int-actions", act_port, "de")))
+            await ae.layer.follow(realized(2, direct("b-0042-88e3ed9f-ae-de", "ins-forecast", ae_port, "de")))
+            await act.layer.follow(
+                realized(3, direct("b-0042-88e3ed9f-de-act", "int-actions", act_port, "de"))
+            )
             await de.layer.follow(
                 realized(
                     4,
-                    direct("b-0042-ae-de", "ins-forecast", ae_port, "ae"),
-                    direct("b-0042-de-act", "int-actions", act_port, "act"),
+                    direct("b-0042-88e3ed9f-ae-de", "ins-forecast", ae_port, "ae"),
+                    direct("b-0042-88e3ed9f-de-act", "int-actions", act_port, "act"),
                 )
             )
             credentials = ids["agenthost"].channel_credentials()
@@ -466,23 +479,23 @@ def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None
                     )
                     return await stub.Probe(request, timeout=5)
 
-                for binding in ("b-0042-ae-de", "b-0042-de-act"):
+                for binding in ("b-0042-88e3ed9f-ae-de", "b-0042-88e3ed9f-de-act"):
                     result = await probe(binding)
                     found.append((result.arrived, result.pending, result.detail))
                     assert result.latency.ToNanoseconds() > 0
-                result = await probe("b-0042-ae-de", version=5)
+                result = await probe("b-0042-88e3ed9f-ae-de", version=5)
                 found.append((result.arrived, result.pending, result.detail))
                 await act_server.stop(None)
-                result = await probe("b-0042-de-act", 0.5)
+                result = await probe("b-0042-88e3ed9f-de-act", 0.5)
                 found.append((result.arrived, result.pending, result.detail))
                 for request in (
                     binding_pb2.ProbeRequest(
-                        instance=INSTANCE, generation=4, binding="b-0042-ae-de", version=4
+                        instance=INSTANCE, generation=4, binding="b-0042-88e3ed9f-ae-de", version=4
                     ),
                     binding_pb2.ProbeRequest(
                         instance=INSTANCE,
                         generation=4,
-                        binding="b-0042-ae-de",
+                        binding="b-0042-88e3ed9f-ae-de",
                         deadline=duration_pb2.Duration(seconds=1),
                     ),
                 ):
@@ -496,7 +509,7 @@ def test_the_runtime_at_a_binding_s_calling_end_probes_it(sockets: Path) -> None
                         binding_pb2.ProbeRequest(
                             instance=INSTANCE,
                             generation=4,
-                            binding="b-0042-ae-de",
+                            binding="b-0042-88e3ed9f-ae-de",
                             deadline=deadline,
                             version=2,
                         ),
@@ -527,26 +540,31 @@ def test_the_layer_follows_each_set_of_the_realized_bindings(sockets: Path) -> N
         ms, again, ae = Runtime("ms"), Runtime("ms"), Runtime("ae")
         for each in (ms, again, ae):
             await each.open()
-        await ms.layer.follow(realized(1, local("b-0042-ms-ae", "obs-links", first, "ae")))
-        await again.layer.follow(realized(5, local("b-0042-ms-ae", "obs-links", second, "ae")))
-        await ae.layer.follow(realized(1, local("b-0042-ms-ae", "obs-links", first, "ms")))
-        await until(lambda: ms.layer._outboxes["b-0042-ms-ae"].streams == 1)
-        await ms.layer.publish("b-0042-ms-ae", observation(1))
+        await ms.layer.follow(realized(1, local("b-0042-88e3ed9f-ms-ae", "obs-links", first, "ae")))
+        await again.layer.follow(realized(5, local("b-0042-88e3ed9f-ms-ae", "obs-links", second, "ae")))
+        await ae.layer.follow(realized(1, local("b-0042-88e3ed9f-ms-ae", "obs-links", first, "ms")))
+        await until(lambda: ms.layer._outboxes["b-0042-88e3ed9f-ms-ae"].streams == 1)
+        await ms.layer.publish("b-0042-88e3ed9f-ms-ae", observation(1))
         await until(lambda: len(ae.taken) == 1)
-        await ae.layer.follow(realized(5, local("b-0042-ms-ae", "obs-links", second, "ms")))
-        await until(lambda: again.layer._outboxes["b-0042-ms-ae"].streams == 1)
-        await until(lambda: ms.layer._outboxes["b-0042-ms-ae"].streams == 0)
-        await again.layer.publish("b-0042-ms-ae", observation(2))
-        await ms.layer.publish("b-0042-ms-ae", observation(3))
+        await ae.layer.follow(realized(5, local("b-0042-88e3ed9f-ms-ae", "obs-links", second, "ms")))
+        await until(lambda: again.layer._outboxes["b-0042-88e3ed9f-ms-ae"].streams == 1)
+        await until(lambda: ms.layer._outboxes["b-0042-88e3ed9f-ms-ae"].streams == 0)
+        await again.layer.publish("b-0042-88e3ed9f-ms-ae", observation(2))
+        await ms.layer.publish("b-0042-88e3ed9f-ms-ae", observation(3))
         await until(lambda: len(ae.taken) == 2)
         await ae.layer.follow(realized(6))
         await again.layer.follow(
-            realized(7, RealizedBinding("b-0042-ms-ae", "obs-links", "dataContinuum", None, "u6g.flow.x", ""))
+            realized(
+                7,
+                RealizedBinding(
+                    "b-0042-88e3ed9f-ms-ae", "obs-links", "dataContinuum", None, "u6g.flow.x", ""
+                ),
+            )
         )
         assert not second.exists()
         await until(lambda: bool(again.streams.clients))
-        assert list(again.layer._outs) == ["b-0042-ms-ae"] and again.streams.clients == [
-            ("u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092", "tx-1-link-assurance-i-0042-ms")
+        assert list(again.layer._outs) == ["b-0042-88e3ed9f-ms-ae"] and again.streams.clients == [
+            ("u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092", "tx-1-link-assurance-0042-88e3ed9f-ms")
         ]
         await asyncio.sleep(0.05)
         for each in (ms, again, ae):
@@ -604,17 +622,19 @@ def test_14_5_each_message_delivered_at_least_once_reaches_the_consumer_once_in_
         server = grpc.aio.server()
         port = Lossy(None, ae.layer, LOCAL)
         port.cuts, port.rewinds = list(cuts), list(rewinds)
-        socket = directory / "b-0042-ae-de.sock"
+        socket = directory / "b-0042-88e3ed9f-ae-de.sock"
         binding_pb2_grpc.add_FlowServiceServicer_to_server(port, server)
         server.add_insecure_port(f"unix://{socket}")
         await server.start()
-        ae.layer._realized["b-0042-ae-de"] = local("b-0042-ae-de", "ins-forecast", socket, "de")
-        await de.layer.follow(realized(4, local("b-0042-ae-de", "ins-forecast", socket, "ae")))
+        ae.layer._realized["b-0042-88e3ed9f-ae-de"] = local(
+            "b-0042-88e3ed9f-ae-de", "ins-forecast", socket, "de"
+        )
+        await de.layer.follow(realized(4, local("b-0042-88e3ed9f-ae-de", "ins-forecast", socket, "ae")))
         published = 0
         for size in batches:
             for _ in range(size):
                 published += 1
-                await ae.layer.publish("b-0042-ae-de", insight(published))
+                await ae.layer.publish("b-0042-88e3ed9f-ae-de", insight(published))
             await asyncio.sleep(0.01)
         await until(lambda: len(de.taken) >= published)
         await asyncio.sleep(0.05)
@@ -667,13 +687,18 @@ def test_a_decision_engines_process_takes_its_insight_and_sends_its_intent_over_
         await ae.open()
         await act.open()
         await ae.layer.follow(
-            realized(2, local("b-0042-ae-de", "ins-forecast", sockets / "b-0042-ae-de.sock", "de"))
+            realized(
+                2,
+                local("b-0042-88e3ed9f-ae-de", "ins-forecast", sockets / "b-0042-88e3ed9f-ae-de.sock", "de"),
+            )
         )
         await act.layer.follow(
             realized(
                 4,
-                local("b-0042-de-act", "int-actions", sockets / "b-0042-de-act.sock", "de"),
-                local("b-0042-act-de", "out-feedback", sockets / "b-0042-act-de.sock", "de"),
+                local("b-0042-88e3ed9f-de-act", "int-actions", sockets / "b-0042-88e3ed9f-de-act.sock", "de"),
+                local(
+                    "b-0042-88e3ed9f-act-de", "out-feedback", sockets / "b-0042-88e3ed9f-act-de.sock", "de"
+                ),
             )
         )
         try:
@@ -693,14 +718,14 @@ def test_a_decision_engines_process_takes_its_insight_and_sends_its_intent_over_
                 async with logic_serving(Decider(), "de", sockets / "logic.sock", pinned(DE_BASE)):
                     await process.start()
                     await until(lambda: process.ready)
-                    await until(lambda: ae.layer._outboxes["b-0042-ae-de"].streams == 1)
-                    await ae.layer.publish("b-0042-ae-de", de_insight("link-0041", at=now))
+                    await until(lambda: ae.layer._outboxes["b-0042-88e3ed9f-ae-de"].streams == 1)
+                    await ae.layer.publish("b-0042-88e3ed9f-ae-de", de_insight("link-0041", at=now))
                     await until(lambda: len(act.taken) == 1)
                     async with grpc.aio.insecure_channel(f"127.0.0.1:{process.port}") as channel:
                         request = binding_pb2.ProbeRequest(
                             instance=INSTANCE,
                             generation=4,
-                            binding="b-0042-ae-de",
+                            binding="b-0042-88e3ed9f-ae-de",
                             deadline=Duration(seconds=2),
                             version=1,
                         )
@@ -722,10 +747,10 @@ def test_a_decision_engines_process_takes_its_insight_and_sends_its_intent_over_
     events = Events()
     stopped, probed = asyncio.run(scenario())
     assert stopped and probed.arrived and probed.latency.ToNanoseconds() > 0
-    assert [f["binding"] for f in faults()] == ["b-0042-ae-de"]
+    assert [f["binding"] for f in faults()] == ["b-0042-88e3ed9f-ae-de"]
     [taken] = act.taken
     sent = taken.document
-    assert taken.binding == "b-0042-de-act" and sent["parameters"] == {"profile": "qam-64"}
+    assert taken.binding == "b-0042-88e3ed9f-de-act" and sent["parameters"] == {"profile": "qam-64"}
     token = sent["envelope"]["verdict"]["token"]
     claims = json.loads(base64.urlsafe_b64decode(token.split(".")[1] + "=" * (-len(token.split(".")[1]) % 4)))
     assert claims["intent"] == intent_digest(sent)

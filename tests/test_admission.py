@@ -45,8 +45,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 from oci_standin import OciRegistry, SyncAsgi
-from test_agenthost import DESCRIPTOR, NAME
-from test_lifecycle import AGENT, DOMAIN, DOWN, MOMENT, UP, bench_of, quiet, stopped, until
+from test_agenthost import DESCRIPTOR
+from test_lifecycle import DOMAIN, DOWN, MOMENT, UP, bench_of, quiet, stopped, until
 from test_realization import GRANT, KEYS, NOW, REQUEST, SIGNER
 from test_registry import ISSUER, copy_state, domain_of, ended, read_through
 from u6g import jws
@@ -57,15 +57,17 @@ from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibility
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.integrity import TrustStore, content_hash
+from u6g.names import InstanceName
+from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
-from u6g_adapters_idmo.messages import agent_message, domain_party
+from u6g_adapters_idmo.messages import agent_message, domain_party, request_correlation, request_key
 from u6g_admission.admission import Admission, Conflict, Policy
 from u6g_admission.classify import MODE_CEILING, ceiling_of, composition_of
 from u6g_admission.exchange import BusDomains
 from u6g_admission.images import Image, signed_with
 from u6g_admission.memory import MemoryDescriptors, MemoryFabric, MemoryTrust, published_referrers
 from u6g_admission.oci import OciDescriptors
-from u6g_admission.ports import Assessment, Domains, DomainSilent, Fetched
+from u6g_admission.ports import Assessment, Domains, DomainSilent, Feasibility, Fetched
 from u6g_admission.records import MemoryRecords, Records
 from u6g_agenthost.grant import verify_grant
 from u6g_catalog.build import load
@@ -117,13 +119,15 @@ STEPS = [
 OTHER = "oci://harbor.u6g.lab/example/link-assurance@sha256:" + "b" * 64
 
 
+ADMITTED = InstanceName.assigned("tx-1", "example.link-assurance", ISSUER, "req-0042")
+"""The instance the DMO assigns the request req-0042 of the AI/ML domain ([FW] 9.1), at generation 1."""
+
+
 def request_of(**changes: Any) -> InstantiationRequest:
     found = {
         "id": "req-0042",
         "descriptorRef": REQUEST.descriptor_ref,
         "domain": DOMAIN,
-        "instance": str(NAME),
-        "generation": 4,
         "tier": "standard",
         "values": dict(REQUEST.values),
     }
@@ -142,31 +146,38 @@ ASSIGNMENT = {"latencyClass": "nonRealTime", "budget": "PT5S", "lowered": False}
 
 class AnsweringDomains:
     """A DMO that answers every feasibility request as feasible, with the class assignment given, once the
-    event given is set, and the instantiations it was sent; the bus does not take the first instantiations,
-    as many as failing says."""
+    event given is set, assigning the instance as the agent host does, or the identity and generation given;
+    and the instantiations it was sent; the bus does not take the first instantiations, as many as failing
+    says."""
 
     def __init__(
         self,
         assignment: Mapping[str, Any] | None = ASSIGNMENT,
         failing: int = 0,
         answering: asyncio.Event | None = None,
+        assigns: tuple[str | None, int | None] | None = None,
     ) -> None:
         self.assignment = assignment
         self.failing = failing
         self.answering = answering
+        self.assigns = assigns
         self.asked = 0
-        self.sent: list[AgentInstantiationRequest] = []
+        self.sent: list[tuple[str, int, AgentInstantiationRequest]] = []
 
     async def feasibility(
-        self, domain: str, instance: str, generation: int, descriptor_ref: str, values: Mapping[str, Any]
-    ) -> AgentFeasibilityResponse:
+        self, domain: str, request: str, descriptor_ref: str, values: Mapping[str, Any]
+    ) -> Feasibility:
         self.asked += 1
         if self.answering is not None:
             await self.answering.wait()
         answer: dict[str, Any] = {"feasible": True, "diagnosis": []}
         if self.assignment is not None:
             answer["assignment"] = dict(self.assignment)
-        return AgentFeasibilityResponse.model_validate(answer)
+        instance, generation = self.assigns or (
+            str(InstanceName.assigned("tx-1", "example.link-assurance", ISSUER, request)),
+            1,
+        )
+        return Feasibility(AgentFeasibilityResponse.model_validate(answer), instance, generation)
 
     async def instantiate(
         self, domain: str, instance: str, generation: int, request: AgentInstantiationRequest
@@ -174,7 +185,7 @@ class AnsweringDomains:
         if self.failing:
             self.failing -= 1
             raise DomainSilent(f"the bus did not take the request to {domain}: the broker is unavailable")
-        self.sent.append(request)
+        self.sent.append((instance, generation, request))
 
 
 async def ignore(topic: str, message: BusMessage) -> None:
@@ -267,30 +278,44 @@ def test_19_2_a_valid_request_is_admitted_and_the_agent_raised_by_the_registrys_
             )
             assert (classes.latency, classes.effective_latency) == ("nonRealTime", "nonRealTime")
             assert record.grant is not None and record.grant.ref == "grt-req-0042"
+            assert (record.instance, record.generation) == (str(ADMITTED), 1)
             granted = verify_grant(
                 record.grant.model_dump(),
                 KEYS,
-                instance=str(NAME),
-                generation=4,
+                request="req-0042",
+                instance=str(ADMITTED),
+                generation=1,
                 descriptor=content_hash(DESCRIPTOR),
                 now=NOW,
             )
-            expected = replace(GRANT, ref="grt-req-0042", issued=NOW, expires=NOW + 86400)
+            expected = replace(
+                GRANT,
+                ref="grt-req-0042",
+                request="req-0042",
+                instance=str(ADMITTED),
+                generation=1,
+                issued=NOW,
+                expires=NOW + 86400,
+            )
             assert granted.claims() == expected.claims()
-            assert [r[0] for r in fabric.registered] == [str(NAME)]
-            entry = await d.store.entry(str(NAME))
+            assert [r[0:2] for r in fabric.registered] == [(str(ADMITTED), 1)]
+            entry = await d.store.entry(str(ADMITTED))
             assert entry is not None and entry.classification == classes
-            await until(lambda: copy_state(b) == "closedLoopFull", "the copy raised by the registry's record")
+            await until(
+                lambda: copy_state(b, ADMITTED.resource_name) == "closedLoopFull",
+                "the copy raised by the registry's record",
+            )
             await quiet(b)
             await read_through(d, b.broker)
             sent = [m for m in b.broker.messages(DOWN) if m.message_type == "AgentInstantiationRequest"]
             assert len(sent) == 1
-            history = await d.store.history(str(NAME))
+            history = await d.store.history(str(ADMITTED))
             assert [(t.to, t.decider) for t in history] == [
                 ("admittedNotActive", "admission"),
                 ("closedLoopFull", "activation gate"),
             ]
-            assert any(m.message_type == "AuthorityRecord" for m in b.broker.messages(AGENT))
+            topic = topics.agent(ADMITTED.resource_name)
+            assert any(m.message_type == "AuthorityRecord" for m in b.broker.messages(topic))
         finally:
             await bus.stop()
             await ended(d)
@@ -431,7 +456,7 @@ def test_an_analytics_agent_is_admitted_at_the_lowest_ceiling_and_granted_no_obj
         assert found.grant is not None
         claims = jws.verify(found.grant.signature, KEYS, ISSUER, jws.GRANT)
         assert claims["ceiling"] == "monitoringOnly" and claims["controlScope"] == {}
-        assert [r.grant.ref for r in domains.sent] == ["grt-req-0042"]
+        assert [r.grant.ref for _, _, r in domains.sent] == ["grt-req-0042"]
 
     asyncio.run(scenario())
 
@@ -525,17 +550,21 @@ def test_values_without_the_control_scope_and_a_tier_without_a_band_are_refused_
 def test_a_registration_the_fabric_refuses_is_refused_at_register_and_nothing_recorded() -> None:
     async def scenario() -> None:
         domains, registry = AnsweringDomains(), registry_of()
-        fabric = MemoryFabric(refusing={str(NAME): ["FAB-SCOPE-EXCEEDED: the band standard is full here"]})
+        fabric = MemoryFabric(
+            refusing={str(ADMITTED): ["FAB-SCOPE-EXCEEDED: the band standard is full here"]}
+        )
         found = await admission_of(domains=domains, fabric=fabric, registry=registry).admit(request_of())
         assert refused(found) == ("register", ["ADM-FABRIC"]) and domains.sent == []
-        assert await registry.store.entry(str(NAME)) is None
+        assert await registry.store.entry(str(ADMITTED)) is None
 
     asyncio.run(scenario())
 
 
 def test_a_generation_the_registry_holds_under_another_grant_is_refused_at_record() -> None:
+    """A DMO that assigns one instance to two requests: the registry holds it under the first grant."""
+
     async def scenario() -> None:
-        domains = AnsweringDomains()
+        domains = AnsweringDomains(assigns=(str(ADMITTED), 1))
         admission = admission_of(domains=domains)
         assert (await admission.admit(request_of())).state == "admitted"
         again = await admission.admit(request_of(id="req-0044"))
@@ -544,20 +573,73 @@ def test_a_generation_the_registry_holds_under_another_grant_is_refused_at_recor
     asyncio.run(scenario())
 
 
-def answer(
-    *, recipient: str = ISSUER, key: str = f"{NAME}/4/{DOMAIN}/feasibility", feasible: bool
-) -> BusMessage:
+@settings(max_examples=25, deadline=None)
+@given(
+    first=st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,20}", fullmatch=True),
+    second=st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,20}", fullmatch=True),
+)
+def test_fw_9_1_the_dmo_assigns_the_identity_and_the_grant_names_the_request(first: str, second: str) -> None:
+    """[FW] 9.1: the request names no instance; the DMO's answer assigns it its identity and first
+    generation, the same request the same instance and two requests two; the grant names the request and no
+    generation, and the record, the fabric's registration, the registry's entry and the instantiation take
+    the instance the DMO assigned."""
+
+    async def scenario() -> None:
+        domains, fabric, registry = AnsweringDomains(), MemoryFabric(), registry_of()
+        admission = admission_of(domains=domains, fabric=fabric, registry=registry)
+        found = [await admission.admit(request_of(id=request)) for request in dict.fromkeys((first, second))]
+        for record, request in zip(found, dict.fromkeys((first, second)), strict=True):
+            assigned = str(InstanceName.assigned("tx-1", "example.link-assurance", ISSUER, request))
+            assert record.state == "admitted" and (record.instance, record.generation) == (assigned, 1)
+            assert record.grant is not None
+            claims = jws.claims_of(record.grant.signature)
+            assert (claims["sub"], claims["jti"]) == (request, f"grt-{request}") and "gen" not in claims
+            assert (await registry.store.entry(assigned)) is not None
+        assert [r[0:2] for r in fabric.registered] == [(r.instance, r.generation) for r in found]
+        assert [(i, g) for i, g, _ in domains.sent] == [(r.instance, r.generation) for r in found]
+        assert len({r.instance for r in found}) == len(found)
+        assert "instance" not in InstantiationRequest.model_json_schema()["properties"]
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("assigns", "expected"),
+    [
+        ((None, None), "answered feasible with no identity assigned to the instance"),
+        (
+            ("tx-1/example.other/req-0042-88e3ed9f", 1),
+            "where a new instance of example.link-assurance starts",
+        ),
+        ((str(ADMITTED), 3), f"assigned generation 3 of {ADMITTED}, where a new instance"),
+    ],
+)
+def test_a_feasible_answer_without_an_identity_of_the_descriptors_at_generation_1_is_refused(
+    assigns: tuple[str | None, int | None], expected: str
+) -> None:
+    async def scenario() -> None:
+        domains = AnsweringDomains(assigns=assigns)
+        found = await admission_of(domains=domains).admit(request_of())
+        assert refused(found) == ("feasibility", ["ADM-FEASIBILITY"]) and domains.sent == []
+        assert expected in found.diagnosis[0].message, found.diagnosis
+        assert found.instance is None and found.generation is None
+
+    asyncio.run(scenario())
+
+
+def answer(*, recipient: str = ISSUER, request: str = "req-0042", feasible: bool) -> BusMessage:
     payload = {"feasible": feasible, "diagnosis": [] if feasible else ["ADM-FEASIBILITY: no tier fits"]}
     return agent_message(
         AgentFeasibilityResponse.model_validate(payload),
         domain_id=DOMAIN,
         sender=domain_party(DOMAIN),
         recipient=domain_party(recipient),
-        instance=str(NAME),
-        generation=4,
-        key=key,
+        instance=str(ADMITTED),
+        generation=1,
+        key=request_key(ISSUER, request, DOMAIN),
         causation_id=None,
         now=MOMENT,
+        correlation=request_correlation(ISSUER, request),
     )
 
 
@@ -567,15 +649,22 @@ def test_an_answer_for_another_ai_ml_domain_or_another_request_is_left() -> None
         bus = MemoryBus(broker, group="u6g-admission.aiml-1", handler=ignore)
         domains = BusDomains(bus, ISSUER, lambda: NOW, 5.0)
         asked = asyncio.create_task(
-            domains.feasibility(DOMAIN, str(NAME), 4, REQUEST.descriptor_ref, REQUEST.values)
+            domains.feasibility(DOMAIN, "req-0042", REQUEST.descriptor_ref, REQUEST.values)
         )
         await until(lambda: len(broker.messages(DOWN)) == 1, "the feasibility request")
+        (sent,) = broker.messages(DOWN)
+        envelope = sent.payload or {}
+        assert "agentInstanceId" not in envelope and "generation" not in envelope
+        assert (
+            envelope["correlationId"] == f"{ISSUER}/req-0042" and envelope["payload"]["request"] == "req-0042"
+        )
         await domains.received(UP, answer(recipient="aiml-2", feasible=False))
-        await domains.received(UP, answer(key=f"{NAME}/5/{DOMAIN}/feasibility", feasible=False))
+        await domains.received(UP, answer(request="req-0043", feasible=False))
         await asyncio.sleep(0.05)
         assert not asked.done()
         await domains.received(UP, answer(feasible=True))
-        assert (await asked).feasible
+        found = await asked
+        assert found.answer.feasible and (found.instance, found.generation) == (str(ADMITTED), 1)
         await bus.stop()
 
     asyncio.run(scenario())
@@ -591,7 +680,8 @@ def test_a_request_is_answered_once_per_identity_and_its_identity_refused_to_ano
         first = await admission.admit(request_of())
         assert await admission.admit(request_of()) == first == await admission.record("req-0042")
         assert len(domains.sent) == 1
-        sent = domains.sent[0]
+        instance, generation, sent = domains.sent[0]
+        assert (instance, generation) == (str(ADMITTED), 1) == (first.instance, first.generation)
         assert sent.descriptor_ref == REQUEST.descriptor_ref and first.grant is not None
         assert sent.grant.model_dump() == first.grant.model_dump()
         with pytest.raises(Conflict, match="req-0042 was taken with other content"):
@@ -629,10 +719,10 @@ def test_a_run_the_bus_stopped_runs_again_to_its_end_each_step_the_same() -> Non
         assert stopped_at is not None and stopped_at.state == "inProgress"
         found = await admission.admit(request_of())
         assert found.state == "admitted" and found.grant is not None
-        assert len(fabric.registered) == 1 and [r.grant.ref for r in domains.sent] == ["grt-req-0042"]
-        entry = await registry.store.entry(str(NAME))
+        assert len(fabric.registered) == 1 and [r.grant.ref for _, _, r in domains.sent] == ["grt-req-0042"]
+        entry = await registry.store.entry(str(ADMITTED))
         assert entry is not None and entry.grant == found.grant
-        assert [t.to for t in await registry.store.history(str(NAME))] == ["admittedNotActive"]
+        assert [t.to for t in await registry.store.history(str(ADMITTED))] == ["admittedNotActive"]
 
     asyncio.run(scenario())
 

@@ -80,7 +80,7 @@ from u6g_agenthost.gate import FlowRuntimes, GateRunner
 
 GATE = "trc-" + "a1" * 16
 TRACE = f"00-{'a1' * 16}-{'b2' * 8}-01"
-A = "tx-1/example.link-assurance/i-0042"
+A = "tx-1/example.link-assurance/0042-88e3ed9f"
 
 
 def asked(check: str, deadline: float = 2.0) -> Ask:
@@ -903,11 +903,11 @@ def test_the_feedback_route_puts_a_synthetic_outcome_on_the_binding_and_the_stre
     found = asyncio.run(actuator(bindings=bindings, outcomes=stream).feedback(asked("feedback")))
     assert found.passed and found.evidence == {
         "outcome": f"txn-gate-{RUN}",
-        "bindings": ["b-0042-act-de"],
+        "bindings": ["b-0042-88e3ed9f-act-de"],
         "stream": "u6g.outcomes.tx-1",
     }
     ((binding, document),) = bindings.published
-    assert binding == "b-0042-act-de" and stream.records == [document]
+    assert binding == "b-0042-88e3ed9f-act-de" and stream.records == [document]
     feedback = ExecutionFeedback.model_validate(document)
     envelope = feedback.envelope
     assert (envelope.intent, envelope.correlation, envelope.traceparent) == (
@@ -919,7 +919,7 @@ def test_the_feedback_route_puts_a_synthetic_outcome_on_the_binding_and_the_stre
     for taken, outcomes, problem in (
         (Taken(), None, "no outcome stream"),
         (Taken(), Stream(down=True), "the stream layer is down"),
-        (Taken(["b-0042-act-de"]), Stream(), "b-0042-act-de takes nothing"),
+        (Taken(["b-0042-88e3ed9f-act-de"]), Stream(), "b-0042-88e3ed9f-act-de takes nothing"),
     ):
         found = asyncio.run(actuator(bindings=taken, outcomes=outcomes).feedback(asked("feedback")))
         assert not found.passed and problem in " ".join(found.evidence["problems"]), found.evidence
@@ -988,7 +988,7 @@ class Actuator:
     async def answers(self, doc: Mapping[str, Any]) -> list[str]:
         """The reason codes of the feedback the intent receives."""
         before = len(self.bindings.published)
-        await self.pipeline.on_input(Inbound("b-0042-de-act", doc))
+        await self.pipeline.on_input(Inbound("b-0042-88e3ed9f-de-act", doc))
         return [str(d["reasonCode"]) for _, d in self.bindings.published[before:]]
 
 
@@ -1089,7 +1089,7 @@ def test_the_dry_runs_cycle_mediates_without_effect_and_ends_with_the_actuators_
         await engine.feed(gate_insight())
         (published,) = engine.intents()
         early = await engine.runtime.dry_run_returned(asked("dryRun", 0.3))
-        await engine.feed(gate_outcome(published["envelope"]["id"]), binding="b-0042-act-de")
+        await engine.feed(gate_outcome(published["envelope"]["id"]), binding="b-0042-88e3ed9f-act-de")
         found = await engine.runtime.dry_run_returned(asked("dryRun"))
         return fabric, engine, published, early, found
 
@@ -1112,12 +1112,12 @@ def test_the_dry_run_forms_its_probe_where_the_cycle_leaves_no_intent(server: Se
         silent = deciding(store, FakeFabric(answer=allow()), DeLogic(lambda r: []))
         await silent.feed(gate_insight())
         (probe,) = silent.intents()
-        await silent.feed(gate_outcome(probe["envelope"]["id"]), binding="b-0042-act-de")
+        await silent.feed(gate_outcome(probe["envelope"]["id"]), binding="b-0042-88e3ed9f-act-de")
         quiet = await silent.runtime.dry_run_returned(asked("dryRun"))
         unsure = deciding(store, FakeFabric(answer=allow()))
         await unsure.feed(gate_insight(confidence=0.3))
         (formed,) = unsure.intents()
-        await unsure.feed(gate_outcome(formed["envelope"]["id"]), binding="b-0042-act-de")
+        await unsure.feed(gate_outcome(formed["envelope"]["id"]), binding="b-0042-88e3ed9f-act-de")
         declined = await unsure.runtime.dry_run_returned(asked("dryRun"))
         return quiet, declined, len(unsure.logic.requests)
 
@@ -1136,7 +1136,9 @@ def test_the_dry_run_fails_where_the_fabric_permits_nothing_or_no_input_comes(se
         failing = deciding(store, FakeFabric(answer=allow()))
         await failing.feed(gate_insight())
         (formed,) = failing.intents()
-        await failing.feed(gate_outcome(formed["envelope"]["id"], "ACT-UNMAPPED"), binding="b-0042-act-de")
+        await failing.feed(
+            gate_outcome(formed["envelope"]["id"], "ACT-UNMAPPED"), binding="b-0042-88e3ed9f-act-de"
+        )
         unmapped_ = await failing.runtime.dry_run_returned(asked("dryRun", 0.3))
         outside = deciding(store, FakeFabric(answer=allow()))
         await outside.feed(gate_insight(trace=ELSEWHERE))
@@ -1177,10 +1179,10 @@ def test_the_feedback_route_ends_when_the_synthetic_outcome_came(server: Server)
     async def work(store: StateStore) -> tuple[Found, Found, Found]:
         engine = deciding(store, FakeFabric())
         early = await engine.runtime.feedback_came(asked("feedback", 0.3))
-        await engine.feed(gate_outcome(f"int-gate-{RUN}"), binding="b-0042-act-de")
+        await engine.feed(gate_outcome(f"int-gate-{RUN}"), binding="b-0042-88e3ed9f-act-de")
         came = await engine.runtime.feedback_came(asked("feedback"))
         other = deciding(store, FakeFabric())
-        await other.feed(gate_outcome(f"int-gate-{RUN}", "ACT-REJECTED"), binding="b-0042-act-de")
+        await other.feed(gate_outcome(f"int-gate-{RUN}", "ACT-REJECTED"), binding="b-0042-88e3ed9f-act-de")
         return early, came, await other.runtime.feedback_came(asked("feedback"))
 
     early, came, rejected = with_store(server, work)
@@ -1264,7 +1266,7 @@ def test_the_gate_runner_passes_an_agent_whose_four_runtimes_run_every_check(ser
         analytics = AnalyticsRuntime(
             ae_cfg, faults=FaultLog(), report=lambda e: None, gateway=SERVING, wall=at
         )
-        loop.routes["b-0042-ms-ae"] = CapabilityPipeline(
+        loop.routes["b-0042-88e3ed9f-ms-ae"] = CapabilityPipeline(
             ae_cfg,
             AeLogic(),
             pre_gate=analytics.pre_gate,
@@ -1295,7 +1297,7 @@ def test_the_gate_runner_passes_an_agent_whose_four_runtimes_run_every_check(ser
             keys={},
             outcomes=stream,
         )
-        loop.routes["b-0042-de-act"] = CapabilityPipeline(
+        loop.routes["b-0042-88e3ed9f-de-act"] = CapabilityPipeline(
             act_cfg,
             translate,
             pre_gate=actuator_runtime.pre_gate,
@@ -1309,8 +1311,8 @@ def test_the_gate_runner_passes_an_agent_whose_four_runtimes_run_every_check(ser
             e = await stack.enter_async_context(endpoint(clock))
             engine = DeEngine(store, fabric=e.fabric, clock=clock, authority=DeAuthority(GATED_DE))
             setattr(engine.bindings, "publish", loop.publish)  # noqa: B010 - the loop takes its intents
-            loop.routes["b-0042-ae-de"] = engine.pipeline
-            loop.routes["b-0042-act-de"] = engine.pipeline
+            loop.routes["b-0042-88e3ed9f-ae-de"] = engine.pipeline
+            loop.routes["b-0042-88e3ed9f-act-de"] = engine.pipeline
             gates = {
                 "ms": rig.runtime.gate_checks(),
                 "ae": analytics.gate_checks(Described(loaded)),
@@ -1353,7 +1355,12 @@ def test_the_gate_runner_passes_an_agent_whose_four_runtimes_run_every_check(ser
     assert {c["evidence"]["gate"] for c in answered} == {result["gate"]}, "the evidence names the run"
     run = result["gate"].removeprefix("trc-")
     traced = {b for b, d in loop.published if trace_id_of(d["envelope"].get("traceparent")) == run}
-    assert traced == {"b-0042-ms-ae", "b-0042-ae-de", "b-0042-de-act", "b-0042-act-de"}, "one trace, the loop"
+    assert traced == {
+        "b-0042-88e3ed9f-ms-ae",
+        "b-0042-88e3ed9f-ae-de",
+        "b-0042-88e3ed9f-de-act",
+        "b-0042-88e3ed9f-act-de",
+    }, "one trace, the loop"
     dry = next(c for c in result["checks"] if (c["check"], c.get("capability")) == ("dryRun", "de"))
     (intent,) = dry["evidence"]["intents"].values()
     assert intent["verdict"] == "allow" and intent["answer"]["reasonCode"] == "ACT-GATE"

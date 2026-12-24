@@ -7,8 +7,6 @@
   "additionalProperties": false,
   "required": [
     "id",
-    "instance",
-    "generation",
     "state",
     "steps",
     "diagnosis"
@@ -19,9 +17,11 @@
       "minLength": 1
     },
     "instance": {
+      "description": "The identity the DMO assigned the instance in its feasible answer to the feasibility request ([FW] 9.1); absent before that answer, and where none was feasible.",
       "$ref": "../common/defs.schema.json#/$defs/InstanceId"
     },
     "generation": {
+      "description": "The generation the DMO assigned with the identity.",
       "$ref": "../common/defs.schema.json#/$defs/Generation"
     },
     "state": {

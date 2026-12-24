@@ -7,12 +7,10 @@ from typing import Annotated, Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..common import defs_schema
-
 
 class InstantiationRequest(BaseModel):
     """
-    An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the instance and its generation, the service tier that sets the priority band, and the values bound at instantiation. The request's identity makes it idempotent.
+    An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, and the values bound at instantiation. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), and the request's record names them. The request's identity makes it idempotent.
     """
 
     model_config = ConfigDict(
@@ -34,8 +32,6 @@ class InstantiationRequest(BaseModel):
     """
     The domain whose DMO is to host the agent, by the identifier the IDMO assigned it.
     """
-    instance: defs_schema.InstanceId
-    generation: defs_schema.Generation
     tier: Annotated[str, Field(min_length=1)]
     """
     The service tier, which sets the priority band of the grant.

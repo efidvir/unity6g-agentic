@@ -35,7 +35,7 @@ from u6g.stream import HEADERS, PROBE, RecordError, flow_record, probe_record
 from u6g_agenthost.links import FlowLinks
 from u6g_agenthost.ports import Probe, ProbeFailed
 
-OBSERVATIONS, INSIGHTS = "b-0042-ms-ae", "b-0042-ae-de"
+OBSERVATIONS, INSIGHTS = "b-0042-88e3ed9f-ms-ae", "b-0042-88e3ed9f-ae-de"
 OBS_STREAM = f"u6g.flow.{NAME.resource_name}.obs-links"
 INS_STREAM = f"u6g.flow.{NAME.resource_name}.ins-forecast"
 
@@ -204,7 +204,7 @@ def test_an_insights_record_is_keyed_by_its_subject_and_its_insight_type_whateve
         with pytest.raises(RecordError):
             flow_record("insight", INSIGHTS, {k: v for k, v in insight(1).items() if k != lacking}, egress)
     with pytest.raises(RecordError, match="the intent flow has no stream on the Data Continuum"):
-        flow_record("intent", "b-0042-de-act", insight(1), egress)
+        flow_record("intent", "b-0042-88e3ed9f-de-act", insight(1), egress)
 
 
 def test_what_the_layer_cannot_open_over_the_data_continuum_is_reported() -> None:
@@ -217,7 +217,7 @@ def test_what_the_layer_cannot_open_over_the_data_continuum_is_reported() -> Non
         await de.layer.follow(
             realized(
                 1,
-                continuum("b-0042-de-act", "int-actions", "u6g.flow.x.int-actions"),
+                continuum("b-0042-88e3ed9f-de-act", "int-actions", "u6g.flow.x.int-actions"),
                 continuum(INSIGHTS, "ins-forecast", None),
             )
         )
@@ -244,7 +244,7 @@ def test_what_the_layer_cannot_open_over_the_data_continuum_is_reported() -> Non
     flows, delivery, layer = run(scenario)
     assert flows == [
         (INSIGHTS, "its realization over the Data Continuum names no stream"),
-        ("b-0042-de-act", "the intent flow has no stream on the Data Continuum"),
+        ("b-0042-88e3ed9f-de-act", "the intent flow has no stream on the Data Continuum"),
     ]
     assert delivery == [(INSIGHTS, "the configuration gives it no delivery the stream layer keeps: None")]
     assert layer == [

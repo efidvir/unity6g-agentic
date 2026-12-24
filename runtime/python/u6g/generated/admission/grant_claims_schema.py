@@ -67,7 +67,7 @@ class Demotion(BaseModel):
 
 class GrantClaims(BaseModel):
     """
-    The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the instance, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything.
+    The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the agent, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything. The grant answers the admission request, which its subject names; the identity and generation of the instance are the DMO's to assign ([FW] 9.1), and the grant holds for every generation of the instance.
     """
 
     model_config = ConfigDict(
@@ -82,8 +82,10 @@ class GrantClaims(BaseModel):
     """
     The grant's identity, grt-...
     """
-    sub: defs_schema.InstanceId
-    gen: defs_schema.Generation
+    sub: Annotated[str, Field(pattern='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')]
+    """
+    The admission request the grant answers, by the request's identity; the grant's identity is grt-<request identity>.
+    """
     descriptor: defs_schema.Digest
     ceiling: authority_state_change_schema.AuthorityState
     band: registry_entry_schema.Band

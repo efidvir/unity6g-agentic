@@ -42,7 +42,7 @@ from u6g_agenthost.ports import Probe, ProbeFailed
 from u6g_agenthost.process import systems_of
 
 AGENT_HOST = f"spiffe://{TRUST}/ns/u6g-system/sa/agenthost"
-INSIGHTS = "b-0042-ae-de"
+INSIGHTS = "b-0042-88e3ed9f-ae-de"
 
 
 @pytest.fixture
@@ -185,7 +185,7 @@ def test_a_probe_the_runtime_refuses_or_that_does_not_arrive_fails_with_its_reas
     stale, origin, peer, silent = asyncio.run(scenario())
     assert "GEN-STALE" in stale[0] and stale[1] < 1.0
     assert "not the calling end" in origin[0] and origin[1] < 1.0
-    assert "is not b-0042-ae-de's peer" in peer[0] and peer[1] < 1.0
+    assert "is not b-0042-88e3ed9f-ae-de's peer" in peer[0] and peer[1] < 1.0
     assert "gave no probe within 0.5 s: UNAVAILABLE" in silent[0] and 0.5 <= silent[1] < 2.0
 
 

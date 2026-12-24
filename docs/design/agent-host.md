@@ -99,7 +99,7 @@ every problem is reported at once. The result validates against `schemas/runtime
 ## The reference agent
 
 The reference agent's configurations resolve from its descriptor, the catalog, the instance
-`tx-1/example.link-assurance/i-0042` of generation 4, the deadlines 0.2 s, 0.4 s, 2 s and 2 s with a mediation
+`tx-1/example.link-assurance/0042-88e3ed9f` of generation 4, the deadlines 0.2 s, 0.4 s, 2 s and 2 s with a mediation
 deadline of 0.5 s, and the site `tx-1`, into the examples of `examples/contracts/runtime` exactly, once three of
 their values follow the descriptor: the Analytics and Decision Engines' logic images are the descriptor's
 artifacts, the Analytics Engine's state policy is `persisted` (its deployment is `stateful`), and the
@@ -255,11 +255,13 @@ running the termination again closes them.
 ## The grant
 
 The grant travels as `{registry, ref, signature}`: the admitting AI/ML domain, the grant's identity and a JSON
-Web Signature, EdDSA over Ed25519, whose payload is the grant: the AI/ML domain, the grant's identity, the
-instance and its generation, the descriptor's content hash, the ceiling, the band, the control scope, the
-narrowed bounds, the demotion thresholds, when it was issued and until when it holds. The agent host verifies
-the signature against the AI/ML domain's keys, named by their thumbprints, and checks every claim against the
-request.
+Web Signature, EdDSA over Ed25519, whose payload is the grant: the AI/ML domain, the grant's identity
+`grt-<request>`, the admission request it answers (`sub`), the descriptor's content hash, the ceiling, the band,
+the control scope, the narrowed bounds, the demotion thresholds, when it was issued and until when it holds.
+The grant names no instance and no generation: the DMO assigns both ([FW] 9.1), and the grant holds for every
+generation of the instance. The agent host verifies the signature against the AI/ML domain's keys, named by
+their thumbprints, and checks every claim against the request: the instance it realizes is the one it assigns
+the request the grant answers.
 
 The demotion thresholds are the admitting AI/ML domain's decision (Section 15.5), as the owner approved on
 2026-12-08: `{"window": <ISO 8601 duration>, "thresholds": [{"trigger", "count", "state"}]}`. A threshold
@@ -953,12 +955,20 @@ both kinds or of none, a malformed address block, an empty rule and a port witho
 ## The feasibility request (sequence 19.2, step 3)
 
 Admission asks the domain whether it can realize the agent before it derives the grant: AgentFeasibilityRequest,
-from one of the domain's AI/ML domains or the IDMO, on the domain's down topic, with the descriptor by digest
-and the values bound at instantiation, for the instance and generation its envelope names. The agent host
-answers with AgentFeasibilityResponse on the up topic, once per key (Section 19.1), and keeps the answer
+from one of the domain's AI/ML domains or the IDMO, on the domain's down topic, with the request that asks, the
+descriptor by digest and the values bound at instantiation. The request names no instance: the agent host
+assigns the instance its identity and first generation, as the DMO does when it realizes an agent ([FW] 9.1).
+The identity is `<site domain>/<descriptor identity>/<local identity>`, the local identity
+`<the request, readable>-<the first eight hex digits of the SHA-256 of sender/request>`
+(`InstanceName.assigned`), so that the same request is answered for the same instance and two requests for two;
+the generation is 1. The exchange is correlated by `<sender>/<request>`, its key
+`<sender>/<request>/<domain>/feasibility`. The agent host answers with AgentFeasibilityResponse on the up topic,
+its envelope naming the instance and generation it assigned, once per key (Section 19.1), and keeps the answer
 (`ans-<resource name>-g<generation>-feasibility`); a request under a new key is answered anew. Where the agent
 is feasible, the answer fixes the placement the instantiation of the generation takes (`AnsweredPlacements`),
-and the realization resolves each capability's runtime configuration with it.
+and the realization resolves each capability's runtime configuration with it. The instantiation that follows
+names the instance and generation; the agent host realizes it where the instance is the one it assigns the
+request the grant answers, of the sender, and writes the identity into the AgentInstance (`spec.instance`).
 
 `u6g_agenthost.feasibility` computes the answer, as [FW] 3.8 gives the effective latency and the class
 assignment:
