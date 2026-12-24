@@ -68,7 +68,7 @@ EXAMPLE_INTENT: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "intent.jso
 NOW = datetime(2026, 11, 21, 10, 15, 21, tzinfo=UTC)
 A = str(BASE["instance"])
 B = "tx-1/example.link-capacity/i-0007"
-INPUT, OUTCOMES, OUTPUT = "b-0042-ae-de", "b-0042-act-de", "b-0042-de-act"
+INPUT, OUTCOMES, OUTPUT = "b-0042-88e3ed9f-ae-de", "b-0042-88e3ed9f-act-de", "b-0042-88e3ed9f-de-act"
 PROFILE = "transport/action/set-modulation-profile@1.1.0"
 POWER = "transport/action/set-tx-power@1.0.0"
 MODULATION = "transport/param/modulation-profile@1.0.0"

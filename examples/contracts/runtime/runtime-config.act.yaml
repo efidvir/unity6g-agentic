@@ -4,22 +4,22 @@
 # (examples/contracts/descriptor/link-assurance.yaml: the actuation function, the action space and the
 # failure policy) and from the catalog's controller binding transport/binding/tfs-nbi@2.0.0 and its action
 # types.
-instance: tx-1/example.link-assurance/i-0042
+instance: tx-1/example.link-assurance/0042-88e3ed9f
 capability: act
 generation: 4
 latencyClass: nonRealTime
 deadline: PT2S                                   # Section 8.4, for each call of Translate
 authority: { address: agenthost.u6g-system.svc:8443, lease: PT5S }
-state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-i-0042:" }
+state: { url: "rediss://valkey.u6g-system.svc:6379/0", prefix: "u6g:tx-1:tx-1-link-assurance-0042-88e3ed9f:" }
 descriptor:
   digest: "sha256:f4b94c1994fb3afa9c74639b9a2dc287db2ae78cc3e7b0e71e61cca4f4324dbf"
   parameters: {}                                 # the Actuator's function has no parameter block
 logic: { image: "sha256:ae6ccca6f0f6c1ce85bc48f3e1f76de9d22cf04fb6a8db344567c004dec69fc9" }
 inputs:
-  - { binding: b-0042-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0",
+  - { binding: b-0042-88e3ed9f-de-act, flow: intent, schema: "transport/contract/link-intent@1.1.0",
       delivery: atLeastOnce }
 outputs:
-  - { binding: b-0042-act-de, flow: outcome, delivery: atLeastOnce }
+  - { binding: b-0042-88e3ed9f-act-de, flow: outcome, delivery: atLeastOnce }
 streamLayer: { address: "u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092" }   # Section 14.4
 stability:
   - action: transport/action/set-modulation-profile@1.1.0
@@ -31,10 +31,10 @@ actuation:
   adapter: "u6g_adapters_southbound.tfs:TfsAdapter"
   settings: { endpoint: "http://nbiservice.tfs.svc:8080" }   # the site's, from the agent host's site configuration
   versions: ">=7.0 <8.0"
-  audience: "spiffe://unity6g.example/d/tx-1/agent/link-assurance-i-0042/act"
+  audience: "spiffe://unity6g.example/d/tx-1/agent/link-assurance-0042-88e3ed9f/act"
   issuers:
     - { issuer: "fabric://tx-1", keySet: /etc/u6g/fabric/tx-1.jwks.json }
-  readBack: { address: "tx-1-link-assurance-i-0042-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System
+  readBack: { address: "tx-1-link-assurance-0042-88e3ed9f-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System
   unresolvedAfter: PT30S
   maxConcurrentTargets: 8
   actions:

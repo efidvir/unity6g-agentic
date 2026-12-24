@@ -113,6 +113,7 @@ def agent_instance(
         "kind": "AgentInstance",
         "metadata": metadata(instance.resource_name, namespace, labels(instance, generation)),
         "spec": {
+            "instance": str(instance),
             "descriptor": {
                 "ref": descriptor_ref,
                 "id": identity["id"],

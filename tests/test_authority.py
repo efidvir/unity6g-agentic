@@ -19,7 +19,7 @@ from u6g.authority import AuthorityClient, AuthorityCopy, FileAuthority
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g.common.v1 import common_pb2
 
-INSTANCE = "tx-1/example.link-assurance/i-0042"
+INSTANCE = "tx-1/example.link-assurance/0042-88e3ed9f"
 GENERATION = 4
 LEASE = 0.2
 

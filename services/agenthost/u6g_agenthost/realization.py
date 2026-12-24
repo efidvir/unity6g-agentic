@@ -81,10 +81,12 @@ RUNNING = ("Gating", "Running", "Suspended", "Terminating", "Terminated")
 class Request:
     """AgentInstantiationRequest as the agent host acts on it (Annex A): the admitted descriptor by digest,
     the grant and the values bound at instantiation, with the placement the domain's feasibility answer
-    fixed."""
+    fixed, the identity and generation it assigned the instance, and the admission request it assigned them
+    to ([FW] 9.1)."""
 
     instance: InstanceName
     generation: int
+    admission: str
     descriptor_ref: str
     descriptor: Mapping[str, Any]
     grant: Mapping[str, str]
@@ -427,6 +429,7 @@ async def realize(host: Host, request: Request) -> Record:
         grant = verify_grant(
             request.grant,
             host.keys,
+            request=request.admission,
             instance=name,
             generation=generation,
             descriptor=digest,

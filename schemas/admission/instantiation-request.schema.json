@@ -2,15 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "Provisional: Sections 16.1 and 19.2 of the specification name the content; its form stands in until the specification gives it. The descriptor named by its identity and version, resolved through the catalog's register of published versions, follows with the service's interface.",
   "title": "InstantiationRequest",
-  "description": "An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the instance and its generation, the service tier that sets the priority band, and the values bound at instantiation. The request's identity makes it idempotent.",
+  "description": "An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, and the values bound at instantiation. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), and the request's record names them. The request's identity makes it idempotent.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "id",
     "descriptorRef",
     "domain",
-    "instance",
-    "generation",
     "tier",
     "values"
   ],
@@ -29,12 +27,6 @@
       "description": "The domain whose DMO is to host the agent, by the identifier the IDMO assigned it.",
       "type": "string",
       "minLength": 1
-    },
-    "instance": {
-      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
-    },
-    "generation": {
-      "$ref": "../common/defs.schema.json#/$defs/Generation"
     },
     "tier": {
       "description": "The service tier, which sets the priority band of the grant.",

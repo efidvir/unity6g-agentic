@@ -34,7 +34,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import kopf
-from u6g.jws import claims_of
 from u6g.names import InstanceName
 
 from u6g_agenthost import realization
@@ -57,12 +56,11 @@ logger = logging.getLogger(__name__)
 
 
 def instance_of(body: Mapping[str, Any]) -> InstanceName:
-    """The instance an AgentInstance holds: the subject of its grant, which must be the instance its name
-    derives from."""
-    claims = claims_of(str(body["spec"]["grant"]["signature"]))
-    instance = InstanceName.parse(str(claims.get("sub")))
+    """The instance an AgentInstance holds: the identity the DMO assigned it ([FW] 9.1), which must be the
+    instance its name derives from."""
+    instance = InstanceName.parse(str(body["spec"]["instance"]))
     if instance.resource_name != body["metadata"]["name"]:
-        raise ValueError(f"the AgentInstance {body['metadata']['name']} holds a grant of {instance}")
+        raise ValueError(f"the AgentInstance {body['metadata']['name']} holds the instance {instance}")
     return instance
 
 

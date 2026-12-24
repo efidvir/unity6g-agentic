@@ -33,8 +33,8 @@ def database() -> Iterator[Server]:
 def record_of(state: str, request_id: str = "req-0042", **changes: Any) -> InstantiationRecord:
     found: dict[str, Any] = {
         "id": request_id,
-        "instance": str(request_of().instance),
-        "generation": 4,
+        "instance": "tx-1/example.link-assurance/req-0042-1c0e1d2a",
+        "generation": 1,
         "state": state,
         "steps": [],
         "diagnosis": [],
@@ -81,7 +81,7 @@ def test_a_request_is_taken_once_under_its_identity_with_the_time_it_was_first_t
             assert await records.take(asked, 200) == (asked, 100)
             assert await records.take(request_of(tier="gold"), 300) == (asked, 100)
             assert await records.request(asked.id) == asked
-            other = request_of(id="req-0043", generation=5)
+            other = request_of(id="req-0043", tier="gold")
             assert await records.take(other, 400) == (other, 400)
             assert await records.request("req-0043") == other and await records.request("req-0099") is None
 

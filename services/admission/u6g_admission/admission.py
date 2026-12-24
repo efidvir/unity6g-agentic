@@ -19,13 +19,14 @@ ADM-).
    the declared latency class. A global agent takes its identity and generation from the IDMO and runs in the
    AI/ML domain's own agent host (Sections 16.6 and 17), which this version of admission does not reach yet;
 6. feasibility (ADM-FEASIBILITY): AgentFeasibilityRequest to the DMO and its answer, which fixes the placement
-   and the effective latency class ([FW] 3.8);
+   and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, the
+   DMO's to assign as it realizes the agent ([FW] 9.1); the request's record names them from then on;
 7. ceiling: the lowest of the composition class's, the authority mode's, the interpretability's, the
    conformance's and the trust limit;
 8. grant (ADM-GRANT): the identities the instantiation's scope binds of the control scope's object classes, at
    least one where the agent has an Actuator and none where it has no Actuator; the band of the service tier,
    the domain's narrowed bounds, demotion thresholds and promotion criteria where it names them; signed with
-   the AI/ML domain's key;
+   the AI/ML domain's key, its subject the request, so that it holds for every generation the DMO assigns;
 9. register (ADM-FABRIC): the agent registered with the fabric's domain endpoint;
 10. record (ADM-RECORD): the registry's entry, then AgentInstantiationRequest to the DMO.
 
@@ -53,6 +54,7 @@ from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibility
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.registry.registry_entry_schema import RegistryEntry
 from u6g.integrity import IntegrityError, TrustStore, content_hash, verify
+from u6g.names import InstanceName
 from u6g_catalog.register import precedence
 from u6g_cli.descriptor.catalog import CatalogView
 from u6g_cli.descriptor.document import parse
@@ -213,8 +215,6 @@ class Admission:
             return Taken(InstantiationRecord.model_validate(live.record), runs=False, new=known is None)
         record: dict[str, Any] = {
             "id": request.id,
-            "instance": request.instance,
-            "generation": request.generation,
             "state": "inProgress",
             "steps": [],
             "diagnosis": [],
@@ -282,9 +282,10 @@ class Admission:
         steps.append(self._step("trust", passed=True))
         classes = self._classes(descriptor)
         steps.append(self._step("classification", passed=True))
-        answer = await self._feasibility(request)
-        classes["effectiveLatency"] = answer
+        effective, instance, generation = await self._feasibility(request, descriptor)
+        classes["effectiveLatency"] = effective
         record["classification"] = classes
+        record["instance"], record["generation"] = instance, generation
         steps.append(self._step("feasibility", passed=True))
         ceiling = ceiling_of(descriptor, classes["composition"], classes["conformance"], limit)
         record["ceiling"] = ceiling.state
@@ -292,11 +293,11 @@ class Admission:
         grant = await self._grant(request, descriptor, digest, ceiling.state, taken)
         steps.append(self._step("grant", passed=True))
         try:
-            await self.fabric.register(request.instance, request.generation, descriptor, grant)
+            await self.fabric.register(instance, generation, descriptor, grant)
         except FabricRefused as err:
             raise Refusal("register", [Problem("ADM-FABRIC", r) for r in err.reasons]) from err
         steps.append(self._step("register", passed=True))
-        await self._record(request, digest, classes, ceiling.state, grant)
+        await self._record(request, instance, generation, digest, classes, ceiling.state, grant)
         steps.append(self._step("record", passed=True))
         record["grant"] = grant
 
@@ -401,25 +402,37 @@ class Admission:
             "latency": latency,
         }
 
-    async def _feasibility(self, request: InstantiationRequest) -> str:
-        """The effective latency class of the domain's answer."""
+    async def _feasibility(
+        self, request: InstantiationRequest, descriptor: Mapping[str, Any]
+    ) -> tuple[str, str, int]:
+        """The effective latency class of the domain's answer, and the identity and first generation it
+        assigned the instance: an identity of the descriptor's, at generation 1, as a new agent's is."""
         try:
-            answer = await self.domains.feasibility(
-                request.domain, request.instance, request.generation, request.descriptor_ref, request.values
+            found = await self.domains.feasibility(
+                request.domain, request.id, request.descriptor_ref, request.values
             )
         except DomainSilent as err:
             raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", str(err))]) from err
+        answer = found.answer
         if not answer.feasible:
             said = [str(d).removeprefix("ADM-FEASIBILITY: ") for d in answer.diagnosis]
-            found = said or [f"{request.domain} refused without a diagnosis"]
-            raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", d) for d in found])
+            refused = said or [f"{request.domain} refused without a diagnosis"]
+            raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", d) for d in refused])
+        problems = []
         effective = _effective(answer)
         if effective is None:
-            raise Refusal(
-                "feasibility",
-                [Problem("ADM-FEASIBILITY", f"{request.domain} answered feasible with no class assignment")],
+            problems.append(f"{request.domain} answered feasible with no class assignment")
+        identity = str((descriptor.get("identity") or {}).get("id"))
+        if found.instance is None or found.generation is None:
+            problems.append(f"{request.domain} answered feasible with no identity assigned to the instance")
+        elif InstanceName.parse(found.instance).descriptor_id != identity or found.generation != 1:
+            problems.append(
+                f"{request.domain} assigned generation {found.generation} of {found.instance}, where a new "
+                f"instance of {identity} starts at generation 1"
             )
-        return effective
+        if problems or effective is None or found.instance is None or found.generation is None:
+            raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", p) for p in problems])
+        return effective, found.instance, found.generation
 
     async def _grant(
         self,
@@ -457,8 +470,7 @@ class Admission:
             {
                 "iss": self.issuer,
                 "jti": f"grt-{request.id}",
-                "sub": request.instance,
-                "gen": request.generation,
+                "sub": request.id,
                 "descriptor": digest,
                 "ceiling": ceiling,
                 "band": dict(band),
@@ -476,6 +488,8 @@ class Admission:
     async def _record(
         self,
         request: InstantiationRequest,
+        instance: str,
+        generation: int,
         digest: str,
         classes: Mapping[str, str],
         ceiling: str,
@@ -484,8 +498,8 @@ class Admission:
         claims = jws.claims_of(grant["signature"])
         entry = RegistryEntry.model_validate(
             {
-                "instance": request.instance,
-                "generation": request.generation,
+                "instance": instance,
+                "generation": generation,
                 "writer": self.issuer,
                 "domain": request.domain,
                 "kind": classes["scope"],
@@ -507,7 +521,7 @@ class Admission:
         instantiation = AgentInstantiationRequest.model_validate(
             {"descriptorRef": request.descriptor_ref, "grant": dict(grant), "values": dict(request.values)}
         )
-        await self.domains.instantiate(request.domain, request.instance, request.generation, instantiation)
+        await self.domains.instantiate(request.domain, instance, generation, instantiation)
 
 
 def referrer_problems(

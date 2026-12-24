@@ -3,8 +3,8 @@ agents.unity6g.io, version v1alpha1, namespaced, each with a validated OpenAPI s
 operator alone writes. The definitions under crds/ are written from this module (python -m u6g_agenthost crds)
 and checked against it.
 
-- AgentInstance: one instance, its descriptor reference and digest, bound values, grant and generation; its
-  status the phase, authority state, gate result and resolved configuration.
+- AgentInstance: one instance, its identity, descriptor reference and digest, bound values, grant and
+  generation; its status the phase, authority state, gate result and resolved configuration.
 - Capability: one capability, its images by digest, placement, replicas, resources, deadline, runtime
   configuration and logic state policy.
 - Binding: one flow, its kind, endpoints, schema and version, delivery, demands and measured state.
@@ -28,6 +28,8 @@ AUTHORITY_STATES = [
 ]
 CAPABILITIES = ["ms", "ae", "de", "act"]
 DIGEST = r"^sha256:[0-9a-f]{64}$"
+INSTANCE_ID = r"^[a-z0-9]+(?:-[a-z0-9]+)*/[a-z0-9]+(?:[.-][a-z0-9]+)*/[a-z0-9]+(?:-[a-z0-9]+)*$"
+"""An instance's identity, <domain>/<descriptor-id>/<local-id> (schemas/common/defs.schema.json)."""
 DURATION = r"^P(?:[0-9]+[YMWD])*(?:T(?:[0-9]+(?:\.[0-9]+)?[HMS])+)?$"
 NAME = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 
@@ -115,6 +117,9 @@ PARTY = obj(
 AGENT_INSTANCE = (
     obj(
         {
+            "instance": string(
+                INSTANCE_ID, description="the instance's identity, which the DMO assigned ([FW] 9.1)"
+            ),
             "descriptor": obj(
                 {"ref": string(r"^oci://"), "id": string(), "version": string(), "digest": string(DIGEST)},
                 ["ref", "id", "version", "digest"],
@@ -142,7 +147,7 @@ AGENT_INSTANCE = (
                 ["kind"],
             ),
         },
-        ["descriptor", "grant", "owner", "values", "generation"],
+        ["instance", "descriptor", "grant", "owner", "values", "generation"],
     ),
     obj(
         {

@@ -43,6 +43,7 @@ from u6g.fabric.token import KeySet
 from u6g.generated.aiml.aiml_config_schema import AimlEvaluation
 from u6g.generated.registry.registry_entry_schema import RegistryEntry
 from u6g.integrity import content_hash
+from u6g.names import InstanceName
 from u6g.stream import StreamRecord, StreamUnavailable
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import Handler
@@ -71,12 +72,12 @@ from u6g_registry.postgres import PostgresStore
 
 ROOT = Path(__file__).resolve().parents[1]
 INSTANCE = str(NAME)
+ADMITTED = InstanceName.assigned("tx-1", "example.link-assurance", "aiml-1", "req-0042")
+"""The instance the domain assigns the request req-0042 ([FW] 9.1)."""
 BODY = {
     "id": "req-0042",
     "descriptorRef": REQUEST.descriptor_ref,
     "domain": DOMAIN,
-    "instance": INSTANCE,
-    "generation": 4,
     "tier": "standard",
     "values": dict(REQUEST.values),
 }
@@ -240,15 +241,7 @@ def test_python_m_u6g_aiml_check_says_whether_the_configuration_holds(
 
 def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp_path: Path) -> None:
     config = load(config_of(tmp_path))
-    body = {
-        "id": "req-0042",
-        "descriptorRef": REQUEST.descriptor_ref,
-        "domain": DOMAIN,
-        "instance": INSTANCE,
-        "generation": 4,
-        "tier": "standard",
-        "values": dict(REQUEST.values),
-    }
+    body = dict(BODY)
 
     async def scenario() -> None:
         b = await bench_of(answered=True)
@@ -282,13 +275,15 @@ def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp
                 assert states[-1] == "admitted"
                 record = (await c.get("/v1/instantiations/req-0042")).json()
                 assert record["ceiling"] == "closedLoopFull" and record["grant"]["ref"] == "grt-req-0042"
-                entry = (await c.get(f"/v1/entries/{INSTANCE}")).json()
+                assert (record["instance"], record["generation"]) == (str(ADMITTED), 1)
+                entry = (await c.get(f"/v1/entries/{ADMITTED}")).json()
                 assert entry["classification"]["composition"] == "closedLoop" and entry["writer"] == "aiml-1"
                 await until(
-                    lambda: copy_state(b) == "closedLoopFull", "the copy raised by the registry's record"
+                    lambda: copy_state(b, ADMITTED.resource_name) == "closedLoopFull",
+                    "the copy raised by the registry's record",
                 )
                 await quiet(b)
-                history = (await c.get(f"/v1/history/{INSTANCE}")).json()
+                history = (await c.get(f"/v1/history/{ADMITTED}")).json()
                 assert [(t["to"], t["decider"]) for t in history] == [
                     ("admittedNotActive", "admission"),
                     ("closedLoopFull", "activation gate"),
@@ -298,7 +293,18 @@ def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp
                 other = await c.post("/v1/instantiations", json=body | {"tier": "gold"})
                 assert other.status_code == 409 and "taken with other content" in other.json()["message"]
                 wrong = await c.post("/v1/instantiations", json={"id": "req-0043", "tier": "standard"})
-                assert wrong.status_code == 422 and len(wrong.json()["problems"]) == 5
+                assert wrong.status_code == 422 and wrong.json()["problems"] == [
+                    "descriptorRef: Field required",
+                    "domain: Field required",
+                    "values: Field required",
+                ]
+                named = await c.post(
+                    "/v1/instantiations", json=body | {"instance": INSTANCE, "generation": 4}
+                )
+                assert named.status_code == 422 and named.json()["problems"] == [  # [FW] 9.1: the DMO's
+                    "instance: Extra inputs are not permitted",
+                    "generation: Extra inputs are not permitted",
+                ]
                 assert (await c.get("/v1/instantiations/req-0099")).status_code == 404
                 assert (await c.get("/v1/entries/tx-1/example.link-assurance/i-0099")).status_code == 404
                 assert (await c.get("/v1/history/tx-1/example.link-assurance/i-0099")).status_code == 404
@@ -309,7 +315,8 @@ def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp
                 )
                 health = (await c.get("/v1/health")).json()
                 assert health == {"status": "ok", "domain": "aiml-1", "running": 0}
-                assert jws.verify(record["grant"]["signature"], KEYS, "aiml-1", jws.GRANT)["sub"] == INSTANCE
+                claims = jws.verify(record["grant"]["signature"], KEYS, "aiml-1", jws.GRANT)
+                assert claims["sub"] == "req-0042" and "gen" not in claims  # [FW] 9.1: the request
         finally:
             relay.cancel()
             for bus in buses:
@@ -347,7 +354,7 @@ def test_a_request_the_bus_stopped_runs_again_when_it_is_posted_again(tmp_path: 
             assert again.status_code == 200
             await until(lambda: not parts.admission.running("req-0042"), "the run again")
             assert (await c.get("/v1/instantiations/req-0042")).json()["state"] == "admitted"
-            assert [r.grant.ref for r in domains.sent] == ["grt-req-0042"]
+            assert [r.grant.ref for _, _, r in domains.sent] == ["grt-req-0042"]
 
     asyncio.run(scenario())
 
@@ -369,15 +376,7 @@ def test_an_unknown_publisher_is_refused_through_the_http_interface(tmp_path: Pa
         parts = parts_of(config, materials, bus_of, lambda: NOW, descriptors)
         app = create_app(parts.admission, parts.registry)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://aiml") as c:
-            body = {
-                "id": "req-0050",
-                "descriptorRef": REQUEST.descriptor_ref,
-                "domain": DOMAIN,
-                "instance": INSTANCE,
-                "generation": 4,
-                "tier": "standard",
-                "values": dict(REQUEST.values),
-            }
+            body = BODY | {"id": "req-0050"}
             await c.post("/v1/instantiations", json=body)
             await until(lambda: not parts.admission.running("req-0050"), "the refusal")
             record = (await c.get("/v1/instantiations/req-0050")).json()

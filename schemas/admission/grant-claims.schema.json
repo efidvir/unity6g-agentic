@@ -2,14 +2,13 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "Provisional: Sections 15.5, 16.1 and 19.2 of the specification name the content; its form stands in until the specification gives it.",
   "title": "GrantClaims",
-  "description": "The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the instance, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything.",
+  "description": "The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the agent, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything. The grant answers the admission request, which its subject names; the identity and generation of the instance are the DMO's to assign ([FW] 9.1), and the grant holds for every generation of the instance.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "iss",
     "jti",
     "sub",
-    "gen",
     "descriptor",
     "ceiling",
     "band",
@@ -31,10 +30,9 @@
       "pattern": "^grt-[A-Za-z0-9._-]+$"
     },
     "sub": {
-      "$ref": "../common/defs.schema.json#/$defs/InstanceId"
-    },
-    "gen": {
-      "$ref": "../common/defs.schema.json#/$defs/Generation"
+      "description": "The admission request the grant answers, by the request's identity; the grant's identity is grt-<request identity>.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
     },
     "descriptor": {
       "$ref": "../common/defs.schema.json#/$defs/Digest"

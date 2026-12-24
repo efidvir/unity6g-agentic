@@ -51,7 +51,7 @@ BASE: dict[str, Any] = yaml.safe_load(
     (ROOT / "examples/contracts/runtime/runtime-config.ms.yaml").read_text()
 )
 A = str(BASE["instance"])
-OUT = "b-0042-ms-ae"
+OUT = "b-0042-88e3ed9f-ms-ae"
 LINKS = ("link-0041", "link-0042", "link-0057")
 T0 = datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC)
 RSL = "transport/metric/rsl@1.3.0"

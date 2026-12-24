@@ -54,8 +54,8 @@ CONFIG = RuntimeConfig.model_validate(
 )
 INSIGHT: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "insight.json").read_text())
 INTENT: dict[str, Any] = json.loads((EXAMPLES / "envelope" / "intent.json").read_text())
-INPUT = "b-0042-ae-de"
-OUTPUT = "b-0042-de-act"
+INPUT = "b-0042-88e3ed9f-ae-de"
+OUTPUT = "b-0042-88e3ed9f-de-act"
 DEADLINE = "PT0.05S"
 
 

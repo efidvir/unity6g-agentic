@@ -1,12 +1,13 @@
-"""The admission grant (specification Sections 16.1 and 19.2): what the admitting AI/ML domain grants one
-generation of an instance, signed with that domain's key.
+"""The admission grant (specification Sections 16.1 and 19.2): what the admitting AI/ML domain grants the
+agent an admission request asks for, signed with that domain's key. The grant names the request; the identity
+and the generations of the instance are the DMO's to assign ([FW] 9.1), and the grant holds for each of them.
 
 The grant travels in the instantiation request and the AgentInstance as {registry, ref, signature}: the
 registry is the admitting AI/ML domain, the ref the grant's identity, grt-…, and the signature a JSON Web
 Signature in its compact form, EdDSA over Ed25519 (RFC 7515, RFC 8037), whose payload is the grant itself:
 
-    iss         the admitting AI/ML domain          jti         the grant's identity, grt-…
-    sub         the instance's identity             gen         its generation
+    iss         the admitting AI/ML domain          jti         the grant's identity, grt-<request>
+    sub         the admission request it answers
     descriptor  the admitted descriptor's content hash
     ceiling     the highest authority state         band        the priority band, {name, rank}
     controlScope    the scope view bound to identities the agent may act on
@@ -22,7 +23,8 @@ states a threshold lowers to are closedLoopReduced, advisory, monitoringOnly and
 thresholds is the AI/ML domain's decision that no event lowers the copy.
 
 The agent host verifies the signature against the AI/ML domain's key set, named by the key's thumbprint
-(RFC 7638), and checks every claim against the instance it is about to realize."""
+(RFC 7638), and checks every claim against the instance it is about to realize: the request is the one its
+own feasibility answer assigned the instance to."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -116,6 +118,7 @@ class Grant:
 
     registry: str
     ref: str
+    request: str
     instance: str
     generation: int
     descriptor: str
@@ -131,8 +134,7 @@ class Grant:
         return {
             "iss": self.registry,
             "jti": self.ref,
-            "sub": self.instance,
-            "gen": self.generation,
+            "sub": self.request,
             "descriptor": self.descriptor,
             "ceiling": self.ceiling,
             "band": dict(self.band),
@@ -157,14 +159,15 @@ def verify_grant(
     grant: Mapping[str, Any],
     keys: Mapping[str, KeySet],
     *,
+    request: str,
     instance: str,
     generation: int,
     descriptor: str,
     now: float,
 ) -> Grant:
     """The claims of a grant whose signature verifies against its AI/ML domain's keys and whose claims name
-    this instance, generation and descriptor, issued and not expired; GrantRefused otherwise, with every
-    claim that does not hold."""
+    the request and the descriptor, issued and not expired, for the instance and generation the DMO assigned
+    to that request; GrantRefused otherwise, with every claim that does not hold."""
     registry, ref, token = grant.get("registry"), grant.get("ref"), grant.get("signature")
     if not isinstance(registry, str) or not isinstance(ref, str) or not isinstance(token, str):
         raise GrantRefused(["a grant names its registry, its reference and its signature"])
@@ -172,8 +175,12 @@ def verify_grant(
         payload = jws.verify(token, keys, registry, GRANT)
     except jws.SignatureRefused as err:
         raise GrantRefused(err.reasons) from err
-    reasons = []
-    expected = {"iss": registry, "jti": ref, "sub": instance, "gen": generation, "descriptor": descriptor}
+    reasons: list[str] = []
+    expected = {"iss": registry, "jti": f"grt-{request}", "sub": request, "descriptor": descriptor}
+    if ref != expected["jti"]:
+        reasons.append(
+            f"the grant's reference is {ref!r}, where the request's {expected['jti']!r} is expected"
+        )
     for claim, value in expected.items():
         if payload.get(claim) != value:
             reasons.append(f"the grant's {claim} is {payload.get(claim)!r}, where {value!r} is expected")
@@ -204,6 +211,7 @@ def verify_grant(
     return Grant(
         registry=registry,
         ref=ref,
+        request=request,
         instance=instance,
         generation=generation,
         descriptor=descriptor,

@@ -10,13 +10,17 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class AgentFeasibilityRequest(BaseModel):
     """
-    The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the descriptor by digest and the values bound at instantiation, for the instance and the generation the envelope names.
+    The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the request that asks, the descriptor by digest and the values bound at instantiation. The envelope names no instance: the DMO assigns the instance its identity and generation, which its answer's envelope names ([FW] 9.1).
     """
 
     model_config = ConfigDict(
         extra='forbid',
         populate_by_name=True,
     )
+    request: Annotated[str, Field(pattern='^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$')]
+    """
+    The identity of the request that asks, as its sender names it: the DMO derives the local identity of the instance it assigns from the sender and the request, so that the same request is answered for the same instance.
+    """
     descriptor_ref: Annotated[
         str,
         Field(alias='descriptorRef', pattern='^oci://[^@\\s]+@sha256:[0-9a-f]{64}$'),

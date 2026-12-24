@@ -31,7 +31,7 @@ from opentelemetry.proto.collector.metrics.v1 import metrics_service_pb2, metric
 from opentelemetry.proto.collector.trace.v1 import trace_service_pb2, trace_service_pb2_grpc
 from u6g import telemetry
 
-INSTANCE = "tx-1/example.link-assurance/i-0042"
+INSTANCE = "tx-1/example.link-assurance/0042-88e3ed9f"
 SAMPLED = "00-" + "a" * 32 + "-" + "b" * 16 + "-01"
 """A remote parent that was sampled."""
 

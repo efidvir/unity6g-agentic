@@ -55,9 +55,9 @@ code of the family ADM- and, where the descriptor breaks one of its rules, with 
 | semantics | every other rule of the lint, against the catalog; the digest of every catalog entry the descriptor uses is recorded | ADM-RULE, with the rule |
 | trust | the trust service's assessment of the publisher and the artifacts, and a limit that lets the agent at least monitor | ADM-TRUST |
 | classification | the composition, scope and conformance classes ([FW] 3.3.6 and 3.4.1), as the lint finds the composition class, and the declared latency class | ADM-CLASS |
-| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) | ADM-FEASIBILITY |
+| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, an identity of the descriptor's at generation 1 ([FW] 9.1) | ADM-FEASIBILITY |
 | ceiling | the lowest of the composition class's, the authority mode's, that of a Decision Engine not declared interpretable, that of an extension agent, and the trust limit ([FW] 3.4.7) | none: it refuses nothing |
-| grant | the identities the values bind of the control scope's object classes, at least one for an agent with an Actuator and none for one without; the band of the service tier; the domain's narrowed bounds and demotion thresholds; signed as a compact JWS with the AI/ML domain's key | ADM-GRANT |
+| grant | the identities the values bind of the control scope's object classes, at least one for an agent with an Actuator and none for one without; the band of the service tier; the domain's narrowed bounds and demotion thresholds; its subject the request, so that it holds for every generation the DMO assigns; signed as a compact JWS with the AI/ML domain's key | ADM-GRANT |
 | register | the agent registered with the fabric's domain endpoint, which reads the requested envelopes from the descriptor | ADM-FABRIC |
 | record | the registry's entry with the classification, then AgentInstantiationRequest to the DMO | ADM-RECORD |
 
@@ -71,7 +71,8 @@ policy, set in its configuration with the platform services its sites run and th
 
 The record (`schemas/admission/instantiation-record.schema.json`, what `GET /v1/instantiations/{id}` answers)
 holds each step as it ran, the classification, the digest of every catalog entry used, the ceiling, the grant
-and the diagnosis. A request's identity makes it idempotent:
+and the diagnosis, and, from the DMO's feasible answer on, the identity and generation it assigned the
+instance; the request names neither ([FW] 9.1). A request's identity makes it idempotent:
 
 - the same identity again is answered with the request's record, and while the request runs, with the steps
   run so far; the same identity with other content is refused;

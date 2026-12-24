@@ -95,6 +95,7 @@ def verified(claims: dict[str, Any]) -> list[str]:
         verify_grant(
             {"registry": "aiml-1", "ref": "grt-0042", "signature": token},
             KEYS,
+            request="0042",
             instance=INSTANCE,
             generation=4,
             descriptor=GRANT.descriptor,

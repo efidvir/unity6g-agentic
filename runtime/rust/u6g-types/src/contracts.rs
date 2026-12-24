@@ -1309,13 +1309,15 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentDescriptorKind {
         value.parse()
     }
 }
-///The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the descriptor by digest and the values bound at instantiation, for the instance and the generation the envelope names.
+///The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the request that asks, the descriptor by digest and the values bound at instantiation. The envelope names no instance: the DMO assigns the instance its identity and generation, which its answer's envelope names ([FW] 9.1).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentFeasibilityRequest {
     ///The descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
     #[serde(rename = "descriptorRef")]
     pub descriptor_ref: AgentFeasibilityRequestDescriptorRef,
+    ///The identity of the request that asks, as its sender names it: the DMO derives the local identity of the instance it assigns from the sender and the request, so that the same request is answered for the same instance.
+    pub request: AgentFeasibilityRequestRequest,
     ///The values bound at instantiation, by the names the descriptor declares; the scope among them.
     pub values: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
 }
@@ -1371,6 +1373,68 @@ for AgentFeasibilityRequestDescriptorRef {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentFeasibilityRequestDescriptorRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The identity of the request that asks, as its sender names it: the DMO derives the local identity of the instance it assigns from the sender and the request, so that the same request is answered for the same instance.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentFeasibilityRequestRequest(::std::string::String);
+impl ::std::ops::Deref for AgentFeasibilityRequestRequest {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentFeasibilityRequestRequest> for ::std::string::String {
+    fn from(value: AgentFeasibilityRequestRequest) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentFeasibilityRequestRequest {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentFeasibilityRequestRequest {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentFeasibilityRequestRequest {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentFeasibilityRequestRequest {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -7805,7 +7869,7 @@ pub struct BusEnvelope {
         skip_serializing_if = "::std::option::Option::is_none"
     )]
     pub causation_id: ::std::option::Option<BusEnvelopeCausationId>,
-    ///<instance>/<generation> for an agent exchange; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
+    ///<instance>/<generation> for an agent exchange, and <sender>/<request> for a feasibility exchange, whose request names no instance; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
     #[serde(rename = "correlationId")]
     pub correlation_id: BusEnvelopeCorrelationId,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -7908,7 +7972,7 @@ impl<'de> ::serde::Deserialize<'de> for BusEnvelopeCausationId {
             })
     }
 }
-///<instance>/<generation> for an agent exchange; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
+///<instance>/<generation> for an agent exchange, and <sender>/<request> for a feasibility exchange, whose request names no instance; the delegation identifier for a delegation exchange; the conflict identifier for a conflict's status.
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[serde(transparent)]
 pub struct BusEnvelopeCorrelationId(::std::string::String);
@@ -13017,7 +13081,7 @@ impl ::std::str::FromStr for Generation {
         Ok(Self(value.parse()?))
     }
 }
-///The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the instance, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything.
+///The claims of a grant (specification Section 16.1): the payload of a JSON Web Signature of the type u6g-grant+jwt, signed with a key of the AI/ML domain that admitted the agent, which the DMO's agent host verifies against the domain's key set and the request before it realizes anything. The grant answers the admission request, which its subject names; the identity and generation of the instance are the DMO's to assign ([FW] 9.1), and the grant holds for every generation of the instance.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct GrantClaims {
@@ -13033,8 +13097,6 @@ pub struct GrantClaims {
     pub descriptor: Digest,
     ///Until when the grant holds, in seconds since the epoch.
     pub exp: u64,
-    #[serde(rename = "gen")]
-    pub gen_: Generation,
     ///When the grant was issued, in seconds since the epoch.
     pub iat: u64,
     ///The admitting AI/ML domain, by its identifier at the IDMO.
@@ -13048,7 +13110,8 @@ pub struct GrantClaims {
     >,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub promotion: ::std::option::Option<Promotion>,
-    pub sub: InstanceId,
+    ///The admission request the grant answers, by the request's identity; the grant's identity is grt-<request identity>.
+    pub sub: GrantClaimsSub,
 }
 ///`GrantClaimsControlScopeValueItem`
 #[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -13206,6 +13269,68 @@ impl ::std::convert::TryFrom<::std::string::String> for GrantClaimsJti {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for GrantClaimsJti {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The admission request the grant answers, by the request's identity; the grant's identity is grt-<request identity>.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct GrantClaimsSub(::std::string::String);
+impl ::std::ops::Deref for GrantClaimsSub {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<GrantClaimsSub> for ::std::string::String {
+    fn from(value: GrantClaimsSub) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for GrantClaimsSub {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for GrantClaimsSub {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for GrantClaimsSub {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for GrantClaimsSub {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -14023,11 +14148,15 @@ pub struct InstantiationRecord {
     pub classification: ::std::option::Option<Classification>,
     ///Every violation the refusing step found; empty where none refused.
     pub diagnosis: ::std::vec::Vec<Violation>,
-    pub generation: Generation,
+    ///The generation the DMO assigned with the identity.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub generation: ::std::option::Option<Generation>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub grant: ::std::option::Option<GrantReference>,
     pub id: InstantiationRecordId,
-    pub instance: InstanceId,
+    ///The identity the DMO assigned the instance in its feasible answer to the feasibility request ([FW] 9.1); absent before that answer, and where none was feasible.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub instance: ::std::option::Option<InstanceId>,
     ///inProgress while the steps run, admitted once the instantiation went to the DMO, refused where a step refused the request.
     pub state: InstantiationRecordState,
     ///The steps run, in the order of Section 16.1; admission stops at the first step that refuses.
@@ -14206,7 +14335,7 @@ impl ::std::convert::TryFrom<::std::string::String> for InstantiationRecordState
         value.parse()
     }
 }
-///An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the instance and its generation, the service tier that sets the priority band, and the values bound at instantiation. The request's identity makes it idempotent.
+///An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, and the values bound at instantiation. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), and the request's record names them. The request's identity makes it idempotent.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct InstantiationRequest {
@@ -14215,10 +14344,8 @@ pub struct InstantiationRequest {
     pub descriptor_ref: InstantiationRequestDescriptorRef,
     ///The domain whose DMO is to host the agent, by the identifier the IDMO assigned it.
     pub domain: InstantiationRequestDomain,
-    pub generation: Generation,
     ///The request's identity: the same identity again is answered with the record of the first request.
     pub id: InstantiationRequestId,
-    pub instance: InstanceId,
     ///The service tier, which sets the priority band of the grant.
     pub tier: InstantiationRequestTier,
     ///The values bound at instantiation, the objectives and the scope among them, as the instantiation request carries them to the DMO.

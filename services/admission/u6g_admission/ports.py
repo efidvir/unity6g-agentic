@@ -93,12 +93,22 @@ class Fabric(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Feasibility:
+    """The DMO's answer to a feasibility request, with the identity and generation it assigned the instance
+    ([FW] 9.1), None where it assigned none."""
+
+    answer: AgentFeasibilityResponse
+    instance: str | None
+    generation: int | None
+
+
 class Domains(Protocol):
     async def feasibility(
-        self, domain: str, instance: str, generation: int, descriptor_ref: str, values: Mapping[str, Any]
-    ) -> AgentFeasibilityResponse:
-        """The DMO's answer to AgentFeasibilityRequest (Section 19.2, step 3); DomainSilent where none came in
-        time."""
+        self, domain: str, request: str, descriptor_ref: str, values: Mapping[str, Any]
+    ) -> Feasibility:
+        """The DMO's answer to AgentFeasibilityRequest for the admission request (Section 19.2, step 3), with
+        the identity and generation the DMO assigned; DomainSilent where none came in time."""
         ...
 
     async def instantiate(

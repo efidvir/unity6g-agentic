@@ -31,7 +31,7 @@ from u6g_agenthost.copies import Copies
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces
 from u6g_agenthost.memory import MemoryTransactions
 from u6g_agenthost.objects import INSTANCE
-from u6g_agenthost.operator import FINALIZER, STOPPED, AgentHost, run
+from u6g_agenthost.operator import FINALIZER, STOPPED, AgentHost, instance_of, run
 from u6g_agenthost.ports import Conflict, NotReady
 from u6g_agenthost.realization import RealizationFailed, Timeouts, realize, terminate
 
@@ -433,3 +433,10 @@ def test_an_agent_instance_being_removed_is_not_realized_again() -> None:
             await server.stop()
 
     asyncio.run(scenario())
+
+
+def test_an_agent_instance_holds_the_identity_its_name_derives_from() -> None:
+    """The identity the DMO assigned ([FW] 9.1), which the AgentInstance holds, names it."""
+    assert instance_of({"metadata": {"name": RESOURCE}, "spec": {"instance": str(NAME)}}) == NAME
+    with pytest.raises(ValueError, match="holds the instance"):
+        instance_of({"metadata": {"name": "tx-1-link-assurance-0043-1"}, "spec": {"instance": str(NAME)}})

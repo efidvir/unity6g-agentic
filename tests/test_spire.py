@@ -41,7 +41,7 @@ from u6g_agenthost.spire import IdentityRefused, SpireIdentities, check_target, 
 
 TRUST = "unity6g.example"
 PARENT = f"spiffe://{TRUST}/u6g/agents-nodes"
-AE = f"spiffe://{TRUST}/d/tx-1/agent/link-assurance-i-0042/ae"
+AE = f"spiffe://{TRUST}/d/tx-1/agent/link-assurance-0042-88e3ed9f/ae"
 SELECTORS = ["k8s:ns:u6g-agents", f"k8s:sa:{RESOURCE}-ms-ae", "k8s:container-name:ae-runtime"]
 DNS = [f"{RESOURCE}-ae.u6g-agents.svc"]
 
@@ -201,7 +201,7 @@ def test_an_entry_is_registered_once_and_every_entry_of_its_identity_removed(
             for n in range(4):  # entries of the same identity on other pods, as an earlier attempt left them
                 await identities.register(AE, [*SELECTORS[:2], f"k8s:pod-name:other-{n}"], DNS)
             await identities.register(
-                f"spiffe://{TRUST}/d/tx-1/agent/link-assurance-i-0042/de", SELECTORS, []
+                f"spiffe://{TRUST}/d/tx-1/agent/link-assurance-0042-88e3ed9f/de", SELECTORS, []
             )
             standin.vanish = True  # an entry deleted by another caller between the list and the delete
             await identities.remove(AE)
@@ -215,7 +215,7 @@ def test_an_entry_is_registered_once_and_every_entry_of_its_identity_removed(
     (entry,) = held
     assert (entry.spiffe_id.trust_domain, entry.spiffe_id.path) == (
         TRUST,
-        "/d/tx-1/agent/link-assurance-i-0042/ae",
+        "/d/tx-1/agent/link-assurance-0042-88e3ed9f/ae",
     )
     assert (entry.parent_id.trust_domain, entry.parent_id.path) == (TRUST, "/u6g/agents-nodes")
     assert selectors_of(entry) == SELECTORS and list(entry.dns_names) == DNS

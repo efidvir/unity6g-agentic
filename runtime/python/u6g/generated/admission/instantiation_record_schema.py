@@ -83,8 +83,14 @@ class InstantiationRecord(BaseModel):
         populate_by_name=True,
     )
     id: Annotated[str, Field(min_length=1)]
-    instance: defs_schema.InstanceId
-    generation: defs_schema.Generation
+    instance: defs_schema.InstanceId | None = None
+    """
+    The identity the DMO assigned the instance in its feasible answer to the feasibility request ([FW] 9.1); absent before that answer, and where none was feasible.
+    """
+    generation: defs_schema.Generation | None = None
+    """
+    The generation the DMO assigned with the identity.
+    """
     state: Literal['inProgress', 'admitted', 'refused']
     """
     inProgress while the steps run, admitted once the instantiation went to the DMO, refused where a step refused the request.

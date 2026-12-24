@@ -46,7 +46,9 @@ CONFIGS = {
     c: yaml.safe_load((EXAMPLES / "runtime" / f"runtime-config.{c}.yaml").read_text())
     for c in ("ms", "ae", "de", "act")
 }
-NAME = InstanceName.parse("tx-1/example.link-assurance/i-0042")
+NAME = InstanceName.assigned("tx-1", "example.link-assurance", "aiml-1", "0042")
+"""The instance the domain assigns the AI/ML domain aiml-1's admission request 0042 ([FW] 9.1)."""
+assert str(NAME) == "tx-1/example.link-assurance/0042-88e3ed9f"
 SITE = Site(
     domain="tx-1",
     trust_domain="unity6g.example",
@@ -88,7 +90,7 @@ PLACEMENT = Placement(
 )
 FIELDS = {
     "AgentInstance": (
-        {"descriptor", "grant", "owner", "values", "generation", "operation"},
+        {"instance", "descriptor", "grant", "owner", "values", "generation", "operation"},
         {"phase", "authorityState", "ceiling", "gate", "resolvedConfiguration", "conditions"},
     ),
     "Capability": (
@@ -161,7 +163,7 @@ def resource(kind: str, spec: dict[str, Any], status: dict[str, Any] | None = No
     found: dict[str, Any] = {
         "apiVersion": API_VERSION,
         "kind": kind,
-        "metadata": {"name": "tx-1-link-assurance-i-0042", "namespace": "u6g-agents"},
+        "metadata": {"name": "tx-1-link-assurance-0042-88e3ed9f", "namespace": "u6g-agents"},
         "spec": spec,
     }
     if status is not None:
@@ -173,6 +175,7 @@ REFERENCE: dict[str, dict[str, Any]] = {
     "AgentInstance": resource(
         "AgentInstance",
         {
+            "instance": str(NAME),
             "descriptor": {
                 "ref": "oci://harbor.u6g.lab/example/link-assurance@" + DIGEST,
                 "id": "example.link-assurance",
@@ -206,17 +209,17 @@ REFERENCE: dict[str, dict[str, Any]] = {
     "Capability": resource(
         "Capability",
         {
-            "instance": "tx-1-link-assurance-i-0042",
+            "instance": "tx-1-link-assurance-0042-88e3ed9f",
             "capability": "de",
             "images": {"runtime": DIGEST, "logic": CONFIGS["de"]["logic"]["image"]},
             "runtimeKind": "python",
-            "placement": {"tiers": ["regional"], "group": "tx-1-link-assurance-i-0042-de"},
+            "placement": {"tiers": ["regional"], "group": "tx-1-link-assurance-0042-88e3ed9f-de"},
             "replicas": 1,
             "resources": {"cpu": "500m", "memory": "512Mi"},
             "deadline": "PT2S",
             "logicState": "retained",
             "isolation": "runc",
-            "configRef": "tx-1-link-assurance-i-0042-de-g4",
+            "configRef": "tx-1-link-assurance-0042-88e3ed9f-de-g4",
         },
         {
             "ready": True,
@@ -226,7 +229,7 @@ REFERENCE: dict[str, dict[str, Any]] = {
     "Binding": resource(
         "Binding",
         {
-            "instance": "tx-1-link-assurance-i-0042",
+            "instance": "tx-1-link-assurance-0042-88e3ed9f",
             "flow": "obs-links",
             "kind": "dataContinuum",
             "producer": {"capability": "ms"},
@@ -239,12 +242,12 @@ REFERENCE: dict[str, dict[str, Any]] = {
             "delivery": "atMostOnce",
             "demands": {"rate": "50/s", "freshness": "PT2S"},
         },
-        {"state": "Recorded", "realized": {"stream": "u6g.flow.tx-1-link-assurance-i-0042.obs-links"}},
+        {"state": "Recorded", "realized": {"stream": "u6g.flow.tx-1-link-assurance-0042-88e3ed9f.obs-links"}},
     ),
     "AuthorityCopy": resource(
         "AuthorityCopy",
         {
-            "instance": "tx-1/example.link-assurance/i-0042",
+            "instance": "tx-1/example.link-assurance/0042-88e3ed9f",
             "generation": 4,
             "state": "admittedNotActive",
             "ceiling": "closedLoopFull",
@@ -400,7 +403,7 @@ def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
         str(m).removeprefix("catalog://") for m in DESCRIPTOR["scope"]["observation"]["metrics"]
     ]
     assert state_prefix(NAME) == CONFIGS["ms"]["state"]["prefix"]
-    assert binding_name(NAME, "ms", "ae") == "b-0042-ms-ae"
+    assert binding_name(NAME, "ms", "ae") == "b-0042-88e3ed9f-ms-ae"
     assert service_address(NAME, "ms", SITE) == CONFIGS["act"]["actuation"]["readBack"]["address"]
 
 

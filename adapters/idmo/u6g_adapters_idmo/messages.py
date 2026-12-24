@@ -8,7 +8,12 @@ The agent families of Section 17.6 are message types of their own on the IDMO's 
 IDMO's own messages, by the class of its payload's model. Each carries the envelope of Annex A.3 as its
 payload, and the envelope carries the message's own payload, which is validated against its type before any
 part of it is used. A service adapter that does not handle a type ignores it, as the reference
-implementation's dispatcher does (unity_shared/base_module.py)."""
+implementation's dispatcher does (unity_shared/base_module.py).
+
+A message of the agent families names its instance and generation, and is correlated by them, with one
+exception: the DMO assigns the instance its identity and generation as it answers a feasibility request
+([FW] 9.1), so AgentFeasibilityRequest names no instance and is correlated by its sender and request, and
+the answer, AgentFeasibilityResponse, names the instance the DMO assigned, under the request's correlation."""
 
 import json
 import uuid
@@ -47,6 +52,8 @@ AGENT_PAYLOADS: dict[str, type[BaseModel]] = {
     )
 }
 """The message types of the agent families the adapters read and write, each with its payload's model."""
+FEASIBILITY = frozenset({"AgentFeasibilityRequest", "AgentFeasibilityResponse"})
+"""The messages of a feasibility exchange, correlated by the request since the DMO assigns the instance."""
 WHOLE: frozenset[type[BaseModel]] = frozenset({AssuranceReport})
 """The payloads whose schema requires every field at every level, null where a value is not known: they travel
 whole, their nulls with them. Every other payload leaves out a field that holds nothing."""
@@ -88,6 +95,25 @@ def idempotency_key(instance: str, generation: int, domain_id: str, operation: s
     return f"{instance}/{generation}/{domain_id}/{operation}"
 
 
+def request_correlation(sender: str, request: str) -> str:
+    """The correlation identifier of a feasibility exchange, whose request names no instance since the DMO
+    assigns it ([FW] 9.1): <sender>/<request>, the sender by the identifier the IDMO assigned it."""
+    return f"{sender}/{request}"
+
+
+def request_key(sender: str, request: str, domain_id: str) -> str:
+    """The idempotency key of a feasibility exchange: <sender>/<request>/<domain>/feasibility."""
+    return f"{sender}/{request}/{domain_id}/feasibility"
+
+
+def request_of_key(key: str) -> tuple[str, str] | None:
+    """The sender and the request a feasibility exchange's key names, None for a key of another form."""
+    parts = key.split("/")
+    if len(parts) != 4 or parts[3] != "feasibility" or not all(parts):
+        return None
+    return parts[0], parts[1]
+
+
 def domain_party(domain_id: str) -> BusParty:
     """A domain as a sender or a recipient, by the identifier the IDMO assigned it."""
     return BusParty(kind="domain", id=domain_id)
@@ -126,21 +152,34 @@ def agent_message(
     domain_id: str,
     sender: BusParty,
     recipient: BusParty,
-    instance: str,
-    generation: int,
+    instance: str | None,
+    generation: int | None,
     key: str,
     causation_id: str | None,
     now: datetime,
+    correlation: str | None = None,
 ) -> BusMessage:
     """A message of the agent families: its type the class of its payload's model, its correlation the
     instance's and generation's, its causation the message directly before it (Section 19.1), and its own
-    identity, new."""
+    identity, new. A message of a feasibility exchange carries the correlation given, its request's
+    (request_correlation), and the request names no instance."""
     message_type = type(payload).__name__
     if AGENT_PAYLOADS.get(message_type) is not type(payload):
         raise ValueError(f"{message_type} is no message of the agent families")
+    if message_type in FEASIBILITY:
+        if correlation is None:
+            raise ValueError(f"a {message_type} is correlated by its request")
+        if (instance is None) != (generation is None) or (
+            message_type == "AgentFeasibilityRequest" and instance is not None
+        ):
+            raise ValueError(f"a {message_type} names its instance and generation as the exchange has them")
+    elif instance is None or generation is None or correlation is not None:
+        raise ValueError(f"a {message_type} names its instance and generation, which correlate it")
+    else:
+        correlation = correlation_of(instance, generation)
     envelope = BusEnvelope(
         message_id=str(uuid.uuid4()),
-        correlation_id=correlation_of(instance, generation),
+        correlation_id=correlation,
         causation_id=causation_id,
         message_type=message_type,
         schema_subject=schema_subject(message_type),
@@ -183,7 +222,14 @@ def read_agent[P: BaseModel](message: BusMessage, model: type[P], now: datetime)
         problems.append(f"the payload's schema subject is {envelope.schema_subject}, where {subject} is due")
     if envelope.schema_version.split(".")[0] != SCHEMA_VERSION.split(".")[0]:
         problems.append(f"the payload's schema version {envelope.schema_version} is not of {SCHEMA_VERSION}")
-    if envelope.agent_instance_id is None or envelope.generation is None:
+    if model.__name__ in FEASIBILITY:
+        if model is AgentFeasibilityRequest and (
+            envelope.agent_instance_id is not None or envelope.generation is not None
+        ):
+            problems.append("a feasibility request names no instance: the DMO assigns it")
+        elif (envelope.agent_instance_id is None) != (envelope.generation is None):
+            problems.append("a feasibility answer names the instance it assigned with its generation")
+    elif envelope.agent_instance_id is None or envelope.generation is None:
         problems.append("a message of the agent families names its agentInstanceId and its generation")
     elif envelope.correlation_id != correlation_of(envelope.agent_instance_id, envelope.generation):
         problems.append(

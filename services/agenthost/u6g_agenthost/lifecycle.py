@@ -3,11 +3,17 @@
 (u6g_adapters_idmo):
 
 - AgentFeasibilityRequest, from one of the domain's AI/ML domains or from the IDMO, on the domain's down
-  topic: the agent host answers with AgentFeasibilityResponse on the domain's up topic
-  (u6g_agenthost.feasibility), and the placement a feasible answer fixes is the one the instantiation of the
-  generation takes (AnsweredPlacements). A feasibility request under a new key is answered anew.
+  topic: the agent host assigns the instance its identity and first generation, as the DMO does when it
+  realizes an agent ([FW] 9.1), the identity's local part derived from the sender and the request it names
+  (InstanceName.assigned), so that the same request is answered for the same instance; it answers with
+  AgentFeasibilityResponse on the domain's up topic, the envelope naming the instance and generation under
+  the request's correlation (u6g_agenthost.feasibility), and the placement a feasible answer fixes is the one
+  the instantiation of the generation takes (AnsweredPlacements). A feasibility request under a new key is
+  answered anew.
 - AgentInstantiationRequest, from the AI/ML domain that admitted the agent or from the IDMO, on the domain's
-  down topic: the agent host realizes the generation (u6g_agenthost.realization) and reports each step as
+  down topic, for an instance and generation the agent host assigned in a feasibility answer to the same
+  sender, whose grant answers the request that answer was given to: the agent host realizes the generation
+  (u6g_agenthost.realization) and reports each step as
   AgentInstantiationStatus on the agent's topic, the steps before the topic opened once it has, and the
   resolved configuration on completion; the activation gate then runs (u6g_agenthost.gate), and its result
   is published as ActivationGateResult on the agent's topic. An instantiation that ends without an instance
@@ -65,6 +71,9 @@ from u6g_adapters_idmo.messages import (
     idempotency_key,
     message_id_of,
     read_agent,
+    request_correlation,
+    request_key,
+    request_of_key,
 )
 
 from u6g_agenthost import feasibility, objects
@@ -140,6 +149,13 @@ class Answer:
             message=found["message"],
             topic=found["topic"],
         )
+
+
+def correlation_of_answer(answer: Answer) -> str | None:
+    """The correlation of a feasibility answer, its request's, which its key names; None for an answer of
+    another operation, which its instance and generation correlate."""
+    asked = request_of_key(answer.key) if answer.operation == FEASIBILITY else None
+    return None if asked is None else request_correlation(*asked)
 
 
 class Answers:
@@ -245,6 +261,7 @@ class BusReports:
             key=answer.key,
             causation_id=answer.last,
             now=self.now(),
+            correlation=correlation_of_answer(answer),
         )
         await self.bus.publish(topic, message)
         answer.last = message_id_of(message)
@@ -457,6 +474,39 @@ class Lifecycle:
     def _addressed(self, envelope: BusEnvelope) -> bool:
         return envelope.recipient == self.party and envelope.sender != self.party
 
+    def _admission(
+        self,
+        request: AgentInstantiationRequest,
+        descriptor: Mapping[str, Any],
+        sender: BusParty,
+        instance: InstanceName,
+        problems: list[str],
+    ) -> str | None:
+        """The admission request the grant answers, where the instance is the one the agent host assigns
+        that request of the sender ([FW] 9.1); None with the problem added otherwise. The grant's signature
+        is verified as the realization begins."""
+        try:
+            answered = claims_of(request.grant.signature).get("sub")
+        except SignatureRefused as err:
+            problems += err.reasons
+            return None
+        identity = (descriptor.get("identity") or {}).get("id")
+        if not isinstance(answered, str) or not isinstance(identity, str):
+            if descriptor:
+                problems.append("the grant names no request, or the descriptor no identity")
+            return None
+        try:
+            assigned = InstanceName.assigned(instance.domain, identity, sender.id, answered)
+        except ValueError as err:
+            problems.append(str(err))
+            return None
+        if assigned != instance or instance.domain != self.agent_host.host.site.domain:
+            problems.append(
+                f"{instance} is not the instance this domain assigns the request {answered} of {sender.id}"
+            )
+            return None
+        return answered
+
     async def _feasibility(self, message: BusMessage) -> None:
         """AgentFeasibilityRequest: answered on the domain's up topic once per key, the answer kept, and the
         placement it fixes the one the instantiation of the generation takes; a request under a new key is
@@ -473,33 +523,51 @@ class Lifecycle:
         envelope, request = received.envelope, received.payload
         if not self._addressed(envelope):
             return
-        instance, generation = (
-            InstanceName.parse(str(envelope.agent_instance_id)),
-            int(envelope.generation or 0),
-        )
-        known = await self.answers.get(instance, generation, FEASIBILITY)
-        if known is not None and known.key == envelope.idempotency_key:
-            await self._repeated(known, envelope)
-            return
         problems = []
         sender = envelope.sender
         if not (
             sender.kind == "idmo" or (sender.kind == "domain" and sender.id in self.agent_host.host.keys)
         ):
             problems.append(f"the {sender.kind} {sender.id} is no AI/ML domain of this domain, nor the IDMO")
-        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
-        if current is not None and int(current["spec"]["generation"]) > generation:
+        key = request_key(sender.id, request.request, self.reports.domain_id)
+        if envelope.idempotency_key != key:
+            problems.append(f"the key of the request {request.request} is {key}")
+        if envelope.correlation_id != request_correlation(sender.id, request.request):
             problems.append(
-                f"GEN-STALE: generation {generation} of {instance} is older than its generation "
-                f"{current['spec']['generation']}"
+                f"the correlationId of the request {request.request} is "
+                f"{request_correlation(sender.id, request.request)}"
             )
         descriptor: dict[str, Any] = {}
         try:
             descriptor = await self.descriptors.fetch(request.descriptor_ref)
         except LookupError as err:
             problems.append(f"{feasibility.CODE}: the descriptor {request.descriptor_ref}: {err}")
-        if problems:
+        identity = (descriptor.get("identity") or {}).get("id")
+        if descriptor and not isinstance(identity, str):
+            problems.append(f"{feasibility.CODE}: the descriptor {request.descriptor_ref} names no identity")
+        if problems or not isinstance(identity, str):
             refusal = {"feasible": False, "diagnosis": problems}
+            await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
+            return
+        site = self.agent_host.host.site
+        try:
+            instance = InstanceName.assigned(site.domain, identity, sender.id, request.request)
+        except ValueError as err:
+            refusal = {"feasible": False, "diagnosis": [f"{feasibility.CODE}: {err}"]}
+            await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
+            return
+        generation = 1
+        known = await self.answers.get(instance, generation, FEASIBILITY)
+        if known is not None and known.key == envelope.idempotency_key:
+            await self._repeated(known, envelope)
+            return
+        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        if current is not None and int(current["spec"]["generation"]) > generation:
+            stale = (
+                f"GEN-STALE: generation {generation} of {instance} is older than its generation "
+                f"{current['spec']['generation']}"
+            )
+            refusal = {"feasible": False, "diagnosis": [stale]}
             await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
             return
         host = self.agent_host.host
@@ -560,7 +628,8 @@ class Lifecycle:
             descriptor = await self.descriptors.fetch(request.descriptor_ref)
         except LookupError as err:
             problems.append(f"the descriptor {request.descriptor_ref}: {err}")
-        if problems or placement is None:
+        admission = self._admission(request, descriptor, sender, instance, problems)
+        if problems or placement is None or admission is None:
             status = AgentInstantiationStatus.model_validate({"state": "failed", "diagnosis": problems})
             await self._refuse(envelope, INSTANTIATE, status)
             return
@@ -568,6 +637,7 @@ class Lifecycle:
         realization = Request(
             instance=instance,
             generation=generation,
+            admission=admission,
             descriptor_ref=request.descriptor_ref,
             descriptor=descriptor,
             grant=request.grant.model_dump(),
@@ -777,7 +847,23 @@ class Lifecycle:
             await self.conclude(known)
 
     async def _refuse(self, envelope: BusEnvelope, operation: Operation, payload: BaseModel) -> None:
-        """Answers a request refused, where it names its instance and generation; nothing of it is kept."""
+        """Answers a request refused, where it names its instance and generation, and a feasibility request
+        under its own correlation and key; nothing of it is kept."""
+        if operation == FEASIBILITY and envelope.idempotency_key is not None:
+            message = agent_message(
+                payload,
+                domain_id=self.reports.domain_id,
+                sender=self.party,
+                recipient=envelope.sender,
+                instance=None,
+                generation=None,
+                key=envelope.idempotency_key,
+                causation_id=envelope.message_id,
+                now=self.reports.now(),
+                correlation=envelope.correlation_id,
+            )
+            await self.bus.publish(topics.domain_up(self.reports.domain_id), message)
+            return
         if envelope.agent_instance_id is None or envelope.generation is None:
             logger.warning("a request %s naming no instance was refused: %s", envelope.message_id, payload)
             return
