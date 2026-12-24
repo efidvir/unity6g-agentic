@@ -918,7 +918,12 @@ def test_fw_9_6_1_a_generation_realized_beside_another_shares_only_what_the_inst
     topic = agent_topic(NAME)
     assert topic in w.bus.topics
 
+    start = w.faults.count
     asyncio.run(terminate(w.host, NAME, first))
+    ended = w.faults.log[start:]
+    assert f"retire {NAME}" in ended and f"deregister {NAME}" not in ended, (
+        "the second keeps its registration"
+    )
     assert of_generation(w, second) == beside, "terminating the first generation leaves the second whole"
     assert sorted(f"{k}/{n}" for k, _, n in of_generation(w, first)) == [
         f"AgentInstance/{RESOURCE}-g{first}",
@@ -928,7 +933,9 @@ def test_fw_9_6_1_a_generation_realized_beside_another_shares_only_what_the_inst
     assert all(len(selectors) == 1 for selectors in w.identities.entries.values())
     assert topic in w.bus.topics, "the topic stays while another generation holds it"
 
+    start = w.faults.count
     asyncio.run(terminate(w.host, NAME, second))
+    assert f"deregister {NAME}" in w.faults.log[start:], "the last generation ends the instance at the fabric"
     assert users_of(w) == {} and w.identities.entries == {} and topic not in w.bus.topics
 
 

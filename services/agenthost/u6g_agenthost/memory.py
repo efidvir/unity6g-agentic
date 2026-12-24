@@ -212,12 +212,13 @@ class MemoryFabric:
         self.registered = set(registered)
         self.retired: set[tuple[str, int]] = set()
 
-    async def deregister(self, instance: str, generation: int) -> None:
+    async def deregister(self, instance: str) -> None:
         self.faults.check(f"deregister {instance}")
-        self.registered.discard((instance, generation))
+        self.registered = {r for r in self.registered if r[0] != instance}
 
     async def retire(self, instance: str, generation: int) -> None:
         self.faults.check(f"retire {instance}")
+        self.registered.discard((instance, generation))
         self.retired.add((instance, generation))
 
 

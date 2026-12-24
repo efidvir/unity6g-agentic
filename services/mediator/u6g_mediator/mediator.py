@@ -15,7 +15,14 @@ resolver is deterministic, so that its verdicts can be tested exactly:
   occupancies that outrank it, where that end lies within its validity, and denied where it does not.
 
 Parameters are compared by their catalog identity, whatever the version of the entry. Indirect and implicit
-conflicts (the association matrix), screening, escalation and pre-simulation come with later items."""
+conflicts (the association matrix), screening, escalation and pre-simulation come with later items.
+
+A replacement runs beside the incumbent until it passes its gate ([FW] 9.6.1, Section 19.6), so one instance
+holds two registrations for that time. A newer generation registered while another is in force is the
+replacement's registration: complete, so that its gate's dry runs are decided against it, and in force once
+the incumbent's generation is retired, which is the handover's switch. Until then its submissions with effect
+are refused, the incumbent deciding alone. A replacement retired before the switch leaves the incumbent in
+force, and every generation above the incumbent's up to the replacement's is refused from then on."""
 
 import json
 import re
@@ -160,7 +167,14 @@ class Mediator:
         self._actions = actions
         self._wall = wall
         self._registered: dict[str, Registered] = {}
+        """The registration in force of each instance."""
+        self._staged: dict[str, Registered] = {}
+        """The replacement's registration of each instance being replaced: in force at the switch."""
         self._retired: dict[str, int] = {}
+        """Of each instance, the generation at or below which every generation is retired."""
+        self._withdrawn: dict[str, int] = {}
+        """Of each instance, the newest replacement's generation retired before its switch: every generation
+        at or below it is retired, the one in force excepted."""
         self._occupancies: list[Occupancy] = []
         self.verdicts: Counter[tuple[str, str]] = Counter()
         """Verdicts by instance and kind ([FW] Section 10.6); dry runs are not counted."""
@@ -175,37 +189,62 @@ class Mediator:
         self._check_platform(caller)
         record = self._validated(registration)
         current = self._registered.get(record.instance)
-        if record.generation <= self._retired.get(record.instance, 0) or (
-            current is not None and record.generation < current.generation
-        ):
+        staged = self._staged.get(record.instance)
+        newest = max((r.generation for r in (current, staged) if r is not None), default=0)
+        if self._stale(record.instance, record.generation) or record.generation < newest:
             raise ServiceError(
                 grpc.StatusCode.FAILED_PRECONDITION, GEN_STALE, f"generation {record.generation} is retired"
             )
-        self._registered[record.instance] = record
+        if current is not None and record.generation > current.generation:
+            self._staged[record.instance] = record  # the replacement, in force at the switch
+        else:
+            self._registered[record.instance] = record
         return fabric_pb2.RegistrationResult(
             registration_id=record.registration_id, status=fabric_pb2.RegistrationResult.COMPLETE
         )
 
     def retire(self, instance: str, generation: int, caller: str | None) -> tuple[int, int]:
-        """Ends a generation: its registration and its occupancies. Returns the grants ended and the
+        """Ends a generation: its registration and its occupancies. Retiring the incumbent's generation puts
+        the replacement's registration in force, the handover's switch; retiring a replacement before its
+        switch withdraws it alone, the incumbent's staying in force. Returns the grants ended and the
         occupancies released."""
         self._check_platform(caller)
+        staged = self._staged.get(instance)
+        if staged is not None and staged.generation == generation:  # the replacement, before its switch
+            del self._staged[instance]
+            self._withdrawn[instance] = max(self._withdrawn.get(instance, 0), generation)
+            return 0, self._drop(lambda o: o.instance == instance and o.generation == generation)
         self._retired[instance] = max(self._retired.get(instance, 0), generation)
         current = self._registered.get(instance)
         if current is not None and current.generation <= generation:
             del self._registered[instance]
+        if staged is not None:
+            if staged.generation <= generation:
+                del self._staged[instance]
+            elif instance not in self._registered:  # the incumbent retired: the switch
+                self._registered[instance] = self._staged.pop(instance)
         released = self._drop(lambda o: o.instance == instance and o.generation <= generation)
         return 0, released
 
     def deregister(self, instance: str, caller: str | None) -> None:
+        """Ends the instance at the endpoint: every registration of it and its occupancies."""
         self._check_platform(caller)
-        current = self._registered.pop(instance, None)
-        if current is not None:
-            self._retired[instance] = max(self._retired.get(instance, 0), current.generation)
+        held = [
+            r.generation
+            for r in (self._registered.pop(instance, None), self._staged.pop(instance, None))
+            if r
+        ]
+        if held:  # a replacement retired before its switch stays retired, nothing being in force
+            self._retired[instance] = max(self._retired.get(instance, 0), *held)
         self._drop(lambda o: o.instance == instance)
 
     def registration(self, instance: str) -> Registered | None:
+        """The registration in force of the instance."""
         return self._registered.get(instance)
+
+    def replacement(self, instance: str) -> Registered | None:
+        """The replacement's registration of the instance, until its switch."""
+        return self._staged.get(instance)
 
     def registrations(self) -> tuple[Registered, ...]:
         """The registrations in force, one for each instance."""
@@ -221,7 +260,7 @@ class Mediator:
         document, intent = self._intent(submission.intent_envelope)
         instance, generation = intent.envelope.producer, intent.envelope.generation
         self._check_caller(caller, instance)
-        registered = self._current(instance, generation)
+        registered = self._current(instance, generation, submission.dry_run)
         candidates = self._candidates(submission, document, intent)
         valid_until = _seconds(intent.envelope.valid_until)
         verdict_id = f"vrd-{uuid.uuid4().hex}"
@@ -319,13 +358,35 @@ class Mediator:
                 "a submission comes from the Decision Engine of the instance that formed the intent",
             )
 
-    def _current(self, instance: str, generation: int) -> Registered:
+    def _stale(self, instance: str, generation: int) -> bool:
+        """A generation at or below a retired one, the one in force excepted where a replacement of it was
+        retired before its switch."""
+        if generation <= self._retired.get(instance, 0):
+            return True
+        current = self._registered.get(instance)
+        in_force = current is not None and current.generation == generation
+        return generation <= self._withdrawn.get(instance, 0) and not in_force
+
+    def _current(self, instance: str, generation: int, dry_run: bool) -> Registered:
+        """The registration a submission of the generation is decided against: the one in force, or for a
+        dry run the replacement's, whose gate decides with it before its switch."""
         registered = self._registered.get(instance)
-        if generation <= self._retired.get(instance, 0) or (
+        if self._stale(instance, generation) or (
             registered is not None and generation < registered.generation
         ):
             raise ServiceError(
                 grpc.StatusCode.FAILED_PRECONDITION, GEN_STALE, f"generation {generation} is retired"
+            )
+        staged = self._staged.get(instance)
+        if staged is not None and staged.generation == generation:
+            if dry_run:
+                return staged
+            incumbent = registered.generation if registered is not None else 0
+            raise ServiceError(
+                grpc.StatusCode.FAILED_PRECONDITION,
+                FAB_NOT_REGISTERED,
+                f"generation {generation} of {instance} replaces generation {incumbent} and is in force once "
+                "that one is retired",
             )
         if registered is None or registered.generation != generation:
             raise ServiceError(

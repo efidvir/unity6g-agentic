@@ -259,11 +259,12 @@ stays in the record with BND-CLOSE and its error.
 is lowered to `suspended` (`Copies.suspend`, cause `DEM-LIFECYCLE`, reported as AuthorityStateChange); open
 transactions finish verification or their permitted rollback, and those left unresolved are reported; the
 controller bindings of the tree are released; every other entry closes in the reverse order of creation; the
-generation's leases are revoked; the agent is deregistered from the fabric and its generation retired;
-AgentTermination reports the domain's deactivation and what is unresolved. The agent's topic goes last, once
-every participating domain has confirmed, here the agent's own, and once no other generation of the instance
-holds it. The resolved configuration is then empty, and the AgentInstance `Terminated`. Entries that cannot
-close stay with their errors, the topic with them, and running the termination again closes them.
+generation's leases are revoked; the generation is retired at the fabric, and the agent deregistered there
+once no other generation of it holds a record; AgentTermination reports the domain's deactivation and what is
+unresolved. The agent's topic goes last, once every participating domain has confirmed, here the agent's own,
+and once no other generation of the instance holds it. The resolved configuration is then empty, and the
+AgentInstance `Terminated`. Entries that cannot close stay with their errors, the topic with them, and running
+the termination again closes them.
 
 ## The grant
 
