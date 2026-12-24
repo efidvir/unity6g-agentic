@@ -4,8 +4,8 @@ for each declared flow the agent host
 1. selects the first kind the descriptor permits whose achievable rate, freshness, delivery and latency meet
    the flow's demands, by the platform's own measurements (BND-NO-KIND when none does);
 2. opens what the kind needs: nothing beyond the pod's shared volume for a local binding, the network policies
-   between the two runtimes for a direct one, the stream u6g.flow.<resource name>.<flow> with its access lists
-   for one over the Data Continuum;
+   between the two runtimes for a direct one, the generation's stream u6g.flow.<resource name>.g<generation>.
+   <flow> with its access lists for one over the Data Continuum;
 3. checks schema compatibility between the producer's version and the consumer's pinned range (BND-SCHEMA);
 4. probes with an authenticated message that must arrive, validate and meet the latency demand (BND-PROBE),
    sent by the runtime at the binding's calling end over the realization of its version
@@ -17,8 +17,11 @@ other binding's of the instance, and reaches the runtimes at its ends on WatchBi
 (u6g_agenthost.realized), so that they open it for the probe to arrive.
 
 At termination each binding closes and leaves the record; one that cannot close stays with its error
-(BND-CLOSE) and is closed by a later attempt."""
+(BND-CLOSE) and is closed by a later attempt. The runtimes of every generation of an instance share each
+capability's workload identity, so the capability's user on the stream layer holds what the open bindings of
+every generation of the instance need, each generation's from its own record."""
 
+import json
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -32,7 +35,7 @@ from u6g_agenthost import objects
 from u6g_agenthost.configuration import Site, binding_name
 from u6g_agenthost.objects import Platform
 from u6g_agenthost.ports import Cluster, Links, Probe, ProbeFailed
-from u6g_agenthost.record import OPEN, Entry, Record
+from u6g_agenthost.record import OPEN, Entry, Record, record_id
 
 PERMITTED = {"localRuntime": "local", "direct": "direct", "dataContinuum": "dataContinuum"}
 """The descriptor's names of the kinds of binding, and the Binding resource's (Annex A.4)."""
@@ -161,9 +164,15 @@ def serving(flow: Flow) -> tuple[str, str]:
     return flow.producer, flow.consumer
 
 
-def stream_of(instance: InstanceName, flow: str) -> str:
-    """The stream of a flow on the domain's stream layer (Section 14.4)."""
-    return f"u6g.flow.{instance.resource_name}.{flow}"
+def stream_of(instance: InstanceName, generation: int, flow: str) -> str:
+    """The stream of a flow of one generation on the domain's stream layer (Section 14.4)."""
+    return f"u6g.flow.{instance.resource_name}.g{generation}.{flow}"
+
+
+def group_of(instance: InstanceName, generation: int, capability: str) -> str:
+    """The group a generation's runtime of the capability reads its streams in, as the runtime names it
+    (u6g.binding.flows)."""
+    return objects.of_generation(instance, generation, capability)
 
 
 def outcomes_of(domain: str) -> str:
@@ -245,7 +254,7 @@ class Manager:
             realized["endpoint"] = f"unix://{objects.FLOWS}/{name}.sock"
         elif kind == "direct":
             server, caller = serving(flow)
-            service = objects.name_of(self.instance, server)
+            service = objects.of_generation(self.instance, self.generation, server)
             realized["endpoint"] = f"{service}.{self.site.namespace}.svc:{objects.RUNTIME_PORT}"
             opened += objects.call_policies(
                 self.instance,
@@ -257,7 +266,7 @@ class Manager:
                 port=layout.ports[server],
             )
         else:
-            topic = stream_of(self.instance, flow.id)
+            topic = stream_of(self.instance, self.generation, flow.id)
             realized["stream"] = topic
             opened.append(objects.kafka_topic(self.instance, self.generation, flow.id, topic, self.platform))
             opened.append(
@@ -265,7 +274,7 @@ class Manager:
                     self.instance, self.generation, self.site.namespace, flow.id, pods, self.platform
                 )
             )
-            group = objects.name_of(self.instance, flow.consumer)
+            group = group_of(self.instance, self.generation, flow.consumer)
             acls.append({"capability": flow.producer, "acl": _acl("topic", topic, ["Write", "Describe"])})
             acls.append({"capability": flow.consumer, "acl": _acl("topic", topic, ["Read", "Describe"])})
             acls.append({"capability": flow.consumer, "acl": _acl("group", group, ["Read"])})
@@ -353,11 +362,11 @@ class Manager:
 
     async def stream_users(self, leaving: Entry | None = None) -> None:
         """The access lists of the capabilities on the stream layer: each capability's user holds what the
-        bindings in the record need, and a capability that needs nothing has none."""
+        bindings of this record need, and those of the records of the instance's other generations, and a
+        capability that needs nothing has none."""
+        own = [e for e in self.record.of_kind("binding") if e is not leaving]
         needed: dict[str, list[dict[str, Any]]] = {}
-        for entry in self.record.of_kind("binding"):
-            if entry is leaving:
-                continue
+        for entry in [*own, *await self.bindings_beside()]:
             for grant in entry.detail["acls"]:
                 needed.setdefault(grant["capability"], [])
                 if grant["acl"] not in needed[grant["capability"]]:
@@ -368,7 +377,6 @@ class Manager:
                 await self.cluster.apply(
                     objects.kafka_user(
                         self.instance,
-                        self.generation,
                         capability,
                         self.instance.workload_identity(self.site.trust_domain, capability),
                         needed[capability],
@@ -377,6 +385,30 @@ class Manager:
                 )
             else:
                 await self.cluster.delete("KafkaUser", self.platform.stream_namespace, name)
+
+    async def bindings_beside(self) -> list[Entry]:
+        """The binding entries of the records of the instance's other generations, as the cluster holds
+        them."""
+        beside = await records_beside(self.cluster, self.site.namespace, self.instance, self.generation)
+        return [entry for record in beside for entry in record.of_kind("binding")]
+
+
+async def records_beside(
+    cluster: Cluster, namespace: str, instance: InstanceName, generation: int
+) -> list[Record]:
+    """The records of the instance's other generations, as the cluster holds them: what each of them still
+    holds of what the generations of an instance share, its topic on the bus and its access lists on the
+    stream layer ([FW] 9.6.1)."""
+    found: list[Record] = []
+    for held in await cluster.listed("ConfigMap", namespace):
+        held_labels = held["metadata"].get("labels") or {}
+        other = held_labels.get(objects.GENERATION)
+        if held_labels.get(objects.INSTANCE) != instance.resource_name or other is None:
+            continue
+        if int(other) == generation or held["metadata"]["name"] != record_id(instance, int(other)):
+            continue
+        found.append(Record.from_json(json.loads(held["data"]["record.json"])))
+    return found
 
 
 def _capabilities(entry: Entry) -> set[str]:

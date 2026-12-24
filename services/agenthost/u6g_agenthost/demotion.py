@@ -33,6 +33,7 @@ from u6g.names import InstanceName
 
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.grant import Demotion, demotion_of, demotion_problems
+from u6g_agenthost.objects import generation_name
 from u6g_agenthost.ports import Cluster
 
 CAUSES = {
@@ -137,8 +138,8 @@ class DemotionEngine:
             name = InstanceName.parse(instance)
         except ValueError:
             return None
-        found = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
-        if found is None or found["spec"]["generation"] != generation:
+        found = await self.cluster.get("AgentInstance", self.namespace, generation_name(name, generation))
+        if found is None:
             return None
         try:
             claim = claims_of(str(found["spec"]["grant"]["signature"])).get("demotion")

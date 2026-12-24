@@ -37,7 +37,7 @@ from test_ae_runtime import BASE as AE_BASE
 from test_ae_runtime import observation
 from test_agenthost import NAME, SITE
 from test_copies import INSTANCE, realized, until
-from test_realization import REQUEST, RESOURCE, World, world
+from test_realization import GEN, REQUEST, RESOURCE, World, world
 from test_runtime_process import (
     Analyst,
     Gateway,
@@ -96,7 +96,10 @@ async def realize_again(w: World, flow: str, realized_as: dict[str, str]) -> int
     """The binding of a flow realized again within the generation, as the binding manager writes it."""
     version = await manager(w).next_version()
     await w.cluster.status(
-        "Binding", NAMESPACE, objects.name_of(NAME, flow), {"realized": realized_as, "version": version}
+        "Binding",
+        NAMESPACE,
+        objects.of_generation(NAME, 4, flow),
+        {"realized": realized_as, "version": version},
     )
     return version
 
@@ -239,21 +242,21 @@ def test_each_capability_s_set_holds_the_bindings_it_produces_or_consumes() -> N
         binding="b-0042-88e3ed9f-ae-de",
         flow="ins-forecast",
         kind=Binding.DIRECT,
-        endpoint=f"{RESOURCE}-ae.u6g-agents.svc:8443",
+        endpoint=f"{GEN}-ae.u6g-agents.svc:8443",
         generation=4,
     )
     intents = Binding(
         binding="b-0042-88e3ed9f-de-act",
         flow="int-actions",
         kind=Binding.DIRECT,
-        endpoint=f"{RESOURCE}-act.u6g-agents.svc:8443",
+        endpoint=f"{GEN}-act.u6g-agents.svc:8443",
         generation=4,
     )
     feedback = Binding(
         binding="b-0042-88e3ed9f-act-de",
         flow="out-feedback",
         kind=Binding.DIRECT,
-        endpoint=f"{RESOURCE}-act.u6g-agents.svc:8443",
+        endpoint=f"{GEN}-act.u6g-agents.svc:8443",
         generation=4,
     )
 
@@ -280,14 +283,16 @@ def test_each_capability_s_set_holds_the_bindings_it_produces_or_consumes() -> N
 
     # A binding over the Data Continuum has its stream; one whose realization is not written yet, and one of
     # another generation, are not in the set.
-    stream = f"u6g.flow.{RESOURCE}.obs-links"
-    observed = w.cluster.objects[("Binding", NAMESPACE, objects.name_of(NAME, "obs-links"))]
+    stream = f"u6g.flow.{RESOURCE}.g4.obs-links"
+    observed = w.cluster.objects[("Binding", NAMESPACE, objects.of_generation(NAME, 4, "obs-links"))]
     observed["spec"]["kind"] = "dataContinuum"
     observed["status"]["realized"] = {"stream": stream}
-    del w.cluster.objects[("Binding", NAMESPACE, objects.name_of(NAME, "ins-forecast"))]["status"]["version"]
-    w.cluster.objects[("Binding", NAMESPACE, objects.name_of(NAME, "out-feedback"))]["metadata"]["labels"][
-        objects.GENERATION
-    ] = "3"
+    del w.cluster.objects[("Binding", NAMESPACE, objects.of_generation(NAME, 4, "ins-forecast"))]["status"][
+        "version"
+    ]
+    w.cluster.objects[("Binding", NAMESPACE, objects.of_generation(NAME, 4, "out-feedback"))]["metadata"][
+        "labels"
+    ][objects.GENERATION] = "3"
     ae, de = (
         asyncio.run(bindings.bindings(INSTANCE, 4, "ae")),
         asyncio.run(bindings.bindings(INSTANCE, 4, "de")),
@@ -316,9 +321,9 @@ def test_a_binding_realized_again_reaches_the_runtime_within_its_generation() ->
                 await bindings.notify()
                 await until(lambda: len(taken) == 2)
                 assert taken[1].version == again == 5
-                # The agent host holds generation 5 of the instance from now: the watch ends, the watches
+                # The agent host holds generation 4 of the instance no more: the watch ends, the watches
                 # that follow are refused, and the runtime keeps its last set.
-                w.cluster.objects[("AgentInstance", NAMESPACE, RESOURCE)]["spec"]["generation"] = 5
+                del w.cluster.objects[("AgentInstance", NAMESPACE, GEN)]
                 await bindings.notify()
                 await until(lambda: len(client.requests) >= 3)
                 return taken, client.current(), client.requests
@@ -385,7 +390,7 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
                 binding="b-0042-88e3ed9f-ae-de",
                 flow="ins-forecast",
                 kind=Binding.DATA_CONTINUUM,
-                stream=f"u6g.flow.{RESOURCE}.ins-forecast",
+                stream=f"u6g.flow.{RESOURCE}.g4.ins-forecast",
                 peer=identity("ae"),
                 generation=6,
             ),
@@ -435,7 +440,7 @@ def test_the_runtime_takes_its_own_sets_each_binding_as_its_kind_realized_it() -
                 "ins-forecast",
                 "dataContinuum",
                 None,
-                f"u6g.flow.{RESOURCE}.ins-forecast",
+                f"u6g.flow.{RESOURCE}.g4.ins-forecast",
                 identity("ae"),
             )
         },
@@ -462,13 +467,13 @@ def test_a_watch_the_agent_host_cannot_serve_is_refused() -> None:
             Request(instance=INSTANCE, capability="de", generation=5),
             grpc.StatusCode.FAILED_PRECONDITION,
             "GEN-STALE",
-            [f"the agent host holds generation 4 of {INSTANCE}; 5 is asked"],
+            [f"the agent host holds no generation 5 of {INSTANCE}"],
         ),
         (
             Request(instance="tx-1/example.link-assurance/i-0099", capability="de", generation=4),
             grpc.StatusCode.FAILED_PRECONDITION,
             "GEN-STALE",
-            ["the agent host holds no instance tx-1/example.link-assurance/i-0099"],
+            ["the agent host holds no generation 4 of tx-1/example.link-assurance/i-0099"],
         ),
     ]
 
@@ -508,7 +513,7 @@ def test_fw_3_11_get_bindings_answers_the_current_records_which_the_runtime_refr
             first = await client.refresh()
             await realize_again(w, "ins-forecast", {"endpoint": "forecasts.u6g-agents.svc:8443"})
             second = await client.refresh()
-            w.cluster.objects[("AgentInstance", NAMESPACE, RESOURCE)]["spec"]["generation"] = 5
+            del w.cluster.objects[("AgentInstance", NAMESPACE, GEN)]
             gone = await client.refresh()
             return first, second, gone, client.current()
 
@@ -613,7 +618,7 @@ def test_a_process_is_ready_once_the_agent_host_realized_its_bindings(sockets: P
     both sets. Stopping, the process takes no more sets, at once, and then closes the bindings: a binding
     realized again afterwards reaches no closed layer."""
     w, copies = realized()
-    forecasts = ("Binding", NAMESPACE, objects.name_of(NAME, "ins-forecast"))
+    forecasts = ("Binding", NAMESPACE, objects.of_generation(NAME, 4, "ins-forecast"))
     written = w.cluster.objects[forecasts]["status"]
     held = {key: written.pop(key) for key in ("realized", "version")}
     layer = MemoryBindings()

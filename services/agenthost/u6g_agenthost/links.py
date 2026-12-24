@@ -42,7 +42,7 @@ class FlowLinks:
     def __init__(
         self,
         achievable: Mapping[str, Achievable],
-        address: Callable[[InstanceName, str], str],
+        address: Callable[[InstanceName, int, str], str],
         files: AgentHostTls | None,
         *,
         again_s: float = AGAIN_S,
@@ -126,7 +126,7 @@ class FlowLinks:
         self, probe: Probe, capability: str, request: binding_pb2.ProbeRequest, *, within: float
     ) -> binding_pb2.ProbeResult:
         try:
-            channel = flow_channel(self.address(probe.instance, capability), self.files)
+            channel = flow_channel(self.address(probe.instance, probe.generation, capability), self.files)
         except ConnectionError as err:
             raise ProbeFailed(str(err)) from err
         async with channel:

@@ -39,7 +39,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from u6g.authority.v1 import authority_pb2
-from u6g.names import InstanceName
 from u6g.runtime.config import duration_seconds
 
 from u6g_agenthost.copies import Copies, CopyRefused
@@ -232,22 +231,20 @@ class Holds:
         ]
         kept = {i for h in others for i in (h.get("status") or {}).get("affected") or []}
         restored = []
+        copies = await self._copies()
         for instance in (hold.get("status") or {}).get("affected") or []:
             if instance in kept:
                 continue
-            found = await self.cluster.get(
-                "AuthorityCopy", self.namespace, InstanceName.parse(instance).resource_name
-            )
-            if found is None:
-                continue
-            try:
-                await self.copies.restore(
-                    instance, int(found["spec"]["generation"]), entry, spec["cause"]["reasonCode"]
-                )
-            except CopyRefused as refused:
-                logger.info("the release of %s left %s: %s", name, instance, refused)
-                continue
-            restored.append(str(instance))
+            for found in [c for c in copies if c["spec"].get("instance") == instance]:
+                try:
+                    await self.copies.restore(
+                        instance, int(found["spec"]["generation"]), entry, spec["cause"]["reasonCode"]
+                    )
+                except CopyRefused as refused:
+                    logger.info("the release of %s left %s: %s", name, instance, refused)
+                    continue
+                if str(instance) not in restored:
+                    restored.append(str(instance))
         if not hold["metadata"].get("deletionTimestamp"):
             with_status = {"released": {"by": by, "at": self._now()}}
             try:

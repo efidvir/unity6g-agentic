@@ -157,9 +157,9 @@ def binding_name(instance: InstanceName, producer: str, consumer: str) -> str:
     return f"b-{instance.local_id.removeprefix('i-')}-{producer}-{consumer}"
 
 
-def service_address(instance: InstanceName, capability: str, site: Site) -> str:
-    """The address of a capability's runtime service in the agents' namespace."""
-    return f"{instance.resource_name}-{capability}.{site.namespace}.svc:{site.runtime_port}"
+def service_address(instance: InstanceName, generation: int, capability: str, site: Site) -> str:
+    """The address of a generation's capability's runtime service in the agents' namespace."""
+    return f"{instance.resource_name}-g{generation}-{capability}.{site.namespace}.svc:{site.runtime_port}"
 
 
 def state_prefix(instance: InstanceName) -> str:
@@ -652,7 +652,7 @@ class _Resolver:
                 if back.get("method") == "msObservation" and back.get("metric"):
                     metrics.setdefault(bare_ref(ref), catalog_identity(back["metric"]).rsplit("/", 1)[-1])
         return {
-            "address": service_address(self.instance.name, "ms", self.site),
+            "address": service_address(self.instance.name, self.instance.generation, "ms", self.site),
             "parameters": [{"parameter": ref, "metric": name} for ref, name in metrics.items()],
         }
 
@@ -723,7 +723,9 @@ class _Resolver:
             "issuers": [
                 {"issuer": fabric_issuer(domain), "keySet": f"{self.site.key_sets}/{domain}.jwks.json"}
             ],
-            "readBack": {"address": service_address(self.instance.name, "ms", self.site)},
+            "readBack": {
+                "address": service_address(self.instance.name, self.instance.generation, "ms", self.site)
+            },
             "unresolvedAfter": function.get("unresolvedAfter"),
             "maxConcurrentTargets": function.get("maxConcurrentTargets"),
             "actions": actions,

@@ -594,7 +594,7 @@ def test_a_copy_lost_beyond_its_lease_makes_the_process_unready_and_is_reported_
     unknown, the process not ready; once the agent host returns, AUTHORITY_UNKNOWN reaches it, and the process
     is ready again."""
     w, copies = realized()
-    found(w, "AuthorityCopy", RESOURCE)["spec"]["lease"] = "PT0.3S"
+    found(w, "AuthorityCopy", f"{RESOURCE}-g4")["spec"]["lease"] = "PT0.3S"
     events = Events()
 
     async def scenario() -> tuple[str, ...]:
@@ -725,7 +725,7 @@ def test_a_decision_engines_process_mediates_an_intent_and_reports_a_fault(
 def test_the_configuration_names_the_monitoring_system_and_the_read_back_of_each_parameter() -> None:
     config = RuntimeConfig.model_validate(DE_BASE)
     read = state_read(config)
-    assert read is not None and read.address == "tx-1-link-assurance-0042-88e3ed9f-ms.u6g-agents.svc:8443"
+    assert read is not None and read.address == "tx-1-link-assurance-0042-88e3ed9f-g4-ms.u6g-agents.svc:8443"
     assert parameter_metrics(read) == {"modulation-profile": "modulation", "tx-power": "tx-power"}
     decision = {k: v for k, v in DE_BASE["decision"].items() if k != "stateRead"}
     assert state_read(RuntimeConfig.model_validate({**DE_BASE, "decision": decision})) is None

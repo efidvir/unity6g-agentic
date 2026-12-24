@@ -15,7 +15,7 @@ import shutil
 import socket as socketlib
 import tempfile
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -36,6 +36,7 @@ from test_realization import ACHIEVABLE, MEASURED
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.generated.agenthost.agenthost_config_schema import AgentHostConfig, AgentHostTls
 from u6g.identity import WorkloadIdentity
+from u6g.names import InstanceName
 from u6g_agenthost.links import FlowLinks
 from u6g_agenthost.memory import MemoryLinks
 from u6g_agenthost.ports import Probe, ProbeFailed
@@ -115,6 +116,12 @@ def free_port() -> int:
     return port
 
 
+def of_generation(ports: dict[str, int], generation: int) -> Callable[[InstanceName, int, str], str]:
+    """The flow ports of the runtimes of one generation: a probe reaches its own generation's runtime, as each
+    generation's Service is its own."""
+    return lambda _, at, capability: f"localhost:{ports[capability]}" if at == generation else "localhost:1"
+
+
 def test_the_agent_host_probes_a_binding_at_its_calling_end_once_both_ends_take_its_realization(
     sockets: Path,
 ) -> None:
@@ -129,9 +136,10 @@ def test_the_agent_host_probes_a_binding_at_its_calling_end_once_both_ends_take_
                 await each.open()
             ae_server, ae_port = await flow_port(ae, ids["ae"])
             ports = {"ae": ae_port, "de": free_port()}
-            links = FlowLinks({}, lambda _, capability: f"localhost:{ports[capability]}", tls, again_s=0.02)
+            probe = probe_of(INSIGHTS, "de", 5)
+            links = FlowLinks({}, of_generation(ports, probe.generation), tls, again_s=0.02)
             started = time.monotonic()
-            probing = asyncio.ensure_future(links.probe(probe_of(INSIGHTS, "de", 5), 5.0))
+            probing = asyncio.ensure_future(links.probe(probe, 5.0))
             await asyncio.sleep(0.2)
             de_server, _ = await flow_port(de, ids["de"], ports["de"])
             await asyncio.sleep(0.2)
@@ -161,7 +169,9 @@ def test_a_probe_the_runtime_refuses_or_that_does_not_arrive_fails_with_its_reas
             ae_server, ae_port = await flow_port(ae, ids["ae"])
             de_server, de_port = await flow_port(de, ids["de"])
             ports = {"ae": ae_port, "de": de_port}
-            links = FlowLinks({}, lambda _, capability: f"localhost:{ports[capability]}", tls, again_s=0.02)
+            links = FlowLinks(
+                {}, lambda _, __, capability: f"localhost:{ports[capability]}", tls, again_s=0.02
+            )
             await ae.layer.follow(realized(5, direct(INSIGHTS, "ins-forecast", ae_port, "ms")))
             await de.layer.follow(realized(5, direct(INSIGHTS, "ins-forecast", ae_port, "ae")))
 
@@ -277,7 +287,7 @@ def test_the_agent_host_probes_over_the_runtimes_flow_ports_where_its_configurat
     links = systems_of(AgentHostConfig.model_validate(config), None).links
     assert isinstance(links, FlowLinks)
     assert links.achievable("direct") == ACHIEVABLE["direct"] and links.achievable("absent") is None
-    assert links.address(NAME, "de") == f"{NAME.resource_name}-de.{SITE.namespace}.svc:8443"
+    assert links.address(NAME, 4, "de") == f"{NAME.resource_name}-g4-de.{SITE.namespace}.svc:8443"
     assert links.files == AgentHostTls(certificate="/tls/tls.crt", key="/tls/tls.key", ca="/tls/ca.crt")
     stand_in = systems_of(AgentHostConfig.model_validate(config_of(tmp_path)), None).links
     assert isinstance(stand_in, MemoryLinks) and stand_in.measured == MEASURED

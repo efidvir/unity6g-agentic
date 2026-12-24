@@ -51,7 +51,7 @@ from u6g.generated.agenthost.agenthost_config_schema import AgentHostTls
 from u6g.jws import SignatureRefused, claims_of
 from u6g.names import InstanceName
 
-from u6g_agenthost import tls
+from u6g_agenthost import objects, tls
 from u6g_agenthost.copies import Copies, CopyRefused
 from u6g_agenthost.objects import CAPABILITY, GENERATION, INSTANCE
 from u6g_agenthost.ports import Cluster, Reports, Runtimes
@@ -143,12 +143,12 @@ class GateRunner:
         """Runs the nine checks of a generation that is Gating, records the outcome in its AgentInstance and
         publishes it; the result, as ActivationGateResult carries it. GateRefused where the generation is not
         one the gate runs on."""
-        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        current = await self.cluster.get(
+            "AgentInstance", self.namespace, objects.generation_name(instance, generation)
+        )
         if current is None:
-            raise GateRefused([f"the agent host holds no instance {instance}"])
-        held, phase = int(current["spec"]["generation"]), (current.get("status") or {}).get("phase")
-        if held != generation:
-            raise GateRefused([f"{instance} holds generation {held}, and no generation {generation}"])
+            raise GateRefused([f"the agent host holds no generation {generation} of {instance}"])
+        phase = (current.get("status") or {}).get("phase")
         if phase != "Gating":
             raise GateRefused([f"generation {generation} of {instance} is {phase}; the gate runs on Gating"])
         try:
@@ -188,7 +188,9 @@ class GateRunner:
         if ended is not None:
             logger.info("the gate %s of generation %d of %s is left: %s", gate, generation, instance, ended)
             return result
-        await self.cluster.status("AgentInstance", self.namespace, instance.resource_name, {"gate": recorded})
+        await self.cluster.status(
+            "AgentInstance", self.namespace, objects.generation_name(instance, generation), {"gate": recorded}
+        )
         await self.reports.gate_result(str(instance), generation, result)
         counted: dict[str, str | int] = {
             "u6g.instance": str(instance),
@@ -201,14 +203,14 @@ class GateRunner:
         return result
 
     async def _ended(self, instance: InstanceName, generation: int) -> str | None:
-        """Why the generation takes its gate's result no more: gone, replaced or out of Gating; None where it
-        takes it."""
-        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        """Why the generation takes its gate's result no more: gone or out of Gating; None where it takes
+        it."""
+        current = await self.cluster.get(
+            "AgentInstance", self.namespace, objects.generation_name(instance, generation)
+        )
         if current is None:
-            return f"the agent host holds no instance {instance} any more"
-        held, phase = int(current["spec"]["generation"]), (current.get("status") or {}).get("phase")
-        if held != generation:
-            return f"{instance} holds generation {held} now"
+            return f"the agent host holds no generation {generation} of {instance} any more"
+        phase = (current.get("status") or {}).get("phase")
         if phase != "Gating":
             return f"generation {generation} of {instance} is {phase} now"
         return None
@@ -288,12 +290,12 @@ class GateRunner:
         return found
 
 
-def service_address(namespace: str, port: int) -> Callable[[InstanceName, str], str]:
-    """The address of a runtime's flow port as the realization names its Service,
-    <resource name>-<capability>.<namespace>.svc:<port> (Annex B.3)."""
+def service_address(namespace: str, port: int) -> Callable[[InstanceName, int, str], str]:
+    """The address of a generation's runtime's flow port as the realization names its Service,
+    <resource name>-g<generation>-<capability>.<namespace>.svc:<port> (Annex B.3)."""
 
-    def address(instance: InstanceName, capability: str) -> str:
-        return f"{instance.resource_name}-{capability}.{namespace}.svc:{port}"
+    def address(instance: InstanceName, generation: int, capability: str) -> str:
+        return f"{instance.resource_name}-g{generation}-{capability}.{namespace}.svc:{port}"
 
     return address
 
@@ -314,14 +316,14 @@ class FlowRuntimes:
     """The runtimes' flow ports over gRPC, at the address each capability's Service gives it, over mutual TLS
     with the agent host's files where given, read at each call so that renewed ones serve."""
 
-    def __init__(self, address: Callable[[InstanceName, str], str], files: AgentHostTls | None) -> None:
+    def __init__(self, address: Callable[[InstanceName, int, str], str], files: AgentHostTls | None) -> None:
         self.address = address
         self.files = files
 
     async def gate_check(
         self, instance: InstanceName, capability: str, request: binding_pb2.GateCheckRequest, within: float
     ) -> binding_pb2.GateCheckResponse:
-        channel = flow_channel(self.address(instance, capability), self.files)
+        channel = flow_channel(self.address(instance, request.generation, capability), self.files)
         async with channel:
             stub = binding_pb2_grpc.FlowServiceStub(channel)
             try:

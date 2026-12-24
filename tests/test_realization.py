@@ -32,6 +32,7 @@ from test_agenthost import CATALOG, CONFIGS, DESCRIPTOR, NAME, PLACEMENT, SITE
 from u6g import jws
 from u6g.fabric.token import KeySet, LocalSigner
 from u6g.integrity import content_hash
+from u6g.names import InstanceName
 from u6g_agenthost import objects
 from u6g_agenthost.bindings import (
     Layout,
@@ -57,7 +58,7 @@ from u6g_agenthost.memory import (
     MemoryServices,
     MemoryTransactions,
 )
-from u6g_agenthost.objects import INSTANCE, Platform
+from u6g_agenthost.objects import GENERATION, INSTANCE, Platform
 from u6g_agenthost.ports import Achievable
 from u6g_agenthost.realization import (
     STEPS,
@@ -162,6 +163,8 @@ REQUEST = Request(
     endpoints=(),
 )
 RESOURCE = NAME.resource_name
+GEN = f"{RESOURCE}-g4"
+"""The name of generation 4 of the reference instance, which begins the name of each object it holds."""
 
 
 @dataclass
@@ -266,10 +269,10 @@ def test_the_reference_agent_realizes() -> None:
     assert record.id == record_id(NAME, 4) == f"rc-{RESOURCE}-g4"
     assert [e.kind for e in record.entries] == ENTRIES
     assert [e.name for e in record.of_kind("policy")] == [
-        f"{RESOURCE}-{p}" for p in ("baseline", "ms-ae-reach", "act-reach", "read-back-in", "read-back-out")
+        f"{GEN}-{p}" for p in ("baseline", "ms-ae-reach", "act-reach", "read-back-in", "read-back-out")
     ]
     assert all(e.state == "open" for e in record.entries) and record.warnings == []
-    instance = found(w, "AgentInstance", RESOURCE)
+    instance = found(w, "AgentInstance", GEN)
     assert instance["spec"]["grant"] == SIGNED and instance["spec"]["generation"] == 4
     assert instance["status"]["phase"] == "Gating"
     assert instance["status"]["authorityState"] == "admittedNotActive"
@@ -283,18 +286,16 @@ def test_the_reference_agent_realizes() -> None:
         NAME.workload_identity("unity6g.example", c) for c in ("ms", "ae", "de", "act")
     )
     assert w.identities.entries[NAME.workload_identity("unity6g.example", "ae")] == [
-        "k8s:ns:u6g-agents",
-        f"k8s:sa:{RESOURCE}-ms-ae",
-        "k8s:container-name:ae-runtime",
-    ]
+        ["k8s:ns:u6g-agents", f"k8s:sa:{GEN}-ms-ae", "k8s:container-name:ae-runtime"]
+    ], "one entry of the identity, the generation's, selected by its own service account"
     assert w.identities.dns_names[NAME.workload_identity("unity6g.example", "ae")] == [
-        f"{RESOURCE}-ae.u6g-agents.svc"
+        [f"{GEN}-ae.u6g-agents.svc"]
     ]
     assert [s["kind"] for s in w.services.services.values()] == [
         s["kind"] for s in DESCRIPTOR["serviceTree"]["services"]
     ]
-    assert sorted(by_kind(w, "Deployment")) == [f"{RESOURCE}-act", f"{RESOURCE}-de", f"{RESOURCE}-ms-ae"]
-    copy_ = found(w, "AuthorityCopy", RESOURCE)["spec"]
+    assert sorted(by_kind(w, "Deployment")) == [f"{GEN}-act", f"{GEN}-de", f"{GEN}-ms-ae"]
+    copy_ = found(w, "AuthorityCopy", GEN)["spec"]
     assert copy_["state"] == "admittedNotActive" and copy_["ceiling"] == "closedLoopFull"
     assert copy_["controlScope"] == {"objects": SCOPE["objects"], "held": []}
     assert copy_["scopeViewVersion"] == SCOPE["view"]
@@ -337,9 +338,9 @@ def test_every_custom_resource_it_creates_validates_against_its_definition() -> 
 def test_the_pods_hold_what_section_22_and_annex_b3_ask() -> None:
     w = world()
     asyncio.run(realize(w.host, REQUEST))
-    pod = by_kind(w, "Deployment")[f"{RESOURCE}-ms-ae"]["spec"]["template"]["spec"]
+    pod = by_kind(w, "Deployment")[f"{GEN}-ms-ae"]["spec"]["template"]["spec"]
     assert pod["automountServiceAccountToken"] is False
-    assert pod["serviceAccountName"] == f"{RESOURCE}-ms-ae"
+    assert pod["serviceAccountName"] == f"{GEN}-ms-ae"
     assert [c["name"] for c in pod["containers"]] == ["ms-runtime", "ms-logic", "ae-runtime", "ae-logic"]
     containers = {c["name"]: c for c in pod["containers"]}
     for capability, port in (("ms", 8443), ("ae", 8444)):
@@ -371,20 +372,20 @@ def test_the_pods_hold_what_section_22_and_annex_b3_ask() -> None:
             "type": "Localhost",
             "localhostProfile": PLATFORM.logic_seccomp,
         }
-        service = found(w, "Service", f"{RESOURCE}-{capability}")["spec"]
+        service = found(w, "Service", f"{GEN}-{capability}")["spec"]
         assert service["ports"] == [{"name": "flows", "port": 8443, "targetPort": port, "protocol": "TCP"}]
-    alone = by_kind(w, "Deployment")[f"{RESOURCE}-de"]["spec"]["template"]["spec"]
+    alone = by_kind(w, "Deployment")[f"{GEN}-de"]["spec"]["template"]["spec"]
     assert all(v["name"] != "flows" for v in alone["volumes"])
     for name, tier in (("ms-ae", "edge"), ("de", "regional"), ("act", "regional")):
-        pinned = by_kind(w, "Deployment")[f"{RESOURCE}-{name}"]["spec"]["template"]["spec"]["affinity"]
+        pinned = by_kind(w, "Deployment")[f"{GEN}-{name}"]["spec"]["template"]["spec"]["affinity"]
         terms = pinned["nodeAffinity"]["requiredDuringSchedulingIgnoredDuringExecution"]["nodeSelectorTerms"]
         assert terms == [
             {"matchExpressions": [{"key": PLATFORM.tier_label, "operator": "In", "values": [tier]}]}
         ]
-    capability = found(w, "Capability", f"{RESOURCE}-de")["spec"]
+    capability = found(w, "Capability", f"{GEN}-de")["spec"]
     assert capability["logicState"] == "retained" and capability["deadline"] == "PT2S"
     assert capability["images"]["logic"] == CONFIGS["de"]["logic"]["image"]
-    assert found(w, "Capability", f"{RESOURCE}-de")["status"] == {"ready": True}
+    assert found(w, "Capability", f"{GEN}-de")["status"] == {"ready": True}
 
 
 def test_an_analytics_engine_reaches_the_ai_ml_domain_it_reads_and_calls() -> None:
@@ -450,18 +451,18 @@ def test_the_network_policies_allow_the_calls_the_resolved_configuration_lists()
     w = world()
     asyncio.run(realize(w.host, REQUEST))
     policies = by_kind(w, "NetworkPolicy")
-    baseline = policies[f"{RESOURCE}-baseline"]["spec"]
-    assert baseline["podSelector"] == {"matchLabels": {INSTANCE: RESOURCE}}
+    baseline = policies[f"{GEN}-baseline"]["spec"]
+    assert baseline["podSelector"] == {"matchLabels": {INSTANCE: RESOURCE, GENERATION: "4"}}
     assert baseline["policyTypes"] == ["Ingress", "Egress"] and "ingress" not in baseline
-    assert policies[f"{RESOURCE}-act-reach"]["spec"]["egress"] == REACH["controllerBinding"]
-    assert policies[f"{RESOURCE}-ms-ae-reach"]["spec"]["egress"] == [
+    assert policies[f"{GEN}-act-reach"]["spec"]["egress"] == REACH["controllerBinding"]
+    assert policies[f"{GEN}-ms-ae-reach"]["spec"]["egress"] == [
         *REACH["subscription"] * 2,
         *SITE.feature_store_reach,  # the Analytics Engine reads the site's feature store
     ]
 
     def call(name: str) -> tuple[str, str, int]:
-        inbound = policies[f"{RESOURCE}-{name}-in"]["spec"]
-        outbound = policies[f"{RESOURCE}-{name}-out"]["spec"]
+        inbound = policies[f"{GEN}-{name}-in"]["spec"]
+        outbound = policies[f"{GEN}-{name}-out"]["spec"]
         server = inbound["podSelector"]["matchLabels"][objects.POD]
         caller = inbound["ingress"][0]["from"][0]["podSelector"]["matchLabels"][objects.POD]
         assert outbound["podSelector"]["matchLabels"][objects.POD] == caller
@@ -472,7 +473,7 @@ def test_the_network_policies_allow_the_calls_the_resolved_configuration_lists()
     assert call("int-actions") == ("de", "act", 8443)
     assert call("out-feedback") == ("de", "act", 8443)
     assert call("read-back") == ("act", "ms-ae", 8443)
-    assert f"{RESOURCE}-obs-links-in" not in policies
+    assert f"{GEN}-obs-links-in" not in policies
 
 
 # The binding manager
@@ -489,7 +490,7 @@ def test_the_binding_manager_binds_each_flow() -> None:
         "int-actions": "direct",
         "out-feedback": "direct",
     }
-    obs = bindings[f"{RESOURCE}-obs-links"]
+    obs = bindings[f"{GEN}-obs-links"]
     assert obs["metadata"]["labels"]["agents.unity6g.io/binding"] == "b-0042-88e3ed9f-ms-ae"
     assert obs["spec"]["schema"] == {
         "subject": "transport/contract/link-observation",
@@ -500,10 +501,10 @@ def test_the_binding_manager_binds_each_flow() -> None:
     assert obs["status"]["state"] == "Recorded"
     assert obs["status"]["realized"] == {"endpoint": "unix:///run/u6g/flows/b-0042-88e3ed9f-ms-ae.sock"}
     assert obs["status"]["measured"]["latencyP99"] == "PT0.00005S"
-    actions = bindings[f"{RESOURCE}-int-actions"]["status"]["realized"]
-    assert actions == {"endpoint": f"{RESOURCE}-act.u6g-agents.svc:8443"}
-    forecast = bindings[f"{RESOURCE}-ins-forecast"]["status"]["realized"]
-    assert forecast == {"endpoint": f"{RESOURCE}-ae.u6g-agents.svc:8443"}
+    actions = bindings[f"{GEN}-int-actions"]["status"]["realized"]
+    assert actions == {"endpoint": f"{GEN}-act.u6g-agents.svc:8443"}
+    forecast = bindings[f"{GEN}-ins-forecast"]["status"]["realized"]
+    assert forecast == {"endpoint": f"{GEN}-ae.u6g-agents.svc:8443"}
     user = found(w, "KafkaUser", f"{RESOURCE}-act")
     assert user["spec"]["authorization"]["acls"] == [
         {
@@ -536,13 +537,13 @@ def test_a_flow_between_pods_goes_over_the_stream_layer_where_the_descriptor_per
     )
     w = world()
     asyncio.run(realize(w.host, replace(REQUEST, descriptor=descriptor, grant=signed)))
-    obs = found(w, "Binding", f"{RESOURCE}-obs-links")
+    obs = found(w, "Binding", f"{GEN}-obs-links")
     assert obs["spec"]["kind"] == "dataContinuum"
-    assert obs["status"]["realized"] == {"stream": f"u6g.flow.{RESOURCE}.obs-links"}
-    assert ("KafkaTopic", "u6g-aeros", f"{RESOURCE}-obs-links") in w.cluster.objects
+    assert obs["status"]["realized"] == {"stream": f"u6g.flow.{RESOURCE}.g4.obs-links"}
+    assert ("KafkaTopic", "u6g-aeros", f"{GEN}-obs-links") in w.cluster.objects
     assert ("KafkaUser", "u6g-aeros", f"{RESOURCE}-ms") in w.cluster.objects
-    topic = found(w, "KafkaTopic", f"{RESOURCE}-obs-links")
-    assert topic["spec"]["topicName"] == f"u6g.flow.{RESOURCE}.obs-links"
+    topic = found(w, "KafkaTopic", f"{GEN}-obs-links")
+    assert topic["spec"]["topicName"] == f"u6g.flow.{RESOURCE}.g4.obs-links"
     assert topic["metadata"]["labels"]["strimzi.io/cluster"] == "u6g-stream"
     ms = found(w, "KafkaUser", f"{RESOURCE}-ms")["spec"]["authorization"]["acls"]
     ae = found(w, "KafkaUser", f"{RESOURCE}-ae")["spec"]["authorization"]["acls"]
@@ -552,13 +553,13 @@ def test_a_flow_between_pods_goes_over_the_stream_layer_where_the_descriptor_per
         ("group", ["Read"]),
     ]
     groups = [a["resource"]["name"] for a in ae if a["resource"]["type"] == "group"]
-    assert groups == [f"{NAME.resource_name}-ae"], "the group the Analytics Engine's runtime reads in"
-    probe = next(p for p in w.links.probes if p.resource == f"{RESOURCE}-obs-links")
+    assert groups == [f"{GEN}-ae"], "the group the Analytics Engine's runtime reads in"
+    probe = next(p for p in w.links.probes if p.resource == f"{GEN}-obs-links")
     assert (probe.kind, probe.caller, probe.sender) == ("dataContinuum", "ae", "ms")
     assert all(p.sender is None for p in w.links.probes if p is not probe)
-    assert sorted(by_kind(w, "Deployment")) == [f"{RESOURCE}-{c}" for c in ("act", "ae", "de", "ms")]
+    assert sorted(by_kind(w, "Deployment")) == [f"{GEN}-{c}" for c in ("act", "ae", "de", "ms")]
     asyncio.run(terminate(w.host, NAME, 4))
-    assert held(w)["objects"] == [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]
+    assert held(w)["objects"] == [f"AgentInstance/{GEN}", f"ConfigMap/rc-{RESOURCE}-g4"]
 
 
 def test_selection_takes_the_first_permitted_kind_that_meets_the_demands() -> None:
@@ -617,7 +618,7 @@ def test_a_probe_beyond_its_demand_leaves_nothing_behind() -> None:
 
 
 def test_a_workload_not_ready_in_time_leaves_nothing_behind() -> None:
-    w = world(not_ready=[f"{RESOURCE}-de"])
+    w = world(not_ready=[f"{GEN}-de"])
     with pytest.raises(RealizationFailed) as raised:
         asyncio.run(realize(w.host, REQUEST))
     assert raised.value.diagnosis[0].startswith("capabilitiesDeployed: a workload was not ready in time")
@@ -835,6 +836,102 @@ def test_an_instance_realized_already_is_not_realized_twice() -> None:
     assert held(w) == before
 
 
+# [FW] 9.6.1 and 3.11, the generations apart
+
+
+def streamed() -> Request:
+    """The reference agent with each capability a pod of its own, so that its observations go over the stream
+    layer, whose topics and access lists two generations of the instance meet on."""
+    descriptor = copy.deepcopy(DESCRIPTOR)
+    descriptor["deployment"]["groups"] = []
+    descriptor["integrity"]["contentHash"] = content_hash(descriptor)
+    signed = asyncio.run(
+        sign_grant(replace(GRANT, descriptor=descriptor["integrity"]["contentHash"]), SIGNER)
+    )
+    return replace(REQUEST, descriptor=descriptor, grant=signed)
+
+
+STREAMED = streamed()
+
+
+def of_generation(w: World, generation: int) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """The objects of one generation of the instance in the cluster, each as it is now."""
+    return {
+        key: copy.deepcopy(o)
+        for key, o in w.cluster.objects.items()
+        if (o["metadata"].get("labels") or {}).get(GENERATION) == str(generation)
+    }
+
+
+def users_of(w: World) -> dict[str, list[str]]:
+    """The access lists of the instance's KafkaUsers, each entry as canonical JSON."""
+    return {
+        name: sorted(json.dumps(a, sort_keys=True) for a in o["spec"]["authorization"]["acls"])
+        for name, o in by_kind(w, "KafkaUser").items()
+    }
+
+
+def moved(acls: list[str], old: int, new: int) -> list[str]:
+    """The access lists of one generation as another generation's bindings need them."""
+    return sorted(a.replace(f".g{old}.", f".g{new}.").replace(f"-g{old}-", f"-g{new}-") for a in acls)
+
+
+@settings(max_examples=12, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(st.lists(st.integers(min_value=1, max_value=10_000), min_size=2, max_size=2, unique=True))
+def test_fw_9_6_1_a_generation_realized_beside_another_shares_only_what_the_instance_holds(
+    generations: list[int],
+) -> None:
+    """[FW] 9.6.1 and 3.11: a new generation is realized and gated beside the incumbent, which keeps its
+    authority until then. Whichever two generations of an instance the agent host realizes side by side,
+    each holds objects of its own, named by its generation, and leaves the other's as they were: they share
+    the instance's topic on the bus, its workload identities, each generation's pods selected by entries of
+    their own, and one KafkaUser per capability, whose access lists hold what both generations' bindings need.
+    Terminating one leaves the other whole; terminating both leaves nothing the instance shares.
+
+    The realization refuses a second generation while another runs until the gated switch takes the
+    replacement through it, so the incumbent's AgentInstance is set aside while the second is realized."""
+    first, second = sorted(generations)  # the replacement's generation is the newer
+    w = world()
+    asyncio.run(realize(w.host, replace(STREAMED, generation=first)))
+    alone, users_alone = of_generation(w, first), users_of(w)
+    entries_alone = copy.deepcopy(w.identities.entries)
+    assert users_alone and all(users_alone.values()), "the observations go over the stream layer"
+
+    incumbent = ("AgentInstance", SITE.namespace, f"{RESOURCE}-g{first}")
+    held_aside = w.cluster.objects.pop(incumbent)
+    asyncio.run(realize(w.host, replace(STREAMED, generation=second)))
+    w.cluster.objects[incumbent] = held_aside
+
+    assert of_generation(w, first) == alone, "the second generation left the first's objects as they were"
+    beside = of_generation(w, second)
+    assert {name for _, _, name in beside} == {
+        name.replace(f"-g{first}", f"-g{second}") for _, _, name in alone
+    }, "the second generation holds the first's objects under names of its own"
+    assert users_of(w) == {
+        name: sorted({*acls, *moved(acls, first, second)}) for name, acls in users_alone.items()
+    }, "each capability's access list holds what both generations' bindings need"
+    for spiffe_id, selectors in w.identities.entries.items():
+        assert selectors[0] == entries_alone[spiffe_id][0] and len(selectors) == 2
+        accounts = [s for s in selectors[1] if s.startswith("k8s:sa:")]
+        assert accounts and all(f"-g{second}-" in a for a in accounts), "the second generation's own pods"
+        assert all(f"-g{second}-" in d for d in w.identities.dns_names[spiffe_id][1])
+    topic = agent_topic(NAME)
+    assert topic in w.bus.topics
+
+    asyncio.run(terminate(w.host, NAME, first))
+    assert of_generation(w, second) == beside, "terminating the first generation leaves the second whole"
+    assert sorted(f"{k}/{n}" for k, _, n in of_generation(w, first)) == [
+        f"AgentInstance/{RESOURCE}-g{first}",
+        f"ConfigMap/rc-{RESOURCE}-g{first}",
+    ]
+    assert users_of(w) == {name: moved(acls, first, second) for name, acls in users_alone.items()}
+    assert all(len(selectors) == 1 for selectors in w.identities.entries.values())
+    assert topic in w.bus.topics, "the topic stays while another generation holds it"
+
+    asyncio.run(terminate(w.host, NAME, second))
+    assert users_of(w) == {} and w.identities.entries == {} and topic not in w.bus.topics
+
+
 # [FW] 3.5.20, all or nothing
 
 
@@ -877,23 +974,55 @@ def test_fw_3_5_20_a_failure_at_any_change_leaves_nothing_behind(positions: set[
 
 def test_a_failed_realization_left_behind_is_swept_by_the_next_attempt() -> None:
     w = world(Faults(always=["delete Capability"]))
-    w.cluster.not_ready.add(f"{RESOURCE}-act")
+    w.cluster.not_ready.add(f"{GEN}-act")
     with pytest.raises(RealizationFailed) as raised:
         asyncio.run(realize(w.host, REQUEST))
     assert raised.value.left == [
-        f"capability {RESOURCE}-{c}: delete Capability/{RESOURCE}-{c}" for c in ("act", "de", "ae", "ms")
+        f"capability {GEN}-{c}: delete Capability/{GEN}-{c}" for c in ("act", "de", "ae", "ms")
     ]
-    assert found(w, "AgentInstance", RESOURCE)["status"]["phase"] == "Failed"
-    assert found(w, "AgentInstance", RESOURCE)["status"]["conditions"][0]["reason"] == (
-        "capabilitiesDeployed"
-    )
+    assert found(w, "AgentInstance", GEN)["status"]["phase"] == "Failed"
+    assert found(w, "AgentInstance", GEN)["status"]["conditions"][0]["reason"] == ("capabilitiesDeployed")
     kept = json.loads(found(w, "ConfigMap", f"rc-{RESOURCE}-g4")["data"]["record.json"])
     assert [(e["kind"], e["state"]) for e in kept["entries"]] == [("capability", "failed")] * 4
     w.faults.always.clear()
     w.cluster.not_ready.clear()
+    start = w.faults.count
     record = asyncio.run(realize(w.host, REQUEST))
     assert [e.kind for e in record.entries] == ENTRIES
-    assert found(w, "AgentInstance", RESOURCE)["status"]["phase"] == "Gating"
+    assert found(w, "AgentInstance", GEN)["status"]["phase"] == "Gating"
+    assert f"delete AgentInstance/{GEN}" not in w.faults.log[start:], (
+        "the realization takes the AgentInstance over: removed, the operator's finalizer would sweep it later"
+    )
+
+
+def test_two_instances_of_one_descriptor_are_realized_side_by_side_and_end_apart() -> None:
+    """Two instances of one descriptor in the agents' namespace: each holds its own objects, generations,
+    topic, identities and access lists, and the termination of one leaves the other whole."""
+    other = InstanceName.assigned("tx-1", "example.link-assurance", "aiml-1", "0043")
+    theirs_named = f"{other.descriptor_name}-{other.local_id}"
+    descriptor = STREAMED.descriptor["integrity"]["contentHash"]
+    grant = replace(GRANT, ref="grt-0043", request="0043", instance=str(other), descriptor=descriptor)
+    w = world()
+    asyncio.run(realize(w.host, STREAMED))
+    asyncio.run(
+        realize(
+            w.host,
+            replace(
+                STREAMED,
+                instance=other,
+                generation=1,
+                admission="0043",
+                grant=asyncio.run(sign_grant(grant, SIGNER)),
+            ),
+        )
+    )
+    theirs = {k: copy.deepcopy(o) for k, o in w.cluster.objects.items() if other.resource_name in k[2]}
+    assert theirs and agent_topic(other) in w.bus.topics
+    assert any(theirs_named in i for i in w.identities.entries)
+    asyncio.run(terminate(w.host, NAME, 4))
+    assert {k: o for k, o in w.cluster.objects.items() if other.resource_name in k[2]} == theirs
+    assert agent_topic(other) in w.bus.topics and agent_topic(NAME) not in w.bus.topics
+    assert w.identities.entries and all(theirs_named in i for i in w.identities.entries)
 
 
 # Termination, [FW] 3.5.1
@@ -913,8 +1042,8 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
         "warnings": [],
         "entries": [],
     }
-    assert held(w) == {**NOTHING, "objects": [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]}
-    status = found(w, "AgentInstance", RESOURCE)["status"]
+    assert held(w) == {**NOTHING, "objects": [f"AgentInstance/{GEN}", f"ConfigMap/rc-{RESOURCE}-g4"]}
+    status = found(w, "AgentInstance", GEN)["status"]
     assert (status["phase"], status["authorityState"]) == ("Terminated", "terminated")
     assert w.fabric.registered == set() and w.fabric.retired == {(str(NAME), 4)}
     assert w.secrets.leases == {(str(NAME), 3)}
@@ -947,8 +1076,8 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
     ]
     log = w.faults.log[start:]
     assert log[:3] == [
-        f"status AgentInstance/{RESOURCE}",
-        f"replace AuthorityCopy/{RESOURCE}",
+        f"status AgentInstance/{GEN}",
+        f"replace AuthorityCopy/{GEN}",
         f"settle {NAME}",
     ]
     assert log[3] == f"release {RESOURCE}-g4-s2"
@@ -957,7 +1086,7 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
     assert log[-3:] == [
         f"delete topic unity6g.agent.{RESOURCE}",
         f"apply ConfigMap/rc-{RESOURCE}-g4",
-        f"status AgentInstance/{RESOURCE}",
+        f"status AgentInstance/{GEN}",
     ]
     releases = [line for line in log if line.startswith("release")]
     assert releases == [f"release {RESOURCE}-g4-s{i}" for i in (2, 3, 1, 0)]
@@ -966,17 +1095,15 @@ def test_termination_leaves_the_resolved_configuration_empty() -> None:
 def test_a_binding_that_cannot_close_stays_with_its_error_until_termination_runs_again() -> None:
     w = world()
     asyncio.run(realize(w.host, REQUEST))
-    w.faults.always.add(f"delete Binding/{RESOURCE}-int-actions")
+    w.faults.always.add(f"delete Binding/{GEN}-int-actions")
     with pytest.raises(TerminationIncomplete) as raised:
         asyncio.run(terminate(w.host, NAME, 4))
-    assert raised.value.left == [
-        f"binding {RESOURCE}-int-actions: BND-CLOSE: delete Binding/{RESOURCE}-int-actions"
-    ]
+    assert raised.value.left == [f"binding {GEN}-int-actions: BND-CLOSE: delete Binding/{GEN}-int-actions"]
     assert w.reports.events[-1][3]["complete"] is False
     assert w.bus.topics, "the topic stays until every entry is closed"
     w.faults.always.clear()
     assert asyncio.run(terminate(w.host, NAME, 4)).empty
-    assert held(w)["objects"] == [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]
+    assert held(w)["objects"] == [f"AgentInstance/{GEN}", f"ConfigMap/rc-{RESOURCE}-g4"]
 
 
 def terminated(w: World) -> Record:
@@ -998,7 +1125,7 @@ def test_fw_3_5_1_termination_closes_every_entry_of_the_resolved_configuration(p
     w.faults.at = {w.faults.count + p for p in positions}
     record = terminated(w)
     assert record.empty
-    assert held(w) == {**NOTHING, "objects": [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]}
+    assert held(w) == {**NOTHING, "objects": [f"AgentInstance/{GEN}", f"ConfigMap/rc-{RESOURCE}-g4"]}
     assert w.fabric.retired == {(str(NAME), 4)} and w.fabric.registered == set()
     assert w.secrets.leases == {(str(NAME), 3)}
 

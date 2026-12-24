@@ -25,7 +25,7 @@ import kopf
 import pytest
 from kube_standin import KubeStandin
 from test_agenthost import NAME, SITE
-from test_realization import KEYS, NOW, PLATFORM, REQUEST, RESOURCE, World, world
+from test_realization import GEN, KEYS, NOW, PLATFORM, REQUEST, RESOURCE, World, world
 from u6g.common.v1 import common_pb2
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces
@@ -60,12 +60,12 @@ async def until(test: Callable[[], bool], what: str, within: float = 15.0) -> No
 
 
 def phase(server: KubeStandin) -> str | None:
-    found = server.find("AgentInstance", AGENTS, RESOURCE)
+    found = server.find("AgentInstance", AGENTS, GEN)
     return None if found is None else (found.get("status") or {}).get("phase")
 
 
 def finalized(server: KubeStandin) -> bool:
-    found = server.find("AgentInstance", AGENTS, RESOURCE)
+    found = server.find("AgentInstance", AGENTS, GEN)
     return found is not None and FINALIZER in found["metadata"].get("finalizers", [])
 
 
@@ -216,7 +216,7 @@ def test_the_reference_agent_realizes_and_terminates_over_the_api_as_in_memory()
                 assert held[key] == content, key
             assert len(record.entries) == 37
             assert (await terminate(host, NAME, 4)).empty
-            assert server.named(OF_INSTANCE) == [f"AgentInstance/{RESOURCE}", f"ConfigMap/rc-{RESOURCE}-g4"]
+            assert server.named(OF_INSTANCE) == [f"AgentInstance/{GEN}", f"ConfigMap/rc-{RESOURCE}-g4"]
             assert phase(server) == "Terminated" and emptied(w)
         finally:
             await cluster.close()
@@ -288,16 +288,16 @@ def test_the_operator_terminates_an_agent_instance_deleted_and_its_watchers_see_
                     agent_host.copies.held
                 )  # the dashboards' authority states, as the operator sees the copies
                 await until(
-                    lambda: held.get(str(NAME)) == (4, "admittedNotActive"), "the copy the operator saw"
+                    lambda: held.get((str(NAME), 4)) == "admittedNotActive", "the copy the operator saw"
                 )
-                await cluster.delete("AgentInstance", AGENTS, RESOURCE)
+                await cluster.delete("AgentInstance", AGENTS, GEN)
                 await until(lambda: phase(server) == "Terminating", "the termination")
                 await until(
                     lambda: seen[-1:] == [common_pb2.SUSPENDED], "the suspension reaching the watcher"
                 )
                 settling.released.set()
-                await until(lambda: server.find("AgentInstance", AGENTS, RESOURCE) is None, "the deletion")
-                await until(lambda: str(NAME) not in held, "the copy's deletion the operator saw")
+                await until(lambda: server.find("AgentInstance", AGENTS, GEN) is None, "the deletion")
+                await until(lambda: (str(NAME), 4) not in held, "the copy's deletion the operator saw")
                 await asyncio.wait_for(watching, 10)
             assert seen == [common_pb2.ADMITTED_NOT_ACTIVE, common_pb2.SUSPENDED]
             assert server.named(OF_INSTANCE) == [] and emptied(w)
@@ -318,16 +318,16 @@ def test_a_realization_the_agent_host_stopped_during_is_reported_and_swept_when_
         w = world()
         agent_host, cluster, login = await operated(server, w)
         try:
-            server.stuck.add(f"{RESOURCE}-act")
+            server.stuck.add(f"{GEN}-act")
             realizing = asyncio.ensure_future(agent_host.realize(REQUEST))
-            await until(lambda: server.find("Deployment", AGENTS, f"{RESOURCE}-act") is not None, "the pods")
+            await until(lambda: server.find("Deployment", AGENTS, f"{GEN}-act") is not None, "the pods")
             realizing.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await realizing
             assert phase(server) == "Realizing" and w.identities.entries
             server.stuck.clear()
             async with operator_of(agent_host, login):
-                await until(lambda: server.find("AgentInstance", AGENTS, RESOURCE) is None, "the sweep")
+                await until(lambda: server.find("AgentInstance", AGENTS, GEN) is None, "the sweep")
             assert server.named(OF_INSTANCE) == [] and emptied(w)
             assert (
                 "failed",
@@ -345,14 +345,14 @@ def test_a_realization_the_agent_host_stopped_during_is_reported_and_swept_when_
 def failed_realization(server: KubeStandin, agent_host: AgentHost) -> Any:
     """Realizes with the act pod held back and the Capability resources refusing deletion: the realization
     fails and leaves its four capabilities, the AgentInstance Failed."""
-    server.stuck.add(f"{RESOURCE}-act")
-    server.refuse.update(("DELETE", "Capability", f"{RESOURCE}-{c}") for c in ("act", "de", "ae", "ms"))
+    server.stuck.add(f"{GEN}-act")
+    server.refuse.update(("DELETE", "Capability", f"{GEN}-{c}") for c in ("act", "de", "ae", "ms"))
 
     async def attempt() -> RealizationFailed:
         with pytest.raises(RealizationFailed) as raised:
             await agent_host.realize(REQUEST)
         assert [line.split(":", 1)[0] for line in raised.value.left] == [
-            f"capability {RESOURCE}-{c}" for c in ("act", "de", "ae", "ms")
+            f"capability {GEN}-{c}" for c in ("act", "de", "ae", "ms")
         ]
         assert phase(server) == "Failed"
         server.stuck.clear()
@@ -371,7 +371,7 @@ def test_what_a_failed_realization_left_is_swept_at_an_interval_until_the_agent_
         try:
             await failed_realization(server, agent_host)
             async with operator_of(agent_host, login):
-                await until(lambda: server.find("AgentInstance", AGENTS, RESOURCE) is None, "the sweep")
+                await until(lambda: server.find("AgentInstance", AGENTS, GEN) is None, "the sweep")
             assert server.named(OF_INSTANCE) == [] and emptied(w)
         finally:
             await cluster.close()
@@ -391,17 +391,17 @@ def test_a_failed_instance_realized_again_keeps_its_agent_instance() -> None:
         agent_host, cluster, _ = await operated(server, w, ready=0.3)
         try:
             await failed_realization(server, agent_host)
-            before = server.find("AgentInstance", AGENTS, RESOURCE)
+            before = server.find("AgentInstance", AGENTS, GEN)
             assert before is not None
             record = await agent_host.realize(REQUEST)
-            after = server.find("AgentInstance", AGENTS, RESOURCE)
+            after = server.find("AgentInstance", AGENTS, GEN)
             assert after is not None and after["metadata"]["uid"] == before["metadata"]["uid"]
             assert "deletionTimestamp" not in after["metadata"] and phase(server) == "Gating"
             assert after["status"]["conditions"][0]["reason"] == "Realized"
             assert len(record.entries) == 37
             assert (
                 "DELETE",
-                f"/apis/agents.unity6g.io/v1alpha1/namespaces/{AGENTS}/agentinstances/{RESOURCE}",
+                f"/apis/agents.unity6g.io/v1alpha1/namespaces/{AGENTS}/agentinstances/{GEN}",
             ) not in [(method, path.split("?")[0]) for method, path in server.requests]
         finally:
             await cluster.close()
@@ -418,9 +418,9 @@ def test_an_agent_instance_being_removed_is_not_realized_again() -> None:
         agent_host, cluster, _ = await operated(server, w, ready=0.3)
         try:
             await failed_realization(server, agent_host)
-            held = server.objects[("agents.unity6g.io", "agentinstances", AGENTS, RESOURCE)]
+            held = server.objects[("agents.unity6g.io", "agentinstances", AGENTS, GEN)]
             held["metadata"]["finalizers"] = ["test.unity6g.io/hold"]
-            await cluster.delete("AgentInstance", AGENTS, RESOURCE)
+            await cluster.delete("AgentInstance", AGENTS, GEN)
             kept = server.named(OF_INSTANCE)
             with pytest.raises(RealizationFailed) as raised:
                 await agent_host.realize(REQUEST)
@@ -435,8 +435,10 @@ def test_an_agent_instance_being_removed_is_not_realized_again() -> None:
     asyncio.run(scenario())
 
 
-def test_an_agent_instance_holds_the_identity_its_name_derives_from() -> None:
-    """The identity the DMO assigned ([FW] 9.1), which the AgentInstance holds, names it."""
-    assert instance_of({"metadata": {"name": RESOURCE}, "spec": {"instance": str(NAME)}}) == NAME
-    with pytest.raises(ValueError, match="holds the instance"):
-        instance_of({"metadata": {"name": "tx-1-link-assurance-0043-1"}, "spec": {"instance": str(NAME)}})
+def test_an_agent_instance_holds_the_identity_and_the_generation_its_name_derives_from() -> None:
+    """The identity the DMO assigned ([FW] 9.1) and the generation, which the AgentInstance holds, name it."""
+    spec = {"instance": str(NAME), "generation": 4}
+    assert instance_of({"metadata": {"name": GEN}, "spec": spec}) == NAME
+    for name in ("tx-1-link-assurance-0043-1-g4", f"{RESOURCE}-g5", RESOURCE):
+        with pytest.raises(ValueError, match="holds generation 4 of the instance"):
+            instance_of({"metadata": {"name": name}, "spec": spec})

@@ -120,8 +120,9 @@ async def ended(d: Domain) -> None:
     await d.bus.stop()
 
 
-def copy_state(b: Bench, resource: str = RESOURCE) -> str | None:
-    found = b.w.cluster.objects.get(("AuthorityCopy", SITE.namespace, resource))
+def copy_state(b: Bench, resource: str = RESOURCE, generation: int = 4) -> str | None:
+    """The state of the copy of the generation given, which the agent host names by it."""
+    found = b.w.cluster.objects.get(("AuthorityCopy", SITE.namespace, f"{resource}-g{generation}"))
     return None if found is None else str(found["spec"]["state"])
 
 

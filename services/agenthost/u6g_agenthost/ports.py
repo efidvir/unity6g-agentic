@@ -109,8 +109,9 @@ class Identities(Protocol):
         held for this identity and these selectors; its identity."""
         ...
 
-    async def remove(self, spiffe_id: str) -> None:
-        """Removes every entry of the identity; none is no error."""
+    async def remove(self, spiffe_id: str, selectors: Sequence[str]) -> None:
+        """Removes the entry of the identity with these selectors, one generation's, which leaves the other
+        generations' entries of the identity; none is no error."""
         ...
 
 

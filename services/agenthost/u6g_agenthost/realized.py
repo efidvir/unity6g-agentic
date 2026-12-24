@@ -26,7 +26,7 @@ from typing import Any
 from u6g.authority.v1 import authority_pb2
 from u6g.names import InstanceName
 
-from u6g_agenthost.objects import BINDING, GENERATION, INSTANCE
+from u6g_agenthost.objects import BINDING, GENERATION, INSTANCE, generation_name
 from u6g_agenthost.ports import Cluster
 
 KINDS = {
@@ -89,14 +89,9 @@ class Realized:
             name = InstanceName.parse(instance)
         except ValueError as err:
             raise BindingsRefused(str(err)) from err
-        found = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
+        found = await self.cluster.get("AgentInstance", self.namespace, generation_name(name, generation))
         if found is None:
-            raise BindingsRefused(f"the agent host holds no instance {instance}")
-        held = found["spec"]["generation"]
-        if held != generation:
-            raise BindingsRefused(
-                f"the agent host holds generation {held} of {instance}; {generation} is asked"
-            )
+            raise BindingsRefused(f"the agent host holds no generation {generation} of {instance}")
         return name
 
     async def bindings(

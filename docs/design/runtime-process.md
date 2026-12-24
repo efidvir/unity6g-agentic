@@ -201,20 +201,19 @@ SPIFFE ID being the binding's peer (`u6g.identity.peer_of`).
   opens a local binding's socket where it serves it and subscribes to each server stream it consumes, opens
   them again where the realization changed and closes those the set left.
 - A binding over the Data Continuum (observations and insights alone, [FW] 3.5.10) carries its flow on the
-  stream the agent host realized, `u6g.flow.<instance resource name>.<flow>`, of the stream layer at the
-  configuration's `streamLayer.address` (`u6g.stream.KafkaStreams`). The producing end forms each message of
-  its outbox as a record of the stream (`u6g.stream.flow_record`: keyed by object and metric, or by subject
-  and insight type, the flow's headers) and sends them in order: delivered at least once, each again until the
-  stream layer takes it, from the oldest the outbox keeps, and on a new stream from the first it has not
-  taken; at most once, each once, from the realization on. The consuming end reads the stream in its
-  capability's group, `<instance resource name>-<capability>` as the access lists name it, leaves out a record
-  of another binding, and delivers each message whose identity is none of the latest 1000 it took, its
-  generation fenced at the pipeline's ingress,
-  the group's position committed past the record before the delivery at most once and after it at least once
-  (Section 14.5). Each end reports each loss of the stream layer once as a `BINDING_FAULT` and reaches it again
-  after a delay that doubles up to the ceiling. A flow of intents or outcomes realized there, a realization
-  without its stream, an input without its delivery and a configuration without its stream layer are each
-  reported as the binding's fault.
+  stream the agent host realized, `u6g.flow.<instance resource name>.g<generation>.<flow>`, of the stream
+  layer at the configuration's `streamLayer.address` (`u6g.stream.KafkaStreams`). The producing end forms each
+  message of its outbox as a record of the stream (`u6g.stream.flow_record`: keyed by object and metric, or by
+  subject and insight type, the flow's headers) and sends them in order: delivered at least once, each again
+  until the stream layer takes it, from the oldest the outbox keeps, and on a new stream from the first it has
+  not taken; at most once, each once, from the realization on. The consuming end reads the stream in its
+  capability's group, `<instance resource name>-g<generation>-<capability>` as the access lists name it,
+  leaves out a record of another binding, and delivers each message whose identity is none of the latest 1000
+  it took, its generation fenced at the pipeline's ingress, the group's position committed past the record
+  before the delivery at most once and after it at least once (Section 14.5). Each end reports each loss of
+  the stream layer once as a `BINDING_FAULT` and reaches it again after a delay that doubles up to the
+  ceiling. A flow of intents or outcomes realized there, a realization without its stream, an input without
+  its delivery and a configuration without its stream layer are each reported as the binding's fault.
 - The probe of a binding over the Data Continuum: the producer's runtime sends a probe record of the
   realization's version on the stream when the agent host asks (`u6g-probe`, keyed by the binding), answering
   once the stream layer holds it; the consumer's answers once a probe record of that version, sent after its

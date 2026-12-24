@@ -11,14 +11,21 @@ which the cluster keeps as the ConfigMap rc-<resource name>-g<generation>. When 
 close in the reverse order of their creation, then the record and the AgentInstance go. An entry that cannot
 close stays in the record with its error, the AgentInstance stays Failed, and sweep() closes them later: a
 procedure that stops leaves a state from which it can be run again (Section 19). A new realization of the
-instance closes them first and keeps the AgentInstance; while the AgentInstance is being removed, the instance
-is not realized again.
+instance closes what earlier attempts left first, of each generation, and keeps its own generation's
+AgentInstance; while an AgentInstance of the instance is being removed, the instance waits to be realized
+again.
+
+Each generation's objects are its own, named by its generation (u6g_agenthost.objects), so that a new
+generation can be realized and gated beside the one in service ([FW] 9.6.1); the generations share the
+instance's topic, its workload identities, a SPIRE entry of each generation selecting its own pods, and its
+KafkaUsers (u6g_agenthost.bindings.records_beside).
 
 Termination suspends emission (the enforced copy, through u6g_agenthost.copies), lets open transactions
 finish verification or their permitted rollback and reports those left unresolved, releases the controller
 bindings, closes every entry of the resolved configuration, deregisters the agent from the fabric, retires the
 generation and publishes AgentTermination; the agent's topic goes once every participating domain has
-confirmed, for a local agent its own domain. The resolved configuration is then empty."""
+confirmed, for a local agent its own domain, and once no other generation's record holds it. The resolved
+configuration is then empty."""
 
 import asyncio
 import contextlib
@@ -34,7 +41,7 @@ from u6g.names import InstanceName
 from u6g.runtime.config import duration_seconds
 
 from u6g_agenthost import objects
-from u6g_agenthost.bindings import BindingFailed, Flow, Layout, Manager, flows_of
+from u6g_agenthost.bindings import BindingFailed, Flow, Layout, Manager, flows_of, records_beside
 from u6g_agenthost.configuration import (
     Catalog,
     Instance,
@@ -74,10 +81,10 @@ STEPS = (
 )
 """The progress AgentInstantiationStatus reports, one step after another."""
 RUNNING = ("Gating", "Running", "Suspended", "Terminating", "Terminated")
+"""The phases of an instance whose realization is complete."""
 MODEL_ENDPOINT = "modelEndpoint"
 """The kind of service the AI/ML domain raises for the instance and the request carries ([FW] 3.5.20); the DMO
 realizes the others."""
-"""The phases of an instance whose realization is complete."""
 
 
 @dataclass(frozen=True)
@@ -305,10 +312,14 @@ class _Procedure:
         await self.open(kind, name, {"object": [obj["kind"], obj["metadata"]["namespace"], name]}, apply)
 
     async def close(self, entry: Entry) -> None:
-        if entry.kind == "topic":
-            await self.host.bus.delete_topic(entry.name)
+        if entry.kind == "topic":  # shared by the instance's generations, it goes with the last of them
+            beside = await records_beside(
+                self.host.cluster, self.host.site.namespace, self.instance, self.generation
+            )
+            if not any(record.of_kind("topic") for record in beside):
+                await self.host.bus.delete_topic(entry.name)
         elif entry.kind == "identity":
-            await self.host.identities.remove(entry.name)
+            await self.host.identities.remove(entry.name, entry.detail["selectors"])
         elif entry.kind == "service":
             await self.host.services.release(entry.name)
         elif entry.kind == "binding":
@@ -330,6 +341,16 @@ class _Procedure:
             else:
                 self.record.closed(entry)
         return left
+
+
+async def generations_of(host: Host, instance: InstanceName) -> list[dict[str, Any]]:
+    """The AgentInstances of the instance's generations the agent host holds, the oldest first."""
+    found = [
+        held
+        for held in await host.cluster.listed("AgentInstance", host.site.namespace)
+        if (held["metadata"].get("labels") or {}).get(objects.INSTANCE) == instance.resource_name
+    ]
+    return sorted(found, key=lambda held: int(held["spec"]["generation"]))
 
 
 async def _load(host: Host, instance: InstanceName, generation: int) -> Record | None:
@@ -367,10 +388,16 @@ async def sweep(host: Host, instance: InstanceName, generation: int) -> list[str
     left = await _clear(host, instance, generation)
     if left:
         return left
+    return await _drop_instance(host, instance, generation)
+
+
+async def _drop_instance(host: Host, instance: InstanceName, generation: int) -> list[str]:
+    """The generation's AgentInstance removed; why not, where it could not be."""
+    held = objects.generation_name(instance, generation)
     try:
-        await host.cluster.delete("AgentInstance", host.site.namespace, instance.resource_name)
+        await host.cluster.delete("AgentInstance", host.site.namespace, held)
     except Exception as err:  # the next sweep removes it
-        return [f"the AgentInstance {instance.resource_name}: {err}"]
+        return [f"the AgentInstance {held}: {err}"]
     return []
 
 
@@ -463,16 +490,22 @@ async def realize(host: Host, request: Request) -> Record:
     unrun = objects.runtime_problem(request.placement.latency_class, host.platform.runtime_images)
     if unrun is not None:
         problems.append(unrun)
-    existing = await host.cluster.get("AgentInstance", namespace, instance.resource_name)
-    if existing is not None and (existing.get("status") or {}).get("phase") in RUNNING:
-        problems.append(f"{name} is realized already, at generation {existing['spec']['generation']}")
-    elif existing is not None and existing["metadata"].get("deletionTimestamp"):
-        problems.append(f"{name} is being removed, and can be realized again once its AgentInstance is gone")
+    held = await generations_of(host, instance)
+    for existing in held:
+        if (existing.get("status") or {}).get("phase") in RUNNING:
+            problems.append(f"{name} is realized already, at generation {existing['spec']['generation']}")
+        elif existing["metadata"].get("deletionTimestamp"):
+            problems.append(
+                f"{name} is being removed, and can be realized again once its AgentInstance is gone"
+            )
     if problems or grant is None:
         await host.reports.failed(name, generation, problems)
         raise RealizationFailed(problems, [])
-    if existing is not None:
-        left = await _clear(host, instance, int(existing["spec"]["generation"]))
+    for existing in held:  # what earlier attempts left, swept first
+        earlier = int(existing["spec"]["generation"])
+        left = await _clear(host, instance, earlier)
+        if not left and earlier != generation:
+            left = await _drop_instance(host, instance, earlier)
         if left:
             diagnosis = [f"{name} keeps what an earlier attempt left: {thing}" for thing in left]
             await host.reports.failed(name, generation, diagnosis)
@@ -492,7 +525,7 @@ async def realize(host: Host, request: Request) -> Record:
         await host.cluster.status(
             "AgentInstance",
             namespace,
-            instance.resource_name,
+            objects.generation_name(instance, generation),
             {
                 "phase": "Gating",
                 "conditions": [
@@ -531,7 +564,7 @@ async def _keep(procedure: _Procedure, diagnosis: list[str]) -> None:
         await procedure.host.cluster.status(
             "AgentInstance",
             procedure.namespace,
-            procedure.instance.resource_name,
+            objects.generation_name(procedure.instance, procedure.generation),
             {
                 "phase": "Failed",
                 "conditions": [
@@ -552,7 +585,11 @@ async def _forget(procedure: _Procedure) -> list[str]:
     try:
         await host.secrets.revoke(str(procedure.instance), procedure.generation)
         await host.cluster.delete("ConfigMap", procedure.namespace, procedure.record.id)
-        await host.cluster.delete("AgentInstance", procedure.namespace, procedure.instance.resource_name)
+        await host.cluster.delete(
+            "AgentInstance",
+            procedure.namespace,
+            objects.generation_name(procedure.instance, procedure.generation),
+        )
     except Exception as err:  # sweep() removes them later
         return [f"the leases, the record {procedure.record.id} or the AgentInstance: {err}"]
     return []
@@ -588,7 +625,7 @@ def _steps(
         await host.cluster.status(
             "AgentInstance",
             namespace,
-            instance.resource_name,
+            objects.generation_name(instance, generation),
             {
                 "phase": "Realizing",
                 "authorityState": "admittedNotActive",
@@ -620,10 +657,10 @@ def _steps(
                 spiffe = instance.workload_identity(site.trust_domain, capability)
                 selectors = [
                     f"k8s:ns:{namespace}",
-                    f"k8s:sa:{objects.name_of(instance, objects.pod_name(pod))}",
+                    f"k8s:sa:{objects.of_generation(instance, generation, objects.pod_name(pod))}",
                     f"k8s:container-name:{capability}-runtime",
                 ]
-                dns_names = [f"{objects.name_of(instance, capability)}.{namespace}.svc"]
+                dns_names = [f"{objects.of_generation(instance, generation, capability)}.{namespace}.svc"]
 
                 async def act(
                     spiffe: str = spiffe, selectors: list[str] = selectors, dns_names: list[str] = dns_names
@@ -729,11 +766,17 @@ def _steps(
             )
         for pod in pods:
             await host.cluster.ready(
-                "Deployment", namespace, objects.name_of(instance, objects.pod_name(pod)), host.timeouts.ready
+                "Deployment",
+                namespace,
+                objects.of_generation(instance, generation, objects.pod_name(pod)),
+                host.timeouts.ready,
             )
         for capability in capabilities:
             await host.cluster.status(
-                "Capability", namespace, objects.name_of(instance, capability), {"ready": True}
+                "Capability",
+                namespace,
+                objects.of_generation(instance, generation, capability),
+                {"ready": True},
             )
 
     async def bind() -> None:
@@ -771,7 +814,8 @@ async def terminate(host: Host, instance: InstanceName, generation: int) -> Reco
     name = str(instance)
     procedure = _Procedure(host, instance, generation, record)
     namespace = host.site.namespace
-    await host.cluster.status("AgentInstance", namespace, instance.resource_name, {"phase": "Terminating"})
+    held = objects.generation_name(instance, generation)
+    await host.cluster.status("AgentInstance", namespace, held, {"phase": "Terminating"})
     copies = Copies(host.cluster, namespace, host.keys, host.reports, host.clock)
     await copies.suspend(name, generation, "DEM-LIFECYCLE")
     unresolved = await host.transactions.settle(name, generation, host.timeouts.settle)
@@ -802,9 +846,6 @@ async def terminate(host: Host, instance: InstanceName, generation: int) -> Reco
     if left:
         raise TerminationIncomplete(described(left))
     await host.cluster.status(
-        "AgentInstance",
-        namespace,
-        instance.resource_name,
-        {"phase": "Terminated", "authorityState": "terminated"},
+        "AgentInstance", namespace, held, {"phase": "Terminated", "authorityState": "terminated"}
     )
     return record

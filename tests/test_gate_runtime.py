@@ -1326,7 +1326,9 @@ def test_the_gate_runner_passes_an_agent_whose_four_runtimes_run_every_check(ser
                 ports[capability] = flow.add_insecure_port("127.0.0.1:0")
                 await flow.start()
                 stack.push_async_callback(flow.stop, None)
-            runtimes = FlowRuntimes(lambda instance, capability: f"127.0.0.1:{ports[capability]}", None)
+            runtimes = FlowRuntimes(
+                lambda instance, generation, capability: f"127.0.0.1:{ports[capability]}", None
+            )
             runner = GateRunner(w.cluster, "u6g-agents", copies, runtimes, w.reports, lambda: NOW, 5.0)
             result = await runner.run(NAME, 4)
             await asyncio.gather(*loop.tasks)
