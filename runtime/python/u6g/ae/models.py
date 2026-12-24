@@ -1,7 +1,8 @@
 """The model gateway of an Analytics Engine (specification Section 15.4; A-5, A-39 and A-53 of the register):
-the models the descriptor's hooks pin and the AI/ML domain serves outside the logic, at the endpoints of its
-model serving on the Open Inference Protocol, with the digests its Model Registry records
-(analytics.modelServing).
+the models the descriptor's hooks pin and the AI/ML domain serves outside the logic, each at the endpoint it
+raised for the instance alone ([FW] 3.5.20), on the Open Inference Protocol, with the digests its Model
+Registry records (analytics.modelServing). An endpoint serves its hook, the model the hook pins, and reports
+the digest it serves, which is the pin's ([FW] 3.5.15); one that does not is refused as the gateway starts.
 
 infer(hook, request, within)
     The logic's request of the Open Inference Protocol, posted as it is to the pinned version at the hook's
@@ -36,14 +37,12 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from u6g.ae.features import FeatureGateway
-from u6g.ae.runtime import GatewayUnavailable
+from u6g.ae.runtime import EMBEDDED, GatewayUnavailable, endpoints_of
 from u6g.generated.common.defs_schema import ModelServing
 from u6g.generated.runtime.runtime_config_schema import ModelPin
 
 GATE_S = 5.0
 """How long the activation gate's model check waits for an endpoint and for the Model Registry."""
-EMBEDDED = "embedded"
-"""The serving of a model the logic loads itself."""
 API = "/api/model_registry/v1alpha3"
 DIGEST = re.compile(r"@(sha256:[0-9a-f]{64})$")
 
@@ -85,25 +84,14 @@ def registered_name(model: str) -> str:
 
 
 def served_of(pins: Sequence[ModelPin], serving: ModelServing | None) -> tuple[dict[str, Served], list[str]]:
-    """The endpoint of each hook served outside the logic, and the problems of those without one."""
-    endpoints = {str(e.model): e for e in serving.endpoints} if serving is not None else {}
-    found: dict[str, Served] = {}
-    problems = []
-    for pin in pins:
-        if str(pin.serving) == EMBEDDED:
-            continue
-        if serving is None:
-            problems.append(
-                f"the model {pin.hook} is served outside the logic, and no model serving is given"
-            )
-            continue
-        endpoint = endpoints.get(str(pin.model))
-        if endpoint is None:
-            problems.append(
-                f"the model serving has no endpoint for {pin.model}, which the hook {pin.hook} pins"
-            )
-            continue
-        found[str(pin.hook)] = Served(pin, str(endpoint.inference), str(endpoint.name))
+    """Each hook served outside the logic at the instance's own endpoint of it, and the problems of those
+    without one or with one of another model or digest than the hook pins (endpoints_of)."""
+    endpoints, problems = endpoints_of(pins, serving)
+    by_hook = {str(pin.hook): pin for pin in pins}
+    found = {
+        hook: Served(by_hook[hook], str(endpoint.inference), str(endpoint.name))
+        for hook, endpoint in endpoints.items()
+    }
     return found, problems
 
 

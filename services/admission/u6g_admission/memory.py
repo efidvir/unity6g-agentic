@@ -2,14 +2,23 @@
 process, a trust service answering the assessments it is given, and a fabric endpoint recording each
 registration."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from u6g.names import InstanceName
 from u6g_cli.descriptor.publish import ARTIFACT, CONTENT_HASH, SBOM, SIGNATURE
 
 from u6g_admission.images import Image, images_of, signed_with
-from u6g_admission.ports import Assessment, DescriptorMissing, FabricRefused, Fetched, ImageSigned, Referrer
+from u6g_admission.ports import (
+    Assessment,
+    DescriptorMissing,
+    FabricRefused,
+    Fetched,
+    ImageSigned,
+    Referrer,
+    ServingRefused,
+)
 
 
 def published_referrers(descriptor: Mapping[str, Any]) -> tuple[Referrer, ...]:
@@ -68,6 +77,40 @@ class MemoryTrust:
         if found is None:
             return Assessment(False, "admittedNotActive", (f"the trust service knows no publisher {org!r}",))
         return found
+
+
+class MemoryServing:
+    """The stand-in model serving of the minimal AI/ML domain (A-57): the endpoint it raises for an instance's
+    model hook serves the model under <instance resource name>-<hook> at the model's inference server, and
+    reports the hook's pinned digest as the one it serves; a model without its server is refused."""
+
+    def __init__(self, servers: Mapping[str, str]) -> None:
+        self.servers = dict(servers)
+        self.raised: dict[str, list[dict[str, Any]]] = {}
+
+    async def raise_endpoints(
+        self, instance: str, hooks: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        reasons = [
+            f"the model serving has no inference server for {h['registry']}, which the hook {h['id']} pins"
+            for h in hooks
+            if h["registry"] not in self.servers
+        ]
+        if reasons:
+            raise ServingRefused(reasons)
+        name = InstanceName.parse(instance).resource_name
+        found = [
+            {
+                "hook": h["id"],
+                "model": h["registry"],
+                "inference": self.servers[h["registry"]],
+                "name": f"{name}-{h['id']}",
+                "digest": h["digest"],
+            }
+            for h in hooks
+        ]
+        self.raised[instance] = found
+        return [dict(e) for e in found]
 
 
 class MemoryFabric:

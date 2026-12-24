@@ -65,9 +65,15 @@ from u6g_admission.admission import Admission, Conflict, Policy
 from u6g_admission.classify import MODE_CEILING, ceiling_of, composition_of
 from u6g_admission.exchange import BusDomains
 from u6g_admission.images import Image, signed_with
-from u6g_admission.memory import MemoryDescriptors, MemoryFabric, MemoryTrust, published_referrers
+from u6g_admission.memory import (
+    MemoryDescriptors,
+    MemoryFabric,
+    MemoryServing,
+    MemoryTrust,
+    published_referrers,
+)
 from u6g_admission.oci import OciDescriptors
-from u6g_admission.ports import Assessment, Domains, DomainSilent, Feasibility, Fetched
+from u6g_admission.ports import Assessment, Domains, DomainSilent, Feasibility, Fetched, Serving
 from u6g_admission.records import MemoryRecords, Records
 from u6g_agenthost.grant import verify_grant
 from u6g_catalog.build import load
@@ -208,6 +214,7 @@ def admission_of(
     domains: Domains | None = None,
     fabric: MemoryFabric | None = None,
     registry: Registry | None = None,
+    serving: Serving | None = None,
     clock: Callable[[], float] = lambda: NOW,
     policy: Policy = POLICY,
     records: Records | None = None,
@@ -226,6 +233,7 @@ def admission_of(
         domains=domains or AnsweringDomains(),
         fabric=fabric or MemoryFabric(),
         registry=registry or registry_of(),
+        serving=serving,
         policy=policy,
         platform=PLATFORM,
         clock=clock,
@@ -569,6 +577,85 @@ def test_a_generation_the_registry_holds_under_another_grant_is_refused_at_recor
         assert (await admission.admit(request_of())).state == "admitted"
         again = await admission.admit(request_of(id="req-0044"))
         assert refused(again) == ("record", ["ADM-RECORD"]) and len(domains.sent) == 1
+
+    asyncio.run(scenario())
+
+
+MODEL = "mlflow://aiml-1/link-fade-forecaster"
+INFERENCE = "http://link-fade-predictor.u6g-aiml"
+SERVED_ENDPOINT = {
+    "kind": "modelEndpoint",
+    "capability": "ae",
+    "contract": "catalog://platform/model-endpoint@1.0.0",
+    "hook": "link-fade-forecaster",
+}
+
+
+def served(d: dict[str, Any]) -> None:
+    """The reference descriptor with its model served at an endpoint, which its tree declares."""
+    d["modelHooks"][0]["serving"] = "kserve"
+    d["serviceTree"]["services"].append(dict(SERVED_ENDPOINT))
+
+
+@settings(max_examples=15, deadline=None)
+@given(
+    first=st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,20}", fullmatch=True),
+    second=st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,20}", fullmatch=True),
+)
+def test_fw_3_5_20_each_instance_is_served_at_a_model_endpoint_of_its_own(first: str, second: str) -> None:
+    """[FW] 3.5.20, 3.11 Isolation: a model hook served outside the logic is served to each instance at an
+    endpoint the AI/ML domain's model serving raises for that instance alone at the record step; the
+    instantiation request carries it with the digest it serves, the hook's pin, and two instances of one
+    descriptor are served at two endpoints."""
+
+    async def scenario() -> None:
+        domains, serving = AnsweringDomains(), MemoryServing({MODEL: INFERENCE})
+        admission = admission_of(
+            descriptors={OTHER: signed(served)}, trust_store=TEST_STORE, domains=domains, serving=serving
+        )
+        requests = list(dict.fromkeys((first, second)))
+        found = [await admission.admit(request_of(id=r, descriptorRef=OTHER)) for r in requests]
+        assert [r.state for r in found] == ["admitted"] * len(requests)
+        names = set()
+        for (instance, _, sent), record in zip(domains.sent, found, strict=True):
+            (endpoint,) = [e.model_dump(mode="json") for e in sent.endpoints]
+            resource = InstanceName.parse(instance).resource_name
+            assert instance == record.instance and endpoint == {
+                "hook": "link-fade-forecaster",
+                "model": MODEL,
+                "inference": INFERENCE,
+                "name": f"{resource}-link-fade-forecaster",
+                "digest": DESCRIPTOR["modelHooks"][0]["digest"],
+            }
+            names.add(endpoint["name"])
+        assert len(names) == len(requests) and set(serving.raised) == {r.instance for r in found}
+
+    asyncio.run(scenario())
+
+
+def test_an_agent_served_at_an_endpoint_the_domain_cannot_raise_is_refused_at_record() -> None:
+    """A domain that serves no model at an endpoint, and one whose model serving has no server of the model,
+    refuse at the record step, and the DMO is asked nothing; an agent whose model is embedded is given no
+    endpoint."""
+
+    async def scenario() -> None:
+        for serving, reason in (
+            (
+                None,
+                "the AI/ML domain serves no model at an endpoint, and the agent serves link-fade-forecaster",
+            ),
+            (MemoryServing({}), f"the model serving has no inference server for {MODEL}, which the hook"),
+        ):
+            domains = AnsweringDomains()
+            admission = admission_of(
+                descriptors={OTHER: signed(served)}, trust_store=TEST_STORE, domains=domains, serving=serving
+            )
+            found = await admission.admit(request_of(descriptorRef=OTHER))
+            assert refused(found) == ("record", ["ADM-RECORD"]) and domains.sent == []
+            assert found.diagnosis[0].message.startswith(reason)
+        domains = AnsweringDomains()
+        assert (await admission_of(domains=domains).admit(request_of())).state == "admitted"
+        assert [list(sent.endpoints) for _, _, sent in domains.sent] == [[]]
 
     asyncio.run(scenario())
 

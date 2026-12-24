@@ -86,6 +86,11 @@ TIMINGS = {"inTransaction", "deferred"}
 AUTHORIZATIONS = {"mediation", "envelope", "policy"}
 TENANTS = {"verticalTenant", "endUser"}
 GLOBAL_BINDING = "platform/binding/idmo-delegation"
+SERVICE_KINDS = ("subscription", "controllerBinding", "modelEndpoint", "platformService")
+"""The four kinds of service of an agent's tree ([FW] 3.5.20)."""
+MODEL_ENDPOINT = "modelEndpoint"
+EMBEDDED = "embedded"
+"""The serving of a model the logic loads itself."""
 """The IDMO's delegation interface, the controller binding of a global agent's Actuator."""
 DELEGATION_ACTIONS = "platform/action/delegation-"
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -878,6 +883,39 @@ def _models(c: Context) -> Iterator[tuple[str, str]]:
             isinstance(digest, str) and re.fullmatch(r"sha256:[0-9a-f]{64}", digest)
         ):
             yield pointer("modelHooks", i), "a model is pinned by its version and its SHA-256 digest"
+
+
+@rule(
+    "TEC-04",
+    "model-endpoints",
+    "Each service of the tree is of the four kinds, and every model served at an endpoint has its model "
+    "endpoint in the tree, the Analytics Engine's, naming its hook.",
+    "[FW] 3.5.15, 3.5.20",
+)
+def _model_endpoints(c: Context) -> Iterator[tuple[str, str]]:
+    hooks = items(c.descriptor, "modelHooks")
+    served = {str(get(h, "id")) for h in hooks if get(h, "serving") not in (None, EMBEDDED)}
+    named: dict[str, int] = {}
+    for i, service in enumerate(items(c.descriptor, "serviceTree", "services")):
+        kind, at = get(service, "kind"), pointer("serviceTree", "services", i)
+        hook = get(service, "hook")
+        if kind not in SERVICE_KINDS:
+            yield at, f"{kind} is none of the kinds of service: {', '.join(SERVICE_KINDS)}"
+        elif kind != MODEL_ENDPOINT:
+            if hook is not None:
+                yield at, f"a service of the kind {kind} names no model hook"
+        elif get(service, "capability") != "ae":
+            yield at, "a model endpoint is a service of the Analytics Engine"
+        elif hook not in served:
+            yield at, f"the model endpoint names {hook}, which is no model hook served at an endpoint"
+        elif hook in named:
+            yield at, f"the model hook {hook} has its model endpoint already"
+        else:
+            named[str(hook)] = i
+    for i, hook in enumerate(hooks):
+        name = str(get(hook, "id"))
+        if name in served and name not in named:
+            yield pointer("modelHooks", i), f"the model hook {name} has no model endpoint in the tree"
 
 
 # Extensions, bindings and references

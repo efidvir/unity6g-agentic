@@ -126,6 +126,7 @@ config:
     keep: PT24H
     plans:                        # the site's plan of each link for kpi/link-capacity-ratio, in Mbps
       - { object: link-0041, kpi: kpi/link-capacity-ratio, value: 1000 }
+  serving: null                   # the stand-in model serving: none, the reference agent's model is embedded
   features:                       # the stand-in feature service, on Feast's HTTP interfaces until Feast
     online: 0.0.0.0:6566
     registry: 0.0.0.0:6572

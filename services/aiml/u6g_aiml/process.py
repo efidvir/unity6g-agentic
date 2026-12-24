@@ -53,7 +53,7 @@ from u6g_adapters_idmo.bus import Handler, ManagementBus, TopicReader
 from u6g_adapters_idmo.kafka import KafkaBus
 from u6g_admission.admission import Admission, Policy
 from u6g_admission.exchange import BusDomains
-from u6g_admission.memory import MemoryFabric, MemoryTrust
+from u6g_admission.memory import MemoryFabric, MemoryServing, MemoryTrust
 from u6g_admission.oci import OciDescriptors
 from u6g_admission.ports import Assessment
 from u6g_admission.postgres import PostgresRecords
@@ -300,6 +300,11 @@ def parts_of(
         domains=domains,
         fabric=MemoryFabric(),
         registry=registry,
+        serving=(
+            MemoryServing({str(s.model): str(s.inference) for s in config.serving.servers})
+            if config.serving is not None
+            else None
+        ),
         policy=Policy(
             bands={tier: band.model_dump(mode="json") for tier, band in policy.bands.items()},
             narrowed_bounds={d: [dict(b) for b in bounds] for d, bounds in policy.narrowed_bounds.items()},

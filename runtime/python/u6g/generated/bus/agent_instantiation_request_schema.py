@@ -26,7 +26,7 @@ class GrantReference(BaseModel):
 
 class AgentInstantiationRequest(BaseModel):
     """
-    The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation.
+    The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation, with the model endpoints the AI/ML domain raised for the instance.
     """
 
     model_config = ConfigDict(
@@ -44,4 +44,8 @@ class AgentInstantiationRequest(BaseModel):
     values: dict[str, Any]
     """
     The values bound at instantiation, by the names the descriptor declares; the scope among them.
+    """
+    endpoints: list[defs_schema.ModelEndpoint]
+    """
+    The model endpoints the AI/ML domain raised for the instance, one for each model hook its descriptor serves at an endpoint, the instance's own ([FW] 3.5.20); empty where it serves none.
     """

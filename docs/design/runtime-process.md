@@ -305,14 +305,17 @@ store or refusing the realization without one.
 
 ## The model gateway
 
-A model hook whose serving is other than `embedded` is called outside the logic, at an endpoint of the admitting
-AI/ML domain's model serving on the Open Inference Protocol, with the digests its Model Registry records on
-Kubeflow's REST interface (A-5, A-39 and A-53 of STATE.md's register). The agent host writes into the runtime
-configuration each pin's model, by the reference of the descriptor's hook, its version, digest and serving, and,
-for an Analytics Engine with a model so served, the site's model serving (`site.modelServing`: the registry's
-URL and an endpoint for each model, its base URL and the name it serves the model under), refusing the
-realization where the site names none or no endpoint for the model; the runtime's settings check refuses the
-same. `u6g.ae.models.ServedModels`, which the entrypoint gives the capability, holds two roles:
+A model hook whose serving is other than `embedded` is called outside the logic, at the instance's own endpoint
+on the Open Inference Protocol, which the admitting AI/ML domain raised for that instance alone ([FW] 3.5.20),
+with the digests its Model Registry records on Kubeflow's REST interface (A-5, A-39 and A-53 of STATE.md's
+register). The agent host writes into the runtime configuration each pin's model, by the reference of the
+descriptor's hook, its version, digest and serving, and, for an Analytics Engine with a model so served, its
+model serving: the site's Model Registry (`site.modelRegistry`) and the instance's endpoints, which the
+instantiation request carries, each with its hook, the model, its base URL, the name it serves the model under
+and the digest the model serving reports it serves. The realization is refused where the site names no
+registry, where a hook served outside the logic has no endpoint, and where its endpoint serves another model or
+digest than the hook pins; the runtime's settings check refuses the same (`u6g.ae.runtime.endpoints_of`, the
+rule both use). `u6g.ae.models.ServedModels`, which the entrypoint gives the capability, holds two roles:
 
 - the logic's `Infer`: the request of the Open Inference Protocol posted as the logic sent it to the pinned
   version, `<inference>/v2/models/<name>/versions/<version>/infer`, within the call's deadline, and the
@@ -331,7 +334,8 @@ The registry's record of a version: the registered model by the name the referen
 model artifact (`model_versions/<id>/artifacts`), whose digest is the one its URI carries after `@`, an OCI
 reference by digest, else its custom property `digest`; a version with two digests is refused. A version's
 digest is read once and kept, as a version in the registry is immutable (R-2). The pod reaches the serving by
-the rules of `site.modelServingReach`. The tests (`tests/test_models.py`): a hook's endpoint and its refusals,
+the rules of `site.modelServingReach`. The tests (`tests/test_models.py`): a hook's endpoint, matched by the
+hook with its model and digest, and its refusals,
 the registered model's name and the artifact's digest; the gate's digest of the version served, read once, and
 none for another version, no versions, an unknown version or no record; an inference to the pinned version,
 its digest and latency, and the refusals of another version or digest and of a failed serving; `Infer` on the

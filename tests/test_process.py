@@ -262,18 +262,16 @@ def test_a_configuration_is_refused_with_every_problem(tmp_path: Path) -> None:
     ]
     del config["site"]["featureStore"]  # a site without a feature store names no reach of it
     assert load(written(tmp_path, config)).site.feature_store_reach is None
-    config["site"]["modelServing"] = {  # a model serving its callers cannot reach
-        "registry": "http://model-registry.u6g-aiml:8080",
-        "endpoints": [{"model": "mlflow://aiml-1/m", "inference": "http://m.u6g-aiml", "name": "m"}],
-    }
+    config["site"]["modelRegistry"] = "http://model-registry.u6g-aiml:8080"  # its callers cannot reach it
     with pytest.raises(ConfigRefused) as refused:
         load(written(tmp_path, config))
     assert refused.value.problems == [
-        "site.modelServingReach: the site names its model serving, and not how pods reach it"
+        "site.modelServingReach: the site names the AI/ML domain's Model Registry, and not how pods reach "
+        "its model serving"
     ]
     config["site"]["modelServingReach"] = [{"ports": [{"protocol": "TCP", "port": 8080}]}]
     site = site_of(load(written(tmp_path, config)))
-    assert site.model_serving is not None and site.model_serving["endpoints"][0]["name"] == "m"
+    assert site.model_registry == "http://model-registry.u6g-aiml:8080"
     assert site.model_serving_reach == [{"ports": [{"protocol": "TCP", "port": 8080}]}]
 
 

@@ -147,6 +147,7 @@ The rules follow the thirteen groups of [FW] 3.5.18, each with the clause it com
 | TEC-01 | techniques and models | Each capability's technique is admissible in that capability. | [FW] 3.4.6 |
 | TEC-02 | techniques and models | A generative Decision Engine declares only read-only tools that resolve in the catalog. | [FW] 3.4.6, 3.5.18 |
 | TEC-03 | techniques and models | Every model is pinned by version and digest, and every model the Analytics Engine names has its hook. | [FW] 3.5.15, 3.5.18 |
+| TEC-04 | techniques and models | Each service of the tree is of the four kinds, and every model served at an endpoint has its model endpoint in the tree, the Analytics Engine's, naming its hook. | [FW] 3.5.15, 3.5.20 |
 | EXT-01 | extensions, bindings and references | The permitted bindings of every flow lie within those allowed for its kind. | [FW] 3.5.10 |
 | EXT-02 | extensions, bindings and references | Every reference to the catalog resolves to an existing entry version. | [FW] 3.5.17, 3.5.18 |
 | EXT-03 | extensions, bindings and references | Every flow joins two capabilities the agent performs, and every exposed contract names a flow of the agent. | [FW] 3.5.10 |

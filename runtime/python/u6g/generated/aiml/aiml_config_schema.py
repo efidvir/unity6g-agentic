@@ -145,6 +145,36 @@ class AimlPlan(BaseModel):
     """
 
 
+class Server(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    model: Annotated[str, Field(pattern='^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$')]
+    """
+    The model's reference in the AI/ML domain's model registry, for example mlflow://aiml-1/link-fade-forecaster.
+    """
+    inference: Annotated[str, Field(pattern='^https?://[^\\s]+$')]
+    """
+    The inference server's base URL.
+    """
+
+
+class AimlServing(BaseModel):
+    """
+    The inference servers of the stand-in model serving. The endpoint it raises for an instance's model hook serves the model under <instance resource name>-<hook> at the model's server, and reports the hook's pinned digest as the digest it serves, which the stand-in takes as given (A-57).
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    servers: Annotated[list[Server], Field(min_length=1)]
+    """
+    The inference server of each model, by the model's reference as the descriptors' model hooks pin it.
+    """
+
+
 class AimlAssessment(BaseModel):
     """
     A publisher the trust service's stand-in trusts, with the highest authority state it allows the publisher's agents.
@@ -367,6 +397,10 @@ class AimlConfig(BaseModel):
     features: AimlFeatures | None
     """
     The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast (decision of 2026-12-13); null where the domain serves no feature store.
+    """
+    serving: AimlServing | None
+    """
+    The stand-in model serving of the minimal AI/ML domain, which raises each instance's own model endpoints ([FW] 3.5.20) until the pipeline service raises them through aerOS (decision of 2026-12-24): for each model its descriptors serve at an endpoint, the base URL of the inference server it is served on; null where the domain serves no model at an endpoint.
     """
     evaluation: AimlEvaluation | None
     """

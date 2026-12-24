@@ -2,13 +2,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "Provisional: Section 17.6 of the specification names the content; its form stands in until the bus's schema subjects are published.",
   "title": "AgentInstantiationRequest",
-  "description": "The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation.",
+  "description": "The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation, with the model endpoints the AI/ML domain raised for the instance.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "descriptorRef",
     "grant",
-    "values"
+    "values",
+    "endpoints"
   ],
   "properties": {
     "descriptorRef": {
@@ -22,6 +23,13 @@
     "values": {
       "description": "The values bound at instantiation, by the names the descriptor declares; the scope among them.",
       "type": "object"
+    },
+    "endpoints": {
+      "description": "The model endpoints the AI/ML domain raised for the instance, one for each model hook its descriptor serves at an endpoint, the instance's own ([FW] 3.5.20); empty where it serves none.",
+      "type": "array",
+      "items": {
+        "$ref": "../common/defs.schema.json#/$defs/ModelEndpoint"
+      }
     }
   },
   "$defs": {

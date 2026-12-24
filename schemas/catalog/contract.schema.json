@@ -45,7 +45,8 @@
       "type": "string",
       "enum": [
         "flow",
-        "platformService"
+        "platformService",
+        "modelEndpoint"
       ]
     },
     "provider": {

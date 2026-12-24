@@ -451,10 +451,10 @@ def test_a_feature_set_without_its_feature_store_is_refused() -> None:
 def test_the_agent_host_writes_the_sites_feature_store_and_refuses_a_feature_set_without_one() -> None:
     from dataclasses import replace
 
-    found = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, SITE)
+    found = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, SITE, endpoints=[])
     assert found["ae"]["analytics"]["featureStore"] == STORE
     with pytest.raises(ResolutionError) as refused:
-        resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, replace(SITE, feature_store=None))
+        resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, replace(SITE, feature_store=None), endpoints=[])
     assert (
         "the Analytics Engine pins the feature set link-fade-v3 version 3, and the site names no feature "
         "store" in refused.value.problems

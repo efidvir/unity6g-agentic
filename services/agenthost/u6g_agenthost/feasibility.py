@@ -271,7 +271,14 @@ def answer(
         found.problem("the values bound at instantiation hold no scope")
     elif not found.problems:
         try:
-            resolve(descriptor, catalog, Instance(instance, generation, values["scope"]), fixed, site)
+            resolve(
+                descriptor,
+                catalog,
+                Instance(instance, generation, values["scope"]),
+                fixed,
+                site,
+                endpoints=None,  # the AI/ML domain raises them once the agent is admitted
+            )
         except ResolutionError as err:
             for text in err.problems:
                 found.problem(text)

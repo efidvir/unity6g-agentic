@@ -54,8 +54,11 @@ OTHER = "sha256:" + "0" * 64
 INFERENCE = "http://serving.example"
 SERVING: dict[str, Any] = {
     "registry": "http://registry.example",
-    "endpoints": [{"model": MODEL, "inference": INFERENCE, "name": "link-fade"}],
+    "endpoints": [
+        {"hook": HOOK, "model": MODEL, "inference": INFERENCE, "name": "link-fade", "digest": PINNED}
+    ],
 }
+"""The instance's own endpoint of its hook, which the AI/ML domain raised for it ([FW] 3.5.20)."""
 REQUEST = json.dumps(
     {"inputs": [{"name": "x", "datatype": "FP32", "shape": [1, 2], "data": [0.5, -48.5]}]}
 ).encode()
@@ -132,14 +135,21 @@ def test_a_hook_is_served_where_the_site_s_serving_names_its_endpoint() -> None:
     found, problems = served_of([pin(), pin(hook="local", serving="embedded")], serving)
     assert set(found) == {HOOK} and problems == []
     assert found[HOOK].url("/infer") == f"{INFERENCE}/v2/models/link-fade/versions/7/infer"
+    own = "tx-1-link-assurance-0042-88e3ed9f-link-fade-forecaster"  # the name of the instance's endpoint
+    renamed = ModelServing.model_validate(
+        {**SERVING, "endpoints": [{**SERVING["endpoints"][0], "name": own}]}
+    )
+    assert (
+        served_of([pin()], renamed)[0][HOOK].url("/infer") == f"{INFERENCE}/v2/models/{own}/versions/7/infer"
+    )
     assert served_of([pin()], None)[1] == [
         f"the model {HOOK} is served outside the logic, and no model serving is given"
     ]
-    other = pin(model="mlflow://aiml-1/other-forecaster")
+    other = pin(hook="other-forecaster")
     assert served_of([other], serving)[1] == [
-        f"the model serving has no endpoint for mlflow://aiml-1/other-forecaster, which the hook {HOOK} pins"
+        f"the model serving has no endpoint of the hook other-forecaster, which pins {MODEL}"
     ]
-    with pytest.raises(ValueError, match="no endpoint for mlflow://aiml-1/other-forecaster"):
+    with pytest.raises(ValueError, match="no endpoint of the hook other-forecaster"):
         ServedModels(serving, [other])
     assert registered_name(MODEL) == "link-fade-forecaster"
     assert digest_of({"uri": f"oci://models.example/link-fade@{PINNED}"}) == PINNED
@@ -315,12 +325,19 @@ def served_config(serving: dict[str, Any] | None) -> dict[str, Any]:
 def test_a_model_served_outside_the_logic_needs_its_serving_and_endpoint() -> None:
     check_settings(RuntimeConfig.model_validate(BASE))  # embedded: the logic loads it, with no serving
     check_settings(RuntimeConfig.model_validate(served_config(SERVING)))
-    with pytest.raises(ConfigurationError, match=f"the model {HOOK} is served outside the logic and needs"):
+    with pytest.raises(
+        ConfigurationError, match=f"the model {HOOK} is served outside the logic, and no model"
+    ):
         check_settings(RuntimeConfig.model_validate(served_config(None)))
     elsewhere = copy.deepcopy(SERVING)
-    elsewhere["endpoints"][0]["model"] = "mlflow://aiml-1/other-forecaster"
-    with pytest.raises(ConfigurationError, match=f"the model serving has no endpoint for {MODEL}"):
+    elsewhere["endpoints"][0]["hook"] = "other-forecaster"
+    with pytest.raises(ConfigurationError, match=f"the model serving has no endpoint of the hook {HOOK}"):
         check_settings(RuntimeConfig.model_validate(served_config(elsewhere)))
+    for field, value in (("model", "mlflow://aiml-1/other-forecaster"), ("digest", OTHER)):
+        another = copy.deepcopy(SERVING)
+        another["endpoints"][0][field] = value
+        with pytest.raises(ConfigurationError, match=f"the endpoint of the hook {HOOK} serves"):
+            check_settings(RuntimeConfig.model_validate(served_config(another)))
 
 
 def test_the_entrypoint_gives_an_analytics_engine_its_served_models_and_closes_them() -> None:

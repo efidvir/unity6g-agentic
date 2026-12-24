@@ -3487,13 +3487,13 @@ pub struct AgentHostSite {
     pub lease: Duration,
     ///The conflict fabric's verdict latency within the domain at the 99th percentile, as the site measures it, or the fabric's declared timeout ([FW] 3.8).
     pub mediation: Duration,
-    ///The model serving of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served; a site without it, or without an endpoint for the model, refuses such an agent's realization, naming it.
+    ///The REST URL of the Model Registry of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served, beside the instance's own endpoints its instantiation request names; a site without it refuses such an agent's realization, naming it.
     #[serde(
-        rename = "modelServing",
+        rename = "modelRegistry",
         skip_serializing_if = "::std::option::Option::is_none"
     )]
-    pub model_serving: ::std::option::Option<ModelServing>,
-    ///What the pod of an Analytics Engine that calls the site's model serving reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints and the Model Registry. Required with modelServing.
+    pub model_registry: ::std::option::Option<AgentHostSiteModelRegistry>,
+    ///What the pod of an Analytics Engine that calls a model served outside its logic reaches of the AI/ML domain, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints the domain raises for the site's instances and the Model Registry. Required with modelRegistry.
     #[serde(
         rename = "modelServingReach",
         default,
@@ -3791,6 +3791,63 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentHostSiteKeySets {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentHostSiteKeySets {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The REST URL of the Model Registry of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served, beside the instance's own endpoints its instantiation request names; a site without it refuses such an agent's realization, naming it.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentHostSiteModelRegistry(::std::string::String);
+impl ::std::ops::Deref for AgentHostSiteModelRegistry {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentHostSiteModelRegistry> for ::std::string::String {
+    fn from(value: AgentHostSiteModelRegistry) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentHostSiteModelRegistry {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentHostSiteModelRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AgentHostSiteModelRegistry {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentHostSiteModelRegistry {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -4578,13 +4635,15 @@ impl<'de> ::serde::Deserialize<'de> for AgentHostTlsKey {
             })
     }
 }
-///The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation.
+///The payload of AgentInstantiationRequest (specification Section 17.6), from the AI/ML domain that admitted the agent, or from the IDMO, to the DMO on the domain's down topic: the admitted descriptor by digest, the grant and the values bound at instantiation, with the model endpoints the AI/ML domain raised for the instance.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentInstantiationRequest {
     ///The admitted descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
     #[serde(rename = "descriptorRef")]
     pub descriptor_ref: AgentInstantiationRequestDescriptorRef,
+    ///The model endpoints the AI/ML domain raised for the instance, one for each model hook its descriptor serves at an endpoint, the instance's own ([FW] 3.5.20); empty where it serves none.
+    pub endpoints: ::std::vec::Vec<ModelEndpoint>,
     pub grant: GrantReference,
     ///The values bound at instantiation, by the names the descriptor declares; the scope among them.
     pub values: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
@@ -5279,6 +5338,9 @@ pub struct AimlConfig {
     ///The platform services the AI/ML domain's sites run, each with its version, which the descriptors' dependencies name.
     pub platform: ::std::collections::HashMap<AimlConfigPlatformKey, SemVer>,
     pub policy: AimlPolicy,
+    ///The stand-in model serving of the minimal AI/ML domain, which raises each instance's own model endpoints ([FW] 3.5.20) until the pipeline service raises them through aerOS (decision of 2026-12-24): for each model its descriptors serve at an endpoint, the base URL of the inference server it is served on; null where the domain serves no model at an endpoint.
+    #[serde(deserialize_with = "::std::option::Option::deserialize")]
+    pub serving: ::std::option::Option<AimlServing>,
     ///The PEM file of the AI/ML domain's Ed25519 key, which signs its grants and authority records.
     #[serde(rename = "signingKey")]
     pub signing_key: AimlConfigSigningKey,
@@ -6449,6 +6511,141 @@ impl ::std::convert::TryFrom<::std::string::String> for AimlPostgresStorePasswor
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AimlPostgresStorePasswordFile {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The inference servers of the stand-in model serving. The endpoint it raises for an instance's model hook serves the model under <instance resource name>-<hook> at the model's server, and reports the hook's pinned digest as the digest it serves, which the stand-in takes as given (A-57).
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlServing {
+    ///The inference server of each model, by the model's reference as the descriptors' model hooks pin it.
+    pub servers: ::std::vec::Vec<AimlServingServersItem>,
+}
+///`AimlServingServersItem`
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimlServingServersItem {
+    ///The inference server's base URL.
+    pub inference: AimlServingServersItemInference,
+    ///The model's reference in the AI/ML domain's model registry, for example mlflow://aiml-1/link-fade-forecaster.
+    pub model: AimlServingServersItemModel,
+}
+///The inference server's base URL.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlServingServersItemInference(::std::string::String);
+impl ::std::ops::Deref for AimlServingServersItemInference {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlServingServersItemInference> for ::std::string::String {
+    fn from(value: AimlServingServersItemInference) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlServingServersItemInference {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlServingServersItemInference {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        { ::regress::Regex::with_flags("^https?://[^\\s]+$", "u").unwrap() });
+        if PATTERN.find(value).is_none() {
+            return Err("doesn't match pattern \"^https?://[^\\s]+$\"".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlServingServersItemInference {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlServingServersItemInference {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The model's reference in the AI/ML domain's model registry, for example mlflow://aiml-1/link-fade-forecaster.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AimlServingServersItemModel(::std::string::String);
+impl ::std::ops::Deref for AimlServingServersItemModel {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AimlServingServersItemModel> for ::std::string::String {
+    fn from(value: AimlServingServersItemModel) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AimlServingServersItemModel {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AimlServingServersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        static PATTERN: ::std::sync::LazyLock<::regress::Regex> = ::std::sync::LazyLock::new(||
+        {
+            ::regress::Regex::with_flags("^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$", "u")
+                .unwrap()
+        });
+        if PATTERN.find(value).is_none() {
+            return Err(
+                "doesn't match pattern \"^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$\"".into(),
+            );
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for AimlServingServersItemModel {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AimlServingServersItemModel {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,
@@ -15476,10 +15673,14 @@ pub struct Migration {
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub within: ::std::option::Option<CamelName>,
 }
-///An inference endpoint of the Open Inference Protocol: the model it serves, by the reference the descriptors' model hooks name it by (the registered model's name the reference's path), and the name it serves the model under; the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.
+///An inference endpoint of the Open Inference Protocol that the AI/ML domain raised for one instance ([FW] 3.5.20): the model hook it serves, the model by the reference the hook pins it by (the registered model's name the reference's path), the name it serves the model under, and the digest of the artifact it serves, as the model logistics that raised it reports it ([FW] 3.5.15); the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ModelEndpoint {
+    ///The digest of the artifact the endpoint serves.
+    pub digest: Digest,
+    ///The model hook of the instance's descriptor the endpoint serves.
+    pub hook: Name,
     ///The endpoint's base URL.
     pub inference: ModelEndpointInference,
     ///The model's reference in the AI/ML domain's model registry, as the descriptors' model hooks name it, for example mlflow://aiml-1/link-fade-forecaster.
@@ -16121,11 +16322,11 @@ impl<'de> ::serde::Deserialize<'de> for ModelRefVersion {
             })
     }
 }
-///The model serving of an AI/ML domain (A-5, A-39, A-53): the inference endpoints of the models its sites' agents call, on the Open Inference Protocol, each with the model it serves by the reference the descriptors' model hooks pin it by, and its Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.
+///The model serving an Analytics Engine calls (A-5, A-39, A-53): the inference endpoints of its instance, on the Open Inference Protocol, one for each model hook served at an endpoint, which the AI/ML domain raised for that instance alone ([FW] 3.5.20), and the AI/ML domain's Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ModelServing {
-    ///The inference endpoints, one for each model the site's agents call.
+    ///The instance's own inference endpoints, one for each model hook its descriptor serves at an endpoint.
     pub endpoints: ::std::vec::Vec<ModelEndpoint>,
     ///The Model Registry's REST URL: the runtime reads <registry>/api/model_registry/v1alpha3/registered_model?name=<model>, then model_version?name=<version>&parentResourceId=<model's id> and model_versions/<id>/artifacts.
     pub registry: ModelServingRegistry,
@@ -19550,12 +19751,15 @@ pub enum ServiceContractEntryContribution {
     Flow,
     #[serde(rename = "platformService")]
     PlatformService,
+    #[serde(rename = "modelEndpoint")]
+    ModelEndpoint,
 }
 impl ::std::fmt::Display for ServiceContractEntryContribution {
     fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
         match *self {
             Self::Flow => f.write_str("flow"),
             Self::PlatformService => f.write_str("platformService"),
+            Self::ModelEndpoint => f.write_str("modelEndpoint"),
         }
     }
 }
@@ -19567,6 +19771,7 @@ impl ::std::str::FromStr for ServiceContractEntryContribution {
         match value {
             "flow" => Ok(Self::Flow),
             "platformService" => Ok(Self::PlatformService),
+            "modelEndpoint" => Ok(Self::ModelEndpoint),
             _ => Err("invalid value".into()),
         }
     }
@@ -19759,7 +19964,10 @@ impl<'de> ::serde::Deserialize<'de> for ServiceContractEntryProvider {
 pub struct ServiceDependency {
     pub capability: Capability,
     pub contract: CatalogRef,
-    ///subscription, controllerBinding or platformService.
+    ///For a model endpoint, the model hook it serves, which the descriptor serves at an endpoint.
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub hook: ::std::option::Option<Name>,
+    ///subscription, controllerBinding, modelEndpoint or platformService ([FW] 3.5.20).
     pub kind: CamelName,
 }
 ///`ServiceRequirement`

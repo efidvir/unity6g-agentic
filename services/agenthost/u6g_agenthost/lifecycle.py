@@ -644,6 +644,7 @@ class Lifecycle:
             owner={"kind": "local", "aimlDomain": request.grant.registry},
             values=dict(request.values),
             placement=placement,
+            endpoints=[e.model_dump(mode="json", by_alias=True) for e in request.endpoints],
         )
         self._spawn(instance, generation, INSTANTIATE, self._instantiate(realization))
 

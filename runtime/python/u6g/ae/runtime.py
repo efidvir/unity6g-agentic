@@ -38,6 +38,7 @@ from google.protobuf.message import Message
 from u6g.ae.quality import InputQuality, input_quality
 from u6g.cond import holds
 from u6g.contracts import Insight, Observation, to_message
+from u6g.generated.common.defs_schema import ModelEndpoint, ModelServing
 from u6g.generated.runtime.runtime_config_schema import Analytics, ModelPin, RuntimeConfig
 from u6g.logic.v1 import logic_pb2
 from u6g.names import CATALOG_SCHEME, bare_ref, catalog_identity
@@ -108,6 +109,41 @@ class ModelGateway(Protocol):
     async def feature_set(self, service: str) -> int | None: ...
 
 
+EMBEDDED = "embedded"
+"""The serving of a model the logic loads itself, with no endpoint."""
+
+
+def endpoints_of(
+    pins: Sequence[ModelPin], serving: ModelServing | None
+) -> tuple[dict[str, ModelEndpoint], list[str]]:
+    """The instance's own endpoint of each hook served outside the logic, and the problems of those without
+    one or with one of another model or digest than the hook pins ([FW] 3.5.15, 3.5.20)."""
+    endpoints = {str(e.hook): e for e in serving.endpoints} if serving is not None else {}
+    found: dict[str, ModelEndpoint] = {}
+    problems = []
+    for pin in pins:
+        if str(pin.serving) == EMBEDDED:
+            continue
+        if serving is None:
+            problems.append(
+                f"the model {pin.hook} is served outside the logic, and no model serving is given"
+            )
+            continue
+        endpoint = endpoints.get(str(pin.hook))
+        if endpoint is None:
+            problems.append(
+                f"the model serving has no endpoint of the hook {pin.hook}, which pins {pin.model}"
+            )
+        elif (str(endpoint.model), str(endpoint.digest)) != (str(pin.model), str(pin.digest)):
+            problems.append(
+                f"the endpoint of the hook {pin.hook} serves {endpoint.model} at {endpoint.digest}, where "
+                f"the hook pins {pin.model} at {pin.digest}"
+            )
+        else:
+            found[str(pin.hook)] = endpoint
+    return found, problems
+
+
 def check_settings(config: RuntimeConfig) -> Analytics:
     """The settings of an Analytics Engine, refused where a response has nothing to run on."""
     settings = config.analytics
@@ -133,15 +169,7 @@ def check_settings(config: RuntimeConfig) -> Analytics:
         problems.append(
             f"the feature set {settings.feature_set.service} needs the feature store it is read from"
         )
-    serving = settings.model_serving
-    endpoints = {str(e.model) for e in serving.endpoints} if serving is not None else set()
-    for model in models:
-        if str(model.serving) == "embedded":
-            continue
-        if serving is None:
-            problems.append(f"the model {model.hook} is served outside the logic and needs the model serving")
-        elif str(model.model) not in endpoints:
-            problems.append(f"the model serving has no endpoint for {model.model}, which {model.hook} pins")
+    problems += endpoints_of(models, settings.model_serving)[1]
     if problems:
         raise ConfigurationError("; ".join(problems))
     return settings

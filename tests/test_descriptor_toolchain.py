@@ -282,6 +282,11 @@ CORPUS: list[tuple[str, str, Callable[[dict[str, Any]], None]]] = [
     ),
     ("TEC-03", "a model without its hook", append(["functions", "ae", "models"], "unhooked")),
     (
+        "TEC-04",
+        "a model served at an endpoint without its model endpoint in the tree",
+        change(["modelHooks", 0, "serving"], "kserve"),
+    ),
+    (
         "EXT-01",
         "an observation flow bound directly",
         append(["interfaces", "flows", 0, "permitted"], "direct"),
@@ -324,6 +329,61 @@ def test_each_mutation_triggers_its_rule(
     mutate(value)
     report = lint(signed(value), TEST_CATALOG, TEST_TRUST)
     assert rule in {v.rule.id for v in report.violations}, report.text()
+
+
+MODEL_ENDPOINT = {
+    "kind": "modelEndpoint",
+    "capability": "ae",
+    "contract": "catalog://platform/model-endpoint@1.0.0",
+    "hook": "link-fade-forecaster",
+}
+SERVED = change(["modelHooks", 0, "serving"], "kserve")
+ENDPOINTS = [
+    (
+        "the endpoint of a hook served at one",
+        both(SERVED, append(["serviceTree", "services"], MODEL_ENDPOINT)),
+        [],
+    ),
+    (
+        "an endpoint of a hook the logic serves",
+        append(["serviceTree", "services"], MODEL_ENDPOINT),
+        ["the model endpoint names link-fade-forecaster, which is no model hook served at an endpoint"],
+    ),
+    (
+        "an endpoint of another capability",
+        both(SERVED, append(["serviceTree", "services"], {**MODEL_ENDPOINT, "capability": "de"})),
+        [
+            "a model endpoint is a service of the Analytics Engine",
+            "the model hook link-fade-forecaster has no model endpoint in the tree",
+        ],
+    ),
+    (
+        "two endpoints of one hook",
+        both(
+            SERVED,
+            append(["serviceTree", "services"], MODEL_ENDPOINT),
+            append(["serviceTree", "services"], MODEL_ENDPOINT),
+        ),
+        ["the model hook link-fade-forecaster has its model endpoint already"],
+    ),
+    (
+        "a hook named by a service of another kind",
+        lambda d: d["serviceTree"]["services"][3].update(hook="link-fade-forecaster"),
+        ["a service of the kind platformService names no model hook"],
+    ),
+]
+
+
+@pytest.mark.parametrize(("what", "mutate", "expected"), ENDPOINTS, ids=[w for w, _, _ in ENDPOINTS])
+def test_fw_3_5_20_tec_04_gives_each_model_served_at_an_endpoint_one_endpoint_in_the_tree(
+    what: str, mutate: Callable[[dict[str, Any]], None], expected: list[str]
+) -> None:
+    """[FW] 3.5.20: the tree declares one model endpoint, the Analytics Engine's, for each hook served
+    outside the logic, and none for a hook the logic serves; no service of another kind names a hook."""
+    value = reference()
+    mutate(value)
+    report = lint(signed(value), TEST_CATALOG, TEST_TRUST)
+    assert [v.message for v in report.violations if v.rule.id == "TEC-04"] == expected, report.text()
 
 
 def test_the_unmutated_reference_resigned_lints_clean_against_the_test_catalog() -> None:

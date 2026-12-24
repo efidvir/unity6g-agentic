@@ -32,7 +32,7 @@ class ServiceContractEntry(BaseModel):
     """
     A deprecated entry stays resolvable; admission warns new descriptors.
     """
-    contribution: Literal['flow', 'platformService']
+    contribution: Literal['flow', 'platformService', 'modelEndpoint']
     provider: Annotated[str, Field(min_length=1)]
     interface: Annotated[str, Field(min_length=1)]
     flow: defs_schema.FlowKind | None = None
