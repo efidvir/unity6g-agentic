@@ -24,9 +24,10 @@ topics, in the bus in the process (u6g_adapters_idmo.memory), against the realiz
 
 import asyncio
 import contextlib
+import copy
 import json
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,12 +37,13 @@ from hypothesis import strategies as st
 from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
 from test_copies import record
-from test_realization import GEN, KEYS, NOTHING, NOW, REQUEST, RESOURCE, World, world
+from test_realization import GEN, GRANT, KEYS, NOTHING, NOW, REQUEST, RESOURCE, SIGNER, World, world
 from u6g.fabric.token import LocalSigner
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.agent_termination_schema import AgentTermination
 from u6g.generated.bus.authority_record_schema import AuthorityRecord
+from u6g.generated.bus.envelope_schema import BusParty
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.names import InstanceName
 from u6g_adapters_idmo import topics
@@ -57,6 +59,7 @@ from u6g_adapters_idmo.messages import (
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.feasibility import Facts
 from u6g_agenthost.gate import CHECKS, GateRunner
+from u6g_agenthost.grant import sign_grant
 from u6g_agenthost.lifecycle import FEASIBILITY, Answer, AnsweredPlacements, Answers, BusReports, Lifecycle
 from u6g_agenthost.memory import MemoryDescriptors, MemoryPlacements, MemoryRuntimes
 from u6g_agenthost.objects import INSTANCE
@@ -211,6 +214,50 @@ def feasibility(*, request: str = "0042", sender: str = "aiml-1", key: str | Non
         now=MOMENT,
         correlation=request_correlation(sender, request),
     )
+
+
+def replacement(
+    *, asked: str = "0043", generation: int = 1, instance: str = str(NAME), sender: BusParty = AIML
+) -> BusMessage:
+    """AgentFeasibilityRequest of an agent replacing the generation of the instance given ([FW] 9.6)."""
+    return agent_message(
+        AgentFeasibilityRequest.model_validate(
+            {
+                "request": asked,
+                "descriptorRef": REQUEST.descriptor_ref,
+                "values": dict(REQUEST.values),
+                "replaces": {"instance": instance, "generation": generation},
+            }
+        ),
+        domain_id=DOMAIN,
+        sender=sender,
+        recipient=US,
+        instance=None,
+        generation=None,
+        key=request_key(sender.id, asked, DOMAIN),
+        causation_id=None,
+        now=MOMENT,
+        correlation=request_correlation(sender.id, asked),
+    )
+
+
+GRANTS = {
+    asked: asyncio.run(sign_grant(replace(GRANT, ref=f"grt-{asked}", request=asked), SIGNER))
+    for asked in ("0042", "0043")
+}
+"""The grants answering the admission requests of the incumbent and of its replacement."""
+
+
+def instantiation(generation: int, asked: str) -> BusMessage:
+    """AgentInstantiationRequest of the generation the feasibility answer to the request assigned, its grant
+    answering that request."""
+    payload = {
+        "descriptorRef": REQUEST.descriptor_ref,
+        "grant": dict(GRANTS[asked]),
+        "values": dict(REQUEST.values),
+        "endpoints": [],
+    }
+    return request(generation=generation, key=f"{NAME}/{generation}/{DOMAIN}/instantiate", payload=payload)
 
 
 def termination(
@@ -876,6 +923,115 @@ def test_a_feasibility_answer_fixes_the_placement_the_instantiation_takes() -> N
             await stopped(b)
 
     asyncio.run(scenario())
+
+
+async def instantiated(b: Bench, asked: BusMessage, generation: int, grant: str) -> dict[str, Any]:
+    """The feasibility answer to the request, then the generation it assigned realized and its gate run: the
+    answer's envelope."""
+    await b.requester.publish(DOWN, asked)
+    await quiet(b)
+    answered = envelope_of(answers_on(b, UP)[-1])
+    assert answered["payload"]["feasible"], answered["payload"].get("diagnosis")
+    await b.requester.publish(DOWN, instantiation(generation, grant))
+    await quiet(b)
+    return answered
+
+
+def test_fw_9_6_1_a_replacement_is_assigned_the_instances_next_generation_and_realized_beside_it() -> None:
+    """[FW] 9.6 and 9.6.1: a new descriptor version or a change of objective, scope or tree replaces the agent
+    by a new generation of it, realized and gated beside the incumbent, which keeps its authority until the
+    replacement passes its gate: the feasibility answer assigns the instance's next generation, the
+    instantiation realizes it beside the incumbent, and its gate runs, the incumbent left as it was."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await instantiated(b, feasibility(), 1, "0042")
+            incumbent = copy.deepcopy(
+                b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")]
+            )
+            asked = replacement()
+            answered = await instantiated(b, asked, 2, "0043")
+            assert (answered["agentInstanceId"], answered["generation"]) == (str(NAME), 2)
+            assert answered["correlationId"] == "aiml-1/0043" and answered["causationId"] == message_id_of(
+                asked
+            )
+            phases = {
+                n: o["status"]["phase"]
+                for (k, _, n), o in b.w.cluster.objects.items()
+                if k == "AgentInstance"
+            }
+            assert phases == {f"{RESOURCE}-g1": "Gating", f"{RESOURCE}-g2": "Gating"}
+            gated = [envelope_of(m) for m in answers_on(b, AGENT) if m.message_type == "ActivationGateResult"]
+            assert [(g["generation"], g["payload"]["outcome"]) for g in gated] == [(1, "full"), (2, "full")]
+            assert b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")] == incumbent
+
+            await b.requester.publish(DOWN, asked)  # a repeat under its key: the answer kept
+            await quiet(b)
+            assert envelope_of(answers_on(b, UP)[-1])["messageId"] == answered["messageId"]
+
+            await b.requester.publish(DOWN, replacement(asked="0044", generation=2))
+            await quiet(b)
+            assert envelope_of(answers_on(b, UP)[-1])["generation"] == 3
+            await b.requester.publish(DOWN, instantiation(3, "0043"))  # the grant of another request
+            await quiet(b)
+            refused = envelope_of(answers_on(b, UP)[-1])["payload"]["diagnosis"]
+            assert refused == [
+                f"generation 3 of {NAME} answers the request 0044, and the grant the request 0043 of aiml-1"
+            ]
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_replacement_that_does_not_hold_is_refused_with_every_problem() -> None:
+    """A replacement names the newest generation the domain holds of an instance of its own, in service, of
+    the same descriptor, and comes from the AI/ML domain that admitted it; anything else is refused with
+    every problem, and nothing is kept."""
+    other = "tx-9/example.other/0042-88e3ed9f"
+    idmo = BusParty(kind="idmo", id="idmo")
+
+    async def scenario() -> list[list[str]]:
+        b = await bench_of(answered=True)
+        found = []
+        try:
+            for asked in (replacement(), replacement(instance=other, asked="0044")):
+                await b.requester.publish(DOWN, asked)
+                await quiet(b)
+                found.append(envelope_of(answers_on(b, UP)[-1])["payload"]["diagnosis"])
+            await instantiated(b, feasibility(), 1, "0042")
+            for asked in (replacement(generation=2, asked="0045"), replacement(sender=idmo, asked="0046")):
+                await b.requester.publish(DOWN, asked)
+                await quiet(b)
+                found.append(envelope_of(answers_on(b, UP)[-1])["payload"]["diagnosis"])
+            await instantiated(b, replacement(), 2, "0043")
+            await b.requester.publish(DOWN, replacement(asked="0047"))
+            await quiet(b)
+            found.append(envelope_of(answers_on(b, UP)[-1])["payload"]["diagnosis"])
+            held = b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g2")]
+            held["status"]["phase"] = "Terminating"
+            await b.requester.publish(DOWN, replacement(generation=2, asked="0048"))
+            await quiet(b)
+            found.append(envelope_of(answers_on(b, UP)[-1])["payload"]["diagnosis"])
+            assert await b.lifecycle.answers.get(NAME, 3, FEASIBILITY) is None, "a refusal is not kept"
+        finally:
+            await stopped(b)
+        return found
+
+    found = asyncio.run(scenario())
+    assert found == [
+        [f"ADM-FEASIBILITY: the domain holds no generation 1 of {NAME}"],
+        [
+            f"ADM-FEASIBILITY: {other} is no instance of the domain",
+            f"ADM-FEASIBILITY: {other} is an instance of another descriptor than example.link-assurance",
+            f"ADM-FEASIBILITY: the domain holds no generation 1 of {other}",
+        ],
+        [f"ADM-FEASIBILITY: the domain holds no generation 2 of {NAME}"],
+        [f"the idmo idmo asks to replace {NAME}, which aiml-1 admitted"],
+        [f"GEN-STALE: generation 1 of {NAME} is older than its generation 2"],
+        [f"ADM-FEASIBILITY: generation 2 of {NAME} is Terminating, and is replaced while in service"],
+    ]
 
 
 def test_a_feasibility_request_the_domain_cannot_answer_is_refused() -> None:

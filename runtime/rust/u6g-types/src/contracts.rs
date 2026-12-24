@@ -1309,13 +1309,15 @@ impl ::std::convert::TryFrom<::std::string::String> for AgentDescriptorKind {
         value.parse()
     }
 }
-///The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the request that asks, the descriptor by digest and the values bound at instantiation. The envelope names no instance: the DMO assigns the instance its identity and generation, which its answer's envelope names ([FW] 9.1).
+///The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the request that asks, the descriptor by digest and the values bound at instantiation, and for a replacement the instance it replaces. The envelope names no instance: the DMO assigns the instance its identity and generation, which its answer's envelope names ([FW] 9.1); a replacement's answer names the instance it replaces at its next generation ([FW] 9.6.1).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentFeasibilityRequest {
     ///The descriptor: oci://<registry>/<publisher>/<descriptor-name>@sha256:<hex> (Section 3.2).
     #[serde(rename = "descriptorRef")]
     pub descriptor_ref: AgentFeasibilityRequestDescriptorRef,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub replaces: ::std::option::Option<AgentFeasibilityRequestReplaces>,
     ///The identity of the request that asks, as its sender names it: the DMO derives the local identity of the instance it assigns from the sender and the request, so that the same request is answered for the same instance.
     pub request: AgentFeasibilityRequestRequest,
     ///The values bound at instantiation, by the names the descriptor declares; the scope among them.
@@ -1373,6 +1375,72 @@ for AgentFeasibilityRequestDescriptorRef {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for AgentFeasibilityRequestDescriptorRef {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The generation of an instance of the domain that this request's agent replaces, a new descriptor version or a change of objective, scope or service tree ([FW] 9.6): the DMO realizes the replacement as the instance's next generation, beside the generation named, which keeps its authority until the replacement passes its gate ([FW] 9.6.1). Absent for a new agent.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentFeasibilityRequestReplaces {
+    ///The generation replaced, the newest the DMO holds of the instance.
+    pub generation: ::std::num::NonZeroU64,
+    ///The instance replaced: <domain>/<descriptor-id>/<local-id> (Section 3.1).
+    pub instance: AgentFeasibilityRequestReplacesInstance,
+}
+///The instance replaced: <domain>/<descriptor-id>/<local-id> (Section 3.1).
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentFeasibilityRequestReplacesInstance(::std::string::String);
+impl ::std::ops::Deref for AgentFeasibilityRequestReplacesInstance {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentFeasibilityRequestReplacesInstance>
+for ::std::string::String {
+    fn from(value: AgentFeasibilityRequestReplacesInstance) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentFeasibilityRequestReplacesInstance {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentFeasibilityRequestReplacesInstance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentFeasibilityRequestReplacesInstance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentFeasibilityRequestReplacesInstance {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

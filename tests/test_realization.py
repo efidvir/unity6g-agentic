@@ -61,6 +61,8 @@ from u6g_agenthost.memory import (
 from u6g_agenthost.objects import GENERATION, INSTANCE, Platform
 from u6g_agenthost.ports import Achievable
 from u6g_agenthost.realization import (
+    IN_SERVICE,
+    RUNNING,
     STEPS,
     Host,
     RealizationFailed,
@@ -886,10 +888,7 @@ def test_fw_9_6_1_a_generation_realized_beside_another_shares_only_what_the_inst
     each holds objects of its own, named by its generation, and leaves the other's as they were: they share
     the instance's topic on the bus, its workload identities, each generation's pods selected by entries of
     their own, and one KafkaUser per capability, whose access lists hold what both generations' bindings need.
-    Terminating one leaves the other whole; terminating both leaves nothing the instance shares.
-
-    The realization refuses a second generation while another runs until the gated switch takes the
-    replacement through it, so the incumbent's AgentInstance is set aside while the second is realized."""
+    Terminating one leaves the other whole; terminating both leaves nothing the instance shares."""
     first, second = sorted(generations)  # the replacement's generation is the newer
     w = world()
     asyncio.run(realize(w.host, replace(STREAMED, generation=first)))
@@ -897,10 +896,7 @@ def test_fw_9_6_1_a_generation_realized_beside_another_shares_only_what_the_inst
     entries_alone = copy.deepcopy(w.identities.entries)
     assert users_alone and all(users_alone.values()), "the observations go over the stream layer"
 
-    incumbent = ("AgentInstance", SITE.namespace, f"{RESOURCE}-g{first}")
-    held_aside = w.cluster.objects.pop(incumbent)
-    asyncio.run(realize(w.host, replace(STREAMED, generation=second)))
-    w.cluster.objects[incumbent] = held_aside
+    asyncio.run(realize(w.host, replace(STREAMED, generation=second)))  # beside the one in service
 
     assert of_generation(w, first) == alone, "the second generation left the first's objects as they were"
     beside = of_generation(w, second)
@@ -1000,6 +996,76 @@ def test_a_failed_realization_left_behind_is_swept_by_the_next_attempt() -> None
     assert f"delete AgentInstance/{GEN}" not in w.faults.log[start:], (
         "the realization takes the AgentInstance over: removed, the operator's finalizer would sweep it later"
     )
+
+
+def test_a_replacement_is_realized_beside_one_generation_in_service_alone() -> None:
+    """[FW] 9.6.1: a new generation is realized beside the one in service; while a replacement stands
+    beside it, or the one in service is terminating, a further generation is refused, and so is one as new
+    as a generation held."""
+    w = world()
+    asyncio.run(realize(w.host, replace(REQUEST, generation=4)))
+    asyncio.run(realize(w.host, replace(REQUEST, generation=5)))
+    for generation, expected in (
+        (6, [f"{NAME} is realized already, at generation 4", f"{NAME} is realized already, at generation 5"]),
+        (5, [f"{NAME} is realized already, at generation 5"]),
+    ):
+        with pytest.raises(RealizationFailed) as raised:
+            asyncio.run(realize(w.host, replace(REQUEST, generation=generation)))
+        assert raised.value.diagnosis == expected and raised.value.left == []
+    asyncio.run(terminate(w.host, NAME, 5))
+    del w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g5")]  # as the lifecycle ends it
+    found(w, "AgentInstance", GEN)["status"]["phase"] = "Terminating"
+    with pytest.raises(RealizationFailed) as terminating:
+        asyncio.run(realize(w.host, replace(REQUEST, generation=6)))
+    assert terminating.value.diagnosis == [f"{NAME} is realized already, at generation 4"]
+
+
+LIFECYCLE = st.lists(
+    st.tuples(st.sampled_from(["realize", "terminate"]), st.integers(min_value=1, max_value=5)), max_size=7
+)
+
+
+@settings(max_examples=30, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(LIFECYCLE)
+def test_fw_9_6_1_a_generation_is_realized_beside_a_single_one_in_service(
+    steps: list[tuple[str, int]],
+) -> None:
+    """[FW] 9.6.1: over generated realizations and terminations of an instance's generations, a generation is
+    realized only where no generation as new is realized and at most one older one is, in service; the
+    agent host holds at most two generations in service, and a realization, realized or refused, leaves the
+    other generations' objects as they were."""
+    w = world()
+    for kind, generation in steps:
+        phases = {
+            int(o["spec"]["generation"]): (o.get("status") or {}).get("phase")
+            for o in by_kind(w, "AgentInstance").values()
+        }
+        before = {g: of_generation(w, g) for g in phases}
+        if kind == "realize":
+            realized = [g for g, phase in phases.items() if phase in RUNNING]
+            older = [g for g in realized if g < generation]
+            allowed = all(g < generation for g in realized) and len(older) <= 1
+            allowed = allowed and all(phases[g] in IN_SERVICE for g in older)
+            try:
+                asyncio.run(realize(w.host, replace(REQUEST, generation=generation)))
+            except RealizationFailed as failed:
+                assert not allowed, failed.diagnosis
+            else:
+                assert allowed
+            for g in realized:
+                assert of_generation(w, g) == before[g], f"generation {g} left as it was"
+        elif phases.get(generation) in IN_SERVICE:
+            asyncio.run(terminate(w.host, NAME, generation))
+            del w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g{generation}")]
+            for g in phases:
+                if g != generation:
+                    assert of_generation(w, g) == before[g], f"generation {g} left as it was"
+        serving = [
+            o
+            for o in by_kind(w, "AgentInstance").values()
+            if (o.get("status") or {}).get("phase") in IN_SERVICE
+        ]
+        assert len(serving) <= 2
 
 
 def test_two_instances_of_one_descriptor_are_realized_side_by_side_and_end_apart() -> None:

@@ -122,9 +122,11 @@ Nothing is created before every check passes, and every problem is reported at o
 hash; the grant; the runtime configuration of every capability (above); the pods; the flows, each joining two
 capabilities the agent realizes and allotted its latency; each pod at the one tier the placement gives its
 capabilities, a tier each of them allows; the placement's class and budget, the declared ones or a lower class
-the class policy accepts ([FW] 3.8); no realization of the instance in place already; and no AgentInstance of
-the instance being removed (its deletion is under way, and the instance is realized again once it is gone). Then
-each step creates what it names and reports its progress (AgentInstantiationStatus):
+the class policy accepts ([FW] 3.8); no realization of the instance in place already, other than a single
+older generation in service (`Gating`, `Running` or `Suspended`), beside which a replacement is realized ([FW]
+9.6.1); and no AgentInstance of the instance being removed (its deletion is under way, and the instance is
+realized again once it is gone). Then each step creates what it names and reports its progress
+(AgentInstantiationStatus):
 
 | Step | What it creates |
 | --- | --- |
@@ -988,6 +990,15 @@ is feasible, the answer fixes the placement the instantiation of the generation 
 and the realization resolves each capability's runtime configuration with it. The instantiation that follows
 names the instance and generation; the agent host realizes it where the instance is the one it assigns the
 request the grant answers, of the sender, and writes the identity into the AgentInstance (`spec.instance`).
+
+A replacement, a new descriptor version or a change of objective, scope or service tree ([FW] 9.6; decision of
+2026-12-24), is asked by a request whose `replaces` names the instance and the generation it replaces: the
+newest generation the agent host holds of an instance of the domain, in service, of the same descriptor,
+admitted by the AI/ML domain that sends the request. The answer assigns that instance its next generation,
+under the replacement request's correlation, and is kept as any other; a replacement that does not hold is
+refused with every problem, `GEN-STALE` for a generation older than the newest. The instantiation of the next
+generation carries a grant answering the replacement's request, and the agent host realizes it beside the
+incumbent, which keeps its authority until the replacement passes its gate ([FW] 9.6.1).
 
 `u6g_agenthost.feasibility` computes the answer, as [FW] 3.8 gives the effective latency and the class
 assignment:

@@ -82,6 +82,8 @@ STEPS = (
 """The progress AgentInstantiationStatus reports, one step after another."""
 RUNNING = ("Gating", "Running", "Suspended", "Terminating", "Terminated")
 """The phases of an instance whose realization is complete."""
+IN_SERVICE = ("Gating", "Running", "Suspended")
+"""The phases of a generation a replacement may be realized beside ([FW] 9.6.1)."""
 MODEL_ENDPOINT = "modelEndpoint"
 """The kind of service the AI/ML domain raises for the instance and the request carries ([FW] 3.5.20); the DMO
 realizes the others."""
@@ -353,6 +355,28 @@ async def generations_of(host: Host, instance: InstanceName) -> list[dict[str, A
     return sorted(found, key=lambda held: int(held["spec"]["generation"]))
 
 
+def beside_problems(name: str, generation: int, held: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Why the generation cannot be realized beside what the agent host holds of the instance: a
+    generation as new as it, realized or being removed, or an older one other than a single generation in
+    service, which a replacement is realized beside ([FW] 9.6.1); nothing where it can."""
+    problems = []
+    realized = [h for h in held if (h.get("status") or {}).get("phase") in RUNNING]
+    older = [h for h in realized if int(h["spec"]["generation"]) < generation]
+    for existing in realized:
+        if (
+            existing not in older
+            or len(older) > 1
+            or (existing.get("status") or {}).get("phase") not in IN_SERVICE
+        ):
+            problems.append(f"{name} is realized already, at generation {existing['spec']['generation']}")
+    for existing in held:
+        if existing["metadata"].get("deletionTimestamp"):
+            problems.append(
+                f"{name} is being removed, and can be realized again once its AgentInstance is gone"
+            )
+    return problems
+
+
 async def _load(host: Host, instance: InstanceName, generation: int) -> Record | None:
     found = await host.cluster.get("ConfigMap", host.site.namespace, record_id(instance, generation))
     if found is None:
@@ -491,17 +515,13 @@ async def realize(host: Host, request: Request) -> Record:
     if unrun is not None:
         problems.append(unrun)
     held = await generations_of(host, instance)
-    for existing in held:
-        if (existing.get("status") or {}).get("phase") in RUNNING:
-            problems.append(f"{name} is realized already, at generation {existing['spec']['generation']}")
-        elif existing["metadata"].get("deletionTimestamp"):
-            problems.append(
-                f"{name} is being removed, and can be realized again once its AgentInstance is gone"
-            )
+    problems += beside_problems(name, generation, held)
     if problems or grant is None:
         await host.reports.failed(name, generation, problems)
         raise RealizationFailed(problems, [])
-    for existing in held:  # what earlier attempts left, swept first
+    for existing in held:  # what earlier attempts left, swept first; the generation in service stays
+        if (existing.get("status") or {}).get("phase") in RUNNING:
+            continue
         earlier = int(existing["spec"]["generation"])
         left = await _clear(host, instance, earlier)
         if not left and earlier != generation:
