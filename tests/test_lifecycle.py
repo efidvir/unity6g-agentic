@@ -38,6 +38,7 @@ from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
 from test_copies import record
 from test_realization import GEN, GRANT, KEYS, NOTHING, NOW, REQUEST, RESOURCE, SIGNER, World, world
+from u6g.authority.states import rank
 from u6g.fabric.token import LocalSigner
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
@@ -979,6 +980,141 @@ def test_fw_9_6_1_a_replacement_is_assigned_the_instances_next_generation_and_re
             assert refused == [
                 f"generation 3 of {NAME} answers the request 0044, and the grant the request 0043 of aiml-1"
             ]
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def copy_state(b: Bench, generation: int) -> str | None:
+    """The state of the copy of the generation, None where the agent host holds none."""
+    found = b.w.cluster.objects.get(("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g{generation}"))
+    return None if found is None else str(found["spec"]["state"])
+
+
+async def raised(b: Bench, generation: int, seq: int, state: str) -> None:
+    """A record of the admitting AI/ML domain deciding the state of the generation, applied."""
+    token = await record(seq, state, gen=generation, jti=f"rec-0042-g{generation}-{seq}")
+    await b.requester.publish(AGENT, authority_record(token, generation=generation, seq=seq))
+    await quiet(b)
+
+
+async def replaced(b: Bench) -> None:
+    """Generation 1 realized and raised to the closed loop, then its replacement, generation 2, realized
+    beside it and gated."""
+    await instantiated(b, feasibility(), 1, "0042")
+    await raised(b, 1, 1, "closedLoopFull")
+    await instantiated(b, replacement(), 2, "0043")
+
+
+def test_fw_9_6_1_the_replacements_first_state_withdraws_the_incumbents_authority_in_the_same_step() -> None:
+    """[FW] 9.6.1, Section 19.6: the record that grants the replacement its first state is the switch. Once it
+    holds, and before the replacement's copy changes, the incumbent turns Terminating, its copy is suspended
+    and its generation retired at the fabric; the replacement then takes its state, and the incumbent is
+    terminated and gone, its termination published, while the replacement keeps the instance's topic."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await replaced(b)
+            assert (copy_state(b, 1), copy_state(b, 2)) == ("closedLoopFull", "admittedNotActive")
+            start = b.w.faults.count
+            await raised(b, 2, 1, "closedLoopFull")
+            log = b.w.faults.log[start:]
+            suspended = log.index(f"replace AuthorityCopy/{RESOURCE}-g1")
+            assert log.index(f"status AgentInstance/{RESOURCE}-g1") < suspended < log.index(f"retire {NAME}")
+            assert log.index(f"retire {NAME}") < log.index(f"replace AuthorityCopy/{RESOURCE}-g2")
+            assert f"deregister {NAME}" not in log, "the replacement keeps the instance's registration"
+            changes = [
+                (envelope_of(m)["generation"], envelope_of(m)["payload"]["to"])
+                for m in answers_on(b, AGENT)
+                if m.message_type == "AuthorityStateChange"
+            ]
+            assert changes[-2:] == [(1, "suspended"), (2, "closedLoopFull")]
+            ended = [envelope_of(m) for m in answers_on(b, AGENT) if m.message_type == "AgentTermination"]
+            assert [(e["generation"], e["payload"]["complete"]) for e in ended] == [(1, True)]
+            assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g1") not in b.w.cluster.objects
+            assert copy_state(b, 1) is None and copy_state(b, 2) == "closedLoopFull"
+            assert (str(NAME), 1) in b.w.fabric.retired and topics.agent(RESOURCE) in b.w.bus.topics
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_replacement_failing_its_gate_is_terminated_and_the_incumbent_keeps_its_authority() -> None:
+    """Section 19.6: where the replacement fails its gate, the incumbent keeps its authority and continues,
+    and the failed replacement is terminated, its generation retired at the fabric alone."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await instantiated(b, feasibility(), 1, "0042")
+            await raised(b, 1, 1, "closedLoopFull")
+            b.runtimes.failing[("de", "conflict")] = "GATE-CONFLICT"
+            await instantiated(b, replacement(), 2, "0043")
+            gated = [envelope_of(m) for m in answers_on(b, AGENT) if m.message_type == "ActivationGateResult"]
+            assert [(g["generation"], g["payload"]["outcome"]) for g in gated] == [(1, "full"), (2, "failed")]
+            incumbent = copy.deepcopy(
+                b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")]
+            )
+            await raised(b, 2, 1, "closedLoopFull")  # refused: the replacement has not passed its gate
+            assert (copy_state(b, 1), copy_state(b, 2)) == ("closedLoopFull", "admittedNotActive")
+            b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g2")]["status"].pop("gate")
+            await raised(b, 2, 2, "closedLoopFull")  # refused: no gate has run on it yet
+            assert (copy_state(b, 1), copy_state(b, 2)) == ("closedLoopFull", "admittedNotActive")
+            assert b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")] == incumbent
+            start = b.w.faults.count
+            await b.requester.publish(AGENT, termination(key=f"{NAME}/2/{DOMAIN}/terminate", generation=2))
+            await quiet(b)
+            log = b.w.faults.log[start:]
+            assert f"retire {NAME}" in log and f"deregister {NAME}" not in log
+            assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g2") not in b.w.cluster.objects
+            assert b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")] == incumbent
+            assert (str(NAME), 2) in b.w.fabric.retired and (str(NAME), 1) not in b.w.fabric.retired
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+RECORDS = st.lists(
+    st.tuples(
+        st.sampled_from([1, 2]),
+        st.sampled_from(["admittedNotActive", "monitoringOnly", "advisory", "closedLoopFull", "suspended"]),
+    ),
+    min_size=1,
+    max_size=5,
+)
+
+
+@settings(max_examples=12, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(RECORDS)
+def test_fw_9_6_1_at_no_moment_do_the_incumbent_and_its_replacement_both_hold_authority(
+    records: list[tuple[int, str]],
+) -> None:
+    """[FW] 9.6.1: at no moment do the incumbent and its replacement both hold authority. Over generated
+    records of the two generations in any order, at most one copy of the instance stands above admitted but
+    not active, and once the replacement has held authority the incumbent holds none again."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await replaced(b)
+            seqs, switched = {1: 1, 2: 0}, False
+            for generation, state in records:
+                seqs[generation] += 1
+                await raised(b, generation, seqs[generation], state)
+                states = {g: copy_state(b, g) for g in (1, 2)}
+                acting = [
+                    g for g, s in states.items() if s is not None and rank(s) > rank("admittedNotActive")
+                ]
+                assert len(acting) <= 1, states
+                switched = switched or acting == [2]
+                if switched:
+                    assert states[1] is None or rank(states[1]) <= rank("suspended"), states
+                else:
+                    assert states[1] is not None, "the incumbent ends once its replacement holds authority"
         finally:
             await stopped(b)
 

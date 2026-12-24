@@ -27,9 +27,14 @@
   AgentInstance then goes, and the operator finishes what the termination left (u6g_agenthost.operator).
 - AuthorityRecord, from the registry of the AI/ML domain that admitted the agent, on the agent's topic: the
   signed authority record its relay publishes once (Sections 15.2 and 16.2), which the enforced copy applies
-  (u6g_agenthost.copies). Nothing answers it: a change it makes is published as AuthorityStateChange, the
-  same record again changes nothing, and a record that does not hold changes nothing and is logged with every
-  reason.
+  (u6g_agenthost.copies). Nothing answers it: a change it makes is published as AuthorityStateChange, the same
+  record again changes nothing, and a record that does not hold changes nothing and is logged with every
+  reason. A record that grants a replacement authority while the generation it replaces is in service is the
+  handover's switch ([FW] 9.6.1, Section 19.6), refused until the replacement's gate has passed: once the
+  record holds, and ahead of the replacement's change, the incumbent turns Terminating, so that no record
+  raises it again, its copy is suspended and its generation retired at the fabric, which puts the
+  replacement's registration in force; the replacement's first state then applies, and the incumbent is
+  terminated, its open transactions finished or rolled back as termination has them.
 - Every termination, requested over the bus or not, and every change of an instance's authority state are
   published on the agent's topic (AgentTermination, AuthorityStateChange; Section 19.8).
 
@@ -53,6 +58,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel
+from u6g.authority.states import LADDER, rank
 from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
@@ -831,13 +837,61 @@ class Lifecycle:
         if problems:
             logger.warning("an authority record of %s is refused: %s", instance, "; ".join(problems))
             return
+        name = InstanceName.parse(instance)
+        decided = claims_of(token).get("state")  # verified as the copy applies the record
+        granting = (
+            isinstance(decided, str) and decided in LADDER and rank(decided) > rank("admittedNotActive")
+        )
+        incumbent = await self._incumbent(name, generation) if granting else None
+        if incumbent is not None:
+            gated = await self._passed(name, generation)
+            if gated is not None:
+                logger.warning("an authority record of %s is refused: %s", instance, gated)
+                return
+
+        async def switch() -> None:  # the incumbent's authority withdrawn in the same step ([FW] 9.6.1)
+            if incumbent is None:
+                return
+            held = objects.generation_name(name, incumbent)
+            await self.cluster.status("AgentInstance", self.namespace, held, {"phase": "Terminating"})
+            await self.agent_host.copies.suspend(instance, incumbent, "DEM-LIFECYCLE")
+            await self.agent_host.host.fabric.retire(instance, incumbent)
+
         try:
-            version = await self.agent_host.copies.apply_record(token)
+            version = await self.agent_host.copies.apply_record(token, switch)
         except CopyRefused as refused:
             if not await self._applied(instance, generation, token):
                 logger.warning("an authority record of %s is refused: %s", instance, refused)
             return
         logger.info("the authority record of %s applied, the copy at version %d", instance, version)
+        if incumbent is not None and (instance, incumbent, TERMINATE) not in self._running:
+            logger.info(
+                "generation %d of %s replaces generation %d, which ends", generation, instance, incumbent
+            )
+            self._spawn(name, incumbent, TERMINATE, self._terminate(name, incumbent))
+
+    async def _passed(self, instance: InstanceName, generation: int) -> str | None:
+        """Why the replacement takes no authority from its incumbent yet: its gate has not passed; None where
+        it has ([FW] 9.6.1)."""
+        held = await self.held(instance, generation)
+        outcome = ((held or {}).get("status") or {}).get("gate", {}).get("outcome")
+        if outcome is None or outcome == "failed":
+            return (
+                f"generation {generation} of {instance} replaces a generation in service and has not passed "
+                f"its gate (outcome {outcome or 'none yet'})"
+            )
+        return None
+
+    async def _incumbent(self, instance: InstanceName, generation: int) -> int | None:
+        """The older generation of the instance in service that the generation replaces, None where there is
+        none: a record of that generation is the handover's switch."""
+        for held in await self.cluster.listed("AgentInstance", self.namespace):
+            labels = held["metadata"].get("labels") or {}
+            older = int(held["spec"]["generation"])
+            if labels.get(objects.INSTANCE) == instance.resource_name and older < generation:
+                if phase_of(held) in IN_SERVICE and not held["metadata"].get("deletionTimestamp"):
+                    return older
+        return None
 
     async def _record_problems(
         self, resource: str, envelope: BusEnvelope, instance: str, generation: int, token: str

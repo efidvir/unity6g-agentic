@@ -216,12 +216,14 @@ class Copies:
         cause: str,
         mutate: Callable[[dict[str, Any]], bool],
         guard: Callable[[], Awaitable[None]] | None = None,
+        ahead: Callable[[], Awaitable[None]] | None = None,
     ) -> int:
         """Applies one change: the mutation says whether it changed anything; a change increases the version,
         stamps its time and cause, and is reported where it changed the state. The copy is replaced at the
         version read, so that a change made meanwhile by another writer (another agent host process, a
         termination) stays: the change is tried again on the newer copy. The guard runs after
-        each read, so that what it checks holds at least as late as the copy changed."""
+        each read, so that what it checks holds at least as late as the copy changed; ahead runs once the
+        mutation holds and before the write, so that what it does precedes the change."""
         lock = self._locks.setdefault(f"{instance}/{generation}", asyncio.Lock())
         async with lock:
             for _ in range(ATTEMPTS):
@@ -237,6 +239,8 @@ class Copies:
                 spec["version"] += 1
                 spec["changed"] = self._now()
                 spec["cause"] = cause
+                if ahead is not None:
+                    await ahead()
                 try:
                     await self.cluster.replace(copy)
                 except Conflict:
@@ -336,10 +340,12 @@ class Copies:
 
         return await self._change(instance, generation, cause, mutate)
 
-    async def apply_record(self, token: str) -> int:
+    async def apply_record(self, token: str, ahead: Callable[[], Awaitable[None]] | None = None) -> int:
         """Applies a signed authority record of the admitting AI/ML domain: the only way the copy rises.
         The record must name the instance and its generation, follow the last record applied, and decide a
-        state at or below the ceiling it leaves; anything else is refused with every reason."""
+        state at or below the ceiling it leaves; anything else is refused with every reason. Ahead, where
+        given, runs once the record holds and before the copy's change: the handover's switch, which
+        withdraws the incumbent's authority in the same step ([FW] 9.6.1)."""
         try:
             claims = claims_of(token)
         except SignatureRefused:
@@ -384,7 +390,9 @@ class Copies:
         async def admitting() -> None:
             await self._admitting(instance, generation)
 
-        return await self._change(instance, generation, str(claims.get("cause", "")), mutate, admitting)
+        return await self._change(
+            instance, generation, str(claims.get("cause", "")), mutate, admitting, ahead
+        )
 
     async def _admitting(self, instance: str, generation: int) -> None:
         """Refuses a raise of a generation the agent host is terminating or removing: from the moment its
