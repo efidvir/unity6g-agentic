@@ -310,7 +310,7 @@ def test_19_2_a_valid_request_is_admitted_and_the_agent_raised_by_the_registrys_
             entry = await d.store.entry(str(ADMITTED))
             assert entry is not None and entry.classification == classes
             await until(
-                lambda: copy_state(b, ADMITTED.resource_name) == "closedLoopFull",
+                lambda: copy_state(b, ADMITTED.resource_name, 1) == "closedLoopFull",
                 "the copy raised by the registry's record",
             )
             await quiet(b)

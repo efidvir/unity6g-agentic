@@ -111,20 +111,28 @@ class MemoryIdentities:
 
     def __init__(self, faults: Faults) -> None:
         self.faults = faults
-        self.entries: dict[str, list[str]] = {}
-        """The selectors of each identity's entry."""
-        self.dns_names: dict[str, list[str]] = {}
+        self.entries: dict[str, list[list[str]]] = {}
+        """The selectors of each of the identity's entries, one entry for each generation."""
+        self.dns_names: dict[str, list[list[str]]] = {}
 
     async def register(self, spiffe_id: str, selectors: Sequence[str], dns_names: Sequence[str]) -> str:
         self.faults.check(f"register {spiffe_id}")
-        self.entries[spiffe_id] = list(selectors)
-        self.dns_names[spiffe_id] = list(dns_names)
-        return f"entry-{len(self.entries)}"
+        held = self.entries.setdefault(spiffe_id, [])
+        if list(selectors) not in held:
+            held.append(list(selectors))
+            self.dns_names.setdefault(spiffe_id, []).append(list(dns_names))
+        return f"entry-{held.index(list(selectors)) + 1}"
 
-    async def remove(self, spiffe_id: str) -> None:
+    async def remove(self, spiffe_id: str, selectors: Sequence[str]) -> None:
         self.faults.check(f"remove {spiffe_id}")
-        self.entries.pop(spiffe_id, None)
-        self.dns_names.pop(spiffe_id, None)
+        held = self.entries.get(spiffe_id, [])
+        if list(selectors) in held:
+            index = held.index(list(selectors))
+            del held[index]
+            del self.dns_names[spiffe_id][index]
+        if not held:
+            self.entries.pop(spiffe_id, None)
+            self.dns_names.pop(spiffe_id, None)
 
 
 class MemoryBus:

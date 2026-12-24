@@ -40,6 +40,7 @@ from u6g_agenthost import realization
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.holds import HoldRefused, Holds, standing
 from u6g_agenthost.kube import Login
+from u6g_agenthost.objects import generation_name
 from u6g_agenthost.realization import Host, Request, TerminationIncomplete, sweep, terminate
 from u6g_agenthost.realized import Realized
 from u6g_agenthost.record import Record, record_id
@@ -56,11 +57,14 @@ logger = logging.getLogger(__name__)
 
 
 def instance_of(body: Mapping[str, Any]) -> InstanceName:
-    """The instance an AgentInstance holds: the identity the DMO assigned it ([FW] 9.1), which must be the
-    instance its name derives from."""
+    """The instance an AgentInstance holds a generation of: the identity the DMO assigned it ([FW] 9.1),
+    which with the generation must be what its name derives from."""
     instance = InstanceName.parse(str(body["spec"]["instance"]))
-    if instance.resource_name != body["metadata"]["name"]:
-        raise ValueError(f"the AgentInstance {body['metadata']['name']} holds the instance {instance}")
+    if generation_name(instance, int(body["spec"]["generation"])) != body["metadata"]["name"]:
+        raise ValueError(
+            f"the AgentInstance {body['metadata']['name']} holds generation {body['spec']['generation']} of "
+            f"the instance {instance}"
+        )
     return instance
 
 
@@ -105,15 +109,17 @@ class AgentHost:
         async with self.lock(instance):
             return await terminate(self.host, instance, generation)
 
-    async def _current(self, instance: InstanceName) -> dict[str, Any] | None:
-        return await self.host.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+    async def _current(self, instance: InstanceName, generation: int) -> dict[str, Any] | None:
+        return await self.host.cluster.get(
+            "AgentInstance", self.namespace, generation_name(instance, generation)
+        )
 
     async def removed(self, body: Mapping[str, Any]) -> None:
         """An AgentInstance being deleted: a realized generation is terminated, and the record goes with it;
         of anything else, what a realization left is swept. kopf.TemporaryError where something is left."""
         instance = instance_of(body)
         async with self.lock(instance):
-            current = await self._current(instance) or dict(body)
+            current = await self._current(instance, int(body["spec"]["generation"])) or dict(body)
             phase, generation = phase_of(current), int(current["spec"]["generation"])
             if phase in REALIZED:
                 try:
@@ -135,7 +141,7 @@ class AgentHost:
         reported, and what it created is swept; a termination still Terminating stopped, and runs again."""
         instance = instance_of(body)
         async with self.lock(instance):
-            current = await self._current(instance)
+            current = await self._current(instance, int(body["spec"]["generation"]))
             if current is None or current["metadata"].get("deletionTimestamp"):
                 return
             phase, generation = phase_of(current), int(current["spec"]["generation"])
@@ -153,7 +159,7 @@ class AgentHost:
                 await self.host.cluster.status(
                     "AgentInstance",
                     self.namespace,
-                    instance.resource_name,
+                    generation_name(instance, generation),
                     {
                         "phase": "Failed",
                         "conditions": [
@@ -176,7 +182,7 @@ class AgentHost:
         AgentInstance goes."""
         instance = instance_of(body)
         async with self.lock(instance):
-            current = await self._current(instance)
+            current = await self._current(instance, int(body["spec"]["generation"]))
             if (
                 current is None
                 or phase_of(current) != "Failed"

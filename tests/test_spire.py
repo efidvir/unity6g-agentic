@@ -1,8 +1,9 @@
 """Item 1.10, the runtimes' registration entries in SPIRE (u6g_agenthost.spire; specification Section 22; the
 owner's decision of 2026-12-13), against a stand-in of SPIRE's entry service.
 
-- An entry registered with its parent, selectors and DNS names; registered again, the entry SPIRE holds; every
-  entry of an identity removed, page after page; an identity without entries removed without a call to delete.
+- An entry registered with its parent, selectors and DNS names; registered again, the entry SPIRE holds; the
+  entry of an identity with the selectors given removed, page after page, the identity's other entries, as
+  other generations' are, left; an identity without entries removed without a call to delete.
 - The admin socket without TLS, the server's address over mutual TLS with the agent host's files; a target and
   files that do not go together, files that cannot be read, and the server's refusals, each named.
 - The configuration's SPIRE server checked with every problem, and the realization of the reference agent
@@ -42,8 +43,8 @@ from u6g_agenthost.spire import IdentityRefused, SpireIdentities, check_target, 
 TRUST = "unity6g.example"
 PARENT = f"spiffe://{TRUST}/u6g/agents-nodes"
 AE = f"spiffe://{TRUST}/d/tx-1/agent/link-assurance-0042-88e3ed9f/ae"
-SELECTORS = ["k8s:ns:u6g-agents", f"k8s:sa:{RESOURCE}-ms-ae", "k8s:container-name:ae-runtime"]
-DNS = [f"{RESOURCE}-ae.u6g-agents.svc"]
+SELECTORS = ["k8s:ns:u6g-agents", f"k8s:sa:{RESOURCE}-g4-ms-ae", "k8s:container-name:ae-runtime"]
+DNS = [f"{RESOURCE}-g4-ae.u6g-agents.svc"]
 
 
 @pytest.fixture
@@ -101,6 +102,9 @@ class EntryStandin(entry_pb2_grpc.EntryServicer):
         self.calls.append("list")
         wanted = request.filter.by_spiffe_id
         found = sorted((e for e in self.entries.values() if e.spiffe_id == wanted), key=lambda e: e.id)
+        if request.filter.HasField("by_selectors"):  # MATCH_EXACT, the one match the agent host asks
+            exactly = {(s.type, s.value) for s in request.filter.by_selectors.selectors}
+            found = [e for e in found if {(s.type, s.value) for s in e.selectors} == exactly]
         if request.page_token:  # pages by the entries' ids: an entry deleted meanwhile moves no other
             found = [e for e in found if e.id > request.page_token]
         page = found[: request.page_size]
@@ -204,10 +208,10 @@ def test_an_entry_is_registered_once_and_every_entry_of_its_identity_removed(
                 f"spiffe://{TRUST}/d/tx-1/agent/link-assurance-0042-88e3ed9f/de", SELECTORS, []
             )
             standin.vanish = True  # an entry deleted by another caller between the list and the delete
-            await identities.remove(AE)
+            await identities.remove(AE, SELECTORS)
             left = len(standin.entries)
             standin.calls.clear()
-            await identities.remove(AE)
+            await identities.remove(AE, SELECTORS)
             return first, again, held, left, standin.calls
 
     first, again, held, left, calls = asyncio.run(scenario())
@@ -219,7 +223,7 @@ def test_an_entry_is_registered_once_and_every_entry_of_its_identity_removed(
     )
     assert (entry.parent_id.trust_domain, entry.parent_id.path) == (TRUST, "/u6g/agents-nodes")
     assert selectors_of(entry) == SELECTORS and list(entry.dns_names) == DNS
-    assert left == 1  # the Decision Engine's entry stays
+    assert left == 5  # the Decision Engine's entry and the identity's entries on other pods stay
     assert calls == ["list"]  # nothing left to delete
 
 
@@ -251,7 +255,7 @@ def test_the_servers_refusals_and_the_forms_it_takes_are_named(sockets: Path) ->
             await identities.register(AE, SELECTORS, DNS)
             standin.refuse_delete = 14
             with pytest.raises(IdentityRefused) as raised:
-                await identities.remove(AE)
+                await identities.remove(AE, SELECTORS)
             found.append(str(raised.value))
         return found
 
@@ -334,7 +338,7 @@ def test_the_realization_registers_its_runtimes_in_spire_and_termination_removes
     capabilities = ("ms", "ae", "de", "act")
     assert sorted(held) == sorted(NAME.workload_identity(TRUST, c) for c in capabilities)
     assert held[NAME.workload_identity(TRUST, "ae")] == (SELECTORS, DNS)
-    assert held[NAME.workload_identity(TRUST, "act")][1] == [f"{RESOURCE}-act.u6g-agents.svc"]
+    assert held[NAME.workload_identity(TRUST, "act")][1] == [f"{RESOURCE}-g4-act.u6g-agents.svc"]
     assert left == 0
 
 
@@ -355,13 +359,13 @@ def test_22_spire_holds_one_entry_for_each_identity_registered_and_not_removed_s
             identities = SpireIdentities(f"unix://{path}", PARENT, None)
             for operation, capability in operations:
                 identity = NAME.workload_identity(TRUST, capability)
+                selectors = [f"k8s:container-name:{capability}-runtime"]
                 if operation == "register":
-                    selectors = [f"k8s:container-name:{capability}-runtime"]
                     await identities.register(
                         identity, selectors, [f"{RESOURCE}-{capability}.u6g-agents.svc"]
                     )
                 else:
-                    await identities.remove(identity)
+                    await identities.remove(identity, selectors)
             found: dict[str, list[types.Entry]] = {}
             for entry in standin.entries.values():
                 found.setdefault(entry.spiffe_id.path.rsplit("/", 1)[1], []).append(entry)

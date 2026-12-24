@@ -431,9 +431,13 @@ class Lifecycle:
         was left; then gives each answer still owed by a procedure that stopped with the agent host."""
         await self.bus.subscribe(self.down, start="latest")
         held = await self.cluster.labelled(objects.MANAGED)
+        followed: set[str] = set()
         for found in held:
             if found["kind"] == "AgentInstance" and phase_of(found) not in ("Terminated", "Failed"):
-                await self.bus.subscribe(topics.agent(found["metadata"]["name"]), start="earliest")
+                resource = InstanceName.parse(str(found["spec"]["instance"])).resource_name
+                if resource not in followed:
+                    followed.add(resource)
+                    await self.bus.subscribe(topics.agent(resource), start="earliest")
         for answer in await self.answers.accepted():
             await self.conclude(answer)
 
@@ -561,7 +565,7 @@ class Lifecycle:
         if known is not None and known.key == envelope.idempotency_key:
             await self._repeated(known, envelope)
             return
-        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        current = await self.newest(instance)
         if current is not None and int(current["spec"]["generation"]) > generation:
             stale = (
                 f"GEN-STALE: generation {generation} of {instance} is older than its generation "
@@ -607,7 +611,7 @@ class Lifecycle:
             )
         if "scope" not in request.values:
             problems.append("the values bound at instantiation hold no scope")
-        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        current = await self.newest(instance)
         if current is not None and int(current["spec"]["generation"]) > generation:
             problems.append(
                 f"GEN-STALE: generation {generation} of {instance} is older than its generation "
@@ -696,7 +700,7 @@ class Lifecycle:
             problems.append("a termination names its cause")
         if instance.resource_name != resource:
             problems.append(f"the termination of {instance} arrived on the topic of {resource}")
-        current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
+        current = await self.newest(instance)
         instantiated = await self.answers.get(instance, generation, INSTANTIATE)
         if current is None:
             problems.append(f"the domain holds no instance {instance}")
@@ -731,9 +735,11 @@ class Lifecycle:
         except Exception:  # the operator terminates it again, and the answer is given then
             logger.exception("the termination of generation %d of %s stopped", generation, instance)
         try:
-            await self.cluster.delete("AgentInstance", self.namespace, instance.resource_name)
+            await self.cluster.delete(
+                "AgentInstance", self.namespace, objects.generation_name(instance, generation)
+            )
         except Exception:  # the answer stays owed; the termination's repeat or the host's start concludes it
-            logger.exception("the AgentInstance of %s was not deleted", instance)
+            logger.exception("the AgentInstance of generation %d of %s was not deleted", generation, instance)
 
     async def _record(self, resource: str, message: BusMessage) -> None:
         """AuthorityRecord: the enforced copy applies the record, which raises the copy or changes what it
@@ -775,9 +781,9 @@ class Lifecycle:
             return [str(err)]
         if name.resource_name != resource:
             problems.append(f"the record of {instance} arrived on the topic of {resource}")
-        current = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
+        current = await self.held(name, generation)
         if current is None:
-            problems.append(f"the domain holds no instance {instance}")
+            problems.append(f"the domain holds no generation {generation} of {instance}")
         else:
             registry = str(current["spec"]["grant"]["registry"])
             if envelope.sender != domain_party(registry):
@@ -801,6 +807,22 @@ class Lifecycle:
         except CopyRefused:
             return False
         return bool((copy["spec"].get("lastRaise") or {}).get("signature") == token)
+
+    async def held(self, instance: InstanceName, generation: int) -> dict[str, Any] | None:
+        """The AgentInstance of one generation of the instance; None where the agent host holds none."""
+        return await self.cluster.get(
+            "AgentInstance", self.namespace, objects.generation_name(instance, generation)
+        )
+
+    async def newest(self, instance: InstanceName) -> dict[str, Any] | None:
+        """The AgentInstance of the instance's newest generation the agent host holds; None where it holds
+        none."""
+        found = [
+            held
+            for held in await self.cluster.listed("AgentInstance", self.namespace)
+            if (held["metadata"].get("labels") or {}).get(objects.INSTANCE) == instance.resource_name
+        ]
+        return max(found, key=lambda held: int(held["spec"]["generation"]), default=None)
 
     def _failed(self, answer: Answer) -> bool:
         """An instantiation that ended without an instance, which a request under a new key may attempt
@@ -897,9 +919,7 @@ class Lifecycle:
             owed = await self.answers.get(instance, answer.generation, answer.operation)
             if owed is None or owed.state != ACCEPTED or owed.operation == FEASIBILITY:
                 return  # a feasibility answer is kept when given, and owed at no time
-            current = await self.cluster.get("AgentInstance", self.namespace, instance.resource_name)
-            if current is not None and int(current["spec"]["generation"]) != owed.generation:
-                current = None
+            current = await self.held(instance, owed.generation)
             phase = None if current is None else phase_of(current)
             if owed.operation == TERMINATE:
                 if phase in REALIZED and phase != "Terminating":  # accepted, and stopped before it began

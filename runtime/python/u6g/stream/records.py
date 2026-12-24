@@ -31,8 +31,9 @@ generation, the intent, the verdict's kind and identity, its reason code, the ti
 mediator's latency, canonical, and the headers its identity, its generation, its schema
 (u6g.fabric.v1.Verdict) and the time it left the endpoint (verdict_record).
 
-A binding over the Data Continuum carries its flow on its own stream, u6g.flow.<instance resource name>.<flow>
-(Section 14.4), each message a record keyed as the domain's observations are: an observation by its object and
+A binding over the Data Continuum carries its flow on its own stream,
+u6g.flow.<instance resource name>.g<generation>.<flow> (Section 14.4), each message a record keyed as the
+domain's observations are: an observation by its object and
 its metric, an insight by its subject, the object it is about, and its insight type (flow_record). A probe of
 the binding (Section 14.3) is a record of no message: its header u6g-probe names the version of the binding's
 realization it probes, its key is the binding's name and its value an empty object (probe_record)."""

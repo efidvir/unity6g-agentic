@@ -24,6 +24,7 @@ HOLD-), on the reference agent realized against the stand-ins.
   (property tests)."""
 
 import asyncio
+import copy
 import dataclasses
 import uuid
 from datetime import UTC, datetime
@@ -40,7 +41,7 @@ from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_copies import INSTANCE, Interleaved, realized
 from test_operator import AGENTS, operated, operator_of, until
-from test_realization import NOW, REQUEST, RESOURCE, World, found, world
+from test_realization import GEN, NOW, REQUEST, World, found, world
 from u6g.authority.v1 import authority_pb2, authority_pb2_grpc
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.crds import IMMUTABLE_HOLD, definition
@@ -83,7 +84,7 @@ def hold(
 
 
 def held_of(w: World) -> list[str]:
-    held: list[str] = found(w, "AuthorityCopy", RESOURCE)["spec"]["controlScope"]["held"]
+    held: list[str] = found(w, "AuthorityCopy", GEN)["spec"]["controlScope"]["held"]
     return held
 
 
@@ -112,9 +113,9 @@ def test_a_hold_withdraws_its_entry_from_every_copy_whose_scope_holds_its_object
 
     async def scenario() -> list[Any]:
         affected = await placed(w, holds, hold("hold-power"), hold("hold-far", "link-0099"))
-        version = found(w, "AuthorityCopy", RESOURCE)["spec"]["version"]
+        version = found(w, "AuthorityCopy", GEN)["spec"]["version"]
         again = await holds.apply(await w.cluster.get("Hold", NAMESPACE, "hold-power") or {})
-        return [affected, version, again, found(w, "AuthorityCopy", RESOURCE)["spec"]["version"]]
+        return [affected, version, again, found(w, "AuthorityCopy", GEN)["spec"]["version"]]
 
     affected, version, again, after = asyncio.run(scenario())
     assert affected == [[INSTANCE], []] and again == [INSTANCE] and after == version == 2
@@ -122,7 +123,7 @@ def test_a_hold_withdraws_its_entry_from_every_copy_whose_scope_holds_its_object
     assert status_of(w, "hold-power") == {"affected": [INSTANCE]} and status_of(w, "hold-far") == {
         "affected": []
     }
-    copy_spec = found(w, "AuthorityCopy", RESOURCE)["spec"]
+    copy_spec = found(w, "AuthorityCopy", GEN)["spec"]
     assert copy_spec["cause"] == "HOLD-MANUAL"
 
 
@@ -206,6 +207,35 @@ def test_a_release_restores_the_entry_where_no_other_standing_hold_withdraws_it(
         "affected": [INSTANCE],
         "released": {"by": "operator-2", "at": "2026-11-30T00:53:20Z"},
     }
+
+
+def test_a_release_restores_the_entry_to_the_copy_of_every_generation_it_affected() -> None:
+    """Two generations of one instance hold copies side by side while one replaces the other ([FW] 9.6.1): a
+    hold withdraws its entry from both, and its release gives it back to both."""
+    w, copies = realized()
+    beside = copy.deepcopy(found(w, "AuthorityCopy", GEN))
+    beside["metadata"]["name"] = GEN.replace("-g4", "-g5")
+    beside["metadata"]["labels"]["agents.unity6g.io/generation"] = "5"
+    beside["spec"]["generation"] = 5
+    w.cluster.objects[("AuthorityCopy", NAMESPACE, beside["metadata"]["name"])] = beside
+    holds = holds_of(w, copies)
+
+    def held_by_generation() -> list[list[str]]:
+        return [
+            list(found(w, "AuthorityCopy", name)["spec"]["controlScope"]["held"])
+            for name in (GEN, GEN.replace("-g4", "-g5"))
+        ]
+
+    async def scenario() -> list[Any]:
+        await placed(w, holds, hold("hold-power"))
+        withdrawn = held_by_generation()
+        body = await w.cluster.get("Hold", NAMESPACE, "hold-power")
+        assert body is not None
+        return [withdrawn, await holds.release(body, "operator-1"), held_by_generation()]
+
+    withdrawn, restored, after = asyncio.run(scenario())
+    assert withdrawn == [[f"link-0041/{POWER}"]] * 2
+    assert restored == [INSTANCE] and after == [[], []]
 
 
 def test_a_holds_spec_is_fixed_once_placed() -> None:
@@ -337,7 +367,7 @@ def test_the_operator_applies_a_hold_it_finds_and_releases_one_being_deleted() -
         steps: list[list[str]] = []
 
         def held() -> list[str]:
-            copy_ = server.find("AuthorityCopy", AGENTS, RESOURCE)
+            copy_ = server.find("AuthorityCopy", AGENTS, GEN)
             return list(copy_["spec"]["controlScope"]["held"]) if copy_ is not None else []
 
         try:

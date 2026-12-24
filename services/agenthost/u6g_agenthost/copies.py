@@ -1,11 +1,13 @@
 """The enforced authority copies the agent host serves (specification Sections 15.2, 15.3, 15.5 and 15.6;
 [FW] 3.4.7 and 3.5.22).
 
-The enforced copy of an instance is its AuthorityCopy resource. It is lowered locally and at once: a demotion,
-a suspension, a hold, the end of a grant, a lifecycle operation. It is raised only by a decision of the
-admitting AI/ML domain, arriving as a signed authority record. Every change increases the copy's version by
-one and names its cause; the runtimes watching the copy receive the new snapshot and apply it from their next
-cycle, and every change of state is reported as AuthorityStateChange.
+The enforced copy of a generation of an instance is its AuthorityCopy resource, <resource name>-g<generation>,
+so that the copies of two generations stand side by side while one replaces the other ([FW] 9.6.1). It is
+lowered locally and at once: a demotion, a suspension, a hold, the end of a grant, a lifecycle operation. It
+is raised only by a decision of the admitting AI/ML domain, arriving as a signed authority record. Every
+change increases the copy's version by one and names its cause; the runtimes watching the copy receive the
+new snapshot and apply it from their next cycle, and every change of state is reported as
+AuthorityStateChange.
 
 An authority record is a JSON Web Signature of the admitting AI/ML domain (u6g.jws), of the type
 u6g-authority-record+jwt, whose claims are:
@@ -40,6 +42,7 @@ from u6g.jws import RECORD, SignatureRefused, claims_of, verify
 from u6g.names import InstanceName
 from u6g.runtime.config import duration_seconds
 
+from u6g_agenthost.objects import generation_name
 from u6g_agenthost.ports import Cluster, Conflict, Reports
 
 STATES = {
@@ -148,22 +151,22 @@ class Copies:
         self.clock = clock
         self._locks: dict[str, asyncio.Lock] = {}
         self._changed = asyncio.Condition()
-        self.held: dict[str, tuple[int, str]] = {}
-        """The generation and the state of each copy, as the cluster's events and the host's changes give
-        them: the dashboards' authority states."""
+        self.held: dict[tuple[str, int], str] = {}
+        """The state of each copy by its instance and generation, as the cluster's events and the host's
+        changes give them: the dashboards' authority states."""
 
     def seen(self, event: Mapping[str, Any]) -> None:
         """Takes in an event of the AuthorityCopy resources (Kopf's raw event, {type, object}): a copy listed,
         added or changed is held with its generation and state, a copy deleted no more."""
         body = event.get("object") or {}
         spec = body.get("spec") or {}
-        instance = spec.get("instance")
-        if not isinstance(instance, str):
+        instance, generation = spec.get("instance"), spec.get("generation")
+        if not isinstance(instance, str) or not isinstance(generation, int):
             return
         if event.get("type") == "DELETED":
-            self.held.pop(instance, None)
+            self.held.pop((instance, generation), None)
         else:
-            self.held[instance] = (int(spec["generation"]), str(spec["state"]))
+            self.held[(instance, generation)] = str(spec["state"])
 
     def _now(self) -> str:
         return datetime.fromtimestamp(self.clock(), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -175,12 +178,9 @@ class Copies:
             name = InstanceName.parse(instance)
         except ValueError as err:
             raise CopyRefused([str(err)]) from err
-        found = await self.cluster.get("AuthorityCopy", self.namespace, name.resource_name)
+        found = await self.cluster.get("AuthorityCopy", self.namespace, generation_name(name, generation))
         if found is None or found["spec"]["instance"] != instance:
-            raise CopyRefused([f"the agent host holds no copy of {instance}"])
-        held = found["spec"]["generation"]
-        if held != generation:
-            raise CopyRefused([f"the copy of {instance} is of generation {held}; {generation} is asked"])
+            raise CopyRefused([f"the agent host holds no copy of generation {generation} of {instance}"])
         return found
 
     async def snapshot(self, instance: str, generation: int) -> authority_pb2.AuthoritySnapshot:
@@ -222,7 +222,7 @@ class Copies:
         version read, so that a change made meanwhile by another writer (another agent host process, a
         termination) stays: the change is tried again on the newer copy. The guard runs after
         each read, so that what it checks holds at least as late as the copy changed."""
-        lock = self._locks.setdefault(instance, asyncio.Lock())
+        lock = self._locks.setdefault(f"{instance}/{generation}", asyncio.Lock())
         async with lock:
             for _ in range(ATTEMPTS):
                 copy = await self.copy(instance, generation)
@@ -246,7 +246,7 @@ class Copies:
                 break
             else:
                 raise CopyRefused([f"the copy of {instance} changed meanwhile, {ATTEMPTS} times"])
-            self.held[str(spec["instance"])] = (int(spec["generation"]), str(spec["state"]))
+            self.held[(str(spec["instance"]), int(spec["generation"]))] = str(spec["state"])
             if spec["state"] != before:
                 await self.reports.authority_changed(
                     instance,
@@ -347,7 +347,7 @@ class Copies:
         instance, generation = claims.get("sub"), claims.get("gen")
         if not isinstance(instance, str) or not isinstance(generation, int):
             raise CopyRefused(["an authority record names its instance and its generation"])
-        registry = await self._registry(instance)
+        registry = await self._registry(instance, generation)
         try:
             claims = verify(token, self.keys, registry, RECORD)
         except SignatureRefused as err:
@@ -382,29 +382,29 @@ class Copies:
             return True
 
         async def admitting() -> None:
-            await self._admitting(instance)
+            await self._admitting(instance, generation)
 
         return await self._change(instance, generation, str(claims.get("cause", "")), mutate, admitting)
 
-    async def _admitting(self, instance: str) -> None:
-        """Refuses a raise of an instance the agent host is terminating or removing: from the moment its
+    async def _admitting(self, instance: str, generation: int) -> None:
+        """Refuses a raise of a generation the agent host is terminating or removing: from the moment its
         AgentInstance turns Terminating, its copy only goes down."""
         name = InstanceName.parse(instance)
-        found = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
+        found = await self.cluster.get("AgentInstance", self.namespace, generation_name(name, generation))
         if found is None:
-            raise CopyRefused([f"the agent host holds no instance {instance}"])
+            raise CopyRefused([f"the agent host holds no generation {generation} of {instance}"])
         if (found.get("status") or {}).get("phase") in ENDING or found["metadata"].get("deletionTimestamp"):
             raise CopyRefused([f"{instance} is being terminated, and its copy rises no more"])
 
-    async def _registry(self, instance: str) -> str:
-        """The AI/ML domain that admitted the instance, the only issuer of its records."""
+    async def _registry(self, instance: str, generation: int) -> str:
+        """The AI/ML domain that admitted the generation, the only issuer of its records."""
         try:
             name = InstanceName.parse(instance)
         except ValueError as err:
             raise CopyRefused([str(err)]) from err
-        found = await self.cluster.get("AgentInstance", self.namespace, name.resource_name)
+        found = await self.cluster.get("AgentInstance", self.namespace, generation_name(name, generation))
         if found is None:
-            raise CopyRefused([f"the agent host holds no instance {instance}"])
+            raise CopyRefused([f"the agent host holds no generation {generation} of {instance}"])
         return str(found["spec"]["grant"]["registry"])
 
 
@@ -424,7 +424,7 @@ def instrument(copies: Copies, meter: Any) -> None:
     from opentelemetry.metrics import CallbackOptions, Observation
 
     def states(options: CallbackOptions) -> Iterator[Observation]:
-        for instance, (generation, state) in list(copies.held.items()):
+        for (instance, generation), state in list(copies.held.items()):
             yield Observation(
                 1,
                 {

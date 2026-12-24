@@ -36,8 +36,8 @@ from u6g_agenthost.links import FlowLinks
 from u6g_agenthost.ports import Probe, ProbeFailed
 
 OBSERVATIONS, INSIGHTS = "b-0042-88e3ed9f-ms-ae", "b-0042-88e3ed9f-ae-de"
-OBS_STREAM = f"u6g.flow.{NAME.resource_name}.obs-links"
-INS_STREAM = f"u6g.flow.{NAME.resource_name}.ins-forecast"
+OBS_STREAM = f"u6g.flow.{NAME.resource_name}.g4.obs-links"
+INS_STREAM = f"u6g.flow.{NAME.resource_name}.g4.ins-forecast"
 
 
 def continuum(binding: str, flow: str, stream: str | None) -> RealizedBinding:
@@ -101,7 +101,7 @@ def test_observations_go_at_most_once_on_the_bindings_stream_keyed_by_object_and
     on_0041 = [i.document["envelope"]["id"] for i in ae.taken if i.document["object"] == "link-0041"]
     assert on_0041 == ["obs-1", "obs-3"], "one object's records keep their order"
     assert all(i.egress is not None and i.binding == OBSERVATIONS for i in ae.taken)
-    group = f"{NAME.resource_name}-ae"
+    group = f"{NAME.resource_name}-g4-ae"
     committed = sum(v for (g, topic, _), v in streams.positions.items() if g == group and topic == OBS_STREAM)
     assert committed == 3 and ms.faults == [] and ae.faults == []
 
@@ -279,7 +279,9 @@ def test_the_probe_over_the_data_continuum_answers_with_a_record_sent_after_the_
         try:
             for capability, runtime in (("ae", ae), ("de", de)):
                 servers[capability], ports[capability] = await flow_port(runtime, None)
-            links = FlowLinks({}, lambda _, capability: f"localhost:{ports[capability]}", None, again_s=0.02)
+            links = FlowLinks(
+                {}, lambda _, __, capability: f"localhost:{ports[capability]}", None, again_s=0.02
+            )
             await de.layer.follow(realized(6, binding))
             early = datetime.now(UTC) - timedelta(seconds=5)
             await until(lambda: de.layer._ins[INSIGHTS].joined)
@@ -333,7 +335,7 @@ def test_fw_8_1_2_the_runtime_uses_the_streams_the_agent_host_realized_and_none_
     them there; no other stream gets a record."""
     layer = MemoryStreams()
     ae, de = Runtime("ae", streams=layer), Runtime("de", streams=layer)
-    names = [f"u6g.flow.{NAME.resource_name}.ins-{s}" for s in streams_of]
+    names = [f"u6g.flow.{NAME.resource_name}.g4.ins-{s}" for s in streams_of]
 
     def took(version: int) -> Callable[[], bool]:
         return lambda: any(i.document["payload"]["n"] == version for i in de.taken)

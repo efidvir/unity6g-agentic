@@ -55,16 +55,17 @@ counts and logs one that forms no record.
 
 ## The bindings over the Data Continuum
 
-A binding the agent host realizes over the Data Continuum carries an observation or insight flow on its own stream,
-`u6g.flow.<instance resource name>.<flow>` (Section 14.4), the stream layer's address coming in the runtime
-configuration (`streamLayer`). Its records are the flow messages of Annex A in the form above: an observation keyed
-by its object and its metric, an insight by its subject and its insight type (`u6g.stream.flow_record`). A probe
-of the binding (Section 14.3) is a record of no message, keyed by the binding, its header `u6g-probe` naming the
-version of the realization it probes (`u6g.stream.probe_record`). The binding layer's clients come from a
-`StreamLayer`: a producer of the binding's delivery (`KafkaProducer`) and a consumer of the stream in the
-capability's group (`KafkaConsumer`), which commits nothing by itself, starts where the group's position is, at
-the stream's first record for a new group, and moves the position past each record as the binding layer commits
-it. How the ends deliver, fence, commit and probe is in `docs/design/runtime-process.md`; the tests are
+A binding the agent host realizes over the Data Continuum carries an observation or insight flow on its own
+stream, `u6g.flow.<instance resource name>.g<generation>.<flow>` (Section 14.4, with the generation; decision
+of 2026-12-24), the stream layer's address coming in the runtime configuration (`streamLayer`). Its records
+are the flow messages of Annex A in the form above: an observation keyed by its object and its metric, an
+insight by its subject and its insight type (`u6g.stream.flow_record`). A probe of the binding (Section 14.3)
+is a record of no message, keyed by the binding, its header `u6g-probe` naming the version of the realization
+it probes (`u6g.stream.probe_record`). The binding layer's clients come from a `StreamLayer`: a producer of
+the binding's delivery (`KafkaProducer`) and a consumer of the stream in the capability's group
+(`KafkaConsumer`), which commits nothing by itself, starts where the group's position is, at the stream's
+first record for a new group, and moves the position past each record as the binding layer commits it. How the
+ends deliver, fence, commit and probe is in `docs/design/runtime-process.md`; the tests are
 `tests/test_flows_continuum.py`, on a stream layer in memory (`tests/stream_standin.py`).
 
 ## The publisher

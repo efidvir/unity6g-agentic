@@ -2,10 +2,15 @@
 15 and 22, Annexes A.4 and B.3), each labelled with the instance and the generation so that what an instance
 holds in the cluster can always be listed.
 
-Names: <instance resource name>-<suffix>, the resource name being <domain>-<descriptor-name>-<local-id>:
-the service account and the workload of a pod are named after the capabilities it holds (ms-ae), a
-capability's Capability, Service and Kafka user after the capability, its runtime configuration after the
-capability and the generation (de-g4), a Binding and its network policies after the flow."""
+Names: the resource name being <domain>-<descriptor-name>-<local-id>, a generation's AgentInstance and
+AuthorityCopy are named <instance resource name>-g<generation>, and every other object of the generation
+<instance resource name>-g<generation>-<suffix>, so that two generations of an instance stand side by side
+while one replaces the other ([FW] 3.11, 9.6.1): the service account and the workload of a pod are named
+after the capabilities it holds (ms-ae), a capability's Capability and Service after the capability, a
+Binding and its network policies after the flow. The runtime configurations keep their names,
+<instance resource name>-<capability>-g<generation> (de-g4). The Kafka user of a capability serves every
+generation of the instance, whose runtimes share its workload identity: <instance resource name>-<capability>,
+labelled with the instance alone."""
 
 import json
 from collections.abc import Collection, Mapping, Sequence
@@ -84,6 +89,22 @@ def name_of(instance: InstanceName, *parts: str) -> str:
     return "-".join((instance.resource_name, *parts))
 
 
+def generation_name(instance: InstanceName, generation: int) -> str:
+    """The name of a generation's AgentInstance and AuthorityCopy, <resource name>-g<generation>, which
+    begins the name of every other object of the generation."""
+    return f"{instance.resource_name}-g{generation}"
+
+
+def of_generation(instance: InstanceName, generation: int, *parts: str) -> str:
+    """The name of an object of a generation: <resource name>-g<generation>-<parts>."""
+    return "-".join((generation_name(instance, generation), *parts))
+
+
+def instance_labels(instance: InstanceName) -> dict[str, str]:
+    """The labels of an object every generation of the instance shares."""
+    return {**MANAGED, INSTANCE: instance.resource_name}
+
+
 def config_name(instance: InstanceName, capability: str, generation: int) -> str:
     return name_of(instance, capability, f"g{generation}")
 
@@ -111,7 +132,7 @@ def agent_instance(
     return {
         "apiVersion": API_VERSION,
         "kind": "AgentInstance",
-        "metadata": metadata(instance.resource_name, namespace, labels(instance, generation)),
+        "metadata": metadata(generation_name(instance, generation), namespace, labels(instance, generation)),
         "spec": {
             "instance": str(instance),
             "descriptor": {
@@ -145,7 +166,9 @@ def service_account(instance: InstanceName, generation: int, namespace: str, pod
     return {
         "apiVersion": "v1",
         "kind": "ServiceAccount",
-        "metadata": metadata(name_of(instance, pod), namespace, labels(instance, generation, pod=pod)),
+        "metadata": metadata(
+            of_generation(instance, generation, pod), namespace, labels(instance, generation, pod=pod)
+        ),
         "automountServiceAccountToken": False,
     }
 
@@ -311,9 +334,9 @@ def workload(
             {"name": f"{capability}-sockets", "emptyDir": {"medium": "Memory"}},
             {"name": f"{capability}-scratch", "emptyDir": {}},
         ]
-    selector = {INSTANCE: instance.resource_name, POD: pod}
+    selector = {INSTANCE: instance.resource_name, GENERATION: str(generation), POD: pod}
     spec: dict[str, Any] = {
-        "serviceAccountName": name_of(instance, pod),
+        "serviceAccountName": of_generation(instance, generation, pod),
         "automountServiceAccountToken": False,
         "securityContext": {"runAsNonRoot": True, "seccompProfile": {"type": "RuntimeDefault"}},
         "affinity": {
@@ -337,7 +360,9 @@ def workload(
     return {
         "apiVersion": "apps/v1",
         "kind": "Deployment",
-        "metadata": metadata(name_of(instance, pod), namespace, labels(instance, generation, pod=pod)),
+        "metadata": metadata(
+            of_generation(instance, generation, pod), namespace, labels(instance, generation, pod=pod)
+        ),
         "spec": {
             "replicas": deployments[capabilities[0]]["replicas"],
             "strategy": {"type": "Recreate"},
@@ -350,16 +375,18 @@ def workload(
 def endpoint(
     instance: InstanceName, generation: int, namespace: str, capability: str, pod: str, target_port: int
 ) -> dict[str, Any]:
-    """The Service of a capability's runtime: <resource name>-<capability>.<namespace>.svc:8443, whatever
-    port the runtime serves on inside its pod."""
+    """The Service of a capability's runtime: <resource name>-g<generation>-<capability>.<namespace>.svc:8443,
+    whatever port the runtime serves on inside its pod."""
     return {
         "apiVersion": "v1",
         "kind": "Service",
         "metadata": metadata(
-            name_of(instance, capability), namespace, labels(instance, generation, capability=capability)
+            of_generation(instance, generation, capability),
+            namespace,
+            labels(instance, generation, capability=capability),
         ),
         "spec": {
-            "selector": {INSTANCE: instance.resource_name, POD: pod},
+            "selector": {INSTANCE: instance.resource_name, GENERATION: str(generation), POD: pod},
             "ports": [{"name": "flows", "port": RUNTIME_PORT, "targetPort": target_port, "protocol": "TCP"}],
         },
     }
@@ -379,17 +406,22 @@ def capability_resource(
 ) -> dict[str, Any]:
     deployment = descriptor["deployment"][capability]
     kind = runtime_kind(latency_class)
-    placement: dict[str, Any] = {"tiers": list(deployment["tiers"]), "group": name_of(instance, pod)}
+    placement: dict[str, Any] = {
+        "tiers": list(deployment["tiers"]),
+        "group": of_generation(instance, generation, pod),
+    }
     if "affinity" in deployment:
         placement["affinity"] = dict(deployment["affinity"])
     return {
         "apiVersion": API_VERSION,
         "kind": "Capability",
         "metadata": metadata(
-            name_of(instance, capability), namespace, labels(instance, generation, capability=capability)
+            of_generation(instance, generation, capability),
+            namespace,
+            labels(instance, generation, capability=capability),
         ),
         "spec": {
-            "instance": instance.resource_name,
+            "instance": generation_name(instance, generation),
             "capability": capability,
             "images": {
                 "runtime": digest_of(platform.runtime_images[kind]),
@@ -426,9 +458,9 @@ def binding_resource(
     return {
         "apiVersion": API_VERSION,
         "kind": "Binding",
-        "metadata": metadata(name_of(instance, flow), namespace, found_labels),
+        "metadata": metadata(of_generation(instance, generation, flow), namespace, found_labels),
         "spec": {
-            "instance": instance.resource_name,
+            "instance": generation_name(instance, generation),
             "flow": flow,
             "kind": kind,
             "producer": dict(producer),
@@ -440,12 +472,12 @@ def binding_resource(
     }
 
 
-def pods_selector(instance: InstanceName) -> dict[str, Any]:
-    return {"matchLabels": {INSTANCE: instance.resource_name}}
+def pods_selector(instance: InstanceName, generation: int) -> dict[str, Any]:
+    return {"matchLabels": {INSTANCE: instance.resource_name, GENERATION: str(generation)}}
 
 
-def pod_selector(instance: InstanceName, pod: str) -> dict[str, Any]:
-    return {"matchLabels": {INSTANCE: instance.resource_name, POD: pod}}
+def pod_selector(instance: InstanceName, generation: int, pod: str) -> dict[str, Any]:
+    return {"matchLabels": {INSTANCE: instance.resource_name, GENERATION: str(generation), POD: pod}}
 
 
 def baseline_policy(
@@ -471,9 +503,11 @@ def baseline_policy(
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
-        "metadata": metadata(name_of(instance, "baseline"), namespace, labels(instance, generation)),
+        "metadata": metadata(
+            of_generation(instance, generation, "baseline"), namespace, labels(instance, generation)
+        ),
         "spec": {
-            "podSelector": pods_selector(instance),
+            "podSelector": pods_selector(instance, generation),
             "policyTypes": ["Ingress", "Egress"],
             "egress": rules,
         },
@@ -488,10 +522,12 @@ def reach_policy(
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
         "metadata": metadata(
-            name_of(instance, pod, "reach"), namespace, labels(instance, generation, pod=pod)
+            of_generation(instance, generation, pod, "reach"),
+            namespace,
+            labels(instance, generation, pod=pod),
         ),
         "spec": {
-            "podSelector": pod_selector(instance, pod),
+            "podSelector": pod_selector(instance, generation, pod),
             "policyTypes": ["Egress"],
             "egress": [dict(r) for r in egress],
         },
@@ -515,13 +551,13 @@ def call_policies(
         {
             "apiVersion": "networking.k8s.io/v1",
             "kind": "NetworkPolicy",
-            "metadata": metadata(name_of(instance, name, "in"), namespace, found_labels),
+            "metadata": metadata(of_generation(instance, generation, name, "in"), namespace, found_labels),
             "spec": {
-                "podSelector": pod_selector(instance, server_pod),
+                "podSelector": pod_selector(instance, generation, server_pod),
                 "policyTypes": ["Ingress"],
                 "ingress": [
                     {
-                        "from": [{"podSelector": pod_selector(instance, caller_pod)}],
+                        "from": [{"podSelector": pod_selector(instance, generation, caller_pod)}],
                         "ports": [{"protocol": "TCP", "port": port}],
                     }
                 ],
@@ -530,13 +566,13 @@ def call_policies(
         {
             "apiVersion": "networking.k8s.io/v1",
             "kind": "NetworkPolicy",
-            "metadata": metadata(name_of(instance, name, "out"), namespace, found_labels),
+            "metadata": metadata(of_generation(instance, generation, name, "out"), namespace, found_labels),
             "spec": {
-                "podSelector": pod_selector(instance, caller_pod),
+                "podSelector": pod_selector(instance, generation, caller_pod),
                 "policyTypes": ["Egress"],
                 "egress": [
                     {
-                        "to": [{"podSelector": pod_selector(instance, server_pod)}],
+                        "to": [{"podSelector": pod_selector(instance, generation, server_pod)}],
                         "ports": [{"protocol": "TCP", "port": port}],
                     }
                 ],
@@ -557,10 +593,12 @@ def stream_policy(
     return {
         "apiVersion": "networking.k8s.io/v1",
         "kind": "NetworkPolicy",
-        "metadata": metadata(name_of(instance, flow, "stream"), namespace, labels(instance, generation)),
+        "metadata": metadata(
+            of_generation(instance, generation, flow, "stream"), namespace, labels(instance, generation)
+        ),
         "spec": {
             "podSelector": {
-                "matchLabels": {INSTANCE: instance.resource_name},
+                "matchLabels": {INSTANCE: instance.resource_name, GENERATION: str(generation)},
                 "matchExpressions": [{"key": POD, "operator": "In", "values": sorted(pods)}],
             },
             "policyTypes": ["Egress"],
@@ -582,14 +620,16 @@ def stream_policy(
 def kafka_topic(
     instance: InstanceName, generation: int, flow: str, topic: str, platform: Platform
 ) -> dict[str, Any]:
-    """The stream of a flow on the domain's stream layer, u6g.flow.<resource name>.<flow>, keyed by managed
-    object (Section 14.4), in the namespace the stream layer's topic operator watches."""
+    """The stream of a flow on the domain's stream layer, u6g.flow.<resource name>.g<generation>.<flow>, keyed
+    by managed object (Section 14.4), in the namespace the stream layer's topic operator watches."""
     found_labels = labels(instance, generation)
     found_labels["strimzi.io/cluster"] = platform.stream_cluster
     return {
         "apiVersion": STRIMZI,
         "kind": "KafkaTopic",
-        "metadata": metadata(name_of(instance, flow), platform.stream_namespace, found_labels),
+        "metadata": metadata(
+            of_generation(instance, generation, flow), platform.stream_namespace, found_labels
+        ),
         "spec": {
             "topicName": topic,
             "partitions": platform.stream_partitions,
@@ -600,16 +640,15 @@ def kafka_topic(
 
 def kafka_user(
     instance: InstanceName,
-    generation: int,
     capability: str,
     principal: str,
     acls: Sequence[Mapping[str, Any]],
     platform: Platform,
 ) -> dict[str, Any]:
-    """The access list of one capability on the stream layer: the union of what its open bindings over the
-    stream layer need. The site's principal-mapping rules map the capability's workload identity onto the
-    user's name (Section 22)."""
-    found_labels = labels(instance, generation, capability=capability)
+    """The access list of one capability on the stream layer: the union of what the open bindings over the
+    stream layer of every generation of the instance need, as their runtimes share the capability's workload
+    identity. The site's principal-mapping rules map that identity onto the user's name (Section 22)."""
+    found_labels = {**instance_labels(instance), CAPABILITY: capability}
     found_labels["strimzi.io/cluster"] = platform.stream_cluster
     found = metadata(name_of(instance, capability), platform.stream_namespace, found_labels)
     found["annotations"] = {"agents.unity6g.io/principal": principal}
@@ -638,7 +677,7 @@ def authority_copy(
     return {
         "apiVersion": API_VERSION,
         "kind": "AuthorityCopy",
-        "metadata": metadata(instance.resource_name, namespace, labels(instance, generation)),
+        "metadata": metadata(generation_name(instance, generation), namespace, labels(instance, generation)),
         "spec": {
             "instance": str(instance),
             "generation": generation,

@@ -295,7 +295,7 @@ def test_the_http_interface_admits_an_agent_that_the_registrys_record_raises(tmp
                 entry = (await c.get(f"/v1/entries/{ADMITTED}")).json()
                 assert entry["classification"]["composition"] == "closedLoop" and entry["writer"] == "aiml-1"
                 await until(
-                    lambda: copy_state(b, ADMITTED.resource_name) == "closedLoopFull",
+                    lambda: copy_state(b, ADMITTED.resource_name, 1) == "closedLoopFull",
                     "the copy raised by the registry's record",
                 )
                 await quiet(b)

@@ -33,7 +33,7 @@ from hypothesis import strategies as st
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_agenthost import NAME, SITE
-from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
+from test_realization import GEN, KEYS, NOW, REQUEST, SIGNER, World, found, world
 from u6g import jws
 from u6g.authority.client import AuthorityClient
 from u6g.authority.states import rank
@@ -95,7 +95,7 @@ async def record(seq: int, state: str, signer: Signer = SIGNER, **claims: Any) -
 
 
 def spec(w: World) -> dict[str, Any]:
-    copy: dict[str, Any] = found(w, "AuthorityCopy", RESOURCE)["spec"]
+    copy: dict[str, Any] = found(w, "AuthorityCopy", GEN)["spec"]
     return copy
 
 
@@ -162,9 +162,9 @@ def test_a_signed_record_of_the_admitting_domain_raises_the_copy() -> None:
         ("terminated", "the record decides 'terminated'"),
         (
             "another generation",
-            "the copy of tx-1/example.link-assurance/0042-88e3ed9f is of generation 4; 5 is asked",
+            "the agent host holds no generation 5 of tx-1/example.link-assurance/0042-88e3ed9f",
         ),
-        ("another instance", "the agent host holds no instance tx-1/example.link-assurance/i-0043"),
+        ("another instance", "the agent host holds no generation 4 of tx-1/example.link-assurance/i-0043"),
         ("a grant in its place", "the document is a 'u6g-grant+jwt'"),
         ("no cause", "the record names its identity and its cause"),
     ],
@@ -287,7 +287,7 @@ def test_a_live_grant_ends_at_once() -> None:
 
 def test_a_record_is_refused_once_the_instance_is_terminating() -> None:
     w, copies = realized()
-    asyncio.run(w.cluster.status("AgentInstance", "u6g-agents", RESOURCE, {"phase": "Terminating"}))
+    asyncio.run(w.cluster.status("AgentInstance", "u6g-agents", GEN, {"phase": "Terminating"}))
     before = dict(spec(w))
     with pytest.raises(CopyRefused) as raised:
         asyncio.run(copies.apply_record(asyncio.run(record(1, "advisory"))))
@@ -603,7 +603,7 @@ def test_fw_3_4_7_the_copy_rises_only_by_a_signed_decision_and_lowers_at_once(
                 assert after["state"] == value
 
     asyncio.run(run())
-    assert snapshot_of(found(w, "AuthorityCopy", RESOURCE)).version == spec(w)["version"]
+    assert snapshot_of(found(w, "AuthorityCopy", GEN)).version == spec(w)["version"]
 
 
 class Interleaved:
@@ -676,7 +676,7 @@ def test_fw_3_4_7_a_record_racing_a_termination_leaves_its_copy_suspended(
     raised, terminated = asyncio.run(run())
     assert isinstance(terminated, Injected), terminated
     assert isinstance(raised, (int, CopyRefused)), raised
-    assert found(w, "AgentInstance", RESOURCE)["status"]["phase"] == "Terminating"
+    assert found(w, "AgentInstance", GEN)["status"]["phase"] == "Terminating"
     assert spec(w)["state"] == "suspended" and spec(w)["cause"] == "DEM-LIFECYCLE"
     changes = [e[3] for e in w.reports.events if e[0] == "authorityChanged"]
     assert [c["to"] for c in changes] in ([state, "suspended"], ["suspended"])

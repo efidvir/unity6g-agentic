@@ -130,7 +130,7 @@ each step creates what it names and reports its progress (AgentInstantiationStat
 | --- | --- |
 | `instanceCreated` | the AgentInstance, phase `Realizing`, its status naming the resolved configuration |
 | `topicOpened` | the agent's topic on the bus, `unity6g.agent.<resource name>`, with its policy |
-| `identitiesAssigned` | each capability's SPIRE registration entry: its SPIFFE identity, selected by the namespace, the pod's service account and the runtime container's name, so that no entry selects a logic container, with the DNS name of its runtime's Service, `<resource name>-<capability>.<namespace>.svc`, which its peers and the agent host dial |
+| `identitiesAssigned` | each capability's SPIRE registration entry of the generation: its SPIFFE identity, selected by the namespace, the service account of the generation's pod and the runtime container's name, so that no entry selects a logic container, with the DNS name of its runtime's Service, `<resource name>-g<generation>-<capability>.<namespace>.svc`, which its peers and the agent host dial |
 | `serviceTreeRealized` | each service of the tree through the DMO, in the tree's order ([FW] 3.5.20) |
 | `capabilitiesDeployed` | each pod's service account and Deployment, each capability's runtime configuration (an immutable ConfigMap), the network policies, each capability's Service and Capability resource; then each Deployment is ready within its time, and each Capability ready |
 | `flowsBound` | each flow's binding (below) |
@@ -138,6 +138,17 @@ each step creates what it names and reports its progress (AgentInstantiationStat
 
 The AgentInstance then turns `Gating`, with the condition `Realized`, and the resolved configuration goes to the
 registry.
+
+Each generation of an instance has resources of its own, so that a new generation can be realized and gated
+beside the one in service ([FW] 9.6.1; decision of 2026-12-24): its AgentInstance and its AuthorityCopy are
+named `<resource name>-g<generation>`; the service accounts, Deployments, Services and network policies of its
+pods, its Capability and Binding resources and its streams' KafkaTopics `<resource name>-g<generation>-<part>`,
+the streams being `u6g.flow.<resource name>.g<generation>.<flow>`, read in the groups
+`<resource name>-g<generation>-<capability>`; and its resolved configuration and runtime configurations carry
+the generation at the end of their names. The generations of an instance share its topic on the bus, which
+goes with the last record that holds it; its workload identities, each generation's pods selected by SPIRE
+registration entries of their own; one KafkaUser per capability, whose access lists hold what the bindings of
+every generation's record need; and the instance's prefix in the state store.
 
 ### The resolved configuration
 
@@ -154,9 +165,10 @@ When a step fails, the realization closes every entry in the reverse order of cr
 the generation, and removes the record and the AgentInstance: a failure leaves nothing behind. An entry that
 cannot close stays in the record with its error, and the AgentInstance stays `Failed`, its condition
 `Realized` false with the failed step; `sweep()` closes what is left, and the AgentInstance with it. The next
-realization of the instance closes what an earlier attempt left first and keeps the AgentInstance, which it
-takes over: removing it would leave the operator's finalizer to sweep, later, an AgentInstance the new
-realization uses. The diagnosis names the step and the cause, or the binding manager's reason code.
+realization of the instance closes what earlier attempts left first, of each generation the agent host
+holds, removes the AgentInstances of the other generations and keeps its own generation's, which it takes
+over: removing it would leave the operator's finalizer to sweep, later, an AgentInstance the new realization
+uses. The diagnosis names the step and the cause, or the binding manager's reason code.
 
 ### The pods
 
@@ -178,7 +190,7 @@ for each of its capabilities, a runtime container and a logic container (Section
 
 The runtimes of one pod share a volume for the local bindings between them. Each serves its flows on a port of
 its own, 8443 and the next ones, given as `U6G_PORT` (a change request to Annex B.3), and its Service maps
-`<resource name>-<capability>.<namespace>.svc:8443` onto it.
+`<resource name>-g<generation>-<capability>.<namespace>.svc:8443` onto it.
 
 ### The network policies
 
@@ -199,9 +211,9 @@ For each declared flow, `u6g_agenthost.bindings.Manager`:
 2. writes the binding's entry and opens what the kind needs. A local binding has its socket on the pod's shared
    volume. A direct binding has the serving runtime's Service as its endpoint and the pair of policies:
    observations, insights and feedback are server streams of the producer's runtime, intents unary calls of the
-   producer's runtime to the consumer's. A binding over the Data Continuum has the stream
-   `u6g.flow.<resource name>.<flow>` as a Strimzi KafkaTopic, its access lists and the policy to the stream
-   layer;
+   producer's runtime to the consumer's. A binding over the Data Continuum has the generation's stream
+   `u6g.flow.<resource name>.g<generation>.<flow>` as a Strimzi KafkaTopic, its access lists and the policy
+   to the stream layer;
 3. checks the producer's version of the flow's contract against the range the consumer pinned, the later
    versions of its major version (BND-SCHEMA). Within one local agent both ends take the version from the same
    descriptor, so the check holds by construction; it decides for producers outside the agent, data products and
@@ -234,11 +246,12 @@ their generation. The runtimes at its ends watch it on `WatchBindings` and open 
 (The enforced copy and its service, below).
 
 The access lists on the stream layer are one KafkaUser per capability, named as the site's principal-mapping
-rules name the capability's workload identity, holding what the bindings in the record need: write and describe
-on its streams for a producer, read and describe with its group for a consumer, and write on the domain's outcome
-stream `u6g.outcomes.<domain>` for an Actuator whose feedback is published on the Data Continuum. The topics and
-users live in the namespace the stream layer's operators watch. A binding closes by removing what it opened and
-its part of the access lists; one that cannot close stays in the record with BND-CLOSE and its error.
+rules name the capability's workload identity, holding what the bindings in the records of the instance's
+generations need: write and describe on its streams for a producer, read and describe with its group for a
+consumer, and write on the domain's outcome stream `u6g.outcomes.<domain>` for an Actuator whose feedback is
+published on the Data Continuum. The topics and users live in the namespace the stream layer's operators
+watch. A binding closes by removing what it opened and its part of the access lists; one that cannot close
+stays in the record with BND-CLOSE and its error.
 
 ## Termination
 
@@ -248,9 +261,9 @@ transactions finish verification or their permitted rollback, and those left unr
 controller bindings of the tree are released; every other entry closes in the reverse order of creation; the
 generation's leases are revoked; the agent is deregistered from the fabric and its generation retired;
 AgentTermination reports the domain's deactivation and what is unresolved. The agent's topic goes last, once
-every participating domain has confirmed, here the agent's own. The resolved configuration is then empty, and
-the AgentInstance `Terminated`. Entries that cannot close stay with their errors, the topic with them, and
-running the termination again closes them.
+every participating domain has confirmed, here the agent's own, and once no other generation of the instance
+holds it. The resolved configuration is then empty, and the AgentInstance `Terminated`. Entries that cannot
+close stay with their errors, the topic with them, and running the termination again closes them.
 
 ## The grant
 
@@ -655,19 +668,19 @@ time the configuration gives (`timeouts.gateCheck`), and stops at the first that
 | `feedback` | the Actuator, then the Decision Engine | `GATE-FEEDBACK` |
 | `dryRun` | the Monitoring System, then the Decision Engine | `GATE-DRY-RUN` |
 
-A runtime's check is a call on its flow port, `FlowService.GateCheck` (`proto/u6g/binding/v1/binding.proto`), as
-the owner approved on 2026-12-08. The request names the instance, the generation, the check, the deadline, the
-gate's run `trc-<32 hex>` and the gate's trace, whose trace identity is the run's, so that the correlated dry
-run, begun at the Monitoring System, carries one trace. The answer is passed or failed, with the runtime's
+A runtime's check is a call on its flow port, `FlowService.GateCheck` (`proto/u6g/binding/v1/binding.proto`),
+as the owner approved on 2026-12-08. The request names the instance, the generation, the check, the deadline,
+the gate's run `trc-<32 hex>` and the gate's trace, whose trace identity is the run's, so that the correlated
+dry run, begun at the Monitoring System, carries one trace. The answer is passed or failed, with the runtime's
 evidence and, where it failed, the check's code; a code of another family takes the check's, and a runtime
 that gives no answer in time, or cannot be reached, fails the check with its code. The runtimes are reached at
-the address their Services give them, `<resource name>-<capability>.<namespace>.svc:8443` (Annex B.3), over
-mutual TLS with the agent host's files, read at each call (`FlowRuntimes`). The authority check is the agent
-host's own: the copy admitted but not active, its control scope the grant's with no held parameter inside, and
-a ceiling at which the agent may take decisions. The two checks whose messages travel the loop end at the
-Decision Engine, which the runner asks after the runtime that sends them: the Actuator sends the feedback
-route's synthetic outcome and the Decision Engine confirms it came; the Monitoring System starts the dry run's
-cycle and the Decision Engine confirms its outcome came back.
+the address their Services give them, `<resource name>-g<generation>-<capability>.<namespace>.svc:8443` (Annex
+B.3), over mutual TLS with the agent host's files, read at each call (`FlowRuntimes`). The authority check is
+the agent host's own: the copy admitted but not active, its control scope the grant's with no held parameter
+inside, and a ceiling at which the agent may take decisions. The two checks whose messages travel the loop end
+at the Decision Engine, which the runner asks after the runtime that sends them: the Actuator sends the
+feedback route's synthetic outcome and the Decision Engine confirms it came; the Monitoring System starts the
+dry run's cycle and the Decision Engine confirms its outcome came back.
 
 A gate whose checks all pass takes the outcome its ceiling bounds ([FW] 9.3.2): `full` at the closed loop with
 full authority, `restricted` at reduced authority, `advisory`, or `observationOnly` at monitoring only. A failed

@@ -3,14 +3,16 @@ service (SPIRE's Server API; specification Section 22; the owner's decision of 2
 
 The realization registers each capability's runtime: its SPIFFE ID, the selectors of its pod's namespace,
 service account and container, and the DNS names its peers dial, under the parent the site names (the node
-alias or the agents' node identity its SPIRE deployment uses). Termination removes every entry of the
-identity.
+alias or the agents' node identity its SPIRE deployment uses). The generations of an instance share the
+SPIFFE ID of each capability, each with an entry of its own, as each names its own service account, and a
+generation's termination removes its entry alone.
 
 - register: BatchCreateEntry with one entry. SPIRE answers ALREADY_EXISTS with the entry it holds where one
   has the same SPIFFE ID, parent and selectors, so a realization run again finds the entry it created; any
   other status refuses the registration with SPIRE's code and message.
-- remove: ListEntries by the SPIFFE ID, page after page, then BatchDeleteEntry of every entry found; an entry
-  gone meanwhile (NOT_FOUND) is no error, any other status refuses the removal.
+- remove: ListEntries by the SPIFFE ID and exactly the selectors given, page after page, then
+  BatchDeleteEntry of every entry found; an entry gone meanwhile (NOT_FOUND) is no error, any other status
+  refuses the removal.
 
 The server is reached at the target the site configures: its admin socket (unix:///<path>), where SPIRE
 authorizes every local caller, or its address over mutual TLS with the agent host's files, read at each call
@@ -111,8 +113,11 @@ class SpireIdentities:
             f"the SPIRE server did not register {spiffe_id}: code {status.code} {status.message}"
         )
 
-    async def remove(self, spiffe_id: str) -> None:
+    async def remove(self, spiffe_id: str, selectors: Sequence[str]) -> None:
         wanted = spiffe_id_of(spiffe_id)
+        exactly = selector_pb2.SelectorMatch(
+            selectors=[selector_of(s) for s in selectors], match=selector_pb2.SelectorMatch.MATCH_EXACT
+        )
         async with channel_to(self.target, self.files) as channel:
             stub = entry_pb2_grpc.EntryStub(channel)
             ids: list[str] = []
@@ -120,7 +125,7 @@ class SpireIdentities:
             while True:
                 page = await stub.ListEntries(
                     entry_pb2.ListEntriesRequest(
-                        filter=entry_pb2.ListEntriesRequest.Filter(by_spiffe_id=wanted),
+                        filter=entry_pb2.ListEntriesRequest.Filter(by_spiffe_id=wanted, by_selectors=exactly),
                         page_size=PAGE,
                         page_token=token,
                     ),

@@ -537,8 +537,8 @@ class FlowBindings:
         self.instance = ""
         self.generation = 0
         self.group = ""
-        """The group the runtime reads streams in: <instance resource name>-<capability>, as the binding
-        manager's access lists name it."""
+        """The group the runtime reads streams in: <instance resource name>-g<generation>-<capability>, as the
+        binding manager's access lists name it, so that the generations of an instance read apart."""
         self._make_streams = streams
         self._stream_address: str | None = None
         self._streams: StreamLayer | None = None
@@ -565,7 +565,8 @@ class FlowBindings:
 
     async def open(self, config: RuntimeConfig, deliver: Deliver, report: Report) -> Bindings:
         self.instance, self.generation = str(config.instance), int(config.generation)
-        self.group = f"{InstanceName.parse(self.instance).resource_name}-{config.capability}"
+        resource = InstanceName.parse(self.instance).resource_name
+        self.group = f"{resource}-g{self.generation}-{config.capability}"
         self._stream_address = str(config.stream_layer.address) if config.stream_layer is not None else None
         self._deliver, self._report = deliver, report
         for taken in config.inputs:

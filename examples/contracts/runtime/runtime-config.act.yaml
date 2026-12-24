@@ -34,7 +34,7 @@ actuation:
   audience: "spiffe://unity6g.example/d/tx-1/agent/link-assurance-0042-88e3ed9f/act"
   issuers:
     - { issuer: "fabric://tx-1", keySet: /etc/u6g/fabric/tx-1.jwks.json }
-  readBack: { address: "tx-1-link-assurance-0042-88e3ed9f-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System
+  readBack: { address: "tx-1-link-assurance-0042-88e3ed9f-g4-ms.u6g-agents.svc:8443" }   # the agent's Monitoring System
   unresolvedAfter: PT30S
   maxConcurrentTargets: 8
   actions:

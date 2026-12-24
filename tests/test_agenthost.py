@@ -404,7 +404,7 @@ def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
     ]
     assert state_prefix(NAME) == CONFIGS["ms"]["state"]["prefix"]
     assert binding_name(NAME, "ms", "ae") == "b-0042-88e3ed9f-ms-ae"
-    assert service_address(NAME, "ms", SITE) == CONFIGS["act"]["actuation"]["readBack"]["address"]
+    assert service_address(NAME, 4, "ms", SITE) == CONFIGS["act"]["actuation"]["readBack"]["address"]
 
 
 REGISTRY = "http://model-registry.u6g-aiml:8080"
@@ -459,7 +459,7 @@ def test_the_decision_engine_reads_the_state_of_the_parameters_its_monitoring_sy
     resolved = resolve(DESCRIPTOR, catalog, INSTANCE, PLACEMENT, SITE, endpoints=[])
     read = resolved["de"]["decision"]["stateRead"]
     assert read == {
-        "address": service_address(NAME, "ms", SITE),
+        "address": service_address(NAME, 4, "ms", SITE),
         "parameters": [{"parameter": "transport/param/modulation-profile@1.0.0", "metric": "modulation"}],
     }
     descriptor = copy.deepcopy(DESCRIPTOR)

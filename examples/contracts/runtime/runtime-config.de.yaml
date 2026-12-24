@@ -68,7 +68,7 @@ decision:
       step: -1
       reasonCode: DEC-SAFE-DEGRADED-EVIDENCE
   stateRead:
-    address: "tx-1-link-assurance-0042-88e3ed9f-ms.u6g-agents.svc:8443"
+    address: "tx-1-link-assurance-0042-88e3ed9f-g4-ms.u6g-agents.svc:8443"
     parameters:
       - { parameter: transport/param/modulation-profile@1.0.0, metric: modulation }
       - { parameter: transport/param/tx-power@1.0.0, metric: tx-power }

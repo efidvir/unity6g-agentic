@@ -36,7 +36,7 @@ from hypothesis import strategies as st
 from test_agenthost import DESCRIPTOR, NAME, PLACEMENT, SITE
 from test_contracts import validator
 from test_copies import record
-from test_realization import KEYS, NOTHING, NOW, REQUEST, RESOURCE, World, world
+from test_realization import GEN, KEYS, NOTHING, NOW, REQUEST, RESOURCE, World, world
 from u6g.fabric.token import LocalSigner
 from u6g.generated.bus.agent_feasibility_request_schema import AgentFeasibilityRequest
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
@@ -312,7 +312,7 @@ def test_a_request_from_the_bus_realizes_the_agent_reports_each_step_and_runs_th
             assert [c["check"] for c in result["checks"]] == [
                 c.name for c in CHECKS for _ in (c.capabilities or ("",))
             ]
-            body = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+            body = b.w.cluster.objects[("AgentInstance", SITE.namespace, GEN)]
             assert body["status"]["phase"] == "Gating"
             assert body["status"]["gate"] == {
                 "outcome": "full",
@@ -325,7 +325,7 @@ def test_a_request_from_the_bus_realizes_the_agent_reports_each_step_and_runs_th
 
 def test_an_instantiation_that_ends_without_an_instance_is_answered_on_the_up_topic() -> None:
     async def scenario() -> None:
-        w = world(not_ready=[f"{RESOURCE}-de"])
+        w = world(not_ready=[f"{GEN}-de"])
         async with started(w) as b:
             asked = request()
             await b.requester.publish(DOWN, asked)
@@ -419,12 +419,36 @@ def test_a_request_that_does_not_hold_is_refused_with_every_problem_and_nothing_
 def test_a_request_of_an_older_generation_is_refused_as_stale() -> None:
     async def scenario() -> None:
         w = world()
-        w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)] = {
+        other = f"{RESOURCE.replace('0042', '0043')}-g9"  # another instance's, newer still
+        w.cluster.objects[("AgentInstance", SITE.namespace, other)] = {
             "apiVersion": "agents.unity6g.io/v1alpha1",
             "kind": "AgentInstance",
-            "metadata": {"name": RESOURCE, "namespace": SITE.namespace, "resourceVersion": "1"},
-            "spec": {"generation": 5},
+            "metadata": {
+                "name": other,
+                "namespace": SITE.namespace,
+                "resourceVersion": "1",
+                "labels": {
+                    "agents.unity6g.io/instance": RESOURCE.replace("0042", "0043"),
+                    "agents.unity6g.io/generation": "9",
+                },
+            },
+            "spec": {"instance": str(NAME).replace("0042", "0043"), "generation": 9},
         }
+        for held in (3, 5):  # the agent host holds generations 3 and 5 of the instance, the newer 5
+            w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g{held}")] = {
+                "apiVersion": "agents.unity6g.io/v1alpha1",
+                "kind": "AgentInstance",
+                "metadata": {
+                    "name": f"{RESOURCE}-g{held}",
+                    "namespace": SITE.namespace,
+                    "resourceVersion": "1",
+                    "labels": {
+                        "agents.unity6g.io/instance": RESOURCE,
+                        "agents.unity6g.io/generation": str(held),
+                    },
+                },
+                "spec": {"instance": str(NAME), "generation": held},
+            }
         async with started(w) as b:
             await b.requester.publish(DOWN, request())
             await until(lambda: answers_on(b, UP) != [], "the refusal")
@@ -503,7 +527,7 @@ def test_a_termination_from_the_bus_terminates_the_agent_and_confirms_it() -> No
                 message_id_of(asked),
                 f"{NAME}/4/{DOMAIN}/terminate",
             )
-            assert ("AgentInstance", SITE.namespace, RESOURCE) not in b.w.cluster.objects
+            assert ("AgentInstance", SITE.namespace, GEN) not in b.w.cluster.objects
             assert await held(b.w) == {**NOTHING, "objects": [f"ConfigMap/rc-{RESOURCE}-g4"]}
             assert AGENT not in b.bus.reading and DOWN in b.bus.reading
             answer = await Answers(b.w.cluster, SITE.namespace).get(NAME, 4, "terminate")
@@ -526,7 +550,7 @@ def test_a_termination_that_does_not_hold_is_refused_and_the_agent_kept() -> Non
                 f"GEN-STALE: generation 3 of {NAME} is older than its generation 4",
                 f"the domain aiml-2 may not ask the termination of {NAME}",
             ]
-            phase = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]["status"]["phase"]
+            phase = b.w.cluster.objects[("AgentInstance", SITE.namespace, GEN)]["status"]["phase"]
             assert phase == "Gating"
 
     asyncio.run(scenario())
@@ -537,7 +561,7 @@ def test_a_termination_not_requested_over_the_bus_is_published_to_the_requester(
         async with started() as b:
             await realized(b)
             last = message_id_of(answers_on(b, AGENT)[-1])
-            body = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+            body = b.w.cluster.objects[("AgentInstance", SITE.namespace, GEN)]
             await b.agent_host.removed(body)
             await quiet(b)
             change, confirmation = answers_on(b, AGENT)[len(STEPS) + 2 :]
@@ -571,7 +595,7 @@ def authority_record(
 
 
 def copy_of(b: Bench) -> dict[str, Any]:
-    found: dict[str, Any] = b.w.cluster.objects[("AuthorityCopy", SITE.namespace, RESOURCE)]["spec"]
+    found: dict[str, Any] = b.w.cluster.objects[("AuthorityCopy", SITE.namespace, GEN)]["spec"]
     return found
 
 
@@ -708,7 +732,7 @@ def test_19_1_a_repeated_request_is_answered_once(events: list[str]) -> None:
 
 def test_a_request_under_another_key_is_refused_unless_the_earlier_ended_without_an_instance() -> None:
     async def scenario() -> None:
-        w = world(not_ready=[f"{RESOURCE}-de"])
+        w = world(not_ready=[f"{GEN}-de"])
         async with started(w) as b:
             await b.requester.publish(DOWN, request())
             await until(lambda: len(answers_on(b, UP)) == 1, "the failure")
@@ -754,7 +778,7 @@ def test_a_realization_stopped_with_the_agent_host_is_answered_once_it_starts_ag
         b = await bench_of(w, b.broker)
         await quiet(b)
         assert answers_on(b, UP) == []
-        body = w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+        body = w.cluster.objects[("AgentInstance", SITE.namespace, GEN)]
         assert body["status"]["phase"] == "Realizing"
         await b.agent_host.found(body)
         await quiet(b)
@@ -841,7 +865,7 @@ def test_a_feasibility_answer_fixes_the_placement_the_instantiation_takes() -> N
             record = b.w.cluster.objects[("ConfigMap", SITE.namespace, f"rc-{RESOURCE}-g1")]
             kept = json.loads(record["data"]["record.json"])
             assert kept["generation"] == 1
-            held = b.w.cluster.objects[("AgentInstance", SITE.namespace, RESOURCE)]
+            held = b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g1")]
             assert held["spec"]["instance"] == str(NAME) and held["spec"]["generation"] == 1
             assert kept["warnings"] == [  # [FW] 3.8: the lowering, a warning of the resolved configuration
                 "the agent is lowered to nonRealTime with the loop budget "

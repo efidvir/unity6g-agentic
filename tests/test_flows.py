@@ -613,7 +613,7 @@ def test_the_layer_follows_each_set_of_the_realized_bindings(sockets: Path) -> N
         assert not second.exists()
         await until(lambda: bool(again.streams.clients))
         assert list(again.layer._outs) == ["b-0042-88e3ed9f-ms-ae"] and again.streams.clients == [
-            ("u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092", "tx-1-link-assurance-0042-88e3ed9f-ms")
+            ("u6g-stream-kafka-bootstrap.u6g-aeros.svc:9092", "tx-1-link-assurance-0042-88e3ed9f-g4-ms")
         ]
         await asyncio.sleep(0.05)
         for each in (ms, again, ae):
@@ -716,7 +716,7 @@ def test_a_decision_engines_process_takes_its_insight_and_sends_its_intent_over_
     end with the digest its verdict binds, the document as the Decision Engine sent it."""
     w, copies = realized_world()
     for flow in ("ins-forecast", "int-actions", "out-feedback"):
-        resource = w.cluster.objects[("Binding", "u6g-agents", f"{NAME.resource_name}-{flow}")]
+        resource = w.cluster.objects[("Binding", "u6g-agents", f"{NAME.resource_name}-g4-{flow}")]
         resource["spec"]["kind"] = "local"
         binding = resource["metadata"]["labels"]["agents.unity6g.io/binding"]
         resource["status"]["realized"] = {"endpoint": f"unix://{sockets / binding}.sock"}

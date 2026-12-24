@@ -28,7 +28,7 @@ from hypothesis import strategies as st
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader, NumberDataPoint
 from test_copies import INSTANCE, spec
-from test_realization import GRANT, KEYS, NOW, REQUEST, RESOURCE, SIGNER, World, found, world
+from test_realization import GEN, GRANT, KEYS, NOW, REQUEST, SIGNER, World, found, world
 from u6g.binding.v1 import binding_pb2, binding_pb2_grpc
 from u6g.names import InstanceName
 from u6g_agenthost.copies import Copies
@@ -92,7 +92,7 @@ def test_the_nine_checks_run_in_order_and_a_gate_that_passes_takes_its_ceilings_
     assert {(r.instance, r.generation, r.deadline.ToNanoseconds()) for r in requests} == {
         (INSTANCE, 4, 5 * 10**9)
     }
-    body = found(w, "AgentInstance", RESOURCE)
+    body = found(w, "AgentInstance", GEN)
     assert body["status"]["gate"] == {"outcome": "full", "at": result["at"], "evidence": result["gate"]}
     assert w.reports.events[-1] == ("gateResult", INSTANCE, 4, result)
     assert spec(w)["state"] == "admittedNotActive"  # the registry's record decides the first state
@@ -120,7 +120,7 @@ def test_a_failed_check_stops_the_gate_and_leaves_the_agent_admitted_but_not_act
         "controller",
     )
     assert ("verification", "act") not in [(r.check, capability) for _, capability, r in runtimes.asked]
-    assert found(w, "AgentInstance", RESOURCE)["status"]["gate"]["failedCheck"] == "controller"
+    assert found(w, "AgentInstance", GEN)["status"]["gate"]["failedCheck"] == "controller"
     assert spec(w)["state"] == "admittedNotActive"
 
 
@@ -163,8 +163,8 @@ def test_the_gate_refuses_a_generation_it_does_not_hold_and_one_that_is_not_gati
     w, _, runner, _ = gated()
     with pytest.raises(GateRefused) as refused:
         asyncio.run(runner.run(NAME, 5))
-    assert refused.value.reasons == [f"{INSTANCE} holds generation 4, and no generation 5"]
-    asyncio.run(w.cluster.status("AgentInstance", "u6g-agents", RESOURCE, {"phase": "Running"}))
+    assert refused.value.reasons == [f"the agent host holds no generation 5 of {INSTANCE}"]
+    asyncio.run(w.cluster.status("AgentInstance", "u6g-agents", GEN, {"phase": "Running"}))
     with pytest.raises(GateRefused) as refused:
         asyncio.run(runner.run(NAME, 4))
     assert refused.value.reasons == [f"generation 4 of {INSTANCE} is Running; the gate runs on Gating"]
@@ -189,8 +189,7 @@ class Ending(MemoryRuntimes):
 def test_a_generation_that_ended_while_its_gate_ran_takes_no_result(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="u6g_agenthost.gate")
     cases = (
-        ("deleted", "the agent host holds no instance"),
-        ("replaced", "holds generation 5 now"),
+        ("deleted", "the agent host holds no generation 4 of"),
         ("terminating", "is Terminating now"),
     )
     for case, said in cases:
@@ -199,11 +198,9 @@ def test_a_generation_that_ended_while_its_gate_ran_takes_no_result(caplog: pyte
 
         async def end(w: World = w, case: str = case) -> None:
             if case == "deleted":
-                await w.cluster.delete("AgentInstance", "u6g-agents", RESOURCE)
-            elif case == "replaced":
-                found(w, "AgentInstance", RESOURCE)["spec"]["generation"] = 5
+                await w.cluster.delete("AgentInstance", "u6g-agents", GEN)
             else:
-                await w.cluster.status("AgentInstance", "u6g-agents", RESOURCE, {"phase": "Terminating"})
+                await w.cluster.status("AgentInstance", "u6g-agents", GEN, {"phase": "Terminating"})
 
         runtimes.end = end
         caplog.clear()
@@ -211,7 +208,7 @@ def test_a_generation_that_ended_while_its_gate_ran_takes_no_result(caplog: pyte
         assert result["checks"], case
         assert [e for e in w.reports.events if e[0] == "gateResult"] == [], case
         if case != "deleted":
-            assert "gate" not in (found(w, "AgentInstance", RESOURCE).get("status") or {}), case
+            assert "gate" not in (found(w, "AgentInstance", GEN).get("status") or {}), case
         assert "is left" in caplog.text and said in caplog.text, (case, caplog.text)
 
 
@@ -280,9 +277,9 @@ class FlowPort(binding_pb2_grpc.FlowServiceServicer):
         await context.abort(grpc.StatusCode.UNIMPLEMENTED, "a flow port of the tests serves the gate alone")
 
 
-def at(target: str) -> Callable[[InstanceName, str], str]:
+def at(target: str) -> Callable[[InstanceName, int, str], str]:
     """The address of every runtime: the target given."""
-    return lambda instance, capability: target
+    return lambda instance, generation, capability: target
 
 
 def test_the_runtimes_are_reached_on_their_flow_ports_over_grpc() -> None:
