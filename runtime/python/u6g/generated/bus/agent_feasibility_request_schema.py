@@ -8,9 +8,28 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class Replaces(BaseModel):
+    """
+    The generation of an instance of the domain that this request's agent replaces, a new descriptor version or a change of objective, scope or service tree ([FW] 9.6): the DMO realizes the replacement as the instance's next generation, beside the generation named, which keeps its authority until the replacement passes its gate ([FW] 9.6.1). Absent for a new agent.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    instance: Annotated[str, Field(min_length=1)]
+    """
+    The instance replaced: <domain>/<descriptor-id>/<local-id> (Section 3.1).
+    """
+    generation: Annotated[int, Field(ge=1)]
+    """
+    The generation replaced, the newest the DMO holds of the instance.
+    """
+
+
 class AgentFeasibilityRequest(BaseModel):
     """
-    The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the request that asks, the descriptor by digest and the values bound at instantiation. The envelope names no instance: the DMO assigns the instance its identity and generation, which its answer's envelope names ([FW] 9.1).
+    The payload of AgentFeasibilityRequest (specification Sections 17.6 and 19.2), from the AI/ML domain admitting the agent, or from the IDMO, to the DMO on the domain's down topic: the request that asks, the descriptor by digest and the values bound at instantiation, and for a replacement the instance it replaces. The envelope names no instance: the DMO assigns the instance its identity and generation, which its answer's envelope names ([FW] 9.1); a replacement's answer names the instance it replaces at its next generation ([FW] 9.6.1).
     """
 
     model_config = ConfigDict(
@@ -31,4 +50,8 @@ class AgentFeasibilityRequest(BaseModel):
     values: dict[str, Any]
     """
     The values bound at instantiation, by the names the descriptor declares; the scope among them.
+    """
+    replaces: Replaces | None = None
+    """
+    The generation of an instance of the domain that this request's agent replaces, a new descriptor version or a change of objective, scope or service tree ([FW] 9.6): the DMO realizes the replacement as the instance's next generation, beside the generation named, which keeps its authority until the replacement passes its gate ([FW] 9.6.1). Absent for a new agent.
     """

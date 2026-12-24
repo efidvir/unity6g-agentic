@@ -9,7 +9,10 @@
   AgentFeasibilityResponse on the domain's up topic, the envelope naming the instance and generation under
   the request's correlation (u6g_agenthost.feasibility), and the placement a feasible answer fixes is the one
   the instantiation of the generation takes (AnsweredPlacements). A feasibility request under a new key is
-  answered anew.
+  answered anew. A replacement's request, a new descriptor version or a change of objective, scope or
+  service tree ([FW] 9.6), names the generation of the instance it replaces, the newest the agent host holds,
+  in service, of the same descriptor, from the AI/ML domain that admitted it: the answer assigns the
+  instance's next generation, which is realized beside the incumbent ([FW] 9.6.1).
 - AgentInstantiationRequest, from the AI/ML domain that admitted the agent or from the IDMO, on the domain's
   down topic, for an instance and generation the agent host assigned in a feasibility answer to the same
   sender, whose grant answers the request that answer was given to: the agent host realizes the generation
@@ -82,7 +85,14 @@ from u6g_agenthost.copies import CopyRefused
 from u6g_agenthost.gate import GateRefused, GateRunner
 from u6g_agenthost.operator import REALIZED, STOPPED, AgentHost, phase_of
 from u6g_agenthost.ports import Cluster, Descriptors, Placements
-from u6g_agenthost.realization import RUNNING, STEPS, RealizationFailed, Request, TerminationIncomplete
+from u6g_agenthost.realization import (
+    IN_SERVICE,
+    RUNNING,
+    STEPS,
+    RealizationFailed,
+    Request,
+    TerminationIncomplete,
+)
 from u6g_agenthost.record import record_id
 
 type Operation = Literal["instantiate", "terminate", "feasibility"]
@@ -478,17 +488,19 @@ class Lifecycle:
     def _addressed(self, envelope: BusEnvelope) -> bool:
         return envelope.recipient == self.party and envelope.sender != self.party
 
-    def _admission(
+    async def _admission(
         self,
         request: AgentInstantiationRequest,
         descriptor: Mapping[str, Any],
         sender: BusParty,
         instance: InstanceName,
+        generation: int,
         problems: list[str],
     ) -> str | None:
         """The admission request the grant answers, where the instance is the one the agent host assigns
-        that request of the sender ([FW] 9.1); None with the problem added otherwise. The grant's signature
-        is verified as the realization begins."""
+        that request of the sender ([FW] 9.1), or the generation the one its feasibility answer to that
+        request of the sender assigned a replacement ([FW] 9.6.1); None with the problem added otherwise. The
+        grant's signature is verified as the realization begins."""
         try:
             answered = claims_of(request.grant.signature).get("sub")
         except SignatureRefused as err:
@@ -503,6 +515,17 @@ class Lifecycle:
             assigned = InstanceName.assigned(instance.domain, identity, sender.id, answered)
         except ValueError as err:
             problems.append(str(err))
+            return None
+        kept = await self.answers.get(instance, generation, FEASIBILITY)
+        if kept is not None:  # the generation the feasibility answer to a request of the sender assigned
+            asked = request_of_key(kept.key)
+            if asked == (sender.id, answered):
+                return answered
+            named = asked[1] if asked else kept.key
+            problems.append(
+                f"generation {generation} of {instance} answers the request {named}, and the grant the "
+                f"request {answered} of {sender.id}"
+            )
             return None
         if assigned != instance or instance.domain != self.agent_host.host.site.domain:
             problems.append(
@@ -555,16 +578,28 @@ class Lifecycle:
             return
         site = self.agent_host.host.site
         try:
-            instance = InstanceName.assigned(site.domain, identity, sender.id, request.request)
+            if request.replaces is None:
+                instance, generation = (
+                    InstanceName.assigned(site.domain, identity, sender.id, request.request),
+                    1,
+                )
+            else:  # a replacement, the instance's next generation ([FW] 9.6.1)
+                instance = InstanceName.parse(request.replaces.instance)
+                generation = request.replaces.generation + 1
         except ValueError as err:
             refusal = {"feasible": False, "diagnosis": [f"{feasibility.CODE}: {err}"]}
             await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
             return
-        generation = 1
         known = await self.answers.get(instance, generation, FEASIBILITY)
         if known is not None and known.key == envelope.idempotency_key:
             await self._repeated(known, envelope)
             return
+        if request.replaces is not None:
+            problems = await self._replacement(instance, generation - 1, identity, sender)
+            if problems:
+                refusal = {"feasible": False, "diagnosis": problems}
+                await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
+                return
         current = await self.newest(instance)
         if current is not None and int(current["spec"]["generation"]) > generation:
             stale = (
@@ -580,6 +615,40 @@ class Lifecycle:
         )
         answer = self._accepted(envelope, instance, generation, FEASIBILITY)
         await self.reports.send(answer, topics.domain_up(self.reports.domain_id), response, final=True)
+
+    async def _replacement(
+        self, instance: InstanceName, generation: int, identity: str, sender: BusParty
+    ) -> list[str]:
+        """Why the generation of the instance cannot be replaced at the request of the sender: an instance of
+        another domain or descriptor, a generation the agent host does not hold in service or that is not the
+        newest it holds, a sender other than the AI/ML domain that admitted it; nothing where it can."""
+        problems = []
+        if instance.domain != self.agent_host.host.site.domain:
+            problems.append(f"{feasibility.CODE}: {instance} is no instance of the domain")
+        if instance.descriptor_id != identity:
+            problems.append(
+                f"{feasibility.CODE}: {instance} is an instance of another descriptor than {identity}"
+            )
+        incumbent, newest = await self.held(instance, generation), await self.newest(instance)
+        if incumbent is None:
+            problems.append(f"{feasibility.CODE}: the domain holds no generation {generation} of {instance}")
+            return problems
+        if phase_of(incumbent) not in IN_SERVICE or incumbent["metadata"].get("deletionTimestamp"):
+            problems.append(
+                f"{feasibility.CODE}: generation {generation} of {instance} is {phase_of(incumbent)}, and is "
+                "replaced while in service"
+            )
+        if newest is not None and int(newest["spec"]["generation"]) != generation:
+            problems.append(
+                f"GEN-STALE: generation {generation} of {instance} is older than its generation "
+                f"{newest['spec']['generation']}"
+            )
+        registry = str(incumbent["spec"]["grant"]["registry"])
+        if sender != domain_party(registry):
+            problems.append(
+                f"the {sender.kind} {sender.id} asks to replace {instance}, which {registry} admitted"
+            )
+        return problems
 
     async def _instantiation(self, message: BusMessage) -> None:
         try:
@@ -632,7 +701,7 @@ class Lifecycle:
             descriptor = await self.descriptors.fetch(request.descriptor_ref)
         except LookupError as err:
             problems.append(f"the descriptor {request.descriptor_ref}: {err}")
-        admission = self._admission(request, descriptor, sender, instance, problems)
+        admission = await self._admission(request, descriptor, sender, instance, generation, problems)
         if problems or placement is None or admission is None:
             status = AgentInstantiationStatus.model_validate({"state": "failed", "diagnosis": problems})
             await self._refuse(envelope, INSTANTIATE, status)
