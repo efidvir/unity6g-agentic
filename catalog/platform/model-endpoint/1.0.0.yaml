@@ -1,0 +1,16 @@
+kind: ServiceContract
+id: platform/model-endpoint
+version: 1.0.0
+owner: framework
+description: An inference endpoint the AI/ML domain raises for one instance, serving a model hook of its descriptor
+deprecated: false
+contribution: modelEndpoint
+provider: The model logistics of the AI/ML domain whose model registry holds the model
+interface: Open Inference Protocol v2, <inference>/v2/models/<name>/versions/<version>/infer
+carries: []
+consumedAt: The Analytics Engine's model gateway, for each call of its logic to a model served outside it
+provenance:
+- source: framework
+  ref: '[FW] Section 3.5.20, the four kinds of service of the agent service tree'
+- source: framework
+  ref: '[FW] Section 3.5.15, the model hooks and their serving'

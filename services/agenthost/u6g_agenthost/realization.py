@@ -74,6 +74,9 @@ STEPS = (
 )
 """The progress AgentInstantiationStatus reports, one step after another."""
 RUNNING = ("Gating", "Running", "Suspended", "Terminating", "Terminated")
+MODEL_ENDPOINT = "modelEndpoint"
+"""The kind of service the AI/ML domain raises for the instance and the request carries ([FW] 3.5.20); the DMO
+realizes the others."""
 """The phases of an instance whose realization is complete."""
 
 
@@ -82,7 +85,7 @@ class Request:
     """AgentInstantiationRequest as the agent host acts on it (Annex A): the admitted descriptor by digest,
     the grant and the values bound at instantiation, with the placement the domain's feasibility answer
     fixed, the identity and generation it assigned the instance, and the admission request it assigned them
-    to ([FW] 9.1)."""
+    to ([FW] 9.1); and the model endpoints the AI/ML domain raised for the instance ([FW] 3.5.20)."""
 
     instance: InstanceName
     generation: int
@@ -93,6 +96,7 @@ class Request:
     owner: Mapping[str, str]
     values: Mapping[str, Any]
     placement: Placement
+    endpoints: Sequence[Mapping[str, Any]]
 
 
 @dataclass(frozen=True)
@@ -406,8 +410,8 @@ def assignment(descriptor: Mapping[str, Any], placement: Placement) -> tuple[lis
 
 def domain_reach(analytics: Mapping[str, Any], site: Site) -> list[dict[str, Any]]:
     """What the pod of an Analytics Engine reaches of the AI/ML domain, as the egress rules the site gives:
-    its feature store where the engine reads a feature set, its model serving where it calls a model served
-    outside the logic."""
+    its feature store where the engine reads a feature set, the model endpoints raised for the instance where
+    it calls a model served outside the logic."""
     found = [dict(rule) for rule in site.feature_store_reach] if "featureStore" in analytics else []
     if "modelServing" in analytics:
         found += [dict(rule) for rule in site.model_serving_reach]
@@ -446,6 +450,7 @@ async def realize(host: Host, request: Request) -> Record:
             Instance(instance, generation, request.values["scope"]),
             request.placement,
             host.site,
+            endpoints=request.endpoints,
         )
     except ResolutionError as err:
         problems += err.problems
@@ -637,6 +642,8 @@ def _steps(
     async def realize_tree() -> None:
         tree = descriptor.get("serviceTree") or {}
         for index, service in enumerate(tree.get("services") or []):
+            if service.get("kind") == MODEL_ENDPOINT:
+                continue  # raised by the AI/ML domain; the Analytics Engine reaches it by domain_reach
             name = service_name(instance, generation, index)
 
             async def act(name: str = name, service: Mapping[str, Any] = service) -> None:

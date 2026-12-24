@@ -68,6 +68,9 @@ evaluation:                         # the domains' outcome, event, verdict and o
   keep: PT24H
   plans:                            # the site's plan of each link for kpi/link-capacity-ratio, in Mbps
     - { object: link-0041, kpi: kpi/link-capacity-ratio, value: 1000 }
+# The stand-in model serving of the minimal AI/ML domain, which raises each instance's own model endpoints: none
+# here, since the reference agent's model is embedded in its logic.
+serving: null
 # The stand-in feature service of the minimal AI/ML domain, on Feast's HTTP interfaces until Feast: the feature
 # service the reference agent pins, its mean received level from the domain's observations and its rain rate
 # from the scenario (examples/aiml/scenario.yaml).

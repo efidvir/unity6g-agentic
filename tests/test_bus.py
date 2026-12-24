@@ -55,6 +55,7 @@ REQUEST = AgentInstantiationRequest.model_validate(
         "descriptorRef": "oci://harbor.u6g.lab/example/link-assurance@sha256:" + "a" * 64,
         "grant": {"registry": "aiml-1", "ref": "grt-0042", "signature": JWS},
         "values": {"scope": {"objects": ["link-0041"]}},
+        "endpoints": [],
     }
 )
 IDMO_TYPES = {

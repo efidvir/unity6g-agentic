@@ -59,7 +59,7 @@ code of the family ADM- and, where the descriptor breaks one of its rules, with 
 | ceiling | the lowest of the composition class's, the authority mode's, that of a Decision Engine not declared interpretable, that of an extension agent, and the trust limit ([FW] 3.4.7) | none: it refuses nothing |
 | grant | the identities the values bind of the control scope's object classes, at least one for an agent with an Actuator and none for one without; the band of the service tier; the domain's narrowed bounds and demotion thresholds; its subject the request, so that it holds for every generation the DMO assigns; signed as a compact JWS with the AI/ML domain's key | ADM-GRANT |
 | register | the agent registered with the fabric's domain endpoint, which reads the requested envelopes from the descriptor | ADM-FABRIC |
-| record | the registry's entry with the classification, then AgentInstantiationRequest to the DMO | ADM-RECORD |
+| record | the instance's own endpoint of each model hook served outside the logic, which the domain's model serving raises for that instance alone and reports with the digest it serves ([FW] 3.5.20); the registry's entry with the classification; then AgentInstantiationRequest to the DMO, carrying the endpoints | ADM-RECORD |
 
 Annex C reserves the first six codes. ADM-GRANT, ADM-FABRIC and ADM-RECORD join the family by the decision of
 2026-12-10, so that every step that refuses has its code; the catalog holds the nine
@@ -151,8 +151,9 @@ domain, the address, the signing key's file, placed there at run time from OpenB
 writes the key's public key set for the DMOs' agent hosts, the bus, the OCI registry of the descriptors with its
 credentials' files, the catalog, the publishers' trust store, the trust service's stand-in (the limit of each
 publisher it trusts), the fabric's stand-in, the policy, the registry's store, the platform's services with
-their versions, the timeouts of the feasibility answer and the relay, the stand-in feature service, or null
-(below), evaluation, or null: the domains whose streams it reads, the window of its reports, its period and
+their versions, the timeouts of the feasibility answer and the relay, the stand-in model serving, or null
+where the domain serves no model at an endpoint (below), the stand-in feature service, or null (below),
+evaluation, or null: the domains whose streams it reads, the window of its reports, its period and
 the span its logs keep (`docs/design/evaluation.md`), and the export of its telemetry, the node's Collector and
 the ratio it samples, which its network policy reaches (`networkPolicy.egress.collector`). Every field
 is required, and a configuration with problems,
@@ -182,6 +183,19 @@ the bus stopped run again when posted again; and an unknown publisher refused th
 refused without what a site names, the network policy's values refused without their clients, probes or
 rules, or with a peer of both kinds or a port without its protocol, the chart rendered, its network policy
 among its objects, and refused by Helm in the pipeline, and the image's locked packages and build.
+
+## The stand-in model serving (`u6g_admission.memory.MemoryServing`)
+
+Each instance whose descriptor serves a model hook outside its logic is served at its own endpoint, which the
+AI/ML domain raises for that instance at admission's record step ([FW] 3.5.20, decision of 2026-12-24): the
+endpoint serves the model under `<instance resource name>-<hook>` on the inference server the configuration's
+`serving.servers` names for the model, and reports the digest it serves, which the record carries to the DMO
+in AgentInstantiationRequest's `endpoints`. The agent host writes the instance's endpoints into its Analytics
+Engine's configuration, and the activation gate compares the digest the endpoint serves with the hook's pin.
+The stand-in raises no model server: it names the endpoint on the server the site runs, and reports the hook's
+pinned digest as the one it serves (A-57). A hook whose model has no server is refused at the record step
+(ADM-RECORD), and so is a hook of a domain whose configuration names no model serving. The pipeline service
+raises the endpoints through aerOS by its item.
 
 ## The stand-in feature service (`u6g_aiml.features`)
 

@@ -159,6 +159,7 @@ REQUEST = Request(
     owner={"kind": "local", "aimlDomain": "aiml-1"},
     values={"objectives": {"link-availability": 0.99999}, "scope": SCOPE},
     placement=PLACEMENT,
+    endpoints=(),
 )
 RESOURCE = NAME.resource_name
 
@@ -396,6 +397,53 @@ def test_an_analytics_engine_reaches_the_ai_ml_domain_it_reads_and_calls() -> No
         *serving,
     ]
     assert domain_reach({"models": []}, site) == []
+
+
+def test_fw_3_5_20_an_analytics_engine_calls_the_model_endpoint_raised_for_its_instance() -> None:
+    """[FW] 3.5.20: an agent whose model hook is served outside its logic is realized with its Analytics
+    Engine calling the endpoint the AI/ML domain raised for that instance, which the request carries, beside
+    the site's Model Registry, and reaching it; the DMO instantiates no service for it. A request without the
+    endpoint is refused before anything is created."""
+    descriptor = copy.deepcopy(DESCRIPTOR)
+    descriptor["modelHooks"][0]["serving"] = "kserve"
+    descriptor["serviceTree"]["services"].append(
+        {
+            "kind": "modelEndpoint",
+            "capability": "ae",
+            "contract": "catalog://platform/model-endpoint@1.0.0",
+            "hook": "link-fade-forecaster",
+        }
+    )
+    descriptor["integrity"]["contentHash"] = content_hash(descriptor)
+    signed = asyncio.run(
+        sign_grant(replace(GRANT, descriptor=descriptor["integrity"]["contentHash"]), SIGNER)
+    )
+    endpoint = {
+        "hook": "link-fade-forecaster",
+        "model": "mlflow://aiml-1/link-fade-forecaster",
+        "inference": "http://link-fade-predictor.u6g-aiml",
+        "name": f"{RESOURCE}-link-fade-forecaster",
+        "digest": descriptor["modelHooks"][0]["digest"],
+    }
+    reach = [{"to": [{"namespaceSelector": {}}], "ports": [{"protocol": "TCP", "port": 8080}]}]
+    site = replace(SITE, model_registry="http://model-registry.u6g-aiml:8080", model_serving_reach=reach)
+    served = replace(REQUEST, descriptor=descriptor, grant=signed, endpoints=(endpoint,))
+    w = world()
+    asyncio.run(realize(replace(w.host, site=site), served))
+    resolved = yaml.safe_load(found(w, "ConfigMap", f"{RESOURCE}-ae-g4")["data"]["runtime.yaml"])
+    assert resolved["analytics"]["modelServing"] == {
+        "registry": "http://model-registry.u6g-aiml:8080",
+        "endpoints": [endpoint],
+    }
+    assert [s["kind"] for s in w.services.services.values()].count("modelEndpoint") == 0
+    w = world()
+    with pytest.raises(RealizationFailed) as raised:
+        asyncio.run(realize(replace(w.host, site=site), replace(served, endpoints=())))
+    assert raised.value.diagnosis == [
+        "the AI/ML domain raised no model endpoint for the hook link-fade-forecaster, which it serves "
+        "outside the logic (kserve)"
+    ]
+    assert w.faults.count == 0 and held(w) == NOTHING
 
 
 def test_the_network_policies_allow_the_calls_the_resolved_configuration_lists() -> None:

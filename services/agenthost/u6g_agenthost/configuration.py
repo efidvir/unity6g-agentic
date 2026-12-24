@@ -109,12 +109,12 @@ class Site:
     feature_store_reach: Sequence[Mapping[str, Any]] = ()
     """What the pod of an Analytics Engine that reads the feature store reaches of it, as the egress rules
     of a network policy."""
-    model_serving: Mapping[str, Any] | None = None
-    """The model serving the site's agents call the models served outside their logic through, in the form of
-    the runtime configuration; None where the site gives none."""
+    model_registry: str | None = None
+    """The REST URL of the Model Registry of the AI/ML domain whose models the site's agents call outside
+    their logic; None where the site names none."""
     model_serving_reach: Sequence[Mapping[str, Any]] = ()
-    """What the pod of an Analytics Engine that calls the model serving reaches of it, as the egress rules of
-    a network policy."""
+    """What the pod of an Analytics Engine that calls a model served outside its logic reaches of the AI/ML
+    domain, its inference endpoints and its Model Registry, as the egress rules of a network policy."""
 
 
 @dataclass(frozen=True)
@@ -206,9 +206,39 @@ class _Resolver:
     instance: Instance
     placement: Placement
     site: Site
+    endpoints: Sequence[Mapping[str, Any]] | None
+    """The model endpoints the AI/ML domain raised for the instance, None before it raises them."""
     problems: list[str] = field(default_factory=list)
 
     # Lookups
+
+    def served(self, served: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+        """The instance's own endpoint of each model served outside the logic, as the AI/ML domain raised it
+        ([FW] 3.5.20): of the hook, the model and the digest it pins; none before the domain raises them,
+        when the feasibility answer resolves the configuration. Each problem of them noted."""
+        if self.endpoints is None:
+            return []
+        raised = {str(e.get("hook")): e for e in self.endpoints}
+        own = []
+        for model in served:
+            endpoint = raised.pop(str(model["hook"]), None)
+            if endpoint is None:
+                self.problems.append(
+                    f"the AI/ML domain raised no model endpoint for the hook {model['hook']}, which it "
+                    f"serves outside the logic ({model['serving']})"
+                )
+            elif (endpoint.get("model"), endpoint.get("digest")) != (model["model"], model["digest"]):
+                self.problems.append(
+                    f"the model endpoint of the hook {model['hook']} serves {endpoint.get('model')} at "
+                    f"{endpoint.get('digest')}, where the hook pins {model['model']} at {model['digest']}"
+                )
+            else:
+                own.append(dict(endpoint))
+        for hook in raised:
+            self.problems.append(
+                f"a model endpoint was raised for {hook}, which no hook serves at an endpoint"
+            )
+        return own
 
     def entry(self, ref: str, kind: str) -> Mapping[str, Any]:
         found = self.catalog.entry(ref)
@@ -481,18 +511,13 @@ class _Resolver:
                 model["validity"] = hook["validity"]
             models.append(model)
         served = [m for m in models if m["serving"] != "embedded"]
-        serving = self.site.model_serving
-        endpoints = {str(e.get("model")) for e in (serving or {}).get("endpoints") or []}
+        registry = self.site.model_registry
+        own = self.served(served)
         for model in served:
-            if serving is None:
+            if registry is None:
                 self.problems.append(
                     f"the model {model['hook']} is served outside the logic ({model['serving']}), and the "
-                    "site names no model serving"
-                )
-            elif model["model"] not in endpoints:
-                self.problems.append(
-                    f"the site's model serving has no endpoint for {model['model']}, which the model hook "
-                    f"{model['hook']} pins"
+                    "site names no Model Registry"
                 )
         failure = self.failure("ae")
         flow = self.flow_to("ae", "observation")
@@ -510,8 +535,8 @@ class _Resolver:
         found: dict[str, Any] = {"trigger": function.get("trigger"), "insightTypes": insight_types}
         if models:
             found["models"] = models
-        if served and serving is not None:
-            found["modelServing"] = dict(serving)
+        if served and registry is not None and own:
+            found["modelServing"] = {"registry": registry, "endpoints": own}
         if "featureSet" in function:
             found["featureSet"] = function["featureSet"]
             feature_set = function["featureSet"]
@@ -732,12 +757,20 @@ class _Resolver:
 
 
 def resolve(
-    descriptor: Mapping[str, Any], catalog: Catalog, instance: Instance, placement: Placement, site: Site
+    descriptor: Mapping[str, Any],
+    catalog: Catalog,
+    instance: Instance,
+    placement: Placement,
+    site: Site,
+    *,
+    endpoints: Sequence[Mapping[str, Any]] | None,
 ) -> dict[str, dict[str, Any]]:
-    """The runtime configuration of each capability the agent realizes, by capability; ResolutionError with
-    every problem otherwise."""
+    """The runtime configuration of each capability the agent realizes, by capability, with the model
+    endpoints the AI/ML domain raised for the instance, which its instantiation request names; None at the
+    feasibility answer, before they are raised, where the Analytics Engine's model serving is left for the
+    instantiation to give. ResolutionError with every problem otherwise."""
     capabilities = realized(descriptor)
-    resolver = _Resolver(descriptor, catalog, instance, placement, site)
+    resolver = _Resolver(descriptor, catalog, instance, placement, site, endpoints)
     resolver.problems.extend(check_deadlines(descriptor, placement.deadlines, capabilities, placement.budget))
     found = {capability: resolver.resolve(capability) for capability in capabilities}
     if not resolver.problems:

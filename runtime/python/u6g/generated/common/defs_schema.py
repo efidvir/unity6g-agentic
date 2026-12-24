@@ -259,13 +259,17 @@ class FeatureStore(BaseModel):
 
 class ModelEndpoint(BaseModel):
     """
-    An inference endpoint of the Open Inference Protocol: the model it serves, by the reference the descriptors' model hooks name it by (the registered model's name the reference's path), and the name it serves the model under; the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.
+    An inference endpoint of the Open Inference Protocol that the AI/ML domain raised for one instance ([FW] 3.5.20): the model hook it serves, the model by the reference the hook pins it by (the registered model's name the reference's path), the name it serves the model under, and the digest of the artifact it serves, as the model logistics that raised it reports it ([FW] 3.5.15); the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.
     """
 
     model_config = ConfigDict(
         extra='forbid',
         populate_by_name=True,
     )
+    hook: Name
+    """
+    The model hook of the instance's descriptor the endpoint serves.
+    """
     model: Annotated[str, Field(pattern='^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$')]
     """
     The model's reference in the AI/ML domain's model registry, as the descriptors' model hooks name it, for example mlflow://aiml-1/link-fade-forecaster.
@@ -277,6 +281,10 @@ class ModelEndpoint(BaseModel):
     name: Annotated[str, Field(min_length=1)]
     """
     The name the endpoint serves the model under.
+    """
+    digest: Digest
+    """
+    The digest of the artifact the endpoint serves.
     """
 
 
@@ -298,7 +306,7 @@ The value of one setting: a number, a string, a truth value, or a list of number
 
 class ModelServing(BaseModel):
     """
-    The model serving of an AI/ML domain (A-5, A-39, A-53): the inference endpoints of the models its sites' agents call, on the Open Inference Protocol, each with the model it serves by the reference the descriptors' model hooks pin it by, and its Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.
+    The model serving an Analytics Engine calls (A-5, A-39, A-53): the inference endpoints of its instance, on the Open Inference Protocol, one for each model hook served at an endpoint, which the AI/ML domain raised for that instance alone ([FW] 3.5.20), and the AI/ML domain's Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.
     """
 
     model_config = ConfigDict(
@@ -311,7 +319,7 @@ class ModelServing(BaseModel):
     """
     endpoints: Annotated[list[ModelEndpoint], Field(min_length=1)]
     """
-    The inference endpoints, one for each model the site's agents call.
+    The instance's own inference endpoints, one for each model hook its descriptor serves at an endpoint.
     """
 
 

@@ -380,10 +380,14 @@ class ServiceDependency(BaseModel):
     )
     kind: defs_schema.CamelName
     """
-    subscription, controllerBinding or platformService.
+    subscription, controllerBinding, modelEndpoint or platformService ([FW] 3.5.20).
     """
     capability: defs_schema.Capability
     contract: defs_schema.CatalogRef
+    hook: defs_schema.Name | None = None
+    """
+    For a model endpoint, the model hook it serves, which the descriptor serves at an endpoint.
+    """
 
 
 class Ownership(BaseModel):

@@ -1093,12 +1093,13 @@
             "type": "object"
           }
         },
-        "modelServing": {
-          "description": "The model serving of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served; a site without it, or without an endpoint for the model, refuses such an agent's realization, naming it.",
-          "$ref": "#/definitions/ModelServing"
+        "modelRegistry": {
+          "description": "The REST URL of the Model Registry of the AI/ML domain whose models the site's agents call outside their logic, which the agent host writes into each Analytics Engine's configuration with a model so served, beside the instance's own endpoints its instantiation request names; a site without it refuses such an agent's realization, naming it.",
+          "type": "string",
+          "pattern": "^https?://[^\\s]+$"
         },
         "modelServingReach": {
-          "description": "What the pod of an Analytics Engine that calls the site's model serving reaches of it, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints and the Model Registry. Required with modelServing.",
+          "description": "What the pod of an Analytics Engine that calls a model served outside its logic reaches of the AI/ML domain, as the egress rules of a NetworkPolicy (Kubernetes' form): the inference endpoints the domain raises for the site's instances and the Model Registry. Required with modelRegistry.",
           "type": "array",
           "items": {
             "type": "object"
@@ -1140,7 +1141,7 @@
         "featureStore": [
           "featureStoreReach"
         ],
-        "modelServing": [
+        "modelRegistry": [
           "modelServingReach"
         ]
       }
@@ -1370,57 +1371,6 @@
         "refresh": {
           "description": "How often the runtime reads the features of the subjects it holds.",
           "$ref": "#/definitions/Duration"
-        }
-      }
-    },
-    "ModelEndpoint": {
-      "description": "An inference endpoint of the Open Inference Protocol: the model it serves, by the reference the descriptors' model hooks name it by (the registered model's name the reference's path), and the name it serves the model under; the runtime posts to <inference>/v2/models/<name>/infer and reads <inference>/v2/models/<name>.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "model",
-        "inference",
-        "name"
-      ],
-      "properties": {
-        "model": {
-          "description": "The model's reference in the AI/ML domain's model registry, as the descriptors' model hooks name it, for example mlflow://aiml-1/link-fade-forecaster.",
-          "type": "string",
-          "pattern": "^[a-z][a-z0-9+.-]*://[^/\\s]+/\\S+$"
-        },
-        "inference": {
-          "description": "The endpoint's base URL.",
-          "type": "string",
-          "pattern": "^https?://[^\\s]+$"
-        },
-        "name": {
-          "description": "The name the endpoint serves the model under.",
-          "type": "string",
-          "minLength": 1
-        }
-      }
-    },
-    "ModelServing": {
-      "description": "The model serving of an AI/ML domain (A-5, A-39, A-53): the inference endpoints of the models its sites' agents call, on the Open Inference Protocol, each with the model it serves by the reference the descriptors' model hooks pin it by, and its Model Registry on Kubeflow's REST interface, whose record of a model version gives the digest the activation gate compares.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "registry",
-        "endpoints"
-      ],
-      "properties": {
-        "registry": {
-          "description": "The Model Registry's REST URL: the runtime reads <registry>/api/model_registry/v1alpha3/registered_model?name=<model>, then model_version?name=<version>&parentResourceId=<model's id> and model_versions/<id>/artifacts.",
-          "type": "string",
-          "pattern": "^https?://[^\\s]+$"
-        },
-        "endpoints": {
-          "description": "The inference endpoints, one for each model the site's agents call.",
-          "type": "array",
-          "minItems": 1,
-          "items": {
-            "$ref": "#/definitions/ModelEndpoint"
-          }
         }
       }
     },

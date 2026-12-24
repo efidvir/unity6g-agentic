@@ -180,6 +180,7 @@ def request(
         "descriptorRef": REQUEST.descriptor_ref,
         "grant": dict(REQUEST.grant),
         "values": dict(REQUEST.values),
+        "endpoints": [],
     }
     return agent_message(
         AgentInstantiationRequest.model_validate(found),
@@ -346,6 +347,42 @@ def test_an_instantiation_that_ends_without_an_instance_is_answered_on_the_up_to
     asyncio.run(scenario())
 
 
+def test_fw_3_5_20_the_agent_is_realized_with_the_model_endpoints_its_request_carries() -> None:
+    """[FW] 3.5.20: the realization takes the model endpoints the instantiation request carries, the ones the
+    AI/ML domain raised for the instance; the reference agent embeds its model, so an endpoint raised for its
+    hook fails the realization, naming it, and leaves nothing."""
+
+    async def scenario() -> None:
+        async with started() as b:
+            endpoint = {
+                "hook": "link-fade-forecaster",
+                "model": "mlflow://aiml-1/link-fade-forecaster",
+                "inference": "http://link-fade-predictor.u6g-aiml",
+                "name": f"{RESOURCE}-link-fade-forecaster",
+                "digest": "sha256:9b1ec76c91a3cfea2ad8b620dee021c7576a7df723dcfaaeb3756a9d0c0d47e8",
+            }
+            payload = {
+                "descriptorRef": REQUEST.descriptor_ref,
+                "grant": dict(REQUEST.grant),
+                "values": dict(REQUEST.values),
+                "endpoints": [endpoint],
+            }
+            await b.requester.publish(DOWN, request(payload=payload))
+            await until(lambda: answers_on(b, UP) != [], "the failure's answer")
+            await quiet(b)
+            [failure] = answers_on(b, UP)
+            payload = envelope_of(failure)["payload"]
+            assert valid(failure) == [] and payload["state"] == "failed"
+            assert any(
+                "a model endpoint was raised for link-fade-forecaster, which no hook serves at an endpoint"
+                in d
+                for d in payload["diagnosis"]
+            ), payload["diagnosis"]
+            assert await held(b.w) == NOTHING
+
+    asyncio.run(scenario())
+
+
 def test_a_request_that_does_not_hold_is_refused_with_every_problem_and_nothing_is_created() -> None:
     async def scenario() -> None:
         async with started() as b:
@@ -354,6 +391,7 @@ def test_a_request_that_does_not_hold_is_refused_with_every_problem_and_nothing_
                 "descriptorRef": "oci://harbor.u6g.lab/example/other@sha256:" + "b" * 64,
                 "grant": dict(REQUEST.grant),
                 "values": values,
+                "endpoints": [],
             }
             asked = request(sender="aiml-2", generation=7, payload=payload)
             await b.requester.publish(DOWN, asked)

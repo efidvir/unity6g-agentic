@@ -1375,7 +1375,7 @@
       ],
       "properties": {
         "kind": {
-          "description": "subscription, controllerBinding or platformService.",
+          "description": "subscription, controllerBinding, modelEndpoint or platformService ([FW] 3.5.20).",
           "$ref": "../common/defs.schema.json#/$defs/CamelName"
         },
         "capability": {
@@ -1383,6 +1383,10 @@
         },
         "contract": {
           "$ref": "../common/defs.schema.json#/$defs/CatalogRef"
+        },
+        "hook": {
+          "description": "For a model endpoint, the model hook it serves, which the descriptor serves at an endpoint.",
+          "$ref": "../common/defs.schema.json#/$defs/Name"
         }
       }
     },

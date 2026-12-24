@@ -28,7 +28,9 @@ ADM-).
    the domain's narrowed bounds, demotion thresholds and promotion criteria where it names them; signed with
    the AI/ML domain's key, its subject the request, so that it holds for every generation the DMO assigns;
 9. register (ADM-FABRIC): the agent registered with the fabric's domain endpoint;
-10. record (ADM-RECORD): the registry's entry, then AgentInstantiationRequest to the DMO.
+10. record (ADM-RECORD): the registry's entry; the model endpoints the AI/ML domain's model serving raises
+    for the instance, one for each model hook its descriptor serves at an endpoint, the instance's own ([FW]
+    3.5.20); then AgentInstantiationRequest to the DMO with them.
 
 A request's identity makes it idempotent: the same identity again is answered with the request's record, and
 nothing runs again; the same identity with other content is refused. A run that stopped on an error of what
@@ -74,10 +76,14 @@ from u6g_admission.ports import (
     Fabric,
     FabricRefused,
     Referrer,
+    Serving,
+    ServingRefused,
     Trust,
 )
 from u6g_admission.records import Records
 
+EMBEDDED = "embedded"
+"""The serving of a model the logic loads itself."""
 STRUCTURE_GROUPS = ("schema", "structure")
 """The lint's groups the structure step reports; the semantics step reports the others."""
 LOWEST = "monitoringOnly"
@@ -157,6 +163,7 @@ class Admission:
         domains: Domains,
         fabric: Fabric,
         registry: Registry,
+        serving: Serving | None,
         policy: Policy,
         platform: Mapping[str, str],
         clock: Callable[[], float],
@@ -171,6 +178,7 @@ class Admission:
         self.domains = domains
         self.fabric = fabric
         self.registry = registry
+        self.serving = serving
         self.policy = policy
         self.platform = dict(platform)
         self.clock = clock
@@ -297,7 +305,7 @@ class Admission:
         except FabricRefused as err:
             raise Refusal("register", [Problem("ADM-FABRIC", r) for r in err.reasons]) from err
         steps.append(self._step("register", passed=True))
-        await self._record(request, instance, generation, digest, classes, ceiling.state, grant)
+        await self._record(request, instance, generation, descriptor, digest, classes, ceiling.state, grant)
         steps.append(self._step("record", passed=True))
         record["grant"] = grant
 
@@ -485,11 +493,27 @@ class Admission:
         signature = await jws.sign(claims, self.signer, jws.GRANT)
         return {"registry": self.issuer, "ref": claims["jti"], "signature": signature}
 
+    async def _endpoints(self, instance: str, descriptor: Mapping[str, Any]) -> list[dict[str, Any]]:
+        """The instance's own model endpoints, raised by the AI/ML domain's model serving for each model hook
+        its descriptor serves at an endpoint; none where it serves none."""
+        hooks = [h for h in descriptor.get("modelHooks") or [] if h.get("serving") != EMBEDDED]
+        if not hooks:
+            return []
+        if self.serving is None:
+            served = ", ".join(str(h.get("id")) for h in hooks)
+            reason = f"the AI/ML domain serves no model at an endpoint, and the agent serves {served} at one"
+            raise Refusal("record", [Problem("ADM-RECORD", reason)])
+        try:
+            return await self.serving.raise_endpoints(instance, hooks)
+        except ServingRefused as err:
+            raise Refusal("record", [Problem("ADM-RECORD", r) for r in err.reasons]) from err
+
     async def _record(
         self,
         request: InstantiationRequest,
         instance: str,
         generation: int,
+        descriptor: Mapping[str, Any],
         digest: str,
         classes: Mapping[str, str],
         ceiling: str,
@@ -518,8 +542,14 @@ class Admission:
             await self.registry.admit(entry)
         except RegistryRefused as err:
             raise Refusal("record", [Problem("ADM-RECORD", r) for r in err.reasons]) from err
+        endpoints = await self._endpoints(instance, descriptor)
         instantiation = AgentInstantiationRequest.model_validate(
-            {"descriptorRef": request.descriptor_ref, "grant": dict(grant), "values": dict(request.values)}
+            {
+                "descriptorRef": request.descriptor_ref,
+                "grant": dict(grant),
+                "values": dict(request.values),
+                "endpoints": endpoints,
+            }
         )
         await self.domains.instantiate(request.domain, instance, generation, instantiation)
 

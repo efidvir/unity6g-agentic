@@ -4,7 +4,7 @@ assessment, the fabric's registration and the DMOs over the bus. u6g_admission.m
 each; u6g_admission.oci reaches the platform's registries, and u6g_admission.exchange the DMOs over the
 bus."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -101,6 +101,25 @@ class Feasibility:
     answer: AgentFeasibilityResponse
     instance: str | None
     generation: int | None
+
+
+class ServingRefused(Exception):
+    """Model endpoints the AI/ML domain's model serving cannot raise, with the reasons."""
+
+    def __init__(self, reasons: list[str]) -> None:
+        super().__init__("; ".join(reasons))
+        self.reasons = reasons
+
+
+class Serving(Protocol):
+    async def raise_endpoints(
+        self, instance: str, hooks: Sequence[Mapping[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """The model endpoints the AI/ML domain raises for the instance, one for each model hook given, which
+        its descriptor serves at an endpoint: the instance's own ([FW] 3.5.20), in the form of
+        schemas/common/defs.schema.json's ModelEndpoint; the same instance and hooks again give the same
+        endpoints. ServingRefused with every hook it cannot serve."""
+        ...
 
 
 class Domains(Protocol):

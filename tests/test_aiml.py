@@ -48,7 +48,7 @@ from u6g.stream import StreamRecord, StreamUnavailable
 from u6g_adapters_idmo import topics
 from u6g_adapters_idmo.bus import Handler
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
-from u6g_admission.memory import MemoryDescriptors
+from u6g_admission.memory import MemoryDescriptors, MemoryServing
 from u6g_admission.ports import Fetched
 from u6g_admission.postgres import PostgresRecords
 from u6g_admission.records import MemoryRecords
@@ -113,6 +113,7 @@ def config_of(
         "platform": {"platform/runtime": "1.2.0", "platform/fabric": "1.0.0"},
         "timeouts": {"feasibility": "PT5S", "relay": "PT0.05S"},
         "features": None,
+        "serving": None,
         "evaluation": None,
         "telemetry": {"endpoint": "http://otel-collector.u6g-system.svc:4317", "sampling": 0.1},
     }
@@ -161,6 +162,21 @@ def test_admission_grants_the_promotion_criteria_the_policy_names(tmp_path: Path
         materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
         parts = parts_of(config, materials, lambda group, handler: None, lambda: NOW)  # type: ignore[arg-type,return-value]
         assert parts.admission.policy.promotion == expected
+
+
+def test_admission_raises_the_model_endpoints_on_the_servers_the_configuration_names(tmp_path: Path) -> None:
+    """The stand-in model serving of the configuration's servers (A-57), and none where it is null."""
+    model, inference = "mlflow://aiml-1/link-fade-forecaster", "http://link-fade-predictor.u6g-aiml"
+    servers = {"servers": [{"model": model, "inference": inference}]}
+    materials = Materials(SIGNER, TRUST_STORE, CATALOG, None)
+    for changes, expected in (({"serving": servers}, {model: inference}), ({}, None)):
+        config = load(config_of(tmp_path, changes=changes))
+        parts = parts_of(config, materials, lambda group, handler: None, lambda: NOW)  # type: ignore[arg-type,return-value]
+        serving = parts.admission.serving
+        assert (serving.servers if isinstance(serving, MemoryServing) else serving) == expected
+    with pytest.raises(ConfigRefused) as refused:
+        load(config_of(tmp_path, changes={"serving": {"servers": []}}))
+    assert refused.value.problems[0].startswith("serving")
 
 
 def test_a_configuration_with_problems_is_refused_with_every_problem(tmp_path: Path) -> None:

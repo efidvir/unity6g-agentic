@@ -390,7 +390,7 @@ def test_a_resource_without_its_required_fields_is_refused() -> None:
 
 
 def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
-    resolved = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, SITE)
+    resolved = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, SITE, endpoints=[])
     assert list(resolved) == ["ms", "ae", "de", "act"]
     for capability in ("ms", "ae", "de", "act"):
         assert resolved[capability] == CONFIGS[capability], capability
@@ -407,29 +407,34 @@ def test_the_reference_agent_s_runtime_configurations_resolve() -> None:
     assert service_address(NAME, "ms", SITE) == CONFIGS["act"]["actuation"]["readBack"]["address"]
 
 
-SERVING: dict[str, Any] = {
-    "registry": "http://model-registry.u6g-aiml:8080",
-    "endpoints": [
-        {
-            "model": "mlflow://aiml-1/link-fade-forecaster",
-            "inference": "http://link-fade-predictor.u6g-aiml",
-            "name": "link-fade",
-        }
-    ],
+REGISTRY = "http://model-registry.u6g-aiml:8080"
+ENDPOINT: dict[str, Any] = {
+    "hook": "link-fade-forecaster",
+    "model": "mlflow://aiml-1/link-fade-forecaster",
+    "inference": "http://link-fade-predictor.u6g-aiml",
+    "name": "tx-1-link-assurance-0042-88e3ed9f-link-fade-forecaster",
+    "digest": "sha256:9b1ec76c91a3cfea2ad8b620dee021c7576a7df723dcfaaeb3756a9d0c0d47e8",
 }
+"""The endpoint the AI/ML domain raised for the reference instance's model hook, the instance's own."""
+SERVING: dict[str, Any] = {"registry": REGISTRY, "endpoints": [ENDPOINT]}
 
 
-def test_a_model_served_outside_the_logic_takes_the_site_s_model_serving() -> None:
-    """A hook the descriptor serves outside the logic gives its pin the model's reference and its serving,
-    and the Analytics Engine's settings the site's model serving; an embedded hook takes none."""
+def test_fw_3_5_20_a_model_served_outside_the_logic_takes_the_instances_own_endpoint() -> None:
+    """[FW] 3.5.20: a hook the descriptor serves outside the logic gives its pin the model's reference and its
+    serving, and the Analytics Engine's settings the endpoint the AI/ML domain raised for the instance, beside
+    the site's Model Registry; at the feasibility answer, before the endpoints are raised, none; an embedded
+    hook takes none."""
     descriptor = copy.deepcopy(DESCRIPTOR)
     descriptor["modelHooks"][0]["serving"] = "kserve"
-    site = replace(SITE, model_serving=SERVING, model_serving_reach=[{"ports": [{"port": 8080}]}])
-    analytics = resolve(descriptor, CATALOG, INSTANCE, PLACEMENT, site)["ae"]["analytics"]
+    site = replace(SITE, model_registry=REGISTRY, model_serving_reach=[{"ports": [{"port": 8080}]}])
+    resolved = resolve(descriptor, CATALOG, INSTANCE, PLACEMENT, site, endpoints=[ENDPOINT])
+    analytics = resolved["ae"]["analytics"]
     assert analytics["modelServing"] == SERVING
     (model,) = analytics["models"]
     assert model["serving"] == "kserve" and model["model"] == "mlflow://aiml-1/link-fade-forecaster"
-    embedded = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, site)["ae"]["analytics"]
+    answered = resolve(descriptor, CATALOG, INSTANCE, PLACEMENT, site, endpoints=None)["ae"]["analytics"]
+    assert "modelServing" not in answered
+    embedded = resolve(DESCRIPTOR, CATALOG, INSTANCE, PLACEMENT, site, endpoints=[])["ae"]["analytics"]
     assert "modelServing" not in embedded and embedded["models"][0]["serving"] == "embedded"
 
 
@@ -439,7 +444,7 @@ def test_a_capability_the_agent_does_not_realize_has_no_configuration() -> None:
     descriptor["tuple"]["act"]["mode"] = "none"
     assert realized(descriptor) == ["ms", "de"]
     placement = replace(PLACEMENT, deadlines={"ms": "PT0.2S", "de": "PT2S"})
-    assert list(resolve(descriptor, CATALOG, INSTANCE, placement, SITE)) == ["ms", "de"]
+    assert list(resolve(descriptor, CATALOG, INSTANCE, placement, SITE, endpoints=[])) == ["ms", "de"]
 
 
 def test_the_decision_engine_reads_the_state_of_the_parameters_its_monitoring_system_reads_back() -> None:
@@ -451,7 +456,8 @@ def test_the_decision_engine_reads_the_state_of_the_parameters_its_monitoring_sy
     queried = copy.deepcopy(dict(entries["transport/param/tx-power@1.0.0"]))
     queried["readBack"] = {"method": "controllerQuery", "metric": queried["readBack"]["metric"]}
     catalog = IndexCatalog({**entries, "transport/param/tx-power@1.0.0": queried})
-    read = resolve(DESCRIPTOR, catalog, INSTANCE, PLACEMENT, SITE)["de"]["decision"]["stateRead"]
+    resolved = resolve(DESCRIPTOR, catalog, INSTANCE, PLACEMENT, SITE, endpoints=[])
+    read = resolved["de"]["decision"]["stateRead"]
     assert read == {
         "address": service_address(NAME, "ms", SITE),
         "parameters": [{"parameter": "transport/param/modulation-profile@1.0.0", "metric": "modulation"}],
@@ -461,7 +467,7 @@ def test_the_decision_engine_reads_the_state_of_the_parameters_its_monitoring_sy
     descriptor["tuple"]["ae"]["mode"] = "none"
     descriptor["tuple"]["act"]["mode"] = "none"
     placement = replace(PLACEMENT, deadlines={"de": "PT2S"})
-    resolved = resolve(descriptor, CATALOG, INSTANCE, placement, SITE)
+    resolved = resolve(descriptor, CATALOG, INSTANCE, placement, SITE, endpoints=[])
     assert list(resolved) == ["de"] and "stateRead" not in resolved["de"]["decision"]
 
 
@@ -502,13 +508,25 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         descriptor["functions"]["ae"]["models"] = ["other-forecaster"]
     elif change == "an input flow without its freshness":
         del descriptor["interfaces"]["flows"][0]["freshness"]
-    elif change == "a model served outside the logic, and no model serving":
+    elif change == "a model served outside the logic, and no Model Registry":
         descriptor["modelHooks"][0]["serving"] = "kserve"
-    elif change == "a model served outside the logic without its endpoint":
+    elif change.startswith("a model served outside the logic"):
         descriptor["modelHooks"][0]["serving"] = "kserve"
-        other = {**SERVING, "endpoints": [{**SERVING["endpoints"][0], "model": "mlflow://aiml-1/other"}]}
-        site = replace(SITE, model_serving=other)
+        site = replace(SITE, model_registry=REGISTRY)
     return descriptor, placement, site
+
+
+ENDPOINTS: dict[str, list[dict[str, Any]]] = {
+    "a model served outside the logic, and no Model Registry": [ENDPOINT],
+    "a model served outside the logic without its endpoint": [],
+    "a model served outside the logic at an endpoint of another model": [
+        {**ENDPOINT, "model": "mlflow://aiml-1/other"}
+    ],
+    "a model served outside the logic at an endpoint of another digest": [
+        {**ENDPOINT, "digest": "sha256:" + "0" * 64}
+    ],
+    "an endpoint raised for a hook served by the logic": [{**ENDPOINT, "hook": "other-forecaster"}],
+}
 
 
 @pytest.mark.parametrize(
@@ -546,21 +564,33 @@ def spoil(change: str) -> tuple[dict[str, Any], Placement, Site]:
         ("a model hook the descriptor lacks", "uses the model hook other-forecaster"),
         ("an input flow without its freshness", "the Analytics Engine's input flow declares no freshness"),
         (
-            "a model served outside the logic, and no model serving",
+            "a model served outside the logic, and no Model Registry",
             "the model link-fade-forecaster is served outside the logic (kserve), and the site names no "
-            "model serving",
+            "Model Registry",
         ),
         (
             "a model served outside the logic without its endpoint",
-            "the site's model serving has no endpoint for mlflow://aiml-1/link-fade-forecaster, which the "
-            "model hook link-fade-forecaster pins",
+            "the AI/ML domain raised no model endpoint for the hook link-fade-forecaster, which it serves "
+            "outside the logic (kserve)",
+        ),
+        (
+            "a model served outside the logic at an endpoint of another model",
+            "the model endpoint of the hook link-fade-forecaster serves mlflow://aiml-1/other at",
+        ),
+        (
+            "a model served outside the logic at an endpoint of another digest",
+            "where the hook pins mlflow://aiml-1/link-fade-forecaster at sha256:9b1ec7",
+        ),
+        (
+            "an endpoint raised for a hook served by the logic",
+            "a model endpoint was raised for other-forecaster, which no hook serves at an endpoint",
         ),
     ],
 )
 def test_what_the_resolution_refuses(change: str, expected: str) -> None:
     descriptor, placement, site = spoil(change)
     with pytest.raises(ResolutionError) as raised:
-        resolve(descriptor, CATALOG, INSTANCE, placement, site)
+        resolve(descriptor, CATALOG, INSTANCE, placement, site, endpoints=ENDPOINTS.get(change, []))
     assert any(expected in p for p in raised.value.problems), raised.value.problems
 
 
@@ -569,7 +599,7 @@ def test_every_problem_is_reported_at_once() -> None:
     descriptor["functions"]["ae"]["models"] = ["other-forecaster"]
     placement = replace(PLACEMENT, deadlines={**PLACEMENT.deadlines, "ae": "PT0.3S"})
     with pytest.raises(ResolutionError) as raised:
-        resolve(descriptor, CATALOG, INSTANCE, placement, SITE)
+        resolve(descriptor, CATALOG, INSTANCE, placement, SITE, endpoints=[])
     assert len(raised.value.problems) == 3
 
 
