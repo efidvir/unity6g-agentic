@@ -80,16 +80,17 @@ class MemoryTrust:
 
 
 class MemoryServing:
-    """The stand-in model serving of the minimal AI/ML domain (A-57): the endpoint it raises for an instance's
-    model hook serves the model under <instance resource name>-<hook> at the model's inference server, and
-    reports the hook's pinned digest as the one it serves; a model without its server is refused."""
+    """The stand-in model serving of the minimal AI/ML domain (A-57): the endpoint it raises for a
+    generation's model hook serves the model under <instance resource name>-g<generation>-<hook> at the
+    model's inference server, and reports the hook's pinned digest as the one it serves; a model without its
+    server is refused."""
 
     def __init__(self, servers: Mapping[str, str]) -> None:
         self.servers = dict(servers)
         self.raised: dict[str, list[dict[str, Any]]] = {}
 
     async def raise_endpoints(
-        self, instance: str, hooks: Sequence[Mapping[str, Any]]
+        self, instance: str, generation: int, hooks: Sequence[Mapping[str, Any]]
     ) -> list[dict[str, Any]]:
         reasons = [
             f"the model serving has no inference server for {h['registry']}, which the hook {h['id']} pins"
@@ -104,12 +105,12 @@ class MemoryServing:
                 "hook": h["id"],
                 "model": h["registry"],
                 "inference": self.servers[h["registry"]],
-                "name": f"{name}-{h['id']}",
+                "name": f"{name}-g{generation}-{h['id']}",
                 "digest": h["digest"],
             }
             for h in hooks
         ]
-        self.raised[instance] = found
+        self.raised[f"{instance}/{generation}"] = found
         return [dict(e) for e in found]
 
 

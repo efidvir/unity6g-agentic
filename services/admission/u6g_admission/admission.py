@@ -20,7 +20,11 @@ ADM-).
    AI/ML domain's own agent host (Sections 16.6 and 17), which this version of admission does not reach yet;
 6. feasibility (ADM-FEASIBILITY): AgentFeasibilityRequest to the DMO and its answer, which fixes the placement
    and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, the
-   DMO's to assign as it realizes the agent ([FW] 9.1); the request's record names them from then on;
+   DMO's to assign as it realizes the agent ([FW] 9.1); the request's record names them from then on. A
+   replacement, a new descriptor version or a change of objective, scope or tree ([FW] 9.6, 5.4), names the
+   generation it replaces of an instance of the descriptor's that the registry holds of this AI/ML domain, in
+   the request's domain and still unterminated; the DMO assigns it the instance's next generation, realized
+   beside the one replaced ([FW] 9.6.1);
 7. ceiling: the lowest of the composition class's, the authority mode's, the interpretability's, the
    conformance's and the trust limit;
 8. grant (ADM-GRANT): the identities the instantiation's scope binds of the control scope's object classes, at
@@ -28,9 +32,10 @@ ADM-).
    the domain's narrowed bounds, demotion thresholds and promotion criteria where it names them; signed with
    the AI/ML domain's key, its subject the request, so that it holds for every generation the DMO assigns;
 9. register (ADM-FABRIC): the agent registered with the fabric's domain endpoint;
-10. record (ADM-RECORD): the registry's entry; the model endpoints the AI/ML domain's model serving raises
-    for the instance, one for each model hook its descriptor serves at an endpoint, the instance's own ([FW]
-    3.5.20); then AgentInstantiationRequest to the DMO with them.
+10. record (ADM-RECORD): the registry's entry of the generation, a replacement's the instance's from then on;
+    the model endpoints the AI/ML domain's model serving raises for the generation, one for each model hook
+    its descriptor serves at an endpoint, the instance's own and each generation's apart ([FW] 3.5.20, 5.4);
+    then AgentInstantiationRequest to the DMO with them.
 
 A request's identity makes it idempotent: the same identity again is answered with the request's record, and
 nothing runs again; the same identity with other content is refused. A run that stopped on an error of what
@@ -51,7 +56,7 @@ from u6g.authority.states import rank
 from u6g.fabric.token import Signer
 from u6g.generated.admission.grant_claims_schema import GrantClaims
 from u6g.generated.admission.instantiation_record_schema import InstantiationRecord
-from u6g.generated.admission.instantiation_request_schema import InstantiationRequest
+from u6g.generated.admission.instantiation_request_schema import InstantiationRequest, Replaces
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.registry.registry_entry_schema import RegistryEntry
@@ -413,11 +418,20 @@ class Admission:
     async def _feasibility(
         self, request: InstantiationRequest, descriptor: Mapping[str, Any]
     ) -> tuple[str, str, int]:
-        """The effective latency class of the domain's answer, and the identity and first generation it
-        assigned the instance: an identity of the descriptor's, at generation 1, as a new agent's is."""
+        """The effective latency class of the domain's answer, and the identity and generation it assigned
+        the instance: an identity of the descriptor's at generation 1, as a new agent's is, or the instance a
+        replacement replaces at its next generation."""
+        identity = str((descriptor.get("identity") or {}).get("id"))
+        replaces = request.replaces
+        if replaces is not None:
+            await self._replaced(request, replaces, identity)
         try:
             found = await self.domains.feasibility(
-                request.domain, request.id, request.descriptor_ref, request.values
+                request.domain,
+                request.id,
+                request.descriptor_ref,
+                request.values,
+                None if replaces is None else replaces.model_dump(mode="json", by_alias=True),
             )
         except DomainSilent as err:
             raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", str(err))]) from err
@@ -430,10 +444,19 @@ class Admission:
         effective = _effective(answer)
         if effective is None:
             problems.append(f"{request.domain} answered feasible with no class assignment")
-        identity = str((descriptor.get("identity") or {}).get("id"))
         if found.instance is None or found.generation is None:
             problems.append(f"{request.domain} answered feasible with no identity assigned to the instance")
-        elif InstanceName.parse(found.instance).descriptor_id != identity or found.generation != 1:
+        elif replaces is not None and (found.instance, found.generation) != (
+            replaces.instance,
+            replaces.generation + 1,
+        ):
+            problems.append(
+                f"{request.domain} assigned generation {found.generation} of {found.instance}, where the "
+                f"replacement of generation {replaces.generation} of {replaces.instance} takes the next one"
+            )
+        elif replaces is None and (
+            InstanceName.parse(found.instance).descriptor_id != identity or found.generation != 1
+        ):
             problems.append(
                 f"{request.domain} assigned generation {found.generation} of {found.instance}, where a new "
                 f"instance of {identity} starts at generation 1"
@@ -441,6 +464,37 @@ class Admission:
         if problems or effective is None or found.instance is None or found.generation is None:
             raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", p) for p in problems])
         return effective, found.instance, found.generation
+
+    async def _replaced(self, request: InstantiationRequest, replaces: Replaces, identity: str) -> None:
+        """Refuses at feasibility, with every problem, a replacement of anything but the newest generation
+        the registry holds of this AI/ML domain, of an instance of the descriptor's, in the request's domain
+        and still unterminated."""
+        problems = []
+        try:
+            named = InstanceName.parse(replaces.instance)
+        except ValueError as err:
+            raise Refusal(
+                "feasibility", [Problem("ADM-FEASIBILITY", str(err), "/replaces/instance")]
+            ) from err
+        if named.descriptor_id != identity:
+            problems.append(f"{replaces.instance} is an instance of another descriptor than {identity}")
+        entry = await self.registry.entry(replaces.instance)  # the registry holds what this domain admitted
+        if entry is None:
+            problems.append(f"the registry holds no instance {replaces.instance}")
+        else:
+            if entry.generation != replaces.generation:
+                problems.append(
+                    f"the registry holds generation {entry.generation} of {replaces.instance}, and the "
+                    f"request replaces generation {replaces.generation}"
+                )
+            if entry.domain != request.domain:
+                problems.append(
+                    f"{replaces.instance} is hosted by {entry.domain}, and the request names {request.domain}"
+                )
+            if entry.state == "terminated":
+                problems.append(f"generation {entry.generation} of {replaces.instance} is terminated")
+        if problems:
+            raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", p, "/replaces") for p in problems])
 
     async def _grant(
         self,
@@ -493,9 +547,11 @@ class Admission:
         signature = await jws.sign(claims, self.signer, jws.GRANT)
         return {"registry": self.issuer, "ref": claims["jti"], "signature": signature}
 
-    async def _endpoints(self, instance: str, descriptor: Mapping[str, Any]) -> list[dict[str, Any]]:
-        """The instance's own model endpoints, raised by the AI/ML domain's model serving for each model hook
-        its descriptor serves at an endpoint; none where it serves none."""
+    async def _endpoints(
+        self, instance: str, generation: int, descriptor: Mapping[str, Any]
+    ) -> list[dict[str, Any]]:
+        """The generation's own model endpoints, raised by the AI/ML domain's model serving for each model
+        hook its descriptor serves at an endpoint; none where it serves none."""
         hooks = [h for h in descriptor.get("modelHooks") or [] if h.get("serving") != EMBEDDED]
         if not hooks:
             return []
@@ -504,7 +560,7 @@ class Admission:
             reason = f"the AI/ML domain serves no model at an endpoint, and the agent serves {served} at one"
             raise Refusal("record", [Problem("ADM-RECORD", reason)])
         try:
-            return await self.serving.raise_endpoints(instance, hooks)
+            return await self.serving.raise_endpoints(instance, generation, hooks)
         except ServingRefused as err:
             raise Refusal("record", [Problem("ADM-RECORD", r) for r in err.reasons]) from err
 
@@ -542,7 +598,7 @@ class Admission:
             await self.registry.admit(entry)
         except RegistryRefused as err:
             raise Refusal("record", [Problem("ADM-RECORD", r) for r in err.reasons]) from err
-        endpoints = await self._endpoints(instance, descriptor)
+        endpoints = await self._endpoints(instance, generation, descriptor)
         instantiation = AgentInstantiationRequest.model_validate(
             {
                 "descriptorRef": request.descriptor_ref,

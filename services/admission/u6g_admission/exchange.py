@@ -64,15 +64,21 @@ class BusDomains:
             waiting.set_result(Feasibility(found.payload, envelope.agent_instance_id, envelope.generation))
 
     async def feasibility(
-        self, domain: str, request: str, descriptor_ref: str, values: Mapping[str, Any]
+        self,
+        domain: str,
+        request: str,
+        descriptor_ref: str,
+        values: Mapping[str, Any],
+        replaces: Mapping[str, Any] | None = None,
     ) -> Feasibility:
         key = request_key(self.issuer, request, domain)
         answer: asyncio.Future[Feasibility] = asyncio.get_running_loop().create_future()
         self._waiting[key] = answer
         try:
             await self.bus.subscribe(topics.domain_up(domain), start="latest")
+            asked = {"request": request, "descriptorRef": descriptor_ref, "values": dict(values)}
             payload = AgentFeasibilityRequest.model_validate(
-                {"request": request, "descriptorRef": descriptor_ref, "values": dict(values)}
+                asked if replaces is None else {**asked, "replaces": dict(replaces)}
             )
             message = agent_message(
                 payload,

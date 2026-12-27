@@ -113,21 +113,28 @@ class ServingRefused(Exception):
 
 class Serving(Protocol):
     async def raise_endpoints(
-        self, instance: str, hooks: Sequence[Mapping[str, Any]]
+        self, instance: str, generation: int, hooks: Sequence[Mapping[str, Any]]
     ) -> list[dict[str, Any]]:
-        """The model endpoints the AI/ML domain raises for the instance, one for each model hook given, which
-        its descriptor serves at an endpoint: the instance's own ([FW] 3.5.20), in the form of
-        schemas/common/defs.schema.json's ModelEndpoint; the same instance and hooks again give the same
-        endpoints. ServingRefused with every hook it cannot serve."""
+        """The model endpoints the AI/ML domain raises for the generation of the instance, one for each model
+        hook given, which its descriptor serves at an endpoint: the instance's own ([FW] 3.5.20) and each
+        generation's apart, so that a replacement's model serves beside the incumbent's ([FW] 5.4, 9.6.1), in
+        the form of schemas/common/defs.schema.json's ModelEndpoint; the same generation and hooks again give
+        the same endpoints. ServingRefused with every hook it cannot serve."""
         ...
 
 
 class Domains(Protocol):
     async def feasibility(
-        self, domain: str, request: str, descriptor_ref: str, values: Mapping[str, Any]
+        self,
+        domain: str,
+        request: str,
+        descriptor_ref: str,
+        values: Mapping[str, Any],
+        replaces: Mapping[str, Any] | None = None,
     ) -> Feasibility:
         """The DMO's answer to AgentFeasibilityRequest for the admission request (Section 19.2, step 3), with
-        the identity and generation the DMO assigned; DomainSilent where none came in time."""
+        the identity and generation the DMO assigned, and for a replacement the generation it replaces
+        ([FW] 9.6.1); DomainSilent where none came in time."""
         ...
 
     async def instantiate(
