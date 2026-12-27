@@ -244,9 +244,9 @@ def replacement(
 
 GRANTS = {
     asked: asyncio.run(sign_grant(replace(GRANT, ref=f"grt-{asked}", request=asked), SIGNER))
-    for asked in ("0042", "0043")
+    for asked in ("0042", "0043", "0044")
 }
-"""The grants answering the admission requests of the incumbent and of its replacement."""
+"""The grants answering the admission requests of the incumbent and of its replacements."""
 
 
 def instantiation(generation: int, asked: str) -> BusMessage:
@@ -1044,7 +1044,9 @@ def test_fw_9_6_1_the_replacements_first_state_withdraws_the_incumbents_authorit
 
 def test_a_replacement_failing_its_gate_is_terminated_and_the_incumbent_keeps_its_authority() -> None:
     """Section 19.6: where the replacement fails its gate, the incumbent keeps its authority and continues,
-    and the failed replacement is terminated, its generation retired at the fabric alone."""
+    and the failed replacement is terminated, its generation retired at the fabric alone. A replacement asked
+    after it is assigned a generation above the retired one ([FW] 3.11), the same under its key again, and
+    takes over at its first record."""
 
     async def scenario() -> None:
         b = await bench_of(answered=True)
@@ -1072,6 +1074,16 @@ def test_a_replacement_failing_its_gate_is_terminated_and_the_incumbent_keeps_it
             assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g2") not in b.w.cluster.objects
             assert b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")] == incumbent
             assert (str(NAME), 2) in b.w.fabric.retired and (str(NAME), 1) not in b.w.fabric.retired
+            b.runtimes.failing.clear()
+            asked = replacement(asked="0044")
+            answered = await instantiated(b, asked, 3, "0044")
+            assert answered["generation"] == 3, "the retired generation 2 is assigned no more"
+            await b.requester.publish(DOWN, asked)
+            await quiet(b)
+            assert envelope_of(answers_on(b, UP)[-1])["generation"] == 3, "the same request, the same answer"
+            await raised(b, 3, 1, "closedLoopFull")
+            await quiet(b)
+            assert (copy_state(b, 1), copy_state(b, 3)) == (None, "closedLoopFull")
         finally:
             await stopped(b)
 

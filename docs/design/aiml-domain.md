@@ -55,19 +55,23 @@ code of the family ADM- and, where the descriptor breaks one of its rules, with 
 | semantics | every other rule of the lint, against the catalog; the digest of every catalog entry the descriptor uses is recorded | ADM-RULE, with the rule |
 | trust | the trust service's assessment of the publisher and the artifacts, and a limit that lets the agent at least monitor | ADM-TRUST |
 | classification | the composition, scope and conformance classes ([FW] 3.3.6 and 3.4.1), as the lint finds the composition class, and the declared latency class | ADM-CLASS |
-| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, an identity of the descriptor's at generation 1 ([FW] 9.1); for a replacement, which names the generation it replaces of an instance the registry holds of this AI/ML domain, of the descriptor's, in the request's domain and still unterminated, the instance's next generation ([FW] 9.6.1) | ADM-FEASIBILITY |
+| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, an identity of the descriptor's at generation 1 ([FW] 9.1); for a replacement, which names the newest generation in service the registry holds of an instance this AI/ML domain admitted, of the descriptor's, in the request's domain, a generation of that instance above every one the registry holds of it, a replacement's that failed included ([FW] 9.6.1, 3.11) | ADM-FEASIBILITY |
 | ceiling | the lowest of the composition class's, the authority mode's, that of a Decision Engine not declared interpretable, that of an extension agent, and the trust limit ([FW] 3.4.7) | none: it refuses nothing |
 | grant | the identities the values bind of the control scope's object classes, at least one for an agent with an Actuator and none for one without; the band of the service tier; the domain's narrowed bounds and demotion thresholds; its subject the request, so that it holds for every generation the DMO assigns; signed as a compact JWS with the AI/ML domain's key | ADM-GRANT |
 | register | the agent registered with the fabric's domain endpoint, which reads the requested envelopes from the descriptor | ADM-FABRIC |
-| record | the generation's own endpoint of each model hook served outside the logic, which the domain's model serving raises for that generation of the instance alone and reports with the digest it serves ([FW] 3.5.20, 5.4); the registry's entry with the classification, a replacement's the instance's entry from then on; then AgentInstantiationRequest to the DMO, carrying the endpoints | ADM-RECORD |
+| record | the generation's own endpoint of each model hook served outside the logic, which the domain's model serving raises for that generation of the instance alone and reports with the digest it serves ([FW] 3.5.20, 5.4); the registry's entry of the generation with the classification, a replacement's beside the incumbent's; then AgentInstantiationRequest to the DMO, carrying the endpoints | ADM-RECORD |
 
 A replacement, a new descriptor version for an instance this AI/ML domain admitted (a retrained model among
 them, [FW] 5.4) or a change of its objective, scope or service tree ([FW] 9.6), is a request whose `replaces`
-names the instance and the generation the registry holds of it (decision of 2026-12-27). Admission runs the same
-steps: the DMO assigns the instance's next generation, the grant names the replacement's request, the fabric
-holds its registration beside the incumbent's, and the registry's entry is the replacement's from then on. The
-DMO realizes it beside the incumbent and gates it; the registry's first record for it is the handover's switch,
-which ends the incumbent (`docs/design/agent-host.md`).
+names the instance and the generation the registry holds of it in service (decision of 2026-12-27). Admission
+runs the same steps: the DMO assigns the instance a generation above every one it assigned it, the grant names
+the replacement's request, the fabric holds its registration beside the incumbent's, and the registry holds
+the replacement's entry beside the incumbent's. The DMO realizes it beside the incumbent and gates it; the
+registry's first record for it is the handover's switch, which ends the incumbent
+(`docs/design/agent-host.md`). A replacement that fails its gate takes nothing from the incumbent, whose entry
+keeps its state and its records; once the AI/ML domain terminates the failed replacement, a replacement asked
+after it takes a generation above it, since the fabric holds the failed one's as retired (decision of
+2026-12-27).
 
 Annex C reserves the first six codes. ADM-GRANT, ADM-FABRIC and ADM-RECORD join the family by the decision of
 2026-12-10, so that every step that refuses has its code; the catalog holds the nine
@@ -146,7 +150,7 @@ the registry's store and admission's records, so that the two services Sections 
 | --- | --- |
 | `POST /v1/instantiations` | an instantiation request: 202 and its record in progress at its Location while admission runs its steps; 200 and its record for a request taken already, which a run that stopped runs again; 409 for its identity with other content; 422 for a request of another form, with its problems |
 | `GET /v1/instantiations/{id}` | the record of a request, with the steps run so far |
-| `GET /v1/entries/{instance}` | the registry's entry of an instance, its identity written in the path as it stands |
+| `GET /v1/entries/{instance}` | the registry's entry of an instance's latest generation, its identity written in the path as it stands, or of the generation `?generation=` names |
 | `GET /v1/history/{instance}` | the transitions of its authority state, in their order |
 | `GET /v1/keys` | the public key set of the AI/ML domain's signing key, which a site takes into the key sets of its DMOs' agent hosts |
 | `GET /v1/health` | the AI/ML domain and the requests running |
@@ -255,9 +259,11 @@ allow (register A-43).
 
 ## The registry (Section 16.2; [FW] 3.5.22)
 
-`u6g_registry` holds the entry of each instance its AI/ML domain admitted, decides the instance's authority
-state by authority records, and keeps the history of every transition with its evidence and its decider. The
-admitting AI/ML domain is the only writer of its entries.
+`u6g_registry` holds an entry for each generation of each instance its AI/ML domain admitted, the incumbent's
+beside its replacement's through the handover ([FW] 9.6.1), decides each generation's authority state by
+authority records, and keeps the history of every transition of every generation with its evidence and its
+decider. The admitting AI/ML domain is the only writer of its entries. A generation older than one that holds
+authority is retired by it, and the registry decides no record of it.
 
 ### What it holds
 
@@ -274,8 +280,8 @@ admitting AI/ML domain is the only writer of its entries.
 
 A change writes the three at once, or none of them (`u6g_registry.store`): the store applies a change computed
 from the entry as it holds it. `u6g_registry.memory` holds them in the process, and `u6g_registry.postgres`
-on the AI/ML domain's PostgreSQL through asyncpg: the tables `registry_entries` (the entry's JSON beside its
-generation), `registry_history` and `registry_outbox` (each in the order written; a record marked published once
+on the AI/ML domain's PostgreSQL through asyncpg: the tables `registry_entries` (each generation's entry in its
+JSON form, keyed by the instance and the generation), `registry_history` and `registry_outbox` (each in the order written; a record marked published once
 the relay published it), created where the database lacks them. Each change is one transaction that takes the
 instance's advisory lock first (`pg_advisory_xact_lock`), so that the changes of one instance follow one another
 across the processes that share the database, and the entry, its history and its outbox change together or none
@@ -285,9 +291,11 @@ two pools.
 
 ### On the bus
 
-The registry reads the topic of each instance it holds from the topic's first record, in the consumer group
-`u6g-registry.<AI/ML domain>`, and takes a message addressed to its AI/ML domain only where it comes from the
-domain that hosts the instance and names the generation held; any other is logged with every reason.
+The registry reads the topic of each instance it holds a generation of in service from the topic's first
+record, in the consumer group `u6g-registry.<AI/ML domain>`, and takes a message addressed to its AI/ML domain
+only where it comes from the domain that hosts the instance and names a generation it holds, which the message
+concerns alone; any other is logged with every reason. It leaves the topic once every generation it holds of
+the instance is terminated.
 
 | Message | From | What the registry does |
 | --- | --- | --- |

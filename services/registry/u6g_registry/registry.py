@@ -3,22 +3,26 @@ each instance the domain admitted, decides the instance's authority state by aut
 history of every transition with its evidence and its decider.
 
 - Admission records the entry of a generation, admitted but not active, and the registry reads the agent's
-  topic from its first record (Section 16.1, its last step).
+  topic from its first record (Section 16.1, its last step). A replacement's entry stands beside the
+  incumbent's, each generation with an entry of its own, so that the incumbent keeps its state and its
+  records until it ends, and a replacement that fails takes nothing from it ([FW] 9.6.1).
 - ActivationGateResult from the DMO that hosts the instance decides the first authority state: a gate that
   passed sets the state its outcome names, within the ceiling, by an authority record; a gate that failed
   leaves the instance admitted but not active and decides nothing (Section 15.4).
 - decide() is how evaluation and the operators change the state (Section 16.4): a record raises or lowers it,
-  for the generation held and within its ceiling.
+  for a generation held and within its ceiling. A generation older than one that holds authority is retired
+  by it, and decided no more.
 - AuthorityStateChange from the DMO reports a change its enforced copy made: the registry records a lowering
   the copy made at once, a demotion or a hold (Section 15.5), as the DMO reported it and with no record of its
   own, and leaves a change one of its records caused.
-- AgentTermination, the DMO's confirmation that the domain deactivated the instance, records the instance as
-  terminated, and the registry stops reading its topic.
-- report() hands evaluation's assurance report of the generation held to the relay, which publishes it on the
+- AgentTermination, the DMO's confirmation that the domain deactivated a generation of the instance, records
+  the generation as terminated, and the registry stops reading the agent's topic once every generation it
+  holds of the instance is terminated.
+- report() hands evaluation's assurance report of a generation held to the relay, which publishes it on the
   agent's topic (decision log 2026-12-13); entry(), entries() and history() read the store.
 
 The registry takes a message addressed to its AI/ML domain only where it comes from the domain that hosts the
-instance and names the generation held, and logs any other with every reason."""
+instance and names a generation it holds, and logs any other with every reason."""
 
 import logging
 from collections.abc import Callable
@@ -73,13 +77,14 @@ class Registry:
     def _now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), UTC)
 
-    async def entry(self, instance: str) -> RegistryEntry | None:
-        """The entry of an instance, None where the registry holds none."""
-        return await self.store.entry(instance)
+    async def entry(self, instance: str, generation: int | None = None) -> RegistryEntry | None:
+        """The entry of an instance's generation, or of its latest generation where none is named; None where
+        the registry holds none."""
+        return await self.store.entry(instance, generation)
 
-    async def entries(self) -> list[RegistryEntry]:
-        """The entries the registry holds."""
-        return await self.store.entries()
+    async def entries(self, instance: str | None = None) -> list[RegistryEntry]:
+        """The entries the registry holds, or the instance's, each generation's."""
+        return await self.store.entries(instance)
 
     async def history(self, instance: str) -> list[AuthorityTransition]:
         """The transitions of an instance's authority state, of every generation, in their order."""
@@ -87,30 +92,30 @@ class Registry:
 
     async def report(self, entry: RegistryEntry, report: AssuranceReport) -> None:
         """Publishes evaluation's assurance report of the entry's generation on the agent's topic, through the
-        relay; RegistryRefused where the registry holds another generation or the instance is terminated, and
+        relay; RegistryRefused where the registry holds no such generation or it is terminated, and
         BusUnavailable where the bus does not take it."""
-        held = await self.store.entry(entry.instance)
-        if held is None or held.generation != entry.generation or held.state == "terminated":
-            found = "nothing" if held is None else f"generation {held.generation}, {held.state}"
-            reason = (
-                f"the registry holds {found} of {entry.instance}, no report of generation {entry.generation}"
-            )
+        held = await self.store.entry(entry.instance, entry.generation)
+        if held is None:
+            reason = f"the registry holds no generation {entry.generation} of {entry.instance} to report"
+            raise RegistryRefused([reason])
+        if held.state == "terminated":
+            reason = f"generation {entry.generation} of {entry.instance} is terminated, and has no report"
             raise RegistryRefused([reason])
         await self.relay.report(held, report)
 
     async def start(self) -> None:
-        """Reads the topic of each instance the registry holds that is not terminated."""
-        for entry in await self.store.entries():
-            if entry.state != "terminated":
-                await self.bus.subscribe(record_topic(entry.instance), start="earliest")
+        """Reads the topic of each instance the registry holds a generation of that is not terminated."""
+        live = {e.instance for e in await self.store.entries() if e.state != "terminated"}
+        for instance in sorted(live):
+            await self.bus.subscribe(record_topic(instance), start="earliest")
 
     async def admit(self, entry: RegistryEntry) -> AuthorityTransition:
         """Records the entry of a generation admission admitted, and reads the agent's topic; RegistryRefused
         with every reason where the entry is not one this registry writes. The entry of a generation held
         under the same grant is the same admission: it is answered with the transition recorded, and the
         agent's topic read, as admission repeats a step it did not finish."""
-        held = await self.store.entry(entry.instance)
-        if held is not None and (held.generation, held.grant) == (entry.generation, entry.grant):
+        held = await self.store.entry(entry.instance, entry.generation)
+        if held is not None and held.grant == entry.grant:
             await self.bus.subscribe(record_topic(entry.instance), start="earliest")
             history = await self.store.history(entry.instance)
             admitted = [t for t in history if t.generation == entry.generation and t.decider == ADMISSION]
@@ -149,22 +154,40 @@ class Registry:
         decider: str,
     ) -> AuthorityTransition:
         """Decides the instance's authority state by an authority record, which the relay publishes on the
-        agent's topic; RegistryRefused with every reason where the generation is not the one held, the
-        instance is terminated, or the state is one a record does not decide or lies above the ceiling."""
+        agent's topic; RegistryRefused with every reason where the registry holds no such generation, the
+        generation is terminated or retired by a later one that holds authority, or the state is one a record
+        does not decide or lies above the ceiling."""
         at, iat = self._now(), self.clock()
+        entries = await self.store.entries(instance)
+        later = [
+            e.generation
+            for e in entries
+            if e.generation > generation and rank(e.state) > rank("admittedNotActive")
+        ]
 
-        def change(entry: RegistryEntry) -> Written:
+        def problems(entry: RegistryEntry | None) -> list[str]:
             reasons = []
-            if entry.generation != generation:
+            if entry is None:
+                reasons.append(f"the registry holds no generation {generation} of {instance}")
+            elif entry.state == "terminated":
+                reasons.append(f"generation {generation} of {instance} is terminated")
+            if later:
                 reasons.append(
-                    f"the registry holds {instance} at generation {entry.generation}, not {generation}"
+                    f"generation {generation} of {instance} is retired by generation {later[-1]}, which "
+                    "holds authority"
                 )
-            if entry.state == "terminated":
-                reasons.append(f"{instance} is terminated")
             if state not in RECORDED:
                 reasons.append(f"{state!r} is no state an authority record decides")
-            elif rank(state) > rank(entry.ceiling):
+            elif entry is not None and rank(state) > rank(entry.ceiling):
                 reasons.append(f"{state} lies above the ceiling {entry.ceiling}")
+            return reasons
+
+        found = problems(next((e for e in entries if e.generation == generation), None))
+        if found:
+            raise RegistryRefused(found)
+
+        def change(entry: RegistryEntry) -> Written:
+            reasons = problems(entry)
             if reasons:
                 raise RegistryRefused(reasons)
             seq = entry.seq + 1
@@ -194,7 +217,7 @@ class Registry:
             )
             return Written(entry.model_copy(update={"state": state, "seq": seq}), transition, claims)
 
-        written = await self.store.change(instance, change)
+        written = await self.store.change(instance, generation, change)
         self.relay.wake()
         return written.transition
 
@@ -220,18 +243,14 @@ class Registry:
         envelope = found.envelope
         if envelope.recipient != domain_party(self.issuer):
             return None
-        instance = envelope.agent_instance_id or ""
-        entry = await self.store.entry(instance)
+        instance, generation = envelope.agent_instance_id or "", envelope.generation
+        entry = None if generation is None else await self.store.entry(instance, generation)
         if entry is None:
-            reasons = [f"the registry holds no instance {instance!r}"]
+            reasons = [f"the registry holds no generation {generation} of {instance!r}"]
         else:
             reasons = []
             if envelope.sender != domain_party(entry.domain):
                 reasons.append(f"it comes from {envelope.sender.id}, where {entry.domain} hosts {instance}")
-            if envelope.generation != entry.generation:
-                reasons.append(
-                    f"it names generation {envelope.generation}, where the registry holds {entry.generation}"
-                )
         if entry is None or reasons:
             logger.warning("a %s is left: %s", model.__name__, "; ".join(reasons))
             return None
@@ -292,7 +311,7 @@ class Registry:
             return
 
         def lowered(held: RegistryEntry) -> Written:
-            if held.generation != entry.generation or rank(change.to) >= rank(held.state):
+            if rank(change.to) >= rank(held.state):
                 raise RegistryRefused([f"{change.to} lowers nothing of {held.state}"])
             transition = AuthorityTransition(
                 instance=held.instance,
@@ -307,7 +326,7 @@ class Registry:
             return Written(held.model_copy(update={"state": change.to}), transition, None)
 
         try:
-            await self.store.change(entry.instance, lowered)
+            await self.store.change(entry.instance, entry.generation, lowered)
         except RegistryRefused as err:
             logger.info("the lowering of %s to %s is recorded already: %s", entry.instance, change.to, err)
 
@@ -321,8 +340,10 @@ class Registry:
             return
 
         def ended(held: RegistryEntry) -> Written:
-            if held.state == "terminated" or held.generation != entry.generation:
-                raise RegistryRefused([f"{held.instance} is terminated already"])
+            if held.state == "terminated":
+                raise RegistryRefused(
+                    [f"generation {held.generation} of {held.instance} is terminated already"]
+                )
             transition = AuthorityTransition(
                 instance=held.instance,
                 generation=held.generation,
@@ -336,8 +357,9 @@ class Registry:
             return Written(held.model_copy(update={"state": "terminated"}), transition, None)
 
         try:
-            await self.store.change(entry.instance, ended)
+            await self.store.change(entry.instance, entry.generation, ended)
         except RegistryRefused as err:
             logger.info("the termination of %s is recorded already: %s", entry.instance, err)
             return
-        await self.bus.unsubscribe(record_topic(entry.instance))
+        if all(e.state == "terminated" for e in await self.store.entries(entry.instance)):
+            await self.bus.unsubscribe(record_topic(entry.instance))

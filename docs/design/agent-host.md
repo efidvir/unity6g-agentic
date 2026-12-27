@@ -995,8 +995,11 @@ A replacement, a new descriptor version or a change of objective, scope or servi
 2026-12-24), is asked by a request whose `replaces` names the instance and the generation it replaces: the
 newest generation the agent host holds of an instance of the domain, in service, of the same descriptor,
 admitted by the AI/ML domain that sends the request. The answer assigns that instance its next generation,
-under the replacement request's correlation, and is kept as any other; a replacement that does not hold is
-refused with every problem, `GEN-STALE` for a generation older than the newest. The instantiation of the next
+above every generation the agent host assigned it in a kept answer, so that the generation of a replacement
+that failed, retired at the fabric, is assigned no more ([FW] 3.11; decision of 2026-12-27); it goes under the
+replacement request's correlation, and is kept as any other, the same request under its key answered for the
+same generation. A replacement that does not hold is refused with every problem, `GEN-STALE` for a generation
+older than the newest. The instantiation of the next
 generation carries a grant answering the replacement's request, and the agent host realizes it beside the
 incumbent, which keeps its authority until the replacement passes its gate ([FW] 9.6.1).
 

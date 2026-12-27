@@ -420,11 +420,12 @@ class Admission:
     ) -> tuple[str, str, int]:
         """The effective latency class of the domain's answer, and the identity and generation it assigned
         the instance: an identity of the descriptor's at generation 1, as a new agent's is, or the instance a
-        replacement replaces at its next generation."""
+        replacement replaces at a generation above every one the registry holds of it, a replacement that
+        failed included ([FW] 3.11)."""
         identity = str((descriptor.get("identity") or {}).get("id"))
-        replaces = request.replaces
+        replaces, held = request.replaces, 0
         if replaces is not None:
-            await self._replaced(request, replaces, identity)
+            held = await self._replaced(request, replaces, identity)
         try:
             found = await self.domains.feasibility(
                 request.domain,
@@ -446,13 +447,11 @@ class Admission:
             problems.append(f"{request.domain} answered feasible with no class assignment")
         if found.instance is None or found.generation is None:
             problems.append(f"{request.domain} answered feasible with no identity assigned to the instance")
-        elif replaces is not None and (found.instance, found.generation) != (
-            replaces.instance,
-            replaces.generation + 1,
-        ):
+        elif replaces is not None and (found.instance != replaces.instance or found.generation <= held):
             problems.append(
                 f"{request.domain} assigned generation {found.generation} of {found.instance}, where the "
-                f"replacement of generation {replaces.generation} of {replaces.instance} takes the next one"
+                f"replacement of generation {replaces.generation} of {replaces.instance} takes one above "
+                f"generation {held}"
             )
         elif replaces is None and (
             InstanceName.parse(found.instance).descriptor_id != identity or found.generation != 1
@@ -465,10 +464,11 @@ class Admission:
             raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", p) for p in problems])
         return effective, found.instance, found.generation
 
-    async def _replaced(self, request: InstantiationRequest, replaces: Replaces, identity: str) -> None:
-        """Refuses at feasibility, with every problem, a replacement of anything but the newest generation
-        the registry holds of this AI/ML domain, of an instance of the descriptor's, in the request's domain
-        and still unterminated."""
+    async def _replaced(self, request: InstantiationRequest, replaces: Replaces, identity: str) -> int:
+        """The newest generation the registry holds of the instance a replacement replaces, a replacement
+        that failed included; refuses at feasibility, with every problem, a replacement of anything but the
+        newest generation in service the registry holds of this AI/ML domain, of an instance of the
+        descriptor's, in the request's domain."""
         problems = []
         try:
             named = InstanceName.parse(replaces.instance)
@@ -478,23 +478,28 @@ class Admission:
             ) from err
         if named.descriptor_id != identity:
             problems.append(f"{replaces.instance} is an instance of another descriptor than {identity}")
-        entry = await self.registry.entry(replaces.instance)  # the registry holds what this domain admitted
-        if entry is None:
+        entries = await self.registry.entries(replaces.instance)  # what this domain admitted
+        live = [e for e in entries if e.state != "terminated"]
+        replaced = next((e for e in entries if e.generation == replaces.generation), None)
+        if not entries:
             problems.append(f"the registry holds no instance {replaces.instance}")
-        else:
-            if entry.generation != replaces.generation:
-                problems.append(
-                    f"the registry holds generation {entry.generation} of {replaces.instance}, and the "
-                    f"request replaces generation {replaces.generation}"
-                )
-            if entry.domain != request.domain:
-                problems.append(
-                    f"{replaces.instance} is hosted by {entry.domain}, and the request names {request.domain}"
-                )
-            if entry.state == "terminated":
-                problems.append(f"generation {entry.generation} of {replaces.instance} is terminated")
+        elif replaced is not None and replaced.state == "terminated":
+            problems.append(f"generation {replaces.generation} of {replaces.instance} is terminated")
+        elif not live:
+            problems.append(f"every generation the registry holds of {replaces.instance} is terminated")
+        elif live[-1].generation != replaces.generation:
+            problems.append(
+                f"the registry holds generation {live[-1].generation} of {replaces.instance} in service, and "
+                f"the request replaces generation {replaces.generation}"
+            )
+        if entries and entries[-1].domain != request.domain:
+            hosted = entries[-1].domain
+            problems.append(
+                f"{replaces.instance} is hosted by {hosted}, and the request names {request.domain}"
+            )
         if problems:
             raise Refusal("feasibility", [Problem("ADM-FEASIBILITY", p, "/replaces") for p in problems])
+        return entries[-1].generation
 
     async def _grant(
         self,

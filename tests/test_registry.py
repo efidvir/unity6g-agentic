@@ -26,6 +26,7 @@ from dataclasses import dataclass
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from pydantic import BaseModel
 from test_agenthost import NAME, SITE
 from test_lifecycle import (
     AGENT,
@@ -44,8 +45,12 @@ from test_lifecycle import (
 )
 from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER
 from u6g import jws
+from u6g.authority.states import rank
 from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
+from u6g.generated.bus.agent_termination_schema import AgentTermination
+from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.message_schema import BusMessage
+from u6g.generated.registry.authority_transition_schema import AuthorityTransition
 from u6g.generated.registry.registry_entry_schema import RegistryEntry
 from u6g_adapters_idmo.bus import BusUnavailable
 from u6g_adapters_idmo.memory import MemoryBroker, MemoryBus
@@ -335,8 +340,154 @@ def test_a_message_that_does_not_hold_decides_nothing_and_is_logged(caplog: pyte
         asyncio.run(scenario())
     left = [r.getMessage() for r in caplog.records]
     assert any("it comes from tx_2-0b1c" in m for m in left)
-    assert any("it names generation 3" in m for m in left)
-    assert any("holds no instance" in m and "i-0099" in m for m in left)
+    assert any(f"holds no generation 3 of {INSTANCE!r}" in m for m in left)
+    assert any("holds no generation 4 of" in m and "i-0099" in m for m in left)
+
+
+# A replacement beside its incumbent
+
+
+def from_dmo(payload: BaseModel, generation: int, kind: str) -> BusMessage:
+    """A report of the DMO that hosts the instance, of the generation given."""
+    return agent_message(
+        payload,
+        domain_id=DOMAIN,
+        sender=domain_party(DOMAIN),
+        recipient=domain_party(ISSUER),
+        instance=INSTANCE,
+        generation=generation,
+        key=f"{INSTANCE}/{generation}/{DOMAIN}/{kind}",
+        causation_id=None,
+        now=MOMENT,
+    )
+
+
+def lowering(generation: int, start: str, to: str, version: int) -> BusMessage:
+    """AuthorityStateChange of a lowering the DMO's copy made at once."""
+    change = AuthorityStateChange.model_validate(
+        {"from": start, "to": to, "cause": "DEM-FAULT-RATE", "version": version, "at": MOMENT}
+    )
+    return from_dmo(change, generation, f"change-{version}")
+
+
+def deactivated(generation: int) -> BusMessage:
+    """AgentTermination, the DMO's confirmation that the domain deactivated the generation."""
+    confirmation = AgentTermination.model_validate(
+        {"cause": "terminated", "domains": {DOMAIN: "deactivated"}, "unresolved": [], "complete": True}
+    )
+    return from_dmo(confirmation, generation, "terminate")
+
+
+EVENTS = st.lists(
+    st.one_of(
+        st.tuples(st.just("gate"), st.sampled_from([4, 5]), st.just("")),
+        st.tuples(
+            st.just("lower"),
+            st.sampled_from([4, 5]),
+            st.sampled_from(["advisory", "monitoringOnly", "suspended"]),
+        ),
+        st.tuples(
+            st.just("decide"), st.sampled_from([4, 5]), st.sampled_from(["advisory", "closedLoopReduced"])
+        ),
+        st.tuples(st.just("end"), st.sampled_from([4, 5]), st.just("")),
+    ),
+    min_size=1,
+    max_size=6,
+)
+
+
+@settings(max_examples=15, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(EVENTS)
+def test_fw_9_6_1_the_registry_keeps_each_generation_beside_the_other_until_each_ends(
+    events: list[tuple[str, int, str]],
+) -> None:
+    """[FW] 9.6.1: the incumbent keeps its authority until its replacement passes its gate, and a replacement
+    that fails takes nothing from it. Over generated reports and decisions of an incumbent and its
+    replacement in any order, the registry keeps each generation's entry beside the other's: what concerns one
+    generation changes that generation's entry alone, a generation ends by its own termination alone, no
+    record of the incumbent is decided once its replacement holds authority, and the registry reads the
+    agent's topic until both have ended."""
+
+    async def scenario() -> None:
+        broker = MemoryBroker()
+        d = await domain_of(broker)
+        try:
+            await d.registry.admit(ENTRY)
+            await d.registry.decide(
+                INSTANCE, 4, "closedLoopFull", cause="the gate", evidence={}, decider="gate"
+            )
+            await d.registry.admit(ENTRY.model_copy(update={"generation": 5}))
+            versions = {4: 1, 5: 0}
+            for kind, generation, state in events:
+                before = {e.generation: e for e in await d.store.entries(INSTANCE)}
+                if all(e.state == "terminated" for e in before.values()):
+                    break
+                last = kind == "end" and before[9 - generation].state == "terminated"
+                if kind == "decide":
+                    with contextlib.suppress(RegistryRefused):
+                        await d.registry.decide(
+                            INSTANCE, generation, state, cause="ev", evidence={}, decider="ev"
+                        )
+                else:
+                    if kind == "gate":
+                        message = gate_result(generation=generation)
+                    elif kind == "lower":
+                        versions[generation] += 1
+                        message = lowering(generation, before[generation].state, state, versions[generation])
+                    else:
+                        message = deactivated(generation)
+                    await broker.append(AGENT, encode(message))
+                    if last and before[generation].state != "terminated":
+                        await until(lambda: AGENT not in d.bus.reading, "the registry leaves the topic")
+                    else:
+                        await read_through(d, broker)
+                after = {e.generation: e for e in await d.store.entries(INSTANCE)}
+                assert sorted(after) == [4, 5], "each generation keeps its entry"
+                assert after[9 - generation] == before[9 - generation], "the other generation's entry stays"
+                if after[generation].state == "terminated" != before[generation].state:
+                    assert kind == "end", "a generation ends by its own termination"
+                if rank(before[5].state) > rank("admittedNotActive") and generation == 4:
+                    assert after[4].seq == before[4].seq, (
+                        "no record of the incumbent once its replacement acts"
+                    )
+                assert (AGENT in d.bus.reading) == any(e.state != "terminated" for e in after.values())
+        finally:
+            await ended(d)
+
+    asyncio.run(scenario())
+
+
+def test_a_registry_started_reads_the_topic_of_each_instance_it_holds_a_generation_of_in_service() -> None:
+    """The registry reads, once started, the topic of an instance whose incumbent ended beside a replacement
+    in service, and leaves the topic of an instance whose every generation ended."""
+
+    async def scenario() -> None:
+        store = MemoryStore()
+        ended_one = ENTRY.model_copy(update={"instance": f"{INSTANCE}0", "state": "terminated"})
+        incumbent = ENTRY.model_copy(update={"state": "terminated"})
+        replacement = ENTRY.model_copy(update={"generation": 5})
+        for entry in (ended_one, incumbent, replacement):
+            transition = AuthorityTransition.model_validate(
+                {
+                    "instance": entry.instance,
+                    "generation": entry.generation,
+                    "from": None,
+                    "to": entry.state,
+                    "cause": "a test",
+                    "evidence": {},
+                    "decider": "admission",
+                    "at": MOMENT,
+                }
+            )
+            await store.admit(entry, transition)
+        broker = MemoryBroker()
+        d = await domain_of(broker, store)
+        try:
+            assert d.bus.reading == {AGENT}
+        finally:
+            await ended(d)
+
+    asyncio.run(scenario())
 
 
 # Admission's entry

@@ -4,7 +4,9 @@ authority state, and the outbox of the authority records the relay publishes.
 A change writes the three at once, or none of them: the entry takes its new state, the history gains the
 transition as written, and where the change issues an authority record, the outbox gains the record's claims.
 The history and the outbox are kept as written; a record leaves the pending ones once the relay published it.
-Each instance's entry holds its latest generation, and its history every transition of every generation.
+Each generation of an instance has an entry of its own, so that the incumbent's stands beside its
+replacement's through the handover ([FW] 9.6.1), and the instance's history holds every transition of every
+generation.
 
 Two stores serve it: u6g_registry.memory in the process, for the tests and the development kit, and
 u6g_registry.postgres on the AI/ML domain's PostgreSQL."""
@@ -52,21 +54,25 @@ class Pending:
 
 class Store(Protocol):
     async def admit(self, entry: RegistryEntry, transition: AuthorityTransition) -> None:
-        """Holds the entry of a new generation with the transition that admitted it; RegistryRefused where the
-        registry holds the instance at this generation or a later one."""
+        """Holds the entry of a new generation with the transition that admitted it, beside the entries of the
+        instance's earlier generations; RegistryRefused where the registry holds the instance at this
+        generation or a later one."""
         ...
 
-    async def entry(self, instance: str) -> RegistryEntry | None:
-        """The instance's entry, at its latest generation; None where the registry holds none."""
+    async def entry(self, instance: str, generation: int | None = None) -> RegistryEntry | None:
+        """The entry of the instance's generation, or of its latest generation where none is named; None where
+        the registry holds none."""
         ...
 
-    async def entries(self) -> list[RegistryEntry]:
-        """Every entry the registry holds."""
+    async def entries(self, instance: str | None = None) -> list[RegistryEntry]:
+        """Every entry the registry holds, or every entry of the instance, each generation's, by instance and
+        generation."""
         ...
 
-    async def change(self, instance: str, change: Change) -> Written:
-        """Applies the change to the entry as held, at once with its transition and its record;
-        RegistryRefused where the registry holds no such instance or the change does not hold."""
+    async def change(self, instance: str, generation: int, change: Change) -> Written:
+        """Applies the change to the entry of the instance's generation as held, at once with its transition
+        and its record; RegistryRefused where the registry holds no such generation or the change does not
+        hold."""
         ...
 
     async def history(self, instance: str) -> list[AuthorityTransition]:

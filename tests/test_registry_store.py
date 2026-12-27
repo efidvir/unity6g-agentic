@@ -2,9 +2,11 @@
 (u6g_registry.postgres; Section 16.2; decision log 2026-12-13), held to one contract.
 
 - An entry is admitted at a generation above the one held, with the transition that admitted it; the same or
-  an earlier generation is refused, writing nothing; the entries are each instance's.
-- A change writes the entry, its transition and its record at once; a change refused writes nothing, and one
-  of an instance the registry does not hold is refused.
+  an earlier generation is refused, writing nothing; each generation keeps an entry of its own, the earlier
+  beside the later ([FW] 9.6.1), and the entries are each instance's.
+- A change of a generation writes its entry, its transition and its record at once, the other generations'
+  entries left as they are; a change refused writes nothing, and one of a generation the registry does not
+  hold, or that writes another entry, is refused.
 - The outbox keeps its records in the order they were written until each is marked published, by its
   instance, generation and seq, a mark again no error; the history keeps every transition of every generation
   as written.
@@ -115,12 +117,16 @@ def test_an_entry_is_admitted_above_the_generation_held_and_refused_otherwise(
                     )
             later = ENTRY.model_copy(update={"generation": 5})
             await store.admit(later, transition("admittedNotActive", generation=5))
-            assert await store.entries() == [later]
+            assert await store.entries() == [ENTRY, later] == await store.entries(INSTANCE)
+            assert await store.entry(INSTANCE) == later and await store.entry(INSTANCE, 4) == ENTRY
+            assert await store.entry(INSTANCE, 3) is None
             assert [t.generation for t in await store.history(INSTANCE)] == [4, 5]
             other = ENTRY.model_copy(update={"instance": f"{INSTANCE}0"})
             await store.admit(other, transition("admittedNotActive"))
-            found = sorted(await store.entries(), key=lambda e: e.instance)
-            assert found == [later, other] and await store.entry(other.instance) == other
+            assert await store.entries() == [ENTRY, later, other]
+            assert await store.entry(other.instance) == other and await store.entries(other.instance) == [
+                other
+            ]
 
     asyncio.run(scenario())
 
@@ -130,14 +136,14 @@ def test_a_change_writes_the_entry_its_transition_and_its_record_at_once(
 ) -> None:
     async def scenario() -> None:
         async with store_of(kind, server_for(kind, request)) as store:
-            with pytest.raises(RegistryRefused, match="holds no instance"):
-                await store.change(INSTANCE, raise_to("advisory"))
+            with pytest.raises(RegistryRefused, match=f"holds no generation 4 of {INSTANCE}"):
+                await store.change(INSTANCE, 4, raise_to("advisory"))
             await store.admit(ENTRY, transition("admittedNotActive"))
-            written = await store.change(INSTANCE, raise_to("advisory"))
+            written = await store.change(INSTANCE, 4, raise_to("advisory"))
             assert written.entry.state == "advisory" and written.entry.seq == 1
             with pytest.raises(RegistryRefused, match="the test refuses it"):
-                await store.change(INSTANCE, refused)
-            await store.change(INSTANCE, raise_to("closedLoopReduced"))
+                await store.change(INSTANCE, 4, refused)
+            await store.change(INSTANCE, 4, raise_to("closedLoopReduced"))
             held = await store.entry(INSTANCE)
             assert held is not None and (held.state, held.seq) == ("closedLoopReduced", 2)
             history = await store.history(INSTANCE)
@@ -152,13 +158,23 @@ def test_a_change_writes_the_entry_its_transition_and_its_record_at_once(
                 (INSTANCE, 4, ENTRY.domain, 2),
             ]
             assert pending[1].claims == {"seq": 2, "to": "closedLoopReduced", "instance": INSTANCE, "gen": 4}
-            await store.admit(ENTRY.model_copy(update={"generation": 5}), transition("admittedNotActive"))
-            await store.change(INSTANCE, raise_to("advisory"))
+            await store.admit(
+                ENTRY.model_copy(update={"generation": 5}), transition("admittedNotActive", generation=5)
+            )
+            await store.change(INSTANCE, 5, raise_to("advisory"))
+            await store.change(INSTANCE, 4, raise_to("advisory"))  # the incumbent's entry, beside
+            replacement, incumbent = await store.entry(INSTANCE, 5), await store.entry(INSTANCE, 4)
+            assert replacement is not None and (replacement.state, replacement.seq) == ("advisory", 1)
+            assert incumbent is not None and (incumbent.state, incumbent.seq) == ("advisory", 3)
+            with pytest.raises(RegistryRefused, match="writes another entry"):
+                await store.change(
+                    INSTANCE, 4, lambda e: raise_to("advisory")(e.model_copy(update={"generation": 5}))
+                )
             await store.published(INSTANCE, 5, 1)  # the record of seq 1 of generation 5, and that one alone
-            assert [(p.generation, p.seq) for p in await store.pending()] == [(4, 1), (4, 2)]
+            assert [(p.generation, p.seq) for p in await store.pending()] == [(4, 1), (4, 2), (4, 3)]
             await store.published(INSTANCE, 4, 1)
             await store.published(INSTANCE, 4, 1)
-            assert [(p.generation, p.seq) for p in await store.pending()] == [(4, 2)]
+            assert [(p.generation, p.seq) for p in await store.pending()] == [(4, 2), (4, 3)]
 
     asyncio.run(scenario())
 
@@ -167,7 +183,7 @@ def test_on_postgresql_what_is_written_outlives_the_pool_that_wrote_it(database:
     async def scenario() -> tuple[RegistryEntry | None, list[int]]:
         async with store_of("postgres", database) as first:
             await first.admit(ENTRY, transition("admittedNotActive"))
-            await first.change(INSTANCE, raise_to("advisory"))
+            await first.change(INSTANCE, 4, raise_to("advisory"))
         second = PostgresStore(database.dsn)
         await second.start()
         try:
@@ -197,7 +213,7 @@ def test_16_2_changes_of_one_instance_made_at_once_across_pools_follow_one_anoth
                 stores = [first, other]
                 await asyncio.gather(
                     *(
-                        stores[n % 2].change(INSTANCE, raise_to(("advisory", "monitoringOnly")[n % 2]))
+                        stores[n % 2].change(INSTANCE, 4, raise_to(("advisory", "monitoringOnly")[n % 2]))
                         for n in range(changes)
                     )
                 )
@@ -220,7 +236,7 @@ def test_16_2_admissions_of_one_instance_made_at_once_across_pools_keep_its_late
     """Section 16.2: an instance's entry holds its latest generation; admissions made at once by two processes
     sharing the database follow one another, each written whole above the generation held, or refused."""
 
-    async def scenario() -> tuple[RegistryEntry | None, list[int], int]:
+    async def scenario() -> tuple[RegistryEntry | None, list[int], list[int], int]:
         async with store_of("postgres", database) as first:
             other = PostgresStore(database.dsn)
             await other.start()
@@ -237,10 +253,11 @@ def test_16_2_admissions_of_one_instance_made_at_once_across_pools_keep_its_late
             try:
                 taken = await asyncio.gather(*(admit(n, g) for n, g in enumerate(generations)))
                 held = await first.entry(INSTANCE)
-                return held, [t.generation for t in await first.history(INSTANCE)], sum(taken)
+                kept = [e.generation for e in await first.entries(INSTANCE)]
+                return held, [t.generation for t in await first.history(INSTANCE)], kept, sum(taken)
             finally:
                 await other.stop()
 
-    held, history, admitted = asyncio.run(scenario())
+    held, history, kept, admitted = asyncio.run(scenario())
     assert held is not None and held.generation == max(generations)
-    assert history == sorted(set(history)) and len(history) == admitted
+    assert history == sorted(set(history)) == kept and len(history) == admitted
