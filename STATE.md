@@ -684,9 +684,10 @@
   that holds authority, and leaves the agent's topic once every generation has ended; admission replaces the
   newest generation in service and takes an answer assigning a generation above every one the registry holds;
   the agent host assigns a replacement a generation above every one it assigned, the same under the request's
-  key again; evaluation evaluates each generation; so a replacement that fails its gate leaves the incumbent
-  whole, and the next replacement takes over (u6g_registry, u6g_admission.admission, u6g_agenthost.lifecycle,
-  u6g_eval.service; decision log 2026-12-27, A-61 settled)
+  key again; evaluation evaluates each generation; the agent host reads the agent's topic on after the
+  incumbent ends at the switch, and leaves it with the instance's last generation; so a replacement that fails
+  its gate leaves the incumbent whole, and the next replacement takes over (u6g_registry,
+  u6g_admission.admission, u6g_agenthost.lifecycle, u6g_eval.service; decision log 2026-12-27, A-61 settled)
 - The stacked pull requests are merged in one pass at the end, bottom up, each once its pipeline passes, with a
   review pass that names what needs the owner's eye (the owner, 2026-12-22); GitHub keeps the account that
   opened a pull request from approving it, so the pass merges without a formal approval unless the owner
@@ -2249,6 +2250,10 @@
   failed replacement and its repeat in tests/test_lifecycle.py, and evaluation through the handover in
   tests/test_eval_service.py; 17 mutations, all killed; pull request #105's pipeline runs 52123886465 (push)
   and 52123923992 (pull request #105), both success
+- 2026-12-27, branch item-1.12-generations-beside, its second commit: make check exit 0 twice (pytest 2191
+  passed and 4 skipped, mypy strict no issues in 302 source files, cargo test passed, make gen with no drift);
+  the switch's test following the replacement's next record and its termination in tests/test_lifecycle.py; 2
+  mutations of the topic's reading, both killed
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -4862,6 +4867,12 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   specification, laid as suggestions: each generation's entry in Section 16.2 (sg_bt9sqhk5au), and the
   generation above every one held, in the feasibility step of Section 16.1 (sg_ys0ipnvhpk, changed) and in
   sequence 19.2 (sg_vzqbs7p9ww, changed) (source: implementation; A-61) [carries out: [FW] 9.6.1, 3.11]
+- 2026-12-27 The agent's topic read through the handover ([FW] 9.6.1): a probe found that the agent host
+  stopped reading the agent's topic once the incumbent's termination completed after the switch, so that the
+  replacement, which shares the topic, took no record after its first. The agent host now leaves the topic
+  only when it holds no other generation of the instance (u6g_agenthost.lifecycle.BusReports), and the
+  switch's test follows the replacement's next record and its own termination (source: implementation)
+  [carries out: [FW] 9.6.1]
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and

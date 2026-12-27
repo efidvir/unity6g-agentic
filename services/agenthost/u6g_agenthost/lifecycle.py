@@ -251,9 +251,9 @@ class BusReports:
     """The reports of the procedures (u6g_agenthost.ports.Reports) on the bus, as the domain the IDMO
     registered as domain_id: each as the answer owed to the request it concerns, or published to the
     instance's requester where the instance's procedure was not requested over the bus. The agent's topic is
-    read from the moment it opens until it goes. A progress report or an authority change that the bus does
-    not take is left out; an answer that it does not take stays owed, and is given when the request is
-    repeated or the agent host starts again."""
+    read from the moment it opens until the instance's last generation ends, every generation sharing it. A
+    progress report or an authority change that the bus does not take is left out; an answer that it does not
+    take stays owed, and is given when the request is repeated or the agent host starts again."""
 
     def __init__(
         self,
@@ -392,8 +392,20 @@ class BusReports:
             await self.send(answer, topics.agent(name.resource_name), payload, final=True)
         else:
             await self.notify(name, generation, payload, TERMINATE, required=True)
-        if payload.complete:
+        if payload.complete and not await self._beside(name, generation):
             await self.bus.unsubscribe(topics.agent(name.resource_name))
+
+    async def _beside(self, instance: InstanceName, generation: int) -> bool:
+        """Whether the agent host holds another generation of the instance, which shares its topic: the
+        replacement of an incumbent ending at the switch, or the incumbent of a replacement that failed."""
+        for held in await self.answers.cluster.listed("AgentInstance", self.answers.namespace):
+            labels = held["metadata"].get("labels") or {}
+            if (
+                labels.get(objects.INSTANCE) == instance.resource_name
+                and int(held["spec"]["generation"]) != generation
+            ):
+                return True
+        return False
 
     async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
         payload = AuthorityStateChange.model_validate(dict(change))

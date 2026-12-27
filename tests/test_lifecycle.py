@@ -1011,7 +1011,8 @@ def test_fw_9_6_1_the_replacements_first_state_withdraws_the_incumbents_authorit
     """[FW] 9.6.1, Section 19.6: the record that grants the replacement its first state is the switch. Once it
     holds, and before the replacement's copy changes, the incumbent turns Terminating, its copy is suspended
     and its generation retired at the fabric; the replacement then takes its state, and the incumbent is
-    terminated and gone, its termination published, while the replacement keeps the instance's topic."""
+    terminated and gone, its termination published, while the replacement keeps the instance's topic, which
+    the agent host reads on until the replacement ends."""
 
     async def scenario() -> None:
         b = await bench_of(answered=True)
@@ -1036,6 +1037,12 @@ def test_fw_9_6_1_the_replacements_first_state_withdraws_the_incumbents_authorit
             assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g1") not in b.w.cluster.objects
             assert copy_state(b, 1) is None and copy_state(b, 2) == "closedLoopFull"
             assert (str(NAME), 1) in b.w.fabric.retired and topics.agent(RESOURCE) in b.w.bus.topics
+            assert AGENT in b.bus.reading, "the agent host reads the topic the replacement shares"
+            await raised(b, 2, 2, "advisory")
+            assert copy_state(b, 2) == "advisory", "the replacement's next record applies"
+            await b.requester.publish(AGENT, termination(key=f"{NAME}/2/{DOMAIN}/terminate", generation=2))
+            await quiet(b)
+            assert AGENT not in b.bus.reading, "the topic is left with the instance's last generation"
         finally:
             await stopped(b)
 
