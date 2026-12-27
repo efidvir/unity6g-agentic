@@ -8,9 +8,28 @@ from typing import Annotated, Any
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class Replaces(BaseModel):
+    """
+    The generation of an instance this AI/ML domain admitted that the request's agent replaces: a new descriptor version, a retrained model among them ([FW] 5.4), or a change of objective, scope or service tree ([FW] 9.6). The DMO realizes it as the instance's next generation beside the one named, which keeps its authority until the replacement passes its gate ([FW] 9.6.1). Absent for a new agent.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    instance: Annotated[str, Field(min_length=1)]
+    """
+    The instance replaced: <domain>/<descriptor-id>/<local-id> (Section 3.1).
+    """
+    generation: Annotated[int, Field(ge=1)]
+    """
+    The generation replaced, the one the registry holds of the instance.
+    """
+
+
 class InstantiationRequest(BaseModel):
     """
-    An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, and the values bound at instantiation. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), and the request's record names them. The request's identity makes it idempotent.
+    An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, the values bound at instantiation, and for a replacement the instance it replaces. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), a replacement the instance's next generation ([FW] 9.6.1), and the request's record names them. The request's identity makes it idempotent.
     """
 
     model_config = ConfigDict(
@@ -39,4 +58,8 @@ class InstantiationRequest(BaseModel):
     values: dict[str, Any]
     """
     The values bound at instantiation, the objectives and the scope among them, as the instantiation request carries them to the DMO.
+    """
+    replaces: Replaces | None = None
+    """
+    The generation of an instance this AI/ML domain admitted that the request's agent replaces: a new descriptor version, a retrained model among them ([FW] 5.4), or a change of objective, scope or service tree ([FW] 9.6). The DMO realizes it as the instance's next generation beside the one named, which keeps its authority until the replacement passes its gate ([FW] 9.6.1). Absent for a new agent.
     """

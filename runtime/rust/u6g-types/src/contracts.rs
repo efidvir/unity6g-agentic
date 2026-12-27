@@ -14600,7 +14600,7 @@ impl ::std::convert::TryFrom<::std::string::String> for InstantiationRecordState
         value.parse()
     }
 }
-///An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, and the values bound at instantiation. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), and the request's record names them. The request's identity makes it idempotent.
+///An instantiation request to the admission service of an AI/ML domain (POST /v1/instantiations; specification Sections 16.1 and 19.2): the descriptor by its artifact's reference, the domain whose DMO is to host the agent, the service tier that sets the priority band, the values bound at instantiation, and for a replacement the instance it replaces. The DMO assigns the instance its identity and generation as it answers the feasibility request ([FW] 9.1), a replacement the instance's next generation ([FW] 9.6.1), and the request's record names them. The request's identity makes it idempotent.
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct InstantiationRequest {
@@ -14611,6 +14611,8 @@ pub struct InstantiationRequest {
     pub domain: InstantiationRequestDomain,
     ///The request's identity: the same identity again is answered with the record of the first request.
     pub id: InstantiationRequestId,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub replaces: ::std::option::Option<InstantiationRequestReplaces>,
     ///The service tier, which sets the priority band of the grant.
     pub tier: InstantiationRequestTier,
     ///The values bound at instantiation, the objectives and the scope among them, as the instantiation request carries them to the DMO.
@@ -14784,6 +14786,72 @@ impl ::std::convert::TryFrom<::std::string::String> for InstantiationRequestId {
     }
 }
 impl<'de> ::serde::Deserialize<'de> for InstantiationRequestId {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///The generation of an instance this AI/ML domain admitted that the request's agent replaces: a new descriptor version, a retrained model among them ([FW] 5.4), or a change of objective, scope or service tree ([FW] 9.6). The DMO realizes it as the instance's next generation beside the one named, which keeps its authority until the replacement passes its gate ([FW] 9.6.1). Absent for a new agent.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct InstantiationRequestReplaces {
+    ///The generation replaced, the one the registry holds of the instance.
+    pub generation: ::std::num::NonZeroU64,
+    ///The instance replaced: <domain>/<descriptor-id>/<local-id> (Section 3.1).
+    pub instance: InstantiationRequestReplacesInstance,
+}
+///The instance replaced: <domain>/<descriptor-id>/<local-id> (Section 3.1).
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct InstantiationRequestReplacesInstance(::std::string::String);
+impl ::std::ops::Deref for InstantiationRequestReplacesInstance {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<InstantiationRequestReplacesInstance>
+for ::std::string::String {
+    fn from(value: InstantiationRequestReplacesInstance) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for InstantiationRequestReplacesInstance {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for InstantiationRequestReplacesInstance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for InstantiationRequestReplacesInstance {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for InstantiationRequestReplacesInstance {
     fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
     where
         D: ::serde::Deserializer<'de>,

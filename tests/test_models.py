@@ -135,7 +135,7 @@ def test_a_hook_is_served_where_the_site_s_serving_names_its_endpoint() -> None:
     found, problems = served_of([pin(), pin(hook="local", serving="embedded")], serving)
     assert set(found) == {HOOK} and problems == []
     assert found[HOOK].url("/infer") == f"{INFERENCE}/v2/models/link-fade/versions/7/infer"
-    own = "tx-1-link-assurance-0042-88e3ed9f-link-fade-forecaster"  # the name of the instance's endpoint
+    own = "tx-1-link-assurance-0042-88e3ed9f-g1-link-fade-forecaster"  # the name of the generation's endpoint
     renamed = ModelServing.model_validate(
         {**SERVING, "endpoints": [{**SERVING["endpoints"][0], "name": own}]}
     )

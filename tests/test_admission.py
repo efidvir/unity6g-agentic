@@ -36,6 +36,7 @@ import asyncio
 import copy
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, get_args
 
@@ -56,6 +57,8 @@ from u6g.generated.admission.instantiation_request_schema import InstantiationRe
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
 from u6g.generated.bus.message_schema import BusMessage
+from u6g.generated.registry.authority_transition_schema import AuthorityTransition
+from u6g.generated.registry.registry_entry_schema import RegistryEntry
 from u6g.integrity import TrustStore, content_hash
 from u6g.names import InstanceName
 from u6g_adapters_idmo import topics
@@ -90,6 +93,7 @@ from u6g_cli.descriptor.rules import references
 from u6g_registry.memory import MemoryStore
 from u6g_registry.registry import Registry
 from u6g_registry.relay import Relay
+from u6g_registry.store import Written
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = CatalogView.from_directory(ROOT / "catalog")
@@ -171,7 +175,12 @@ class AnsweringDomains:
         self.sent: list[tuple[str, int, AgentInstantiationRequest]] = []
 
     async def feasibility(
-        self, domain: str, request: str, descriptor_ref: str, values: Mapping[str, Any]
+        self,
+        domain: str,
+        request: str,
+        descriptor_ref: str,
+        values: Mapping[str, Any],
+        replaces: Mapping[str, Any] | None = None,
     ) -> Feasibility:
         self.asked += 1
         if self.answering is not None:
@@ -179,10 +188,10 @@ class AnsweringDomains:
         answer: dict[str, Any] = {"feasible": True, "diagnosis": []}
         if self.assignment is not None:
             answer["assignment"] = dict(self.assignment)
-        instance, generation = self.assigns or (
-            str(InstanceName.assigned("tx-1", "example.link-assurance", ISSUER, request)),
-            1,
-        )
+        assigned = str(InstanceName.assigned("tx-1", "example.link-assurance", ISSUER, request)), 1
+        if replaces is not None:  # the instance's next generation, as the agent host assigns it
+            assigned = str(replaces["instance"]), int(replaces["generation"]) + 1
+        instance, generation = self.assigns or assigned
         return Feasibility(AgentFeasibilityResponse.model_validate(answer), instance, generation)
 
     async def instantiate(
@@ -624,11 +633,176 @@ def test_fw_3_5_20_each_instance_is_served_at_a_model_endpoint_of_its_own(first:
                 "hook": "link-fade-forecaster",
                 "model": MODEL,
                 "inference": INFERENCE,
-                "name": f"{resource}-link-fade-forecaster",
+                "name": f"{resource}-g1-link-fade-forecaster",
                 "digest": DESCRIPTOR["modelHooks"][0]["digest"],
             }
             names.add(endpoint["name"])
-        assert len(names) == len(requests) and set(serving.raised) == {r.instance for r in found}
+        assert len(names) == len(requests) and set(serving.raised) == {f"{r.instance}/1" for r in found}
+
+    asyncio.run(scenario())
+
+
+@settings(max_examples=25, deadline=None)
+@given(st.lists(st.integers(min_value=1, max_value=10_000), min_size=2, max_size=2, unique=True))
+def test_fw_5_4_each_generation_of_an_instance_is_served_at_endpoints_of_its_own(
+    generations: list[int],
+) -> None:
+    """[FW] 5.4, 3.5.20: a promoted model enters service as a new generation of the agent, so a replacement's
+    model serves beside the incumbent's until the switch: the model serving raises each generation's
+    endpoints apart, under its own name, each serving its hook's pin."""
+
+    async def scenario() -> None:
+        serving = MemoryServing({MODEL: INFERENCE})
+        hook = {**DESCRIPTOR["modelHooks"][0], "serving": "kserve"}
+        raised = [await serving.raise_endpoints(str(ADMITTED), g, [hook]) for g in generations]
+        names = [e["name"] for found in raised for e in found]
+        assert names == [f"{ADMITTED.resource_name}-g{g}-{hook['id']}" for g in generations]
+        assert all(e["digest"] == hook["digest"] and e["model"] == MODEL for found in raised for e in found)
+        again = await serving.raise_endpoints(str(ADMITTED), generations[0], [hook])
+        assert again == raised[0], "the same generation and hooks again give the same endpoints"
+
+    asyncio.run(scenario())
+
+
+def test_fw_9_6_1_a_replacement_is_admitted_as_the_next_generation_and_takes_over_at_its_gate() -> None:
+    """[FW] 9.6.1, 5.4, Section 19.6: a new descriptor version for an instance the AI/ML domain admitted is a
+    replacement. Admission asks the DMO for the instance's next generation, grants it, registers it beside the
+    incumbent at the fabric, records it in the registry and sends its instantiation; the DMO realizes it
+    beside the incumbent and gates it, the registry decides its first state, and that record switches the
+    instance's authority to it, ending the incumbent."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        d = await domain_of(b.broker)
+        held: list[BusDomains] = []
+
+        async def handler(topic: str, message: BusMessage) -> None:
+            await held[0].received(topic, message)
+
+        bus = MemoryBus(b.broker, group=f"u6g-admission.{ISSUER}", handler=handler)
+        domains = BusDomains(bus, ISSUER, lambda: NOW, 5.0)
+        held.append(domains)
+        fabric = MemoryFabric()
+        admission = admission_of(domains=domains, fabric=fabric, registry=d.registry)
+        try:
+            first = await admission.admit(request_of())
+            assert (first.state, first.instance, first.generation) == ("admitted", str(ADMITTED), 1)
+            await until(
+                lambda: copy_state(b, ADMITTED.resource_name, 1) == "closedLoopFull", "the first copy"
+            )
+            await quiet(b)
+            replacing = request_of(id="req-0043", replaces={"instance": str(ADMITTED), "generation": 1})
+            second = await admission.admit(replacing)
+            assert (second.state, second.instance, second.generation) == ("admitted", str(ADMITTED), 2)
+            assert second.diagnosis == [] and [r[0:2] for r in fabric.registered] == [
+                (str(ADMITTED), 1),
+                (str(ADMITTED), 2),
+            ]
+            assert second.grant is not None and second.grant.ref == "grt-req-0043"
+            await until(lambda: copy_state(b, ADMITTED.resource_name, 2) == "closedLoopFull", "the switch")
+            await quiet(b)
+            assert copy_state(b, ADMITTED.resource_name, 1) is None, "the incumbent is terminated"
+            agents = {n for (k, _, n) in b.w.cluster.objects if k == "AgentInstance"}
+            assert agents == {f"{ADMITTED.resource_name}-g2"}
+            assert (str(ADMITTED), 1) in b.w.fabric.retired
+            entry = await d.store.entry(str(ADMITTED))
+            assert entry is not None and (entry.generation, entry.state) == (2, "closedLoopFull")
+            history = [(t.generation, t.to, t.decider) for t in await d.store.history(str(ADMITTED))]
+            assert history[-2:] == [
+                (2, "admittedNotActive", "admission"),
+                (2, "closedLoopFull", "activation gate"),
+            ]
+        finally:
+            await bus.stop()
+            await ended(d)
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_replacement_of_a_generation_the_registry_does_not_hold_in_service_is_refused_at_feasibility() -> (
+    None
+):
+    """A replacement names a generation the registry holds of this AI/ML domain, of an instance of the
+    descriptor's, in the request's domain and not terminated; anything else is refused at feasibility with
+    every problem, and the DMO is asked nothing."""
+
+    async def scenario() -> None:
+        domains = AnsweringDomains()
+        admission = admission_of(domains=domains)
+        unknown = await admission.admit(
+            request_of(id="req-0043", replaces={"instance": str(ADMITTED), "generation": 1})
+        )
+        other = "tx-1/example.other/0042-88e3ed9f"
+        another = await admission.admit(
+            request_of(id="req-0044", replaces={"instance": other, "generation": 1})
+        )
+        first = await admission.admit(request_of())
+        stale = await admission.admit(
+            request_of(id="req-0045", replaces={"instance": str(ADMITTED), "generation": 2})
+        )
+        assert first.state == "admitted" and domains.asked == 1
+        assert [refused(r) for r in (unknown, another, stale)] == [
+            ("feasibility", ["ADM-FEASIBILITY"]),
+            ("feasibility", ["ADM-FEASIBILITY"] * 2),
+            ("feasibility", ["ADM-FEASIBILITY"]),
+        ]
+        assert [d.message for d in unknown.diagnosis] == [f"the registry holds no instance {ADMITTED}"]
+        assert [d.message for d in another.diagnosis] == [
+            f"{other} is an instance of another descriptor than example.link-assurance",
+            f"the registry holds no instance {other}",
+        ]
+        assert [d.message for d in stale.diagnosis] == [
+            f"the registry holds generation 1 of {ADMITTED}, and the request replaces generation 2"
+        ]
+        elsewhere = await admission.admit(
+            request_of(id="req-0046", domain="tx-2", replaces={"instance": str(ADMITTED), "generation": 1})
+        )
+        assert [d.message for d in elsewhere.diagnosis] == [
+            f"{ADMITTED} is hosted by {DOMAIN}, and the request names tx-2"
+        ]
+
+        def ended(held: RegistryEntry) -> Written:
+            transition = AuthorityTransition(
+                instance=held.instance,
+                generation=held.generation,
+                from_=held.state,
+                to="terminated",
+                cause="terminated",
+                evidence={},
+                decider="dmo:tx-1",
+                at=datetime.fromtimestamp(NOW, UTC),
+            )
+            return Written(held.model_copy(update={"state": "terminated"}), transition, None)
+
+        await admission.registry.store.change(str(ADMITTED), ended)
+        terminated = await admission.admit(
+            request_of(id="req-0047", replaces={"instance": str(ADMITTED), "generation": 1})
+        )
+        assert [d.message for d in terminated.diagnosis] == [f"generation 1 of {ADMITTED} is terminated"]
+        assert domains.asked == 1, "the DMO is asked nothing of a refused replacement"
+
+    asyncio.run(scenario())
+
+
+def test_a_replacement_is_served_at_endpoints_of_its_own_generation() -> None:
+    """[FW] 5.4: the replacement's model serves beside the incumbent's, so admission raises the endpoints of
+    the replacement's generation, and its instantiation carries them."""
+
+    async def scenario() -> None:
+        domains, serving = AnsweringDomains(), MemoryServing({MODEL: INFERENCE})
+        admission = admission_of(
+            descriptors={OTHER: signed(served)}, trust_store=TEST_STORE, domains=domains, serving=serving
+        )
+        first = await admission.admit(request_of(descriptorRef=OTHER))
+        replacing = {"instance": first.instance, "generation": 1}
+        second = await admission.admit(request_of(id="req-0043", descriptorRef=OTHER, replaces=replacing))
+        assert (second.state, second.instance, second.generation) == ("admitted", first.instance, 2)
+        resource = InstanceName.parse(str(first.instance)).resource_name
+        assert [(g, [e.name for e in sent.endpoints]) for _, g, sent in domains.sent] == [
+            (1, [f"{resource}-g1-link-fade-forecaster"]),
+            (2, [f"{resource}-g2-link-fade-forecaster"]),
+        ]
 
     asyncio.run(scenario())
 

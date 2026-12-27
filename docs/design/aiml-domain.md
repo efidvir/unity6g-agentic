@@ -55,11 +55,19 @@ code of the family ADM- and, where the descriptor breaks one of its rules, with 
 | semantics | every other rule of the lint, against the catalog; the digest of every catalog entry the descriptor uses is recorded | ADM-RULE, with the rule |
 | trust | the trust service's assessment of the publisher and the artifacts, and a limit that lets the agent at least monitor | ADM-TRUST |
 | classification | the composition, scope and conformance classes ([FW] 3.3.6 and 3.4.1), as the lint finds the composition class, and the declared latency class | ADM-CLASS |
-| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, an identity of the descriptor's at generation 1 ([FW] 9.1) | ADM-FEASIBILITY |
+| feasibility | the DMO's answer to AgentFeasibilityRequest, which fixes the placement and the effective latency class ([FW] 3.8) and assigns the instance its identity and first generation, an identity of the descriptor's at generation 1 ([FW] 9.1); for a replacement, which names the generation it replaces of an instance the registry holds of this AI/ML domain, of the descriptor's, in the request's domain and still unterminated, the instance's next generation ([FW] 9.6.1) | ADM-FEASIBILITY |
 | ceiling | the lowest of the composition class's, the authority mode's, that of a Decision Engine not declared interpretable, that of an extension agent, and the trust limit ([FW] 3.4.7) | none: it refuses nothing |
 | grant | the identities the values bind of the control scope's object classes, at least one for an agent with an Actuator and none for one without; the band of the service tier; the domain's narrowed bounds and demotion thresholds; its subject the request, so that it holds for every generation the DMO assigns; signed as a compact JWS with the AI/ML domain's key | ADM-GRANT |
 | register | the agent registered with the fabric's domain endpoint, which reads the requested envelopes from the descriptor | ADM-FABRIC |
-| record | the instance's own endpoint of each model hook served outside the logic, which the domain's model serving raises for that instance alone and reports with the digest it serves ([FW] 3.5.20); the registry's entry with the classification; then AgentInstantiationRequest to the DMO, carrying the endpoints | ADM-RECORD |
+| record | the generation's own endpoint of each model hook served outside the logic, which the domain's model serving raises for that generation of the instance alone and reports with the digest it serves ([FW] 3.5.20, 5.4); the registry's entry with the classification, a replacement's the instance's entry from then on; then AgentInstantiationRequest to the DMO, carrying the endpoints | ADM-RECORD |
+
+A replacement, a new descriptor version for an instance this AI/ML domain admitted (a retrained model among
+them, [FW] 5.4) or a change of its objective, scope or service tree ([FW] 9.6), is a request whose `replaces`
+names the instance and the generation the registry holds of it (decision of 2026-12-27). Admission runs the same
+steps: the DMO assigns the instance's next generation, the grant names the replacement's request, the fabric
+holds its registration beside the incumbent's, and the registry's entry is the replacement's from then on. The
+DMO realizes it beside the incumbent and gates it; the registry's first record for it is the handover's switch,
+which ends the incumbent (`docs/design/agent-host.md`).
 
 Annex C reserves the first six codes. ADM-GRANT, ADM-FABRIC and ADM-RECORD join the family by the decision of
 2026-12-10, so that every step that refuses has its code; the catalog holds the nine
@@ -187,15 +195,16 @@ among its objects, and refused by Helm in the pipeline, and the image's locked p
 ## The stand-in model serving (`u6g_admission.memory.MemoryServing`)
 
 Each instance whose descriptor serves a model hook outside its logic is served at its own endpoint, which the
-AI/ML domain raises for that instance at admission's record step ([FW] 3.5.20, decision of 2026-12-24): the
-endpoint serves the model under `<instance resource name>-<hook>` on the inference server the configuration's
-`serving.servers` names for the model, and reports the digest it serves, which the record carries to the DMO
-in AgentInstantiationRequest's `endpoints`. The agent host writes the instance's endpoints into its Analytics
-Engine's configuration, and the activation gate compares the digest the endpoint serves with the hook's pin.
-The stand-in raises no model server: it names the endpoint on the server the site runs, and reports the hook's
-pinned digest as the one it serves (A-57). A hook whose model has no server is refused at the record step
-(ADM-RECORD), and so is a hook of a domain whose configuration names no model serving. The pipeline service
-raises the endpoints through aerOS by its item.
+AI/ML domain raises for that instance at admission's record step ([FW] 3.5.20, decision of 2026-12-24), and
+each generation at its own, so that a replacement's model serves beside the incumbent's until the switch ([FW]
+5.4, 9.6.1): the endpoint serves the model under `<instance resource name>-g<generation>-<hook>` on the
+inference server the configuration's `serving.servers` names for the model, and reports the digest it serves,
+which the record carries to the DMO in AgentInstantiationRequest's `endpoints`. The agent host writes the
+instance's endpoints into its Analytics Engine's configuration, and the activation gate compares the digest
+the endpoint serves with the hook's pin. The stand-in raises no model server: it names the endpoint on the
+server the site runs, and reports the hook's pinned digest as the one it serves (A-57). A hook whose model has
+no server is refused at the record step (ADM-RECORD), and so is a hook of a domain whose configuration names
+no model serving. The pipeline service raises the endpoints through aerOS by its item.
 
 ## The stand-in feature service (`u6g_aiml.features`)
 
