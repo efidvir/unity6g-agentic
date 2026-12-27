@@ -36,6 +36,13 @@
   raises it again, its copy is suspended and its generation retired at the fabric, which puts the
   replacement's registration in force; the replacement's first state then applies, and the incumbent is
   terminated, its open transactions finished or rolled back as termination has them.
+- A restart of a generation in service, which a runtime asks after overruns in a row (LOGIC_RESTARTED on the
+  AuthorityService): the agent host raises the instance's next generation, above every one it assigned it,
+  with the incumbent's descriptor, grant, values and model endpoints and a placement it answers for it,
+  registers it at the fabric beside the incumbent, and realizes and gates it beside the incumbent, its first
+  status naming the restart so that the admitting AI/ML domain's registry takes it ([FW] 3.11, 9.6.1). The
+  registry's first record granting it authority is the handover's switch; a new generation that fails ends,
+  its generation retired and its end confirmed on the agent's topic, and the incumbent keeps its authority.
 - Every termination, requested over the bus or not, and every change of an instance's authority state are
   published on the agent's topic (AgentTermination, AuthorityStateChange; Section 19.8).
 
@@ -106,6 +113,8 @@ type Operation = Literal["instantiate", "terminate", "feasibility"]
 INSTANTIATE: Operation = "instantiate"
 TERMINATE: Operation = "terminate"
 FEASIBILITY: Operation = "feasibility"
+RESTART = "restart"
+"""The procedure that raises an instance's next generation for a restart of its running one ([FW] 3.11)."""
 ACCEPTED, ANSWERED = "accepted", "answered"
 ANSWER_OF = "agents.unity6g.io/answer-of"
 """The label of an answer's ConfigMap: the resource name of the instance it concerns."""
@@ -270,7 +279,7 @@ class BusReports:
         self.site_domain = site_domain
         self.clock = clock
         self.party = domain_party(domain_id)
-        self._early: dict[tuple[str, int], list[str]] = {}
+        self._early: dict[tuple[str, int], list[tuple[str, Mapping[str, Any] | None]]] = {}
 
     def now(self) -> datetime:
         return datetime.fromtimestamp(self.clock(), UTC)
@@ -326,11 +335,13 @@ class BusReports:
         instantiated.last = message_id_of(message)
         await self.answers.put(instantiated)
 
-    async def progress(self, instance: str, generation: int, step: str) -> None:
+    async def progress(
+        self, instance: str, generation: int, step: str, operation: Mapping[str, Any] | None = None
+    ) -> None:
         if step in EARLY:
-            self._early.setdefault((instance, generation), []).append(step)
+            self._early.setdefault((instance, generation), []).append((step, operation))
             return
-        steps = [*self._early.pop((instance, generation), []), step]
+        steps = [*self._early.pop((instance, generation), []), (step, operation)]
         name = InstanceName.parse(instance)
         topic = topics.agent(name.resource_name)
         if step == "topicOpened":
@@ -339,8 +350,11 @@ class BusReports:
         if answer is None or answer.state != ACCEPTED:
             return
         try:
-            for done in steps:
-                status = AgentInstantiationStatus.model_validate({"state": "inProgress", "step": done})
+            for done, raised in steps:
+                found: dict[str, Any] = {"state": "inProgress", "step": done}
+                if raised is not None:  # the first status of a generation the DMO raised ([FW] 3.11)
+                    found["operation"] = {k: raised[k] for k in ("kind", "replaces", "cause")}
+                status = AgentInstantiationStatus.model_validate(found)
                 await self.send(answer, topic, status, final=False)
         except BusUnavailable as err:
             logger.warning("the progress of %s was not published: %s", instance, err)
@@ -361,7 +375,8 @@ class BusReports:
     async def failed(self, instance: str, generation: int, diagnosis: Sequence[str]) -> None:
         self._early.pop((instance, generation), None)
         name = InstanceName.parse(instance)
-        await self.bus.unsubscribe(topics.agent(name.resource_name))
+        if not await self._beside(name, generation):
+            await self.bus.unsubscribe(topics.agent(name.resource_name))
         answer = await self.answers.get(name, generation, INSTANTIATE)
         if answer is not None and answer.state == ACCEPTED:
             await self.answer_failed(answer, diagnosis)
@@ -438,7 +453,7 @@ class Lifecycle:
         self.facts = facts
         self.gate = gate
         self._running: set[tuple[str, int, str]] = set()
-        self._tasks: set[asyncio.Task[None]] = set()
+        self._tasks: set[asyncio.Task[Any]] = set()
 
     @property
     def bus(self) -> ManagementBus:
@@ -613,7 +628,7 @@ class Lifecycle:
                 )
             else:  # a replacement, the instance's next generation ([FW] 9.6.1)
                 instance = InstanceName.parse(request.replaces.instance)
-                generation = await self._next(instance, request.replaces.generation, envelope)
+                generation = await self._next(instance, request.replaces.generation, envelope.idempotency_key)
         except ValueError as err:
             refusal = {"feasible": False, "diagnosis": [f"{feasibility.CODE}: {err}"]}
             await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
@@ -644,19 +659,167 @@ class Lifecycle:
         answer = self._accepted(envelope, instance, generation, FEASIBILITY)
         await self.reports.send(answer, topics.domain_up(self.reports.domain_id), response, final=True)
 
-    async def _next(self, instance: InstanceName, replaced: int, envelope: BusEnvelope) -> int:
-        """The generation a replacement's feasibility request is answered for: the one its key was answered
-        for already, or the next above every generation the agent host assigned the instance, so that the
-        generation of a replacement that failed, retired at the fabric, is assigned no more ([FW] 3.11)."""
+    async def _next(self, instance: InstanceName, replaced: int, key: str | None) -> int:
+        """The generation a replacement's feasibility request, or a restart, is answered for: the one the
+        request's key was answered for already, or the next above every generation the agent host assigned the
+        instance, so that the generation of a replacement that failed, retired at the fabric, is assigned no
+        more ([FW] 3.11)."""
         kept = await self.answers.of(instance)
         for answer in kept:
-            if answer.operation == FEASIBILITY and answer.key == envelope.idempotency_key:
+            if key is not None and answer.operation == FEASIBILITY and answer.key == key:
                 return answer.generation
         assigned = [replaced, *(answer.generation for answer in kept)]
         newest = await self.newest(instance)
         if newest is not None:
             assigned.append(int(newest["spec"]["generation"]))
         return max(assigned) + 1
+
+    def restart_asked(self, instance: str, generation: int, cause: str) -> None:
+        """A runtime's ask to restart its logic: the restart of the generation runs apart from the caller,
+        once at a time ([FW] 3.11)."""
+        try:
+            name = InstanceName.parse(instance)
+        except ValueError as err:
+            logger.warning("a restart of %r is left: %s", instance, err)
+            return
+        if (str(name), generation, RESTART) not in self._running:
+            self._spawn(name, generation, RESTART, self.restart(name, generation, cause))
+
+    async def restart(self, instance: InstanceName, generation: int, cause: str) -> int | None:
+        """[FW] 3.11, 9.6.1: a restart raises the instance's next generation, above every generation the agent
+        host assigned it, and realizes it beside the running one through the handover of a replacement. The
+        new generation takes a placement the agent host answers for it, the incumbent's descriptor, grant,
+        values and model endpoints, and a registration at the fabric beside the incumbent's; its first status
+        names the restart, so that the registry takes it, and its gate runs. The registry's first record
+        granting it authority is the switch; a new generation that fails ends, its generation retired, and the
+        incumbent keeps its authority. The generation raised, None where the restart is left."""
+        held, newest = await self.held(instance, generation), await self.newest(instance)
+        incumbent = await self.answers.get(instance, generation, INSTANTIATE)
+        problems = []
+        if held is None:
+            problems.append(f"the domain holds no generation {generation} of {instance}")
+        else:
+            gated = ((held.get("status") or {}).get("gate") or {}).get("outcome")
+            if phase_of(held) not in IN_SERVICE or held["metadata"].get("deletionTimestamp"):
+                problems.append(f"generation {generation} of {instance} is {phase_of(held)}")
+            elif gated is None:
+                problems.append(f"generation {generation} of {instance} has not run its gate")
+            if newest is not None and int(newest["spec"]["generation"]) != generation:
+                problems.append(f"generation {newest['spec']['generation']} of {instance} stands beside it")
+            if held["spec"]["owner"]["kind"] != "local":
+                problems.append(f"{instance} is a global agent, whose owning AI/ML domain restarts it")
+            if "endpoints" not in held["spec"]:
+                problems.append(f"generation {generation} of {instance} names no model endpoints")
+        if incumbent is None:
+            problems.append(f"generation {generation} of {instance} has no requester on the bus")
+        if problems or held is None or incumbent is None:
+            logger.warning("the restart of generation %d of %s is left: %s", generation, instance, problems)
+            return None
+        spec, host = held["spec"], self.agent_host.host
+        try:
+            descriptor = await self.descriptors.fetch(spec["descriptor"]["ref"])
+        except LookupError as err:
+            logger.warning("the restart of generation %d of %s is left: %s", generation, instance, err)
+            return None
+        assigned = await self._next(instance, generation, None)
+        ref = f"op-{instance.resource_name}-g{assigned}-{RESTART}"
+        key = idempotency_key(str(instance), assigned, self.reports.domain_id, RESTART)
+        response, _ = feasibility.answer(
+            descriptor, spec["values"], instance, assigned, host.catalog, host.site, self.facts
+        )
+        answered = agent_message(
+            response,
+            domain_id=self.reports.domain_id,
+            sender=self.party,
+            recipient=incumbent.requester,
+            instance=str(instance),
+            generation=assigned,
+            key=key,
+            causation_id=None,
+            now=self.reports.now(),
+            correlation=request_correlation(self.reports.domain_id, ref),
+        )
+        await self.answers.put(  # the generation is assigned from here on, whatever follows
+            Answer(
+                instance=str(instance),
+                generation=assigned,
+                operation=FEASIBILITY,
+                key=key,
+                request=ref,
+                requester=incumbent.requester,
+                state=ANSWERED,
+                last=message_id_of(answered),
+                message=answered.model_dump(),
+                topic=None,
+            )
+        )
+        placement = feasibility.placement_of(response)
+        if placement is None:
+            logger.warning(
+                "the restart of %s at generation %d is infeasible: %s", instance, assigned, response
+            )
+            return None
+        grant = dict(spec["grant"])
+        try:
+            await host.fabric.register(str(instance), assigned, descriptor, grant)
+        except Exception:
+            logger.exception("the fabric did not register generation %d of %s", assigned, instance)
+            return None
+        await self.answers.put(
+            Answer(
+                instance=str(instance),
+                generation=assigned,
+                operation=INSTANTIATE,
+                key=key,
+                request=ref,
+                requester=incumbent.requester,
+                state=ACCEPTED,
+                last=incumbent.last,
+                message=None,
+                topic=None,
+            )
+        )
+        request = Request(
+            instance=instance,
+            generation=assigned,
+            admission=str(claims_of(grant["signature"]).get("sub")),
+            descriptor_ref=spec["descriptor"]["ref"],
+            descriptor=descriptor,
+            grant=grant,
+            owner=dict(spec["owner"]),
+            values=dict(spec["values"]),
+            placement=placement,
+            endpoints=[dict(e) for e in spec["endpoints"]],
+            operation={"kind": RESTART, "ref": ref, "replaces": generation, "cause": cause},
+        )
+        try:
+            await self.agent_host.realize(request)
+        except RealizationFailed:  # answered; the generation retired, and its end told the registry
+            await self._unraise(instance, assigned)
+            return None
+        except Exception:
+            logger.exception("the realization of generation %d of %s stopped", assigned, instance)
+            return None
+        await self._gate(instance, assigned)
+        gated = ((await self.held(instance, assigned) or {}).get("status") or {}).get("gate") or {}
+        if gated.get("outcome") == "failed":  # the incumbent keeps its authority ([FW] 9.6.1)
+            await self._terminate(instance, assigned)
+            return None
+        return assigned
+
+    async def _unraise(self, instance: InstanceName, generation: int) -> None:
+        """A raised generation whose realization failed: retired at the fabric, and its end confirmed to the
+        registry, which took it at its first status, as a termination of nothing left."""
+        host = self.agent_host.host
+        try:
+            await host.fabric.retire(str(instance), generation)
+            await self.reports.terminated(
+                str(instance),
+                generation,
+                {"domains": {host.site.domain: "deactivated"}, "unresolved": [], "complete": True},
+            )
+        except Exception:
+            logger.exception("the end of generation %d of %s was not told", generation, instance)
 
     async def _replacement(
         self, instance: InstanceName, generation: int, identity: str, sender: BusParty
@@ -760,6 +923,7 @@ class Lifecycle:
             values=dict(request.values),
             placement=placement,
             endpoints=[e.model_dump(mode="json", by_alias=True) for e in request.endpoints],
+            operation={"kind": "none"},
         )
         self._spawn(instance, generation, INSTANTIATE, self._instantiate(realization))
 
@@ -1096,6 +1260,8 @@ class Lifecycle:
                 reasons = [c.get("reason") for c in (current.get("status") or {}).get("conditions", [])]
                 found = [f"{r}: the realization of generation {owed.generation} failed" for r in reasons if r]
                 await self.reports.answer_failed(owed, found)
+            if owed.request.startswith("op-") and (current is None or phase == "Failed"):
+                await self._unraise(instance, owed.generation)  # a raised generation's end, to the registry
             elif phase in RUNNING:
                 kept = await self.cluster.get(
                     "ConfigMap", self.namespace, record_id(instance, owed.generation)
@@ -1104,14 +1270,14 @@ class Lifecycle:
                     await self.reports.answer_realized(owed, json.loads(kept["data"]["record.json"]))
 
     def _spawn(
-        self, instance: InstanceName, generation: int, operation: Operation, run: Coroutine[Any, Any, None]
+        self, instance: InstanceName, generation: int, operation: str, run: Coroutine[Any, Any, Any]
     ) -> None:
         key = (str(instance), generation, operation)
         self._running.add(key)
         task = asyncio.create_task(run, name=f"{operation} {instance} g{generation}")
         self._tasks.add(task)
 
-        def done(finished: asyncio.Task[None]) -> None:
+        def done(finished: asyncio.Task[Any]) -> None:
             self._running.discard(key)
             self._tasks.discard(finished)
 

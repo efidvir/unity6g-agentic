@@ -162,6 +162,14 @@ class Secrets(Protocol):
 class Fabric(Protocol):
     """The domain endpoint of the conflict fabric (Section 18)."""
 
+    async def register(
+        self, instance: str, generation: int, descriptor: Mapping[str, Any], grant: Mapping[str, Any]
+    ) -> None:
+        """Registers a generation the DMO raised beside the one in force, as admission registers a
+        replacement's: its dry runs decided against it, its submissions with effect refused until the switch
+        retires the incumbent ([FW] 9.6.1)."""
+        ...
+
     async def deregister(self, instance: str) -> None:
         """Ends the instance at the endpoint: every registration of it."""
         ...
@@ -185,7 +193,12 @@ class Reports(Protocol):
     """The reports of the procedures: AgentInstantiationStatus and AgentTermination on the agent's topic, and
     the resolved configuration to the registry (Section 19)."""
 
-    async def progress(self, instance: str, generation: int, step: str) -> None: ...
+    async def progress(
+        self, instance: str, generation: int, step: str, operation: Mapping[str, Any] | None = None
+    ) -> None:
+        """A step of the realization completed; the first of a generation the DMO raised names the operation
+        it was raised for."""
+        ...
 
     async def realized(self, instance: str, generation: int, record: Mapping[str, Any]) -> None: ...
 

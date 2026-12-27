@@ -84,6 +84,9 @@ RUNNING = ("Gating", "Running", "Suspended", "Terminating", "Terminated")
 """The phases of an instance whose realization is complete."""
 IN_SERVICE = ("Gating", "Running", "Suspended")
 """The phases of a generation a replacement may be realized beside ([FW] 9.6.1)."""
+RAISED = ("restart", "move")
+"""The operations for which the DMO raises an instance's next generation of its own ([FW] 3.11), each
+realized beside the generation it replaces through the handover of a replacement ([FW] 9.6.1)."""
 MODEL_ENDPOINT = "modelEndpoint"
 """The kind of service the AI/ML domain raises for the instance and the request carries ([FW] 3.5.20); the DMO
 realizes the others."""
@@ -94,7 +97,9 @@ class Request:
     """AgentInstantiationRequest as the agent host acts on it (Annex A): the admitted descriptor by digest,
     the grant and the values bound at instantiation, with the placement the domain's feasibility answer
     fixed, the identity and generation it assigned the instance, and the admission request it assigned them
-    to ([FW] 9.1); and the model endpoints the AI/ML domain raised for the instance ([FW] 3.5.20)."""
+    to ([FW] 9.1); the model endpoints the AI/ML domain raised for the instance ([FW] 3.5.20); and the
+    operation the generation is raised for, {"kind": "none"} for an instantiation, or the restart or move of
+    the generation it replaces, with its reference and cause, which the first report names ([FW] 3.11)."""
 
     instance: InstanceName
     generation: int
@@ -106,6 +111,7 @@ class Request:
     values: Mapping[str, Any]
     placement: Placement
     endpoints: Sequence[Mapping[str, Any]]
+    operation: Mapping[str, Any]
 
 
 @dataclass(frozen=True)
@@ -530,7 +536,8 @@ async def realize(host: Host, request: Request) -> Record:
             diagnosis = [f"{name} keeps what an earlier attempt left: {thing}" for thing in left]
             await host.reports.failed(name, generation, diagnosis)
             raise RealizationFailed(diagnosis, left)
-    await host.reports.progress(name, generation, "grantVerified")
+    raised = request.operation if request.operation.get("kind") in RAISED else None
+    await host.reports.progress(name, generation, "grantVerified", raised)
     record = Record.new(instance, generation, warnings)
     procedure = _Procedure(host, instance, generation, record)
     step = "instanceCreated"
@@ -640,6 +647,8 @@ def _steps(
                 grant=request.grant,
                 owner=request.owner,
                 values=request.values,
+                endpoints=request.endpoints,
+                operation=request.operation,
             )
         )
         await host.cluster.status(

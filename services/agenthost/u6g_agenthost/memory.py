@@ -212,6 +212,12 @@ class MemoryFabric:
         self.registered = set(registered)
         self.retired: set[tuple[str, int]] = set()
 
+    async def register(
+        self, instance: str, generation: int, descriptor: Mapping[str, Any], grant: Mapping[str, Any]
+    ) -> None:
+        self.faults.check(f"register {instance}")
+        self.registered.add((instance, generation))
+
     async def deregister(self, instance: str) -> None:
         self.faults.check(f"deregister {instance}")
         self.registered = {r for r in self.registered if r[0] != instance}
@@ -238,10 +244,15 @@ class MemoryReports:
     """The reports, in the order made."""
 
     def __init__(self) -> None:
-        self.events: list[tuple[str, str, int, Any]] = []
+        self.events: list[tuple[Any, ...]] = []
 
-    async def progress(self, instance: str, generation: int, step: str) -> None:
-        self.events.append(("progress", instance, generation, step))
+    async def progress(
+        self, instance: str, generation: int, step: str, operation: Mapping[str, Any] | None = None
+    ) -> None:
+        if operation is None:
+            self.events.append(("progress", instance, generation, step))
+        else:
+            self.events.append(("progress", instance, generation, step, dict(operation)))
 
     async def realized(self, instance: str, generation: int, record: Mapping[str, Any]) -> None:
         self.events.append(("realized", instance, generation, copy.deepcopy(dict(record))))

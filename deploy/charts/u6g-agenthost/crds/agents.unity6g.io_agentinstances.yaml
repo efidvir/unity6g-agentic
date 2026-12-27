@@ -111,6 +111,30 @@ spec:
               generation:
                 type: integer
                 minimum: 1
+              endpoints:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    hook:
+                      type: string
+                      pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+                    model:
+                      type: string
+                    inference:
+                      type: string
+                      pattern: ^https?://
+                    name:
+                      type: string
+                    digest:
+                      type: string
+                      pattern: ^sha256:[0-9a-f]{64}$
+                  required:
+                  - hook
+                  - model
+                  - inference
+                  - name
+                  - digest
               operation:
                 type: object
                 properties:
@@ -120,12 +144,19 @@ spec:
                     - none
                     - scale
                     - move
+                    - restart
                     - upgrade
                     - serviceLifecycle
                   ref:
                     type: string
+                  replaces:
+                    type: integer
+                    minimum: 1
+                  cause:
+                    type: string
                 required:
                 - kind
+                description: the operation the generation was raised for, and the generation it replaces
             required:
             - instance
             - descriptor
@@ -133,6 +164,8 @@ spec:
             - owner
             - values
             - generation
+            - endpoints
+            - operation
           status:
             type: object
             properties:

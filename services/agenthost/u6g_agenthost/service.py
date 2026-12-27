@@ -7,7 +7,9 @@ names the copy's version once the event is counted, that of the lowered copy whe
 
 A runtime sends each event until it is acknowledged, so one event may arrive twice: a repeat of an event kept
 already, by its id, is acknowledged and counted once. An Actuator's TARGET_HELD and TARGET_RELEASED hold and
-release its target across the agents (u6g_agenthost.holds). An event without its id, a capability of the
+release its target across the agents (u6g_agenthost.holds). A runtime's LOGIC_RESTARTED, its ask to restart
+its logic after overruns in a row, goes to the lifecycle, which raises the instance's next generation for it
+([FW] 3.11; u6g_agenthost.lifecycle). An event without its id, a capability of the
 four, a kind or the time it occurred is refused with INVALID_ARGUMENT and ING-SCHEMA, naming every field
 missing.
 
@@ -20,7 +22,7 @@ the four or its generation is refused with INVALID_ARGUMENT and ING-SCHEMA, nami
 generation the agent host does not hold with FAILED_PRECONDITION and GEN-STALE."""
 
 from collections import Counter, deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -111,6 +113,7 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
         holds: Holds,
         realized: Realized,
         stream: EventStream | None = None,
+        restarts: Callable[[str, int, str], None] | None = None,
     ) -> None:
         self.copies = copies
         self.events = events
@@ -119,6 +122,9 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
         self.realized = realized
         self.stream = stream
         """Where each event recorded goes for evaluation: the domain's topic of runtime events."""
+        self.restarts = restarts
+        """Where a runtime's ask to restart its logic goes: the lifecycle, which raises the instance's next
+        generation for it ([FW] 3.11)."""
 
     async def WatchAuthority(
         self, request: authority_pb2.WatchRequest, context: "grpc.aio.ServicerContext[Any, Any]"
@@ -149,6 +155,9 @@ class AuthorityServicer(authority_pb2_grpc.AuthorityServiceServicer):
         if self.stream is not None:
             self.stream.put(request)
         await self.holds.event(request)
+        if request.kind == authority_pb2.RuntimeEvent.LOGIC_RESTARTED and self.restarts is not None:
+            asked = f"the {request.capability} runtime asked a restart of its logic"
+            self.restarts(request.instance, request.generation, asked)
         lowered = await self.demotion.event(request)
         return authority_pb2.Ack(version=copy["spec"]["version"] if lowered is None else lowered)
 

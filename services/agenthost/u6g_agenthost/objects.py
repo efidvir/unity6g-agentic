@@ -127,7 +127,12 @@ def agent_instance(
     grant: Mapping[str, str],
     owner: Mapping[str, str],
     values: Mapping[str, Any],
+    endpoints: Sequence[Mapping[str, Any]],
+    operation: Mapping[str, Any],
 ) -> dict[str, Any]:
+    """The AgentInstance of one generation: with the model endpoints the AI/ML domain raised for the instance,
+    which a generation the DMO raises for a restart or a move carries over, and the operation the generation
+    was raised for, {"kind": "none"} for an instantiation."""
     identity = descriptor["identity"]
     return {
         "apiVersion": API_VERSION,
@@ -145,7 +150,8 @@ def agent_instance(
             "owner": dict(owner),
             "values": dict(values),
             "generation": generation,
-            "operation": {"kind": "none"},
+            "endpoints": [dict(e) for e in endpoints],
+            "operation": dict(operation),
         },
     }
 

@@ -366,15 +366,17 @@ async def serve(
     events: Events,
     approvals: Approvals | None = None,
     stream: EventStream | None = None,
+    restarts: Callable[[str, int, str], None] | None = None,
 ) -> tuple[grpc.aio.Server, str]:
     """The agent host's AuthorityService over the copies, its events going to the stream where one is given,
-    and its ApprovalService where approvals are given."""
+    a runtime's ask to restart its logic to the restarts where they are given, and its ApprovalService where
+    approvals are given."""
     server = grpc.aio.server()
     demotion = DemotionEngine(copies, copies.cluster, copies.namespace, copies.clock)
     holds = Holds(copies.cluster, copies, copies.namespace, copies.clock, asyncio.Lock())
     realized = Realized(copies.cluster, copies.namespace, SITE.trust_domain)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
-        AuthorityServicer(copies, events, demotion, holds, realized, stream=stream), server
+        AuthorityServicer(copies, events, demotion, holds, realized, stream=stream, restarts=restarts), server
     )
     if approvals is not None:
         authority_pb2_grpc.add_ApprovalServiceServicer_to_server(ApprovalServicer(approvals), server)
@@ -480,6 +482,33 @@ def test_runtime_events_are_counted_once_and_acknowledged_with_the_copys_version
     assert asyncio.run(run()) == [1, 1, 1]
     assert events.count(INSTANCE, 4, authority_pb2.RuntimeEvent.CONFORMANCE_FAULT) == 2
     assert [e.id for e in events.latest[(INSTANCE, 4)]] == ["evt-1", "evt-2"]
+
+
+def test_fw_3_11_a_runtimes_ask_to_restart_its_logic_goes_to_the_restart_of_its_generation() -> None:
+    """[FW] 3.11: a runtime asks the agent host to restart its logic after overruns in a row
+    (LOGIC_RESTARTED), and the agent host raises the instance's next generation for it: the ask goes to the
+    restarts, once for each event, with the generation and the capability that asked; the other kinds go
+    nowhere."""
+    _, copies = realized()
+    asked: list[tuple[str, int, str]] = []
+
+    async def run() -> None:
+        server, target = await serve(copies, Events(), restarts=lambda *ask: asked.append(ask))
+        try:
+            async with grpc.aio.insecure_channel(target) as channel:
+                stub = authority_pb2_grpc.AuthorityServiceStub(channel)
+                restart = authority_pb2.RuntimeEvent.LOGIC_RESTARTED
+                for event in (
+                    runtime_event("evt-1"),
+                    runtime_event("evt-2", kind=restart, capability="de", reason_code="DEC-OVERRUN"),
+                    runtime_event("evt-2", kind=restart, capability="de", reason_code="DEC-OVERRUN"),
+                ):
+                    await stub.ReportEvent(event)
+        finally:
+            await server.stop(None)
+
+    asyncio.run(run())
+    assert asked == [(INSTANCE, 4, "the de runtime asked a restart of its logic")]
 
 
 def test_the_events_kept_bound_the_repeats_recognized(monkeypatch: pytest.MonkeyPatch) -> None:

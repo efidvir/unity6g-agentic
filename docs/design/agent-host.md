@@ -1003,6 +1003,21 @@ older than the newest. The instantiation of the next
 generation carries a grant answering the replacement's request, and the agent host realizes it beside the
 incumbent, which keeps its authority until the replacement passes its gate ([FW] 9.6.1).
 
+A restart raises the instance's next generation through the same handover ([FW] 3.11, 9.6.1; decision of
+2026-12-27). A runtime asks it after overruns in a row, as `LOGIC_RESTARTED` on the AuthorityService, and the
+agent host restarts the generation in service whose gate has run, a local agent's, with no other generation
+beside it: it assigns the next generation above every one it assigned the instance, answers a placement for it
+and keeps that answer, registers the generation at the fabric beside the incumbent (`Fabric.register`), and
+realizes it with the incumbent's descriptor, grant, values and model endpoints (`spec.endpoints` of the
+AgentInstance), its AgentInstance naming the operation (`spec.operation`: `restart`, its reference, the
+generation it replaces and its cause). Its first `AgentInstantiationStatus`, to the instance's requester on
+the agent's topic, names the operation, so that the admitting AI/ML domain's registry takes the generation
+before it goes live; its gate then runs, and the registry's first record granting it authority is the switch.
+A new generation whose realization or gate fails ends: its generation retired at the fabric and its end
+confirmed on the agent's topic, and the incumbent keeps its authority; the next restart takes a generation
+above it. A move is the same handover with the operation `move`, raised once the domain's orchestration
+reports it.
+
 `u6g_agenthost.feasibility` computes the answer, as [FW] 3.8 gives the effective latency and the class
 assignment:
 
