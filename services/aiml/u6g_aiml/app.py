@@ -105,9 +105,14 @@ def create_app(
         return missing(f"request {request_id}") if found is None else JSONResponse(content=_json(found))
 
     @app.get("/v1/entries/{instance:path}")
-    async def entry(instance: str) -> JSONResponse:
-        found = await registry.store.entry(instance)
-        return missing(f"entry of {instance}") if found is None else JSONResponse(content=_json(found))
+    async def entry(instance: str, generation: int | None = None) -> JSONResponse:
+        found = await registry.store.entry(instance, generation)
+        named = (
+            f"entry of {instance}"
+            if generation is None
+            else f"entry of generation {generation} of {instance}"
+        )
+        return missing(named) if found is None else JSONResponse(content=_json(found))
 
     @app.get("/v1/history/{instance:path}")
     async def history(instance: str) -> JSONResponse:

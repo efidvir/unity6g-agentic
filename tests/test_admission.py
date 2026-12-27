@@ -47,7 +47,7 @@ from hypothesis import HealthCheck, assume, example, given, settings
 from hypothesis import strategies as st
 from oci_standin import OciRegistry, SyncAsgi
 from test_agenthost import DESCRIPTOR
-from test_lifecycle import DOMAIN, DOWN, MOMENT, UP, bench_of, quiet, stopped, until
+from test_lifecycle import DOMAIN, DOWN, MOMENT, UP, Bench, bench_of, quiet, stopped, until
 from test_realization import GRANT, KEYS, NOW, REQUEST, SIGNER
 from test_registry import ISSUER, copy_state, domain_of, ended, read_through
 from u6g import jws
@@ -56,6 +56,7 @@ from u6g.generated.admission.instantiation_record_schema import InstantiationRec
 from u6g.generated.admission.instantiation_request_schema import InstantiationRequest
 from u6g.generated.bus.agent_feasibility_response_schema import AgentFeasibilityResponse
 from u6g.generated.bus.agent_instantiation_request_schema import AgentInstantiationRequest
+from u6g.generated.bus.agent_termination_schema import AgentTermination
 from u6g.generated.bus.message_schema import BusMessage
 from u6g.generated.registry.authority_transition_schema import AuthorityTransition
 from u6g.generated.registry.registry_entry_schema import RegistryEntry
@@ -92,7 +93,7 @@ from u6g_cli.descriptor.publish import ARTIFACT, publish
 from u6g_cli.descriptor.rules import references
 from u6g_registry.memory import MemoryStore
 from u6g_registry.registry import Registry
-from u6g_registry.relay import Relay
+from u6g_registry.relay import Relay, record_topic
 from u6g_registry.store import Written
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -707,10 +708,14 @@ def test_fw_9_6_1_a_replacement_is_admitted_as_the_next_generation_and_takes_ove
             assert (str(ADMITTED), 1) in b.w.fabric.retired
             entry = await d.store.entry(str(ADMITTED))
             assert entry is not None and (entry.generation, entry.state) == (2, "closedLoopFull")
+            incumbent = await d.store.entry(str(ADMITTED), 1)
+            assert incumbent is not None and incumbent.state == "terminated", "the incumbent's entry, beside"
             history = [(t.generation, t.to, t.decider) for t in await d.store.history(str(ADMITTED))]
-            assert history[-2:] == [
+            assert history[-4:] == [
                 (2, "admittedNotActive", "admission"),
                 (2, "closedLoopFull", "activation gate"),
+                (1, "suspended", f"the DMO of {DOMAIN}"),
+                (1, "terminated", f"the DMO of {DOMAIN}"),
             ]
         finally:
             await bus.stop()
@@ -720,12 +725,132 @@ def test_fw_9_6_1_a_replacement_is_admitted_as_the_next_generation_and_takes_ove
     asyncio.run(scenario())
 
 
+def gate_of(b: Bench, generation: int) -> str | None:
+    """The outcome of the gate of a generation of the instance admitted, None before it ran."""
+    for (kind, _, name), found in b.w.cluster.objects.items():
+        if kind == "AgentInstance" and name == f"{ADMITTED.resource_name}-g{generation}":
+            return ((found.get("status") or {}).get("gate") or {}).get("outcome")
+    return None
+
+
+def test_fw_9_6_1_a_replacement_that_fails_its_gate_leaves_the_incumbent_whole_and_the_next_takes_over() -> (
+    None
+):
+    """[FW] 9.6.1, 3.11: where a replacement fails its gate, the incumbent keeps its authority, and the
+    registry keeps its entry beside the replacement's. Once the AI/ML domain terminates the failed
+    replacement, the registry records its end and still reads the agent's topic for the incumbent; a
+    replacement admitted after it takes a generation above the retired one, is realized beside the incumbent
+    and takes over at its first record, which ends the incumbent."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        d = await domain_of(b.broker)
+        held: list[BusDomains] = []
+
+        async def handler(topic: str, message: BusMessage) -> None:
+            await held[0].received(topic, message)
+
+        bus = MemoryBus(b.broker, group=f"u6g-admission.{ISSUER}", handler=handler)
+        domains = BusDomains(bus, ISSUER, lambda: NOW, 5.0)
+        held.append(domains)
+        admission = admission_of(domains=domains, fabric=MemoryFabric(), registry=d.registry)
+        topic = record_topic(str(ADMITTED))
+        try:
+            await admission.admit(request_of())
+            await until(
+                lambda: copy_state(b, ADMITTED.resource_name, 1) == "closedLoopFull", "the first copy"
+            )
+            await quiet(b)
+            b.runtimes.failing[("de", "conflict")] = "GATE-CONFLICT"
+            replacing = {"instance": str(ADMITTED), "generation": 1}
+            second = await admission.admit(request_of(id="req-0043", replaces=replacing))
+            assert (second.state, second.generation) == ("admitted", 2)
+            await until(lambda: gate_of(b, 2) == "failed", "the replacement's gate")
+            await quiet(b)
+            await read_through(d, b.broker, topic)
+            states = [(e.generation, e.state) for e in await d.store.entries(str(ADMITTED))]
+            assert states == [(1, "closedLoopFull"), (2, "admittedNotActive")]
+            ending = agent_message(
+                AgentTermination.model_validate({"cause": "the replacement failed its gate"}),
+                domain_id=ISSUER,
+                sender=domain_party(ISSUER),
+                recipient=domain_party(DOMAIN),
+                instance=str(ADMITTED),
+                generation=2,
+                key=f"{ADMITTED}/2/{DOMAIN}/terminate",
+                causation_id=None,
+                now=MOMENT,
+            )
+            await b.requester.publish(topic, ending)
+            await until(lambda: gate_of(b, 2) is None, "the failed replacement ended")
+            await quiet(b)
+            await read_through(d, b.broker, topic)
+            states = [(e.generation, e.state) for e in await d.store.entries(str(ADMITTED))]
+            assert states == [(1, "closedLoopFull"), (2, "terminated")]
+            assert topic in d.bus.reading, "the registry reads the incumbent's topic still"
+            assert copy_state(b, ADMITTED.resource_name, 1) == "closedLoopFull"
+            b.runtimes.failing.clear()
+            third = await admission.admit(request_of(id="req-0044", replaces=replacing))
+            assert (third.state, third.generation, third.diagnosis) == ("admitted", 3, [])
+            await until(lambda: copy_state(b, ADMITTED.resource_name, 3) == "closedLoopFull", "the switch")
+            await quiet(b)
+            await read_through(d, b.broker, topic)
+            assert copy_state(b, ADMITTED.resource_name, 1) is None, "the incumbent is terminated"
+            states = [(e.generation, e.state) for e in await d.store.entries(str(ADMITTED))]
+            assert states == [(1, "terminated"), (2, "terminated"), (3, "closedLoopFull")]
+            assert topic in d.bus.reading
+        finally:
+            await bus.stop()
+            await ended(d)
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def terminated_entry(held: RegistryEntry) -> Written:
+    """A termination written straight into the registry's store."""
+    transition = AuthorityTransition(
+        instance=held.instance,
+        generation=held.generation,
+        from_=held.state,
+        to="terminated",
+        cause="terminated",
+        evidence={},
+        decider="dmo:tx-1",
+        at=datetime.fromtimestamp(NOW, UTC),
+    )
+    return Written(held.model_copy(update={"state": "terminated"}), transition, None)
+
+
+def test_a_replacement_is_refused_where_the_domain_assigns_a_generation_the_registry_holds() -> None:
+    """[FW] 3.11: a replacement's generation lies above every generation the registry holds of the instance, a
+    replacement's that failed included, whose generation the fabric holds as retired; an answer assigning one
+    at or below it is refused at feasibility."""
+
+    async def scenario() -> None:
+        domains = AnsweringDomains()
+        admission = admission_of(domains=domains)
+        await admission.admit(request_of())
+        replacing = {"instance": str(ADMITTED), "generation": 1}
+        second = await admission.admit(request_of(id="req-0043", replaces=replacing))
+        assert (second.state, second.generation) == ("admitted", 2)
+        await admission.registry.store.change(str(ADMITTED), 2, terminated_entry)
+        again = await admission.admit(request_of(id="req-0044", replaces=replacing))
+        assert refused(again) == ("feasibility", ["ADM-FEASIBILITY"])
+        assert [d.message for d in again.diagnosis] == [
+            f"{DOMAIN} assigned generation 2 of {ADMITTED}, where the replacement of generation 1 of "
+            f"{ADMITTED} takes one above generation 2"
+        ]
+
+    asyncio.run(scenario())
+
+
 def test_a_replacement_of_a_generation_the_registry_does_not_hold_in_service_is_refused_at_feasibility() -> (
     None
 ):
-    """A replacement names a generation the registry holds of this AI/ML domain, of an instance of the
-    descriptor's, in the request's domain and not terminated; anything else is refused at feasibility with
-    every problem, and the DMO is asked nothing."""
+    """A replacement names the newest generation in service the registry holds of an instance this AI/ML
+    domain admitted, of the descriptor's, in the request's domain; anything else is refused at feasibility
+    with every problem, and the DMO is asked nothing."""
 
     async def scenario() -> None:
         domains = AnsweringDomains()
@@ -753,7 +878,7 @@ def test_a_replacement_of_a_generation_the_registry_does_not_hold_in_service_is_
             f"the registry holds no instance {other}",
         ]
         assert [d.message for d in stale.diagnosis] == [
-            f"the registry holds generation 1 of {ADMITTED}, and the request replaces generation 2"
+            f"the registry holds generation 1 of {ADMITTED} in service, and the request replaces generation 2"
         ]
         elsewhere = await admission.admit(
             request_of(id="req-0046", domain="tx-2", replaces={"instance": str(ADMITTED), "generation": 1})
@@ -762,20 +887,7 @@ def test_a_replacement_of_a_generation_the_registry_does_not_hold_in_service_is_
             f"{ADMITTED} is hosted by {DOMAIN}, and the request names tx-2"
         ]
 
-        def ended(held: RegistryEntry) -> Written:
-            transition = AuthorityTransition(
-                instance=held.instance,
-                generation=held.generation,
-                from_=held.state,
-                to="terminated",
-                cause="terminated",
-                evidence={},
-                decider="dmo:tx-1",
-                at=datetime.fromtimestamp(NOW, UTC),
-            )
-            return Written(held.model_copy(update={"state": "terminated"}), transition, None)
-
-        await admission.registry.store.change(str(ADMITTED), ended)
+        await admission.registry.store.change(str(ADMITTED), 1, terminated_entry)
         terminated = await admission.admit(
             request_of(id="req-0047", replaces={"instance": str(ADMITTED), "generation": 1})
         )

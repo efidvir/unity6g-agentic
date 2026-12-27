@@ -352,12 +352,14 @@ def test_what_evaluation_does_not_evaluate_is_refused_and_a_round_takes_the_acti
             service = b.service
             with pytest.raises(EvaluationRefused) as unknown:
                 await service.evaluate("tx-1/other/i-1", 1)
-            assert unknown.value.reasons == ["the registry holds no instance tx-1/other/i-1"]
+            assert unknown.value.reasons == ["the registry holds no generation 1 of tx-1/other/i-1"]
             with pytest.raises(EvaluationRefused) as refused:
                 await service.evaluate(INSTANCE, 3)
-            assert refused.value.reasons == [
-                f"the registry holds {INSTANCE} at generation 4, not 3",
-                f"{INSTANCE} is admittedNotActive, which evaluation does not evaluate",
+            assert refused.value.reasons == [f"the registry holds no generation 3 of {INSTANCE}"]
+            with pytest.raises(EvaluationRefused) as inactive:
+                await service.evaluate(INSTANCE, 4)
+            assert inactive.value.reasons == [
+                f"{INSTANCE} is admittedNotActive, which evaluation does not evaluate"
             ]
             assert await service.round() == 0 and reports_on(b.broker) == []
             await b.domain.registry.decide(
@@ -368,11 +370,34 @@ def test_what_evaluation_does_not_evaluate_is_refused_and_a_round_takes_the_acti
             assert latest is not None and AssuranceReport.model_validate(latest.report).state == "unsafe"
 
             await b.domain.store.change(
-                INSTANCE, lambda e: Written(e.model_copy(update={"state": "terminated"}), ended_by(e), None)
+                INSTANCE,
+                4,
+                lambda e: Written(e.model_copy(update={"state": "terminated"}), ended_by(e), None),
             )
             with pytest.raises(EvaluationRefused, match="is terminated, which evaluation does not evaluate"):
                 await service.evaluate(INSTANCE, 4)
             assert await service.round() == 0
+
+    asyncio.run(scenario())
+
+
+def test_a_round_evaluates_the_incumbent_beside_its_replacement() -> None:
+    """[FW] 9.6.1: through the handover the incumbent keeps its authority, and evaluation goes on evaluating
+    it beside its replacement, which is admitted but not active until its gate."""
+
+    async def scenario() -> None:
+        async with bench_of() as b:
+            incumbent = await b.domain.registry.entry(INSTANCE, 4)
+            assert incumbent is not None
+            update = {"generation": 5, "state": "admittedNotActive", "seq": 0}
+            await b.domain.registry.admit(incumbent.model_copy(update=update))
+            assert await b.service.round() == 1
+            latest = b.service.latest(INSTANCE)
+            assert latest is not None and latest.generation == 4
+            with pytest.raises(
+                EvaluationRefused, match="admittedNotActive, which evaluation does not evaluate"
+            ):
+                await b.service.evaluate(INSTANCE)
 
     asyncio.run(scenario())
 
@@ -429,14 +454,16 @@ def test_the_registry_reports_the_generation_it_holds_alone() -> None:
             held = await b.domain.registry.entry(INSTANCE)
             assert held is not None
             other = held.model_copy(update={"generation": 3})
-            with pytest.raises(RegistryRefused, match="no report of generation 3"):
+            with pytest.raises(RegistryRefused, match=f"holds no generation 3 of {INSTANCE} to report"):
                 await b.domain.registry.report(other, report)
             await b.domain.store.change(
-                INSTANCE, lambda e: Written(e.model_copy(update={"state": "terminated"}), ended_by(e), None)
+                INSTANCE,
+                4,
+                lambda e: Written(e.model_copy(update={"state": "terminated"}), ended_by(e), None),
             )
-            with pytest.raises(RegistryRefused, match="terminated of"):
+            with pytest.raises(RegistryRefused, match="is terminated, and has no report"):
                 await b.domain.registry.report(held, report)
-            with pytest.raises(RegistryRefused, match="holds nothing of tx-1/other/i-1"):
+            with pytest.raises(RegistryRefused, match="holds no generation 4 of tx-1/other/i-1 to report"):
                 await b.domain.registry.report(held.model_copy(update={"instance": "tx-1/other/i-1"}), report)
 
     asyncio.run(scenario())
@@ -626,6 +653,7 @@ def test_fw_9_5_a_promotion_raises_the_copy_one_state_up_to_its_ceiling_and_only
         async with bench_of(state=None, promotion=CRITERIA, statuses={"link-availability": status}) as b:
             await b.domain.store.change(  # the ceiling written straight into the entry
                 INSTANCE,
+                4,
                 lambda e: Written(
                     e.model_copy(update={"ceiling": ceiling}), ended_by(e, "admittedNotActive"), None
                 ),

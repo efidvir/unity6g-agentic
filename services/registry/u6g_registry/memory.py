@@ -10,33 +10,41 @@ from u6g_registry.store import Change, Pending, RegistryRefused, Written
 
 class MemoryStore:
     def __init__(self) -> None:
-        self._entries: dict[str, RegistryEntry] = {}
+        self._entries: dict[str, dict[int, RegistryEntry]] = {}
         self._history: dict[str, list[AuthorityTransition]] = {}
         self._outbox: list[Pending] = []
         self._published: set[tuple[str, int, int]] = set()
 
     async def admit(self, entry: RegistryEntry, transition: AuthorityTransition) -> None:
-        held = self._entries.get(entry.instance)
-        if held is not None and held.generation >= entry.generation:
-            raise RegistryRefused(
-                [f"the registry holds {entry.instance} at generation {held.generation} already"]
-            )
-        self._entries[entry.instance] = entry.model_copy(deep=True)
+        held = self._entries.get(entry.instance) or {}
+        if held and max(held) >= entry.generation:
+            raise RegistryRefused([f"the registry holds {entry.instance} at generation {max(held)} already"])
+        self._entries.setdefault(entry.instance, {})[entry.generation] = entry.model_copy(deep=True)
         self._history.setdefault(entry.instance, []).append(transition.model_copy(deep=True))
 
-    async def entry(self, instance: str) -> RegistryEntry | None:
-        held = self._entries.get(instance)
-        return None if held is None else held.model_copy(deep=True)
+    async def entry(self, instance: str, generation: int | None = None) -> RegistryEntry | None:
+        held = self._entries.get(instance) or {}
+        if not held:
+            return None
+        found = held.get(max(held) if generation is None else generation)
+        return None if found is None else found.model_copy(deep=True)
 
-    async def entries(self) -> list[RegistryEntry]:
-        return [e.model_copy(deep=True) for e in self._entries.values()]
+    async def entries(self, instance: str | None = None) -> list[RegistryEntry]:
+        names = sorted(self._entries) if instance is None else [instance]
+        return [
+            e.model_copy(deep=True)
+            for name in names
+            for _, e in sorted((self._entries.get(name) or {}).items())
+        ]
 
-    async def change(self, instance: str, change: Change) -> Written:
-        held = self._entries.get(instance)
+    async def change(self, instance: str, generation: int, change: Change) -> Written:
+        held = (self._entries.get(instance) or {}).get(generation)
         if held is None:
-            raise RegistryRefused([f"the registry holds no instance {instance}"])
+            raise RegistryRefused([f"the registry holds no generation {generation} of {instance}"])
         written = change(held.model_copy(deep=True))
-        self._entries[instance] = written.entry.model_copy(deep=True)
+        if (written.entry.instance, written.entry.generation) != (instance, generation):
+            raise RegistryRefused([f"a change of generation {generation} of {instance} writes another entry"])
+        self._entries[instance][generation] = written.entry.model_copy(deep=True)
         self._history.setdefault(instance, []).append(written.transition.model_copy(deep=True))
         if written.record is not None:
             entry, record = written.entry, dict(written.record)

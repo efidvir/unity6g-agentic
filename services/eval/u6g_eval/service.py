@@ -86,9 +86,9 @@ class EvaluationRefused(Exception):
 class Registry(Protocol):
     """What evaluation reaches of the registry (u6g_registry.registry.Registry)."""
 
-    async def entry(self, instance: str) -> RegistryEntry | None: ...
+    async def entry(self, instance: str, generation: int | None = None) -> RegistryEntry | None: ...
 
-    async def entries(self) -> list[RegistryEntry]: ...
+    async def entries(self, instance: str | None = None) -> list[RegistryEntry]: ...
 
     async def history(self, instance: str) -> list[AuthorityTransition]: ...
 
@@ -192,17 +192,14 @@ class EvaluationService:
         )
 
     async def evaluate(self, instance: str, generation: int | None = None) -> Evaluation:
-        """Evaluates the instance now, at the generation given or, in the service's own rounds, the one the
-        registry holds; EvaluationRefused with every reason where it cannot run."""
-        entry = await self.registry.entry(instance)
+        """Evaluates the instance now, at the generation given, or at the latest the registry holds where none
+        is given; EvaluationRefused with every reason where it cannot run."""
+        entry = await self.registry.entry(instance, generation)
         reasons = []
         if entry is None:
-            reasons.append(f"the registry holds no instance {instance}")
+            held = "no instance" if generation is None else f"no generation {generation} of"
+            reasons.append(f"the registry holds {held} {instance}")
         else:
-            if generation is not None and entry.generation != generation:
-                reasons.append(
-                    f"the registry holds {instance} at generation {entry.generation}, not {generation}"
-                )
             if entry.state not in EVALUATED:
                 reasons.append(f"{instance} is {entry.state}, which evaluation does not evaluate")
         if entry is None or reasons:
@@ -309,14 +306,15 @@ class EvaluationService:
         return {"to": promotion.to, "unmet": [], "decided": True}
 
     async def round(self) -> int:
-        """Evaluates each instance the registry holds in a state evaluation evaluates; the number evaluated.
-        An evaluation that fails is logged, and the round goes on."""
+        """Evaluates each generation the registry holds in a state evaluation evaluates, the incumbent's
+        beside its replacement's; the number evaluated. An evaluation that fails is logged, and the round goes
+        on."""
         evaluated = 0
         for entry in await self.registry.entries():
             if entry.state not in EVALUATED:
                 continue
             try:
-                await self.evaluate(entry.instance)
+                await self.evaluate(entry.instance, entry.generation)
             except Exception:
                 logger.exception("the evaluation of %s stopped", entry.instance)
                 continue

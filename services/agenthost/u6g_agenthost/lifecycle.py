@@ -12,7 +12,8 @@
   answered anew. A replacement's request, a new descriptor version or a change of objective, scope or
   service tree ([FW] 9.6), names the generation of the instance it replaces, the newest the agent host holds,
   in service, of the same descriptor, from the AI/ML domain that admitted it: the answer assigns the
-  instance's next generation, which is realized beside the incumbent ([FW] 9.6.1).
+  instance's next generation, above every generation the agent host assigned it, a replacement's that failed
+  included, and that generation is realized beside the incumbent ([FW] 9.6.1).
 - AgentInstantiationRequest, from the AI/ML domain that admitted the agent or from the IDMO, on the domain's
   down topic, for an instance and generation the agent host assigned in a feasibility answer to the same
   sender, whose grant answers the request that answer was given to: the agent host realizes the generation
@@ -211,6 +212,15 @@ class Answers:
             }
         )
 
+    async def of(self, instance: InstanceName) -> list[Answer]:
+        """Every answer kept of the instance, owed or given, of each generation and operation."""
+        found = await self.cluster.labelled({ANSWER_OF: instance.resource_name})
+        return [
+            Answer.from_json(json.loads(o["data"]["answer.json"]))
+            for o in found
+            if o["kind"] == "ConfigMap" and o["metadata"]["namespace"] == self.namespace
+        ]
+
     async def accepted(self) -> list[Answer]:
         """The answers still owed."""
         found = await self.cluster.labelled({STATE: ACCEPTED})
@@ -241,9 +251,9 @@ class BusReports:
     """The reports of the procedures (u6g_agenthost.ports.Reports) on the bus, as the domain the IDMO
     registered as domain_id: each as the answer owed to the request it concerns, or published to the
     instance's requester where the instance's procedure was not requested over the bus. The agent's topic is
-    read from the moment it opens until it goes. A progress report or an authority change that the bus does
-    not take is left out; an answer that it does not take stays owed, and is given when the request is
-    repeated or the agent host starts again."""
+    read from the moment it opens until the instance's last generation ends, every generation sharing it. A
+    progress report or an authority change that the bus does not take is left out; an answer that it does not
+    take stays owed, and is given when the request is repeated or the agent host starts again."""
 
     def __init__(
         self,
@@ -382,8 +392,20 @@ class BusReports:
             await self.send(answer, topics.agent(name.resource_name), payload, final=True)
         else:
             await self.notify(name, generation, payload, TERMINATE, required=True)
-        if payload.complete:
+        if payload.complete and not await self._beside(name, generation):
             await self.bus.unsubscribe(topics.agent(name.resource_name))
+
+    async def _beside(self, instance: InstanceName, generation: int) -> bool:
+        """Whether the agent host holds another generation of the instance, which shares its topic: the
+        replacement of an incumbent ending at the switch, or the incumbent of a replacement that failed."""
+        for held in await self.answers.cluster.listed("AgentInstance", self.answers.namespace):
+            labels = held["metadata"].get("labels") or {}
+            if (
+                labels.get(objects.INSTANCE) == instance.resource_name
+                and int(held["spec"]["generation"]) != generation
+            ):
+                return True
+        return False
 
     async def authority_changed(self, instance: str, generation: int, change: Mapping[str, Any]) -> None:
         payload = AuthorityStateChange.model_validate(dict(change))
@@ -591,7 +613,7 @@ class Lifecycle:
                 )
             else:  # a replacement, the instance's next generation ([FW] 9.6.1)
                 instance = InstanceName.parse(request.replaces.instance)
-                generation = request.replaces.generation + 1
+                generation = await self._next(instance, request.replaces.generation, envelope)
         except ValueError as err:
             refusal = {"feasible": False, "diagnosis": [f"{feasibility.CODE}: {err}"]}
             await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
@@ -601,7 +623,7 @@ class Lifecycle:
             await self._repeated(known, envelope)
             return
         if request.replaces is not None:
-            problems = await self._replacement(instance, generation - 1, identity, sender)
+            problems = await self._replacement(instance, request.replaces.generation, identity, sender)
             if problems:
                 refusal = {"feasible": False, "diagnosis": problems}
                 await self._refuse(envelope, FEASIBILITY, AgentFeasibilityResponse.model_validate(refusal))
@@ -621,6 +643,20 @@ class Lifecycle:
         )
         answer = self._accepted(envelope, instance, generation, FEASIBILITY)
         await self.reports.send(answer, topics.domain_up(self.reports.domain_id), response, final=True)
+
+    async def _next(self, instance: InstanceName, replaced: int, envelope: BusEnvelope) -> int:
+        """The generation a replacement's feasibility request is answered for: the one its key was answered
+        for already, or the next above every generation the agent host assigned the instance, so that the
+        generation of a replacement that failed, retired at the fabric, is assigned no more ([FW] 3.11)."""
+        kept = await self.answers.of(instance)
+        for answer in kept:
+            if answer.operation == FEASIBILITY and answer.key == envelope.idempotency_key:
+                return answer.generation
+        assigned = [replaced, *(answer.generation for answer in kept)]
+        newest = await self.newest(instance)
+        if newest is not None:
+            assigned.append(int(newest["spec"]["generation"]))
+        return max(assigned) + 1
 
     async def _replacement(
         self, instance: InstanceName, generation: int, identity: str, sender: BusParty

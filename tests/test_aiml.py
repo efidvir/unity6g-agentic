@@ -482,7 +482,7 @@ def test_the_http_interface_evaluates_an_instance_at_once_and_answers_its_assura
             ]
             assert len(reports) == 1
             other = await c.post("/v1/evaluations", json=body | {"generation": 3})
-            assert other.status_code == 409 and "not 3" in other.json()["message"]
+            assert other.status_code == 409 and "holds no generation 3 of" in other.json()["message"]
             wrong = await c.post("/v1/evaluations", json={"instance": INSTANCE})
             assert wrong.status_code == 422 and wrong.json()["problems"] == ["generation: Field required"]
             assert (await c.get("/v1/evaluations/evl-none")).status_code == 404

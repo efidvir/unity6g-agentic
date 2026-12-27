@@ -3,11 +3,12 @@ decision log 2026-12-13: asyncpg), the store the domain's process keeps its regi
 configuration names it.
 
 Each change runs in one transaction, which takes the instance's advisory lock first, so that the changes of
-one instance follow one another across the processes that share the database: the entry, its history and
-the outbox change together, or none of them. The entry is kept in its JSON form beside its generation, the
-history and the outbox in the order they were written; a record leaves the pending ones once the relay
-published it. start creates the tables where the database lacks them; the password comes from the file the
-domain's secret is placed in at run time, and the configuration names the file alone."""
+one instance follow one another across the processes that share the database: the entry, its history and the
+outbox change together, or none of them. Each generation's entry is kept in its JSON form under the instance
+and the generation, the incumbent's beside its replacement's, the history and the outbox in the order they
+were written; a record leaves the pending ones once the relay published it. start creates the tables where the
+database lacks them; the password comes from the file the domain's secret is placed in at run time, and the
+configuration names the file alone."""
 
 import json
 from collections.abc import Sequence
@@ -21,9 +22,10 @@ from u6g_registry.store import Change, Pending, RegistryRefused, Written
 
 TABLES: Sequence[str] = (
     """CREATE TABLE IF NOT EXISTS registry_entries (
-        instance TEXT PRIMARY KEY,
+        instance TEXT NOT NULL,
         generation BIGINT NOT NULL,
-        entry JSONB NOT NULL
+        entry JSONB NOT NULL,
+        PRIMARY KEY (instance, generation)
     )""",
     """CREATE TABLE IF NOT EXISTS registry_history (
         id BIGSERIAL PRIMARY KEY,
@@ -90,14 +92,12 @@ class PostgresStore:
         async with self.pool.acquire() as connection, connection.transaction():
             await connection.execute(LOCK, entry.instance)
             held = await connection.fetchval(
-                "SELECT generation FROM registry_entries WHERE instance = $1", entry.instance
+                "SELECT max(generation) FROM registry_entries WHERE instance = $1", entry.instance
             )
             if held is not None and held >= entry.generation:
                 raise RegistryRefused([f"the registry holds {entry.instance} at generation {held} already"])
             await connection.execute(
-                """INSERT INTO registry_entries (instance, generation, entry) VALUES ($1, $2, $3::jsonb)
-                ON CONFLICT (instance)
-                DO UPDATE SET generation = EXCLUDED.generation, entry = EXCLUDED.entry""",
+                "INSERT INTO registry_entries (instance, generation, entry) VALUES ($1, $2, $3::jsonb)",
                 entry.instance,
                 entry.generation,
                 _document(entry),
@@ -108,30 +108,55 @@ class PostgresStore:
                 _document(transition),
             )
 
-    async def entry(self, instance: str) -> RegistryEntry | None:
-        found = await self.pool.fetchval(
-            "SELECT entry::text FROM registry_entries WHERE instance = $1", instance
-        )
+    async def entry(self, instance: str, generation: int | None = None) -> RegistryEntry | None:
+        if generation is None:
+            found = await self.pool.fetchval(
+                """SELECT entry::text FROM registry_entries WHERE instance = $1
+                ORDER BY generation DESC LIMIT 1""",
+                instance,
+            )
+        else:
+            found = await self.pool.fetchval(
+                "SELECT entry::text FROM registry_entries WHERE instance = $1 AND generation = $2",
+                instance,
+                generation,
+            )
         return None if found is None else RegistryEntry.model_validate(json.loads(found))
 
-    async def entries(self) -> list[RegistryEntry]:
-        rows = await self.pool.fetch("SELECT entry::text AS entry FROM registry_entries ORDER BY instance")
+    async def entries(self, instance: str | None = None) -> list[RegistryEntry]:
+        if instance is None:
+            rows = await self.pool.fetch(
+                "SELECT entry::text AS entry FROM registry_entries ORDER BY instance, generation"
+            )
+        else:
+            rows = await self.pool.fetch(
+                """SELECT entry::text AS entry FROM registry_entries WHERE instance = $1
+                ORDER BY generation""",
+                instance,
+            )
         return [RegistryEntry.model_validate(json.loads(row["entry"])) for row in rows]
 
-    async def change(self, instance: str, change: Change) -> Written:
+    async def change(self, instance: str, generation: int, change: Change) -> Written:
         async with self.pool.acquire() as connection, connection.transaction():
             await connection.execute(LOCK, instance)
             found = await connection.fetchval(
-                "SELECT entry::text FROM registry_entries WHERE instance = $1", instance
+                "SELECT entry::text FROM registry_entries WHERE instance = $1 AND generation = $2",
+                instance,
+                generation,
             )
             if found is None:
-                raise RegistryRefused([f"the registry holds no instance {instance}"])
+                raise RegistryRefused([f"the registry holds no generation {generation} of {instance}"])
             written = change(RegistryEntry.model_validate(json.loads(found)))
             entry = written.entry
+            if (entry.instance, entry.generation) != (instance, generation):
+                raise RegistryRefused(
+                    [f"a change of generation {generation} of {instance} writes another entry"]
+                )
             await connection.execute(
-                "UPDATE registry_entries SET generation = $2, entry = $3::jsonb WHERE instance = $1",
+                """UPDATE registry_entries SET entry = $3::jsonb
+                WHERE instance = $1 AND generation = $2""",
                 instance,
-                entry.generation,
+                generation,
                 _document(entry),
             )
             await connection.execute(
