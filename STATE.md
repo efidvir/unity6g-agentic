@@ -728,7 +728,9 @@
   head; the AI/ML domain's process and the agent host with no agent; the registry of descriptors, Valkey,
   SPIRE with its CSI driver, the tier's label, the seccomp profile and the device service's image with the
   link state; the fabric endpoint and the reference agent; then PostgreSQL, a Collector and the pipelines
-  (decision log 2026-12-28)
+  (decision log 2026-12-28). The owner's answers of 2026-12-28 at 17:29 (to-laptop/0025): CPU as the platform
+  needs, the reference agent at its published size, and the access lists kept, the lab's stream layer getting
+  access control on Strimzi's Kafka
 - Next, in this order (decision log 2026-12-24): the generation raised at every move and change of binding
   through the restart's handover, a move once the domain's orchestration reports it among its placement events
   (decision log 2026-12-27); the domains a global agent spans and a shared collector in the service tree, and
@@ -738,8 +740,9 @@
   instance's model endpoints and report the digest each serves to the gate (A-57); on the lab with the laptop
   session, the first install in the six steps of to-laptop/0024, each by the owner's yes, and on this side
   before its fifth step the fabric endpoint's chart, the runtime's image publishing on the domain's outcome
-  and observation streams, and, by the owner's word on the questions of 2026-12-28, the stream layer without
-  access control and the reference agent's version for the lab; aerOS with its endpoints, model serving among
+  and observation streams, and the agent host's side of the stream layer's principal mapping, a runtime's SVID
+  onto its capability's user, once the laptop session has looked at the Strimzi listener the lab's stream
+  layer gets (the owner's word of 2026-12-28, to-laptop/0025); aerOS with its endpoints, model serving among
   them (the owner's direction of 2026-12-22, its downloads named first); the site's sides of the other ports,
   then the rest of item 1.10; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab
   node. The lab's workarounds (one k3d cluster under the lab's account while MicroK8s is down, one Orion-LD,
@@ -2300,6 +2303,8 @@
   tests/test_operator.py with seven new tests, two of them property tests, one naming [FW] 3.4.7 over
   generated interleavings with a termination; mutations m108 and m108b, 18 killed, one of them after a test of
   a copy followed once it or its AgentInstance is gone; make check -> exit 0, 2206 passed, 4 skipped
+- 2026-12-28, branch item-1.9-instance-status, the owner's answers recorded: make check -> exit 0, 2206
+  passed, 4 skipped
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -2618,16 +2623,24 @@
   Engine and 250m and 256Mi for its Actuator, as requests and limits alike, and the lab's node has about 1.4
   CPUs that no pod requests, with no room made (the owner's word of 2026-12-23). Proposed: a version of the
   reference agent for the lab, its logic the same and each logic container at 50 to 100m, published to the
-  lab's registry alone -> open
+  lab's registry alone -> answered 2026-12-28 by the owner: the platform may use as much CPU as it needs, so
+  the reference agent runs at its published size and the lab's node gets the room for it; a smaller version,
+  to show that the agent runs on less, the owner leaves open, and it waits (to-laptop/0025)
 - 2026-12-28 The lab's stream layer without access control: the agent host writes each capability's access
   lists on the stream layer as Strimzi's KafkaUser, and the lab's Kafka runs without Strimzi and without an
   authorizer, so the apply fails there and the lists would hold nothing. Proposed: a site setting for a stream
   layer without access control, under which the agent host makes a flow's topics through Kafka's admin
-  interface and writes no access lists; sites with Strimzi keep them -> open
+  interface and writes no access lists; sites with Strimzi keep them -> answered 2026-12-28 by the owner: the
+  access lists stay, as the design has them, and the lab's stream layer gets access control: Strimzi's
+  operator running a Kafka whose TLS listener takes the runtimes' SVIDs and whose simple authorization holds
+  the access lists; the site setting proposed is dropped (to-laptop/0025)
 - 2026-12-28 The lab's specifics in the repository's history: the lab server's name, the lab's account and the
   server's paths stood in STATE.md until 2026-12-28 and in two commit messages, all pushed to the public
   repository; the file holds placeholders now (decision log 2026-12-28). Left in the history as they are, or
-  the history rewritten and every branch pushed again -> open
+  the history rewritten and every branch pushed again -> answered 2026-12-28 by the owner: the server's name
+  may stay in the history, and a password goes wherever it stands, with the name beside it. A scan of every
+  commit of every branch found none, the registry stand-in's password of the tests alone, so the history stays
+  as it is
 
 ## Assumptions and requirements to settle with the owners of other components
 The platform reaches components others own. Where a source is incomplete, older than the work or silent, the work
@@ -5011,6 +5024,16 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   it changed meanwhile, so that the switch's and the termination's Terminating stays and no record raises the
   copy of a generation Terminating ([FW] 3.4.7). This settles the finding of 2026-12-27 that the phase stayed
   Gating after the gate (source: implementation) [carries out: Annex A.4]
+- 2026-12-28 The owner's answers of 2026-12-28 at 17:29 to the questions of the same day, by voice in this
+  session: the platform may use as much CPU as it needs on the lab, beside the RAN, which keeps running, so
+  the reference agent runs there at its published size and the node gets the room for it, the smaller version
+  waiting; the stream layer's access lists stay as the design has them, so the lab's stream layer gets access
+  control, Strimzi's operator running a Kafka whose TLS listener takes the runtimes' SVIDs and whose simple
+  authorization holds the KafkaUsers the agent host writes (Section 22), the site setting for a stream layer
+  without access control dropped; and the server's name may stay in the repository's history, a password going
+  wherever it stands, with the name beside it, where a scan of every commit of every branch found none. Sent
+  to the laptop session as to-laptop/0025, with the node's new size, the clients' CA and where the stream
+  layer runs for its view (source: owner)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
