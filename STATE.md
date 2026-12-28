@@ -1,7 +1,7 @@
 # STATE.md
 
 ## Now
-- Date, session author: 2026-12-23, Claude (AI agent), for the owner of the framework
+- Date, session author: 2026-12-28, Claude (AI agent), for the owner of the framework
 - The owner's word of 2026-12-15, by voice: the reference agent's contract leaves the errored seconds out, and the
   agent moves to the new versions of its sources and metrics (questions, 2026-12-13; decision log)
 - The owner's word of 2026-12-13 settles the open questions that held the work (decision log): the runtime's
@@ -137,25 +137,25 @@
   plan them outside Monday 12:00 to Tuesday afternoon. to-laptop/0020 answers 0024 to 0027 and carries the needs
   of pull requests #66 to #68
 - Working on: the rework the owner asked for on 2026-11-26. Work item 0.7 becomes the path to our own
-  TeraFlowSDN, built from the fork, on the lab server cersrv-029, with a proxy that injects the failure
-  behaviors; work item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into
-  the TeraFlowSDN fork
-- Two sessions: this one writes the code and keeps this file and the specification; a Claude Code session on the
-  owner's laptop does the work on cersrv-029. They exchange messages through the folder u6g-handover in the
-  laptop's Downloads (its README.md sets the form; HANDOVER.md is the laptop session's brief)
+  TeraFlowSDN, built from the fork, on the lab server, with a proxy that injects the failure behaviors; work
+  item 0.4 becomes exact, generated from TeraFlowSDN's sources and YANG; the radio KPIs go into the
+  TeraFlowSDN fork
+- Two sessions: this one writes the code and keeps this file and the specification; a Claude Code session on
+  the owner's laptop does the work on the lab server. They exchange messages through the folder u6g-handover
+  in the laptop's Downloads (its README.md sets the form; HANDOVER.md is the laptop session's brief)
 - The lab (laptop session, messages 0001-0014 of 2026-11-26 to 2026-12-02): IT raised the inotify limits and
-  stopped MicroK8s on 2026-12-02 at 09:57; the k3d cluster u6g runs again since 14:23, created again with the node's
-  files on /local-models, and our TeraFlowSDN (the fork's radio KPI types and Ceragon driver in the running code)
-  and aerOS pass their checks since 14:48 (to-cloud/0013, verified by this session from its logs and probe14). The
-  stream layer runs since 16:55: a single-node Kafka 4.0.0 in u6g-aeros with the topic u6g.transport.observations,
-  three partitions, 7 days within 1 GiB per partition, reachable from u6g-lab and u6g-aeros (to-cloud/0014). The
-  gNB and srsUE reached RRC connected without the core. Open: / has 4.0 GiB free and loses 50 to 75 MiB an hour
-  (Efi's message to IT is drafted), and three of the kubelet's kernel settings fall back at the next reboot. IT
-  loaded SCTP on 2026-12-03 at 10:20 (ticket CI-33275), at every boot since, and the RAN ran with it that morning
-  (to-cloud/0017). This session answered the laptop's questions in to-laptop/0002 (2026-11-30)
-  and 0014's in to-laptop/0004 (2026-12-02), which also asks for the check of item 0.7; to-laptop/0005 and 0006
-  add the checks of the Data Continuum and of the monitoring component's source, all in the image built at
-  93e0ca8
+  stopped MicroK8s on 2026-12-02 at 09:57; the k3d cluster u6g runs again since 14:23, created again with the
+  node's files on the server's data disk, and our TeraFlowSDN (the fork's radio KPI types and Ceragon driver
+  in the running code) and aerOS pass their checks since 14:48 (to-cloud/0013, verified by this session from
+  its logs and probe14). The stream layer runs since 16:55: a single-node Kafka 4.0.0 in u6g-aeros with the
+  topic u6g.transport.observations, three partitions, 7 days within 1 GiB per partition, reachable from
+  u6g-lab and u6g-aeros (to-cloud/0014). The gNB and srsUE reached RRC connected without the core. Open: / has
+  4.0 GiB free and loses 50 to 75 MiB an hour (Efi's message to IT is drafted), and three of the kubelet's
+  kernel settings fall back at the next reboot. IT loaded SCTP on 2026-12-03 at 10:20 (an IT ticket), at every
+  boot since, and the RAN ran with it that morning (to-cloud/0017). This session answered the laptop's
+  questions in to-laptop/0002 (2026-11-30) and 0014's in to-laptop/0004 (2026-12-02), which also asks for the
+  check of item 0.7; to-laptop/0005 and 0006 add the checks of the Data Continuum and of the monitoring
+  component's source, all in the image built at 93e0ca8
 - The lab since (to-cloud/0015 to 0017, 2026-12-03): k3s ended by itself on 2026-12-02 at 19:03, probably as the
   spinning disk shared with a simulation batch stalled, and logins were refused until sssd restarted; the node
   runs again since 2026-12-03 09:42, starts again by itself after k3s ends (at most three times a day), and our
@@ -416,26 +416,28 @@
   written for the DMOs' agent hosts
 - The AI/ML domain's chart and image are on branch item-1.11-chart (pull request #45, stacked on #44):
   deploy/charts/u6g-aiml, one pod with no token of the cluster, and services/aiml/Dockerfile; the example of a
-  site's values is deploy/site/aiml-1.values.yaml, and GET /v1/keys serves the key set the DMOs' agent hosts take.
-  The laptop session answered handover 0011 on 2026-12-11 (to-cloud/0021, 0022): what the lab can hold for the
-  minimal AI/ML domain, the lab's stream layer as it runs, and the owner's yes at the laptop to Kubeflow's
-  downloads (Pipelines, KServe with its certificate manager, the Model Registry). The handover to-laptop/0012
-  carries the AI/ML domain's service: its image, the site's Secrets and ConfigMaps, the chart's install and its
-  checks. to-laptop/0013 (2026-12-11) sends the install plan of Kubeflow's parts: six decisions for the owner
-  (the namespaces kubeflow, kserve and cert-manager under the lab's guards, their quotas out of u6g-ran's, the
-  gcr.io image pulled into the node's store through JFrog, the Model Registry's MySQL by its docker.io name,
-  KServe in Standard mode without a network controller, no lightweight pipeline components for now), then the
-  steps, each once / has room. to-cloud/0023 asks for pip's index as build arguments of the Dockerfiles, so that
-  the image of 756644d builds on the server through JFrog; the owner is asked in chat (2026-12-11). to-laptop/0014
-  (2026-12-11) tells the laptop session that both charts now take the lab's peers of their network policies, how to
-  find them read only, and asks for later, on the owner's word, a read-only look at the device state TeraFlowSDN
-  holds for the Ceragon devices, which settles the question of the reference agent's sources. On 2026-12-13:
+  site's values is deploy/site/aiml-1.values.yaml, and GET /v1/keys serves the key set the DMOs' agent hosts
+  take. The laptop session answered handover 0011 on 2026-12-11 (to-cloud/0021, 0022): what the lab can hold
+  for the minimal AI/ML domain, the lab's stream layer as it runs, and the owner's yes at the laptop to
+  Kubeflow's downloads (Pipelines, KServe with its certificate manager, the Model Registry). The handover
+  to-laptop/0012 carries the AI/ML domain's service: its image, the site's Secrets and ConfigMaps, the chart's
+  install and its checks. to-laptop/0013 (2026-12-11) sends the install plan of Kubeflow's parts: six
+  decisions for the owner (the namespaces kubeflow, kserve and cert-manager under the lab's guards, their
+  quotas out of u6g-ran's, the gcr.io image pulled into the node's store through the company's package proxy,
+  the Model Registry's MySQL by its docker.io name, KServe in Standard mode without a network controller, no
+  lightweight pipeline components for now), then the steps, each once / has room. to-cloud/0023 asks for pip's
+  index as build arguments of the Dockerfiles, so that the image of 756644d builds on the server through the
+  company's package proxy; the owner is asked in chat (2026-12-11). to-laptop/0014 (2026-12-11) tells the
+  laptop session that both charts now take the lab's peers of their network policies, how to find them read
+  only, and asks for later, on the owner's word, a read-only look at the device state TeraFlowSDN holds for
+  the Ceragon devices, which settles the question of the reference agent's sources. On 2026-12-13:
   to-laptop/0015 gives the commits with pip's index that to-cloud/0023 asked for (the fault proxy's 72be3ab on
   pull request #31; the AI/ML service's and the agent host's 050e211 on #57) and the owner's decisions of the
-  day; to-laptop/0016 the adapters' site settings and WatchBindings (pull request #59), with a sketch of the lab's
-  settings; to-laptop/0017 the runtime's image and its build on the server (pull request #61 at 1018152), with
-  its downloads and a check after the build, and three points for the agent host's install: the runtime image
-  by its digest on the k3d node, the Rust runtime's image the agent host's values require, and SPIRE on the lab
+  day; to-laptop/0016 the adapters' site settings and WatchBindings (pull request #59), with a sketch of the
+  lab's settings; to-laptop/0017 the runtime's image and its build on the server (pull request #61 at
+  1018152), with its downloads and a check after the build, and three points for the agent host's install: the
+  runtime image by its digest on the k3d node, the Rust runtime's image the agent host's values require, and
+  SPIRE on the lab
 - The runtimes' sides of the activation gate's checks are on branch item-1.10-gate-runtime (pull request #46,
   stacked on #45): u6g.runtime.gate answers FlowService.GateCheck for the checks each runtime runs, within the
   request's deadline, with its evidence and the check's code; the Monitoring System runs live observation over
@@ -700,9 +702,27 @@
   review pass that names what needs the owner's eye (the owner, 2026-12-22); GitHub keeps the account that
   opened a pull request from approving it, so the pass merges without a formal approval unless the owner
   relaxes the rule on main
-- The lab's work, the deployment and the end-to-end sequences through the laptop session, waits until the pull
-  requests are done (the owner, 2026-12-22, as the reply understood a remark during a call); the handover
-  notes 0022 and 0023 reached the laptop on 2026-12-22 and ask nothing of it
+- The lab since (to-cloud/0028 to 0032, 2026-12-22 to 12-24): k3s v1.35.11 runs since 12-22 at 14:24, whose
+  datastore gives up a slow clean-up and goes on, and QuestDB's metrics table is switched off in its running
+  StatefulSet; the server rebooted on 12-24 for IT's driver install, and the lab ran again from 12:19 with
+  every check passed (TeraFlowSDN's 19, aerOS's 9, the stream layer's 8, the RAN's 8), the kubelet's three
+  kernel settings saved by root for the next reboot; the UE stays attached with a ping a minute; the trial
+  pipeline of Kubeflow passed on 12-15; the stores keep their default passwords, recorded outside Git. The
+  owner's word of 12-22: Ceragon's YANG is not published for now, the fork's public branch is replaced with
+  the cleaned history, and the modules stay local for the lab; of 12-23: the SSD stays as it is, no room is
+  made for the agent platform and the RAN keeps running, IT keeps the scan's schedule (decision log 2026-12-22
+  and 2026-12-23). The laptop session's six lab commits, and three older ones whose author address it would
+  rewrite, wait in its local branch item-0.7-lab for the owner's word on the push; its start at boot,
+  MongoDB's lighter probes, the device service's image and the deletion of a failed Kubeflow Job wait for the
+  owner too
+- The platform's first install on the lab (to-laptop/0024, 2026-12-28), by the owner's word of 2026-12-28 that
+  the laptop session's work goes on: six steps, each by the owner's yes with its downloads named first, the
+  first read only (the lab's values of both charts, their dry run against the cluster, the fit in the node
+  with the RAN as it is, and the topics, policies and guards the parts need); then the images from the stack's
+  head; the AI/ML domain's process and the agent host with no agent; the registry of descriptors, Valkey,
+  SPIRE with its CSI driver, the tier's label, the seccomp profile and the device service's image with the
+  link state; the fabric endpoint and the reference agent; then PostgreSQL, a Collector and the pipelines
+  (decision log 2026-12-28)
 - Next, in this order (decision log 2026-12-24): the generation raised at every move and change of binding
   through the restart's handover, a move once the domain's orchestration reports it among its placement events
   (decision log 2026-12-27); the domains a global agent spans and a shared collector in the service tree, and
@@ -710,15 +730,14 @@
   step, the agent-support module's registration with the identity and generations it assigns and admission's
   path for a global agent (Section 17); the pipeline operations through aerOS, which raise and release each
   instance's model endpoints and report the digest each serves to the gate (A-57); on the lab with the laptop
-  session, each by the owner's go-ahead once the virus scan of 12-14 has ended and the pull requests are done:
-  aerOS with its endpoints, model serving among them (the owner's direction of 2026-12-22, its downloads named
-  first); SPIRE with what the node lacks for it (the SPIFFE CSI driver, the tier's label, the seccomp
-  profile's file: to-cloud/0024), the agent host's chart, the AI/ML domain's chart with its feature service
-  and the domain's PostgreSQL (the lab's values set store to inProcess until the database runs there), and the
-  fork's oper-status (dac7446) in the lab's TeraFlowSDN; the site's sides of the other ports, then the rest of
-  item 1.10; the reference agent's run on the lab, with VerifyRead; work item 1.1 on the lab node. The lab's
-  workarounds (one k3d cluster under efid while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in
-  docs/lab
+  session, the first install in the six steps of to-laptop/0024, each by the owner's yes, and on this side
+  before its fifth step the fabric endpoint's chart, the runtime's image publishing on the domain's outcome
+  and observation streams, the AgentInstance's phase after its gate, and, by the owner's word on the questions
+  of 2026-12-28, the stream layer without access control and the reference agent's version for the lab; aerOS
+  with its endpoints, model serving among them (the owner's direction of 2026-12-22, its downloads named
+  first); the site's sides of the other ports, then the rest of item 1.10; the reference agent's run on the
+  lab, with VerifyRead; work item 1.1 on the lab node. The lab's workarounds (one k3d cluster under the lab's
+  account while MicroK8s is down, one Orion-LD, the near-RT RIC later) stay in docs/lab
 
 ## Items
 | ID | Status (open, in progress, done, blocked) | Evidence or blocker | Updated |
@@ -2268,6 +2287,9 @@
   and the refusals in tests/test_lifecycle.py, the runtime's ask in tests/test_copies.py and the registry's
   taking of a raised generation in tests/test_registry.py; 17 mutations, all killed; pull request #106's
   pipeline runs 52129536550 (push) and 52129572253 (pull request #106) on its first commit, both success
+- 2026-12-28, branch item-1.9-restart-generation, the records of the lab: the lab's reports 0028 to 0032 and
+  the first install's plan (to-laptop/0024) recorded, the owner's questions of 2026-12-28, and the lab's
+  specifics replaced by placeholders; make check -> exit 0, 2199 passed, 4 skipped
 
 ## Documents delivered
 - UNITY-6G_Agentic_Implementation_v1.pptx, version 1, 2026-12-15, 92 slides on the UNITY-6G template, with its
@@ -2314,12 +2336,12 @@
   to the implementation, which adds the category runtime (decision log)
 - 2026-11-26 The UNITY-6G KPIs that kpi/link-availability and kpi/link-capacity-ratio serve, named
   Availability and Capacity for now -> open
-- 2026-11-26 The route into cersrv-029, whose SSH key is on the owner's laptop: a GitHub Actions runner on the
-  server tied to a private repository, or work through the laptop -> the laptop, the owner's choice; taking
-  over a computer leaves terminals click-only, so the owner runs a read-only probe
-  (Downloads/cersrv029_probe.sh) and the output comes back through the Downloads folder -> answered
-  2026-11-26: a Claude Code session on the laptop does the work on the server, and the two sessions exchange
-  messages through Downloads/u6g-handover
+- 2026-11-26 The route into the lab server, whose SSH key is on the owner's laptop: a GitHub Actions runner on
+  the server tied to a private repository, or work through the laptop -> the laptop, the owner's choice;
+  taking over a computer leaves terminals click-only, so the owner runs a read-only probe (a probe script in
+  the laptop's Downloads) and the output comes back through the Downloads folder -> answered 2026-11-26: a
+  Claude Code session on the laptop does the work on the server, and the two sessions exchange messages
+  through Downloads/u6g-handover
 - 2026-11-26 [IMPL] version 3.2, for Annex B, whose fields the exact catalog follows -> answered 2026-12-01
   by the specification 4.0, which replaces it
 - 2026-11-26 Which features of the radio driver were exercised on the MultiHaul MH-T261: the portfolio marks the
@@ -2581,6 +2603,21 @@
   domain's interface, serving alone where no training is needed. Who places and restarts the tuples' pods:
   answered 2026-12-23, the AI/ML domain instantiates the agents from their descriptors, as the framework's
   design has it (decision log 2026-12-23)
+- 2026-12-28 The reference agent's size on the lab: its descriptor, the specification's example, asks for 500m
+  and 512Mi for its Monitoring System, 1 CPU and 2Gi for its Analytics Engine, 500m and 512Mi for its Decision
+  Engine and 250m and 256Mi for its Actuator, as requests and limits alike, and the lab's node has about 1.4
+  CPUs that no pod requests, with no room made (the owner's word of 2026-12-23). Proposed: a version of the
+  reference agent for the lab, its logic the same and each logic container at 50 to 100m, published to the
+  lab's registry alone -> open
+- 2026-12-28 The lab's stream layer without access control: the agent host writes each capability's access
+  lists on the stream layer as Strimzi's KafkaUser, and the lab's Kafka runs without Strimzi and without an
+  authorizer, so the apply fails there and the lists would hold nothing. Proposed: a site setting for a stream
+  layer without access control, under which the agent host makes a flow's topics through Kafka's admin
+  interface and writes no access lists; sites with Strimzi keep them -> open
+- 2026-12-28 The lab's specifics in the repository's history: the lab server's name, the lab's account and the
+  server's paths stood in STATE.md until 2026-12-28 and in two commit messages, all pushed to the public
+  repository; the file holds placeholders now (decision log 2026-12-28). Left in the history as they are, or
+  the history rewritten and every branch pushed again -> open
 
 ## Assumptions and requirements to settle with the owners of other components
 The platform reaches components others own. Where a source is incomplete, older than the work or silent, the work
@@ -3031,10 +3068,9 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
 - 2026-11-26 The snapshot of the catalog is a reproducible archive signed with Ed25519 over its digest;
   development machines make their own keys; OCI publication comes with the lab's registry (source:
   finding)
-- 2026-11-26 Work item 0.7 targets the real TeraFlowSDN on the lab server cersrv-029. A proxy in front of its
-  northbound interface injects rejection, timeout, silence, a change of interface version and an
-  acknowledgement without effect, for the tests of the failure paths (source: owner) [replaces: the mock
-  controller of work item 0.7]
+- 2026-11-26 Work item 0.7 targets the real TeraFlowSDN on the lab server. A proxy in front of its northbound
+  interface injects rejection, timeout, silence, a change of interface version and an acknowledgement without
+  effect, for the tests of the failure paths (source: owner) [replaces: the mock controller of work item 0.7]
 - 2026-11-26 The type catalog is exact: its entries are generated from TeraFlowSDN's protos and registries and
   from YANG, for any device TeraFlowSDN supports, each with its provenance; entries checked on a real device
   are marked verified (the MultiHaul MH-T261 today), the others provisional until tested on hardware
@@ -3044,8 +3080,8 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
 - 2026-11-26 The Monitoring System is the only publisher of transport observations on the Data Continuum: it
   reads TeraFlowSDN's telemetry and publishes observation envelopes on aerOS, so every consumer receives
   them with the Monitoring System's guarantees (source: owner)
-- 2026-11-26 aerOS, the Data Continuum of UNITY-6G, is deployed beside TeraFlowSDN on cersrv-029's MicroK8s,
-  its data fabric first; an SRS RAN domain may follow (source: owner)
+- 2026-11-26 aerOS, the Data Continuum of UNITY-6G, is deployed beside TeraFlowSDN on the lab server's
+  MicroK8s, its data fabric first; an SRS RAN domain may follow (source: owner)
 - 2026-11-26 The consortium's SharePoint is read-only for this work (source: owner)
 - 2026-11-26 The implementation documents follow the code: a departure or a gap found while implementing is
   written into the guide and, where it concerns it, into [IMPL] (source: owner)
@@ -3057,27 +3093,28 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   (RFC 8561); a family's own values, as CeraOS's mrmc profiles, are listed with that family (source: finding)
 - 2026-11-26 Work item 0.4 goes on top of 0.3: the catalog needs no controller, so pull request #5 no longer
   stacks on the withdrawn #4 (source: finding)
-- 2026-11-26 The work on cersrv-029 is done by a Claude Code session on the owner's laptop, which reaches the
-  server over SSH with the owner's key. It and this session exchange messages through the folder u6g-handover
-  in the laptop's Downloads: one file per message, numbered in each direction, with a header naming the
-  message it answers; the laptop session keeps STATUS.md and server-changes.md there, this session keeps
-  STATE.md and the guide (source: owner, the form of the messages a finding)
+- 2026-11-26 The work on the lab server is done by a Claude Code session on the owner's laptop, which reaches
+  the server over SSH with the owner's key. It and this session exchange messages through the folder
+  u6g-handover in the laptop's Downloads: one file per message, numbered in each direction, with a header
+  naming the message it answers; the laptop session keeps STATUS.md and server-changes.md there, this session
+  keeps STATE.md and the guide (source: owner, the form of the messages a finding)
 - 2026-11-26 Our own TeraFlowSDN, built from the fork efidvir/teraflowsdn, runs under the owner's account on
-  cersrv-029, independent of the instance another account installed there, so the fork's changes can be
-  deployed and tested at will; the existing instance stays as it is (source: owner) [replaces: the
-  TeraFlowSDN already on cersrv-029 as the controller of work item 0.7]
-- 2026-11-26 aerOS and the SRS RAN domain go on cersrv-029 now; the load the first probe saw is temporary, an
-  ML model in training (source: owner)
-- 2026-11-26 cersrv-029 is cersrv-029.ceragon.com: Ubuntu 24.04.1, 32 cores, 62 GB of memory, no swap, 41 GB
-  of its 208 GB disk free; from a non-interactive SSH session the microk8s command fails because snap cannot
-  start its transient scope, so the laptop session finds another way to run kubectl (source: finding)
-- 2026-11-30 cersrv-029 has 16 cores with 32 threads; its MicroK8s (v1.24.17) has been down since 2026-11-03,
-  and with it the TeraFlowSDN of the account ceragonit (v7.0.0, six components, no radios on record); the
-  server reaches Docker Hub and PyPI through the corporate JFrog only (source: finding) [replaces: "32 cores"]
-- 2026-11-30 The lab runs on one k3d cluster under efid in Docker, with namespaces u6g-tfs, u6g-crdb, u6g-nats,
-  u6g-kafka, u6g-qdb, u6g-aeros, u6g-ran and u6g-lab, its image store on /local-models/EYEDOL/u6g-k3d; the
-  admin raises the inotify limits and loads SCTP before the cluster is created (source: owner) [replaces: aerOS
-  on cersrv-029's MicroK8s]
+  the lab server, independent of the instance another account installed there, so the fork's changes can be
+  deployed and tested at will; the existing instance stays as it is (source: owner) [replaces: the TeraFlowSDN
+  already on the lab server as the controller of work item 0.7]
+- 2026-11-26 aerOS and the SRS RAN domain go on the lab server now; the load the first probe saw is temporary,
+  an ML model in training (source: owner)
+- 2026-11-26 The lab server: Ubuntu 24.04.1, 32 cores, 62 GB of memory, no swap, 41 GB of its 208 GB disk
+  free; from a non-interactive SSH session the microk8s command fails because snap cannot start its transient
+  scope, so the laptop session finds another way to run kubectl (source: finding)
+- 2026-11-30 The lab server has 16 cores with 32 threads; its MicroK8s (v1.24.17) has been down since
+  2026-11-03, and with it the TeraFlowSDN of another account (v7.0.0, six components, no radios on record);
+  the server reaches Docker Hub and PyPI through the company's package proxy only (source: finding) [replaces:
+  "32 cores"]
+- 2026-11-30 The lab runs on one k3d cluster under the lab's account in Docker, with namespaces u6g-tfs,
+  u6g-crdb, u6g-nats, u6g-kafka, u6g-qdb, u6g-aeros, u6g-ran and u6g-lab, its image store in the lab's folder
+  on the server's data disk; the admin raises the inotify limits and loads SCTP before the cluster is created
+  (source: owner) [replaces: aerOS on the lab server's MicroK8s]
 - 2026-11-30 The context component had no database members for DEVICEDRIVER_CERAGON and KPI types 801-814, so a
   Ceragon radio could not be onboarded; the fork fixes it at f4748dd, with a test (source: finding)
 - 2026-11-30 The radio KPIs reach the Monitoring System through TeraFlowSDN's monitoring component (SetKpi,
@@ -4922,6 +4959,37 @@ the specification's references, with [ARCH] for the architecture of UNITY-6G in 
   (sg_jbk28pnmax), the status in the agent families of Section 17.6 (sg_tgn4inhwv6) and the AgentInstance's
   endpoints and operation in Annex A.4 (sg_pcsro1mjfn) (source: the owner's word, implementation; A-62)
   [carries out: [FW] 3.11, 9.6.1]
+- 2026-12-22 Ceragon's vendor YANG modules, by the owner's word of 2026-12-22 at the laptop (to-cloud/0028):
+  they are not published for now, while the owner checks inside Ceragon whether they may be; Git carries what
+  the work needs and leaves them out, the fork's public branch that carried them again is replaced by
+  CER-Intent's session with the cleaned history, and the modules stay local for the lab, which the device
+  service's driver reads at CERAGON_YANG_PATH (source: owner, through the laptop session)
+- 2026-12-23 The lab's room, by the owner's word of 2026-12-23 at the laptop (to-cloud/0030): the SSD stays as
+  it is, no room is made for the agent platform, so the RAN keeps running, no text goes to IT, and IT keeps
+  the weekly scan's schedule; the lab lives with the shared disk, its installs and long checks held while a
+  scan runs (source: owner, through the laptop session)
+- 2026-12-28 The platform's first install on the lab (to-laptop/0024), by the owner's word of 2026-12-28 that
+  the laptop session's work goes on: six steps, each by the owner's yes with its downloads named first. The
+  first reads only: the lab's values of both charts, kept beside its site.env outside Git, rendered and
+  dry-run against the cluster; the fit in the node with the RAN as it is; and the topics, the policies and the
+  namespaces' guards the parts need. Then the images from the stack's head; the AI/ML domain's process (its
+  store in the process, evaluation on, the stand-in feature service, no model serving) and the agent host with
+  no agent; the registry of descriptors (zot proposed, for the OCI referrers interface u6g publish needs),
+  Valkey, SPIRE with its CSI driver, the node's tier label, the logic's seccomp profile and the device
+  service's image with the link state; the fabric endpoint and the reference agent through admission; then
+  PostgreSQL, a Collector and the pipelines. Found on the way, for this side before the fifth step: the fabric
+  endpoint has no chart; the runtime's image publishes an Actuator's outcomes on its outcome bindings alone
+  and a Monitoring System's observations on its own bindings alone, its entry point naming the domain's
+  streams open; the stream layer's access lists are Strimzi's KafkaUser, which the lab's Kafka has no
+  counterpart for, as it runs without Strimzi or an authorizer; the reference agent's logic asks for 2.25 CPUs
+  and 3.25 GiB, where the node has about 1.4 CPUs that no pod requests; and the lab's observation topic
+  u6g.transport.observations predates the name evaluation reads, u6g.observations.<domain>. The access lists
+  and the reference agent's size go to the owner (questions, 2026-12-28) (source: finding)
+- 2026-12-28 The lab server's name, the lab's accounts, the server's paths, the company's package proxy and an
+  IT ticket's number, written into earlier entries of this file, are placeholders now, as AGENTS.md asks of
+  server names, accounts and paths; each entry's decision stands. Their earlier wording stays in the
+  repository's history, two commit messages among it, whose rewrite is the owner's question (2026-12-28)
+  (source: finding)
 
 ## Provisional contracts
 - schemas/common/defs.schema.json, schemas/descriptor/descriptor.schema.json and
