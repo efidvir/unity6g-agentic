@@ -90,7 +90,7 @@ PLACEMENT = Placement(
 )
 FIELDS = {
     "AgentInstance": (
-        {"instance", "descriptor", "grant", "owner", "values", "generation", "operation"},
+        {"instance", "descriptor", "grant", "owner", "values", "generation", "endpoints", "operation"},
         {"phase", "authorityState", "ceiling", "gate", "resolvedConfiguration", "conditions"},
     ),
     "Capability": (
@@ -189,6 +189,7 @@ REFERENCE: dict[str, dict[str, Any]] = {
                 "scope": CONFIGS["ms"]["monitoring"]["scope"],
             },
             "generation": 4,
+            "endpoints": [],
             "operation": {"kind": "none"},
         },
         {

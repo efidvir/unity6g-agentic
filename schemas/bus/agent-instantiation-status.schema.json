@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "Provisional: Section 17.6 of the specification names the content; its form stands in until the bus's schema subjects are published.",
   "title": "AgentInstantiationStatus",
-  "description": "The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance.",
+  "description": "The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance. The first status of a generation the DMO raised for a restart or a move names the operation, so that the registry takes the generation before it goes live ([FW] 3.11, 9.6.1).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -41,6 +41,35 @@
       "items": {
         "type": "string",
         "minLength": 1
+      }
+    },
+    "operation": {
+      "description": "The operation the DMO raised the generation for, beside the generation it replaces, which keeps its authority until the new one passes its gate ([FW] 9.6.1); present on the first status of such a generation alone.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "replaces",
+        "cause"
+      ],
+      "properties": {
+        "kind": {
+          "description": "restart, or move.",
+          "enum": [
+            "restart",
+            "move"
+          ]
+        },
+        "replaces": {
+          "description": "The generation the new one replaces.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "cause": {
+          "description": "Why the DMO raised it.",
+          "type": "string",
+          "minLength": 1
+        }
       }
     }
   }

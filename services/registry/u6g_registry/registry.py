@@ -15,6 +15,10 @@ history of every transition with its evidence and its decider.
 - AuthorityStateChange from the DMO reports a change its enforced copy made: the registry records a lowering
   the copy made at once, a demotion or a hold (Section 15.5), as the DMO reported it and with no record of its
   own, and leaves a change one of its records caused.
+- AgentInstantiationStatus naming the operation of a generation the DMO raised, for a restart or a move of the
+  generation it replaces ([FW] 3.11), adds the generation's entry beside that one, under the same grant,
+  admitted but not active, where the DMO raised it above every generation held; its gate then decides its
+  first state, and that record is the handover's switch.
 - AgentTermination, the DMO's confirmation that the domain deactivated a generation of the instance, records
   the generation as terminated, and the registry stops reading the agent's topic once every generation it
   holds of the instance is terminated.
@@ -32,6 +36,7 @@ from typing import Any
 from pydantic import BaseModel
 from u6g.authority.states import RECORDED, rank
 from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
+from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
 from u6g.generated.bus.assurance_report_schema import AssuranceReport
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
@@ -229,6 +234,8 @@ class Registry:
             await self._state_change(message)
         elif message.message_type == "AgentTermination":
             await self._termination(message)
+        elif message.message_type == "AgentInstantiationStatus":
+            await self._raised(message)
 
     async def _read[P: BaseModel](
         self, message: BusMessage, model: type[P]
@@ -329,6 +336,73 @@ class Registry:
             await self.store.change(entry.instance, entry.generation, lowered)
         except RegistryRefused as err:
             logger.info("the lowering of %s to %s is recorded already: %s", entry.instance, change.to, err)
+
+    async def _raised(self, message: BusMessage) -> None:
+        """AgentInstantiationStatus naming the operation of a generation the DMO raised, for a restart or a
+        move of the generation it replaces ([FW] 3.11): the registry takes the generation beside the one it
+        replaces, under the same grant, admitted but not active, so that its gate decides its first state and
+        that record is the handover's switch ([FW] 9.6.1). It takes it where the DMO that hosts the instance
+        raised it above every generation held, replacing the newest in service; any other status is left."""
+        try:
+            found = read_agent(message, AgentInstantiationStatus, self._now())
+        except MessageRefused as err:
+            logger.warning("a %s is left: %s", message.message_type, "; ".join(err.problems))
+            return
+        envelope, status = found.envelope, found.payload
+        operation = status.operation
+        if operation is None or envelope.recipient != domain_party(self.issuer):
+            return
+        instance, generation = envelope.agent_instance_id or "", envelope.generation
+        entries = await self.store.entries(instance)
+        if generation is None or any(e.generation == generation for e in entries):
+            return  # taken already, the status read again
+        replaced = next((e for e in entries if e.generation == operation.replaces), None)
+        live = [e for e in entries if e.state != "terminated"]
+        if replaced is None:
+            reasons = [f"the registry holds no generation {operation.replaces} of {instance!r}"]
+        else:
+            reasons = []
+            if envelope.sender != domain_party(replaced.domain):
+                reasons.append(
+                    f"it comes from {envelope.sender.id}, where {replaced.domain} hosts {instance}"
+                )
+            if replaced.state == "terminated":
+                reasons.append(f"generation {operation.replaces} of {instance} is terminated")
+            elif live[-1].generation != replaced.generation:
+                standing = live[-1].generation
+                reasons.append(
+                    f"generation {standing} of {instance} stands beside generation {replaced.generation}"
+                )
+            if generation <= entries[-1].generation:
+                reasons.append(
+                    f"generation {generation} lies at or below generation {entries[-1].generation}"
+                )
+        if reasons or replaced is None:
+            logger.warning(
+                "the raised generation %s of %s is left: %s", generation, instance, "; ".join(reasons)
+            )
+            return
+        at = self._now()
+        entry = replaced.model_copy(
+            update={"generation": generation, "state": "admittedNotActive", "seq": 0, "admitted": at}
+        )
+        transition = AuthorityTransition(
+            instance=instance,
+            generation=generation,
+            from_=None,
+            to="admittedNotActive",
+            cause=(
+                f"{dmo_of(replaced)} raised generation {generation} for a {operation.kind} of generation "
+                f"{operation.replaces}: {operation.cause}"
+            ),
+            evidence={"operation": operation.model_dump(mode="json", by_alias=True)},
+            decider=dmo_of(replaced),
+            at=at,
+        )
+        try:
+            await self.store.admit(entry, transition)
+        except RegistryRefused as err:
+            logger.info("the raised generation %d of %s is held already: %s", generation, instance, err)
 
     async def _termination(self, message: BusMessage) -> None:
         read = await self._read(message, AgentTermination)

@@ -139,15 +139,30 @@ AGENT_INSTANCE = (
                 {"objectives": free(), "scope": free()}, description="the values bound at instantiation"
             ),
             "generation": integer(1),
+            "endpoints": array(
+                obj(
+                    {
+                        "hook": string(NAME),
+                        "model": string(),
+                        "inference": string(r"^https?://"),
+                        "name": string(),
+                        "digest": string(DIGEST),
+                    },
+                    ["hook", "model", "inference", "name", "digest"],
+                )
+            ),
             "operation": obj(
                 {
-                    "kind": string(enum=["none", "scale", "move", "upgrade", "serviceLifecycle"]),
+                    "kind": string(enum=["none", "scale", "move", "restart", "upgrade", "serviceLifecycle"]),
                     "ref": string(),
+                    "replaces": integer(1),
+                    "cause": string(),
                 },
                 ["kind"],
+                description="the operation the generation was raised for, and the generation it replaces",
             ),
         },
-        ["instance", "descriptor", "grant", "owner", "values", "generation"],
+        ["instance", "descriptor", "grant", "owner", "values", "generation", "endpoints", "operation"],
     ),
     obj(
         {

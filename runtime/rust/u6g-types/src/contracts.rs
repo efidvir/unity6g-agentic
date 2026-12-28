@@ -4780,13 +4780,15 @@ impl<'de> ::serde::Deserialize<'de> for AgentInstantiationRequestDescriptorRef {
             })
     }
 }
-///The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance.
+///The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance. The first status of a generation the DMO raised for a restart or a move names the operation, so that the registry takes the generation before it goes live ([FW] 3.11, 9.6.1).
 #[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct AgentInstantiationStatus {
     ///Every problem found, or the step that failed and its cause; present where the state is failed.
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub diagnosis: ::std::vec::Vec<AgentInstantiationStatusDiagnosisItem>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub operation: ::std::option::Option<AgentInstantiationStatusOperation>,
     ///The resolved configuration, every entry open ([FW] 3.5.1); present where the state is realized.
     #[serde(
         rename = "resolvedConfiguration",
@@ -4858,6 +4860,130 @@ impl<'de> ::serde::Deserialize<'de> for AgentInstantiationStatusDiagnosisItem {
             .map_err(|e: self::error::ConversionError| {
                 <D::Error as ::serde::de::Error>::custom(e.to_string())
             })
+    }
+}
+///The operation the DMO raised the generation for, beside the generation it replaces, which keeps its authority until the new one passes its gate ([FW] 9.6.1); present on the first status of such a generation alone.
+#[derive(::serde::Deserialize, ::serde::Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AgentInstantiationStatusOperation {
+    ///Why the DMO raised it.
+    pub cause: AgentInstantiationStatusOperationCause,
+    ///restart, or move.
+    pub kind: AgentInstantiationStatusOperationKind,
+    ///The generation the new one replaces.
+    pub replaces: ::std::num::NonZeroU64,
+}
+///Why the DMO raised it.
+#[derive(::serde::Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct AgentInstantiationStatusOperationCause(::std::string::String);
+impl ::std::ops::Deref for AgentInstantiationStatusOperationCause {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<AgentInstantiationStatusOperationCause>
+for ::std::string::String {
+    fn from(value: AgentInstantiationStatusOperationCause) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for AgentInstantiationStatusOperationCause {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value)
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentInstantiationStatusOperationCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentInstantiationStatusOperationCause {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        ::std::convert::TryFrom::try_from(value.as_str())
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for AgentInstantiationStatusOperationCause {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::convert::TryFrom::try_from(
+                ::std::string::String::deserialize(deserializer)?,
+            )
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+///restart, or move.
+#[derive(
+    ::serde::Deserialize,
+    ::serde::Serialize,
+    Clone,
+    Copy,
+    Debug,
+    Eq,
+    Hash,
+    Ord,
+    PartialEq,
+    PartialOrd
+)]
+pub enum AgentInstantiationStatusOperationKind {
+    #[serde(rename = "restart")]
+    Restart,
+    #[serde(rename = "move")]
+    Move,
+}
+impl ::std::fmt::Display for AgentInstantiationStatusOperationKind {
+    fn fmt(&self, f: &mut ::std::fmt::Formatter<'_>) -> ::std::fmt::Result {
+        match *self {
+            Self::Restart => f.write_str("restart"),
+            Self::Move => f.write_str("move"),
+        }
+    }
+}
+impl ::std::str::FromStr for AgentInstantiationStatusOperationKind {
+    type Err = self::error::ConversionError;
+    fn from_str(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        match value {
+            "restart" => Ok(Self::Restart),
+            "move" => Ok(Self::Move),
+            _ => Err("invalid value".into()),
+        }
+    }
+}
+impl ::std::convert::TryFrom<&str> for AgentInstantiationStatusOperationKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: &str,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+for AgentInstantiationStatusOperationKind {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
     }
 }
 ///inProgress with the step completed, realized with the resolved configuration, failed with the diagnosis.

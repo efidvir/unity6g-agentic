@@ -295,13 +295,18 @@ The registry reads the topic of each instance it holds a generation of in servic
 record, in the consumer group `u6g-registry.<AI/ML domain>`, and takes a message addressed to its AI/ML domain
 only where it comes from the domain that hosts the instance and names a generation it holds, which the message
 concerns alone; any other is logged with every reason. It leaves the topic once every generation it holds of
-the instance is terminated.
+the instance is terminated. A generation the DMO raised for a restart or a move ([FW] 3.11) comes as its first
+`AgentInstantiationStatus`, naming the operation and the generation it replaces: the registry takes it beside
+that one, under the same grant, admitted but not active, where the DMO that hosts the instance raised it above
+every generation held, replacing the newest in service (decision of 2026-12-27); its gate then decides its first
+state, and that record is the handover's switch.
 
 | Message | From | What the registry does |
 | --- | --- | --- |
 | ActivationGateResult | the hosting DMO, after the gate ran (Section 15.4) | a gate that passed decides the state its outcome names, within the ceiling, by a record; a gate that failed decides nothing, and the instance stays admitted but not active |
 | AuthorityStateChange | the hosting DMO, at each change of the enforced copy | a lowering the copy made at once, a demotion or a hold, is recorded as the DMO reported it, its decider the DMO, with no record; the change a record of the registry caused is left |
-| AgentTermination | the hosting DMO, its confirmation that the domain deactivated the instance | the instance is recorded as terminated, and the registry stops reading its topic |
+| AgentInstantiationStatus | the hosting DMO, the first status of a generation it raised for a restart or a move | the generation's entry beside the one it replaces, under the same grant, admitted but not active, its transition decided by the DMO; any other status is left |
+| AgentTermination | the hosting DMO, its confirmation that the domain deactivated a generation of the instance | the generation is recorded as terminated, and the registry stops reading the agent's topic once every generation of the instance is |
 
 `Registry.admit` writes the entry admission hands over, admittedNotActive before any record, and reads the
 agent's topic; the same entry again under the same grant is the same admission, answered with the transition

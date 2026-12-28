@@ -26,6 +26,7 @@ import asyncio
 import contextlib
 import copy
 import json
+import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -1095,6 +1096,186 @@ def test_a_replacement_failing_its_gate_is_terminated_and_the_incumbent_keeps_it
             await stopped(b)
 
     asyncio.run(scenario())
+
+
+ASKED = "the de runtime asked a restart of its logic"
+
+
+def statuses_of(b: Bench, generation: int) -> list[dict[str, Any]]:
+    """The payloads of the AgentInstantiationStatus of a generation on the agent's topic, in order."""
+    return [
+        envelope_of(m)["payload"]
+        for m in answers_on(b, AGENT)
+        if m.message_type == "AgentInstantiationStatus" and envelope_of(m)["generation"] == generation
+    ]
+
+
+def test_fw_3_11_a_restart_raises_the_next_generation_beside_the_running_one_through_the_handover() -> None:
+    """[FW] 3.11, 9.6.1: the generation increases at every restart, and the new generation is realized and
+    gated beside the incumbent, which keeps its authority until the new one passes its gate. The restart
+    raises the instance's next generation with the incumbent's descriptor, grant, values and model endpoints,
+    registers it at the fabric beside the incumbent, names the restart in its first status, and the record
+    that grants it its first state is the switch."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await instantiated(b, feasibility(), 1, "0042")
+            await raised(b, 1, 1, "closedLoopFull")
+            assert await b.lifecycle.restart(NAME, 1, ASKED) == 2
+            await quiet(b)
+            statuses = statuses_of(b, 2)
+            assert statuses[0]["operation"] == {"kind": "restart", "replaces": 1, "cause": ASKED}
+            assert statuses[0]["step"] == "grantVerified" and all("operation" not in s for s in statuses[1:])
+            assert (str(NAME), 2) in b.w.fabric.registered, "registered beside the incumbent"
+            incumbent, raised_one = (
+                b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g{g}")]["spec"]
+                for g in (1, 2)
+            )
+            assert raised_one["operation"] == {
+                "kind": "restart",
+                "ref": f"op-{RESOURCE}-g2-restart",
+                "replaces": 1,
+                "cause": ASKED,
+            }
+            for field in ("descriptor", "grant", "owner", "values", "endpoints"):
+                assert raised_one[field] == incumbent[field], field
+            gated = [envelope_of(m) for m in answers_on(b, AGENT) if m.message_type == "ActivationGateResult"]
+            assert [(g["generation"], g["payload"]["outcome"]) for g in gated] == [(1, "full"), (2, "full")]
+            assert (copy_state(b, 1), copy_state(b, 2)) == ("closedLoopFull", "admittedNotActive")
+            await raised(b, 2, 1, "closedLoopFull")
+            assert (copy_state(b, 1), copy_state(b, 2)) == (None, "closedLoopFull")
+            assert (str(NAME), 1) in b.w.fabric.retired and AGENT in b.bus.reading
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_restart_that_fails_its_gate_ends_and_the_incumbent_keeps_its_authority() -> None:
+    """[FW] 9.6.1: where the new generation of a restart fails its gate, it ends, its generation retired at
+    the fabric and its end confirmed on the agent's topic, and the incumbent keeps its authority; the next
+    restart takes a generation above it."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await instantiated(b, feasibility(), 1, "0042")
+            await raised(b, 1, 1, "closedLoopFull")
+            incumbent = copy.deepcopy(
+                b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")]
+            )
+            b.runtimes.failing[("de", "conflict")] = "GATE-CONFLICT"
+            assert await b.lifecycle.restart(NAME, 1, ASKED) is None
+            await quiet(b)
+            assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g2") not in b.w.cluster.objects
+            assert (str(NAME), 2) in b.w.fabric.retired and (str(NAME), 1) not in b.w.fabric.retired
+            ended = [envelope_of(m) for m in answers_on(b, AGENT) if m.message_type == "AgentTermination"]
+            assert [(e["generation"], e["payload"]["complete"]) for e in ended] == [(2, True)]
+            assert b.w.cluster.objects[("AuthorityCopy", SITE.namespace, f"{RESOURCE}-g1")] == incumbent
+            assert AGENT in b.bus.reading, "the incumbent's topic is read still"
+            b.runtimes.failing.clear()
+            assert await b.lifecycle.restart(NAME, 1, ASKED) == 3
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_restart_whose_realization_fails_ends_and_the_incumbent_keeps_its_authority() -> None:
+    """A restart carries the incumbent's model endpoints into the new generation; one whose new generation
+    cannot be realized, here for an endpoint of a hook the reference agent serves inside its logic, ends: its
+    generation retired at the fabric, its end confirmed on the agent's topic, and the agent host reads on the
+    incumbent's topic."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await instantiated(b, feasibility(), 1, "0042")
+            await raised(b, 1, 1, "closedLoopFull")
+            endpoint = {
+                "hook": "link-fade-forecaster",
+                "model": "mlflow://aiml-1/link-fade-forecaster",
+                "inference": "http://link-fade-predictor.u6g-aiml",
+                "name": f"{RESOURCE}-g1-link-fade-forecaster",
+                "digest": "sha256:9b1ec76c91a3cfea2ad8b620dee021c7576a7df723dcfaaeb3756a9d0c0d47e8",
+            }
+            b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g1")]["spec"]["endpoints"] = [
+                endpoint
+            ]
+            assert await b.lifecycle.restart(NAME, 1, ASKED) is None
+            await quiet(b)
+            failure = envelope_of(answers_on(b, UP)[-1])
+            assert failure["generation"] == 2 and any(
+                "a model endpoint was raised for link-fade-forecaster" in d
+                for d in failure["payload"]["diagnosis"]
+            ), failure["payload"]
+            assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g2") not in b.w.cluster.objects
+            assert (str(NAME), 2) in b.w.fabric.retired
+            ended = [envelope_of(m) for m in answers_on(b, AGENT) if m.message_type == "AgentTermination"]
+            assert [(e["generation"], e["payload"]["complete"]) for e in ended] == [(2, True)]
+            assert copy_state(b, 1) == "closedLoopFull" and AGENT in b.bus.reading
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_second_ask_while_a_restart_runs_is_the_same_restart() -> None:
+    """A runtime may ask again while the restart of its generation runs: the ask is the same restart, and no
+    third generation is assigned beside the two."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            await instantiated(b, feasibility(), 1, "0042")
+            await raised(b, 1, 1, "closedLoopFull")
+            fetch = b.lifecycle.descriptors.fetch
+
+            async def slow(ref: str) -> dict[str, Any]:
+                await asyncio.sleep(0.05)
+                return await fetch(ref)
+
+            setattr(b.lifecycle.descriptors, "fetch", slow)  # noqa: B010
+            b.lifecycle.restart_asked(str(NAME), 1, ASKED)
+            b.lifecycle.restart_asked(str(NAME), 1, ASKED)
+            await quiet(b)
+            assert copy_state(b, 2) == "admittedNotActive"
+            assert (str(NAME), 3) not in b.w.fabric.registered | b.w.fabric.retired
+            assert ("ConfigMap", SITE.namespace, f"ans-{RESOURCE}-g3-feasibility") not in b.w.cluster.objects
+        finally:
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+def test_a_restart_that_does_not_hold_is_left_with_every_problem(caplog: pytest.LogCaptureFixture) -> None:
+    """A restart of a generation the domain does not hold, or beside a replacement that stands, is left and
+    logged with every problem; a second ask while a restart of the generation runs is the same restart."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        try:
+            assert await b.lifecycle.restart(NAME, 1, ASKED) is None
+            await instantiated(b, feasibility(), 1, "0042")
+            gate = b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g1")]["status"].pop(
+                "gate"
+            )
+            assert await b.lifecycle.restart(NAME, 1, ASKED) is None
+            b.w.cluster.objects[("AgentInstance", SITE.namespace, f"{RESOURCE}-g1")]["status"]["gate"] = gate
+            await raised(b, 1, 1, "closedLoopFull")
+            await instantiated(b, replacement(), 2, "0043")
+            assert await b.lifecycle.restart(NAME, 1, ASKED) is None
+            assert ("AgentInstance", SITE.namespace, f"{RESOURCE}-g3") not in b.w.cluster.objects
+        finally:
+            await stopped(b)
+
+    with caplog.at_level(logging.WARNING, logger="u6g_agenthost.lifecycle"):
+        asyncio.run(scenario())
+    left = [r.getMessage() for r in caplog.records]
+    assert any(f"the domain holds no generation 1 of {NAME}" in m for m in left)
+    assert any(f"generation 1 of {NAME} has not run its gate" in m for m in left)
+    assert any(f"generation 2 of {NAME} stands beside it" in m for m in left)
 
 
 RECORDS = st.lists(

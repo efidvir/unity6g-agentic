@@ -528,7 +528,13 @@ async def build(
     demotion = DemotionEngine(copies, cluster, site.namespace, clock)
     authority_pb2_grpc.add_AuthorityServiceServicer_to_server(
         AuthorityServicer(
-            copies, Events(), demotion, agent_host.holds, agent_host.realized, stream=systems.events
+            copies,
+            Events(),
+            demotion,
+            agent_host.holds,
+            agent_host.realized,
+            stream=systems.events,
+            restarts=lifecycle.restart_asked,
         ),
         server,
     )

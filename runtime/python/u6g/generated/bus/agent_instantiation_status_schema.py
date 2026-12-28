@@ -10,9 +10,32 @@ from pydantic import BaseModel, ConfigDict, Field
 type Diagnosi = Annotated[str, Field(min_length=1)]
 
 
+class Operation(BaseModel):
+    """
+    The operation the DMO raised the generation for, beside the generation it replaces, which keeps its authority until the new one passes its gate ([FW] 9.6.1); present on the first status of such a generation alone.
+    """
+
+    model_config = ConfigDict(
+        extra='forbid',
+        populate_by_name=True,
+    )
+    kind: Literal['restart', 'move']
+    """
+    restart, or move.
+    """
+    replaces: Annotated[int, Field(ge=1)]
+    """
+    The generation the new one replaces.
+    """
+    cause: Annotated[str, Field(min_length=1)]
+    """
+    Why the DMO raised it.
+    """
+
+
 class AgentInstantiationStatus(BaseModel):
     """
-    The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance.
+    The payload of AgentInstantiationStatus (specification Sections 17.6 and 19.2), from the DMO: each step of the realization as it completes, the resolved configuration on completion, or the diagnosis of an instantiation that ended without an instance. The first status of a generation the DMO raised for a restart or a move names the operation, so that the registry takes the generation before it goes live ([FW] 3.11, 9.6.1).
     """
 
     model_config = ConfigDict(
@@ -48,4 +71,8 @@ class AgentInstantiationStatus(BaseModel):
     diagnosis: Annotated[list[Diagnosi] | None, Field(min_length=1)] = None
     """
     Every problem found, or the step that failed and its cause; present where the state is failed.
+    """
+    operation: Operation | None = None
+    """
+    The operation the DMO raised the generation for, beside the generation it replaces, which keeps its authority until the new one passes its gate ([FW] 9.6.1); present on the first status of such a generation alone.
     """

@@ -47,6 +47,7 @@ from test_realization import KEYS, NOW, REQUEST, RESOURCE, SIGNER
 from u6g import jws
 from u6g.authority.states import rank
 from u6g.generated.bus.activation_gate_result_schema import ActivationGateResult
+from u6g.generated.bus.agent_instantiation_status_schema import AgentInstantiationStatus
 from u6g.generated.bus.agent_termination_schema import AgentTermination
 from u6g.generated.bus.authority_state_change_schema import AuthorityStateChange
 from u6g.generated.bus.message_schema import BusMessage
@@ -488,6 +489,96 @@ def test_a_registry_started_reads_the_topic_of_each_instance_it_holds_a_generati
             await ended(d)
 
     asyncio.run(scenario())
+
+
+def raised_status(generation: int, replaces: int, *, sender: str = DOMAIN) -> BusMessage:
+    """The first AgentInstantiationStatus of a generation the DMO raised for a restart of the one it
+    replaces."""
+    status = AgentInstantiationStatus.model_validate(
+        {
+            "state": "inProgress",
+            "step": "grantVerified",
+            "operation": {"kind": "restart", "replaces": replaces, "cause": "the de runtime asked"},
+        }
+    )
+    return agent_message(
+        status,
+        domain_id=sender,
+        sender=domain_party(sender),
+        recipient=domain_party(ISSUER),
+        instance=INSTANCE,
+        generation=generation,
+        key=f"{INSTANCE}/{generation}/{sender}/restart",
+        causation_id=None,
+        now=MOMENT,
+    )
+
+
+def test_fw_3_11_the_registry_takes_a_generation_the_dmo_raised_beside_the_one_it_replaces(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """[FW] 3.11: the DMO raises an instance's generation at a restart or a move, and the registry takes it
+    from its first status, beside the generation it replaces and under the same grant, admitted but not
+    active, where the DMO that hosts the instance raised it above every generation held, replacing the newest
+    in service; its gate then decides its first state, and the incumbent is retired. A repeat changes
+    nothing, and any other is left with every reason."""
+
+    async def scenario() -> None:
+        broker = MemoryBroker()
+        d = await domain_of(broker)
+        try:
+            await d.registry.admit(ENTRY)
+            await d.registry.decide(
+                INSTANCE, 4, "closedLoopFull", cause="the gate", evidence={}, decider="gate"
+            )
+            for message in (
+                raised_status(5, 4, sender="tx_2-0b1c"),
+                raised_status(5, 3),
+                raised_status(3, 4),
+            ):
+                await broker.append(AGENT, encode(message))
+            await read_through(d, broker)
+            assert [e.generation for e in await d.store.entries(INSTANCE)] == [4]
+            await broker.append(AGENT, encode(raised_status(5, 4)))
+            await broker.append(AGENT, encode(raised_status(5, 4)))
+            await read_through(d, broker)
+            incumbent, taken = await d.store.entries(INSTANCE)
+            assert (incumbent.state, taken.generation, taken.state, taken.seq) == (
+                "closedLoopFull",
+                5,
+                "admittedNotActive",
+                0,
+            )
+            assert taken.grant == incumbent.grant and taken.descriptor == incumbent.descriptor
+            history = await d.store.history(INSTANCE)
+            assert [(h.generation, h.to, h.decider) for h in history[-1:]] == [
+                (5, "admittedNotActive", f"the DMO of {DOMAIN}")
+            ]
+            assert "a restart of generation 4: the de runtime asked" in history[-1].cause
+            await broker.append(AGENT, encode(raised_status(6, 4)))
+            await broker.append(AGENT, encode(gate_result(generation=5)))
+            await read_through(d, broker)
+            assert [(e.generation, e.state) for e in await d.store.entries(INSTANCE)] == [
+                (4, "closedLoopFull"),
+                (5, "closedLoopFull"),
+            ]
+            with pytest.raises(RegistryRefused, match="is retired by generation 5"):
+                await d.registry.decide(INSTANCE, 4, "advisory", cause="late", evidence={}, decider="ev")
+            await broker.append(AGENT, encode(deactivated(4)))
+            await broker.append(AGENT, encode(raised_status(6, 4)))
+            await read_through(d, broker)
+            assert [e.generation for e in await d.store.entries(INSTANCE)] == [4, 5]
+        finally:
+            await ended(d)
+
+    with caplog.at_level(logging.WARNING, logger="u6g_registry.registry"):
+        asyncio.run(scenario())
+    left = [r.getMessage() for r in caplog.records]
+    assert any("it comes from tx_2-0b1c" in m for m in left)
+    assert any("the registry holds no generation 3 of" in m for m in left)
+    assert any("generation 3 lies at or below generation 4" in m for m in left)
+    assert any("generation 5 of" in m and "stands beside generation 4" in m for m in left)
+    assert any("generation 4 of" in m and "is terminated" in m for m in left)
 
 
 # Admission's entry

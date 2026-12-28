@@ -37,6 +37,7 @@ import copy
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, get_args
 
@@ -798,6 +799,70 @@ def test_fw_9_6_1_a_replacement_that_fails_its_gate_leaves_the_incumbent_whole_a
             assert copy_state(b, ADMITTED.resource_name, 1) is None, "the incumbent is terminated"
             states = [(e.generation, e.state) for e in await d.store.entries(str(ADMITTED))]
             assert states == [(1, "terminated"), (2, "terminated"), (3, "closedLoopFull")]
+            assert topic in d.bus.reading
+        finally:
+            await bus.stop()
+            await ended(d)
+            await stopped(b)
+
+    asyncio.run(scenario())
+
+
+@settings(max_examples=6, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(st.lists(st.booleans(), min_size=1, max_size=3))
+def test_fw_3_11_each_restart_raises_the_generation_and_the_registry_follows_it_through_the_handover(
+    passes: list[bool],
+) -> None:
+    """[FW] 3.11, 9.6.1: the generation increases at every restart. Over generated restarts, each passing
+    its gate or failing it, each raises a generation above every one before; one that passes takes over at
+    the registry's first record for it, the incumbent ending, and one that fails ends, the incumbent kept. At
+    no moment do two generations hold authority, and the registry holds each generation as the agent host
+    does."""
+
+    async def scenario() -> None:
+        b = await bench_of(answered=True)
+        d = await domain_of(b.broker)
+        held: list[BusDomains] = []
+
+        async def handler(topic: str, message: BusMessage) -> None:
+            await held[0].received(topic, message)
+
+        bus = MemoryBus(b.broker, group=f"u6g-admission.{ISSUER}", handler=handler)
+        domains = BusDomains(bus, ISSUER, lambda: NOW, 5.0)
+        held.append(domains)
+        admission = admission_of(domains=domains, fabric=MemoryFabric(), registry=d.registry)
+        topic, resource = record_topic(str(ADMITTED)), ADMITTED.resource_name
+        try:
+            await admission.admit(request_of())
+            await until(lambda: copy_state(b, resource, 1) == "closedLoopFull", "the first copy")
+            await quiet(b)
+            current, highest = 1, 1
+            for passing in passes:
+                if not passing:
+                    b.runtimes.failing[("de", "conflict")] = "GATE-CONFLICT"
+                raised = await b.lifecycle.restart(ADMITTED, current, "the de runtime asked")
+                highest += 1
+                if passing:
+                    assert raised == highest
+                    await until(
+                        partial(lambda g: copy_state(b, resource, g) == "closedLoopFull", highest),
+                        "the switch",
+                    )
+                    current = highest
+                else:
+                    assert raised is None
+                b.runtimes.failing.clear()
+                await quiet(b)
+                await read_through(d, b.broker, topic)
+                states = {g: copy_state(b, resource, g) for g in range(1, highest + 1)}
+                acting = [
+                    g for g, s in states.items() if s is not None and rank(s) > rank("admittedNotActive")
+                ]
+                assert acting == [current], states
+                entries = {e.generation: e.state for e in await d.store.entries(str(ADMITTED))}
+                assert sorted(entries) == list(range(1, highest + 1)), "each generation the registry took"
+                assert entries[current] == "closedLoopFull"
+                assert all(s == "terminated" for g, s in entries.items() if g != current), entries
             assert topic in d.bus.reading
         finally:
             await bus.stop()

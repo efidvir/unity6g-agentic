@@ -163,6 +163,7 @@ REQUEST = Request(
     values={"objectives": {"link-availability": 0.99999}, "scope": SCOPE},
     placement=PLACEMENT,
     endpoints=(),
+    operation={"kind": "none"},
 )
 RESOURCE = NAME.resource_name
 GEN = f"{RESOURCE}-g4"
