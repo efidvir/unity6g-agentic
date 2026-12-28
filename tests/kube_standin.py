@@ -12,7 +12,8 @@ HTTP on 127.0.0.1 by aiohttp.
   the time asked passes.
 - POST creates, a name generated where asked; PUT replaces at the resource version read, 409 where the object
   changed since; PATCH as server-side apply (application/apply-patch+yaml, sent as JSON), merge patch (RFC
-  7386) or JSON patch (RFC 6902, 422 where a test fails), of the object or of its status subresource; DELETE
+  7386, 409 where it carries a resource version the object holds no more) or JSON patch (RFC 6902, 422 where a
+  test fails), of the object or of its status subresource; DELETE
   marks an object with finalizers deleted (deletionTimestamp), and the object goes when its last finalizer
   does.
 - A ConfigMap marked immutable keeps its data (422).
@@ -500,6 +501,11 @@ class KubeStandin:
         if old is None:
             raise Refused(404, "NotFound", f'{kind.plural} "{name}" not found')
         if content_type == "application/merge-patch+json":
+            read = ((body.get("metadata") or {}) if isinstance(body, dict) else {}).get("resourceVersion")
+            if read is not None and read != old["metadata"]["resourceVersion"]:
+                raise Refused(
+                    409, "Conflict", "the object has been modified; apply your changes to the latest version"
+                )
             if status:
                 obj = copy.deepcopy(old)
                 obj["status"] = merged(old.get("status"), body.get("status"))

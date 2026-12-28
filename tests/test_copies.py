@@ -659,9 +659,11 @@ class Interleaved:
         await self._turn()
         await self.cluster.delete(kind, namespace, name)
 
-    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
+    async def status(
+        self, kind: str, namespace: str, name: str, status: Mapping[str, Any], at: str | None = None
+    ) -> None:
         await self._turn()
-        await self.cluster.status(kind, namespace, name, status)
+        await self.cluster.status(kind, namespace, name, status, at)
 
     async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None:
         await self._turn()

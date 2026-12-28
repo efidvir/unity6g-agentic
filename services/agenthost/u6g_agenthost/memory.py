@@ -77,10 +77,15 @@ class MemoryCluster:
         self.faults.check(f"delete {kind}/{name}")
         self.objects.pop((kind, namespace, name), None)
 
-    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
+    async def status(
+        self, kind: str, namespace: str, name: str, status: Mapping[str, Any], at: str | None = None
+    ) -> None:
         self.faults.check(f"status {kind}/{name}")
         if (kind, namespace, name) not in self.objects:
             raise LookupError(f"no {kind} {name} in {namespace}")
+        held = self.objects[(kind, namespace, name)]["metadata"]["resourceVersion"]
+        if at is not None and at != held:
+            raise Conflict(f"{kind} {name} is at {held}, read at {at}")
         self.objects[(kind, namespace, name)].setdefault("status", {}).update(copy.deepcopy(dict(status)))
         self._renew((kind, namespace, name))
 

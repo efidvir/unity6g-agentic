@@ -14,7 +14,11 @@ its realization, its termination and what the handlers do. The handlers:
   again ([FW] 3.5.1).
 - An AgentInstance Failed: what its realization could not close is swept at an interval, and once nothing is
   left the AgentInstance goes.
-- Every change of an AuthorityCopy, whoever made it: the runtimes watching the copy read it again.
+- Every change of an AuthorityCopy, whoever made it: the runtimes watching the copy read it again, and the
+  status of its generation's AgentInstance follows the copy as it then stands (following): its authorityState
+  the copy's state, and, once the gate has passed, its phase Running while the copy holds authority and
+  Suspended while it is suspended. The status is written at the resource version read, so that a phase another
+  writer set meanwhile, Terminating among them, stays.
 - Every change of a Binding, whoever made it: the runtimes watching their bindings read them again
   (u6g_agenthost.realized).
 - A Hold the operator finds, as it starts or as the Hold appears: its entry is withdrawn from every copy whose
@@ -34,6 +38,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import kopf
+from u6g.authority.states import rank
 from u6g.names import InstanceName
 
 from u6g_agenthost import realization
@@ -41,7 +46,8 @@ from u6g_agenthost.copies import Copies
 from u6g_agenthost.holds import HoldRefused, Holds, standing
 from u6g_agenthost.kube import Login
 from u6g_agenthost.objects import generation_name
-from u6g_agenthost.realization import Host, Request, TerminationIncomplete, sweep, terminate
+from u6g_agenthost.ports import Conflict
+from u6g_agenthost.realization import IN_SERVICE, Host, Request, TerminationIncomplete, sweep, terminate
 from u6g_agenthost.realized import Realized
 from u6g_agenthost.record import Record, record_id
 
@@ -52,6 +58,8 @@ REALIZED = ("Gating", "Running", "Suspended", "Terminating")
 """The phases of an instance whose generation is realized and not yet terminated."""
 STOPPED = "agentHostStopped"
 """The reason of a realization the agent host stopped during."""
+ATTEMPTS = 8
+"""How often the status of an AgentInstance is read again where it changed while it was followed."""
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +79,31 @@ def instance_of(body: Mapping[str, Any]) -> InstanceName:
 def phase_of(body: Mapping[str, Any]) -> str | None:
     found = (body.get("status") or {}).get("phase")
     return str(found) if found is not None else None
+
+
+def following(current: Mapping[str, Any], state: str) -> dict[str, Any]:
+    """The change of an AgentInstance's status that its generation's enforced copy, at the state given, asks
+    for (Annex A.4): its authorityState the copy's state; and, in service with its gate passed, its phase
+    Suspended while the copy is suspended and Running while the copy holds authority above
+    admittedNotActive. A generation Terminated or Failed keeps its status; one Pending, Realizing or
+    Terminating, or one whose gate has not passed, keeps its phase, which its realization, its gate and its
+    termination set. Nothing where nothing changes."""
+    status = current.get("status") or {}
+    phase = status.get("phase")
+    if phase in ("Terminated", "Failed"):
+        return {}
+    change: dict[str, Any] = {}
+    if status.get("authorityState") != state:
+        change["authorityState"] = state
+    passed = (status.get("gate") or {}).get("outcome") not in (None, "failed")
+    if phase in IN_SERVICE and passed:
+        if state == "suspended":
+            change["phase"] = "Suspended"
+        elif rank(state) > rank("admittedNotActive"):
+            change["phase"] = "Running"
+        if change.get("phase") == phase:
+            del change["phase"]
+    return change
 
 
 @dataclass
@@ -177,6 +210,41 @@ class AgentHost:
                 if left:
                     logger.warning("%s left %s; it is swept again", instance, "; ".join(left))
 
+    async def followed(self, body: Mapping[str, Any]) -> None:
+        """An AuthorityCopy changed: the status of its generation's AgentInstance follows the copy as both
+        stand now (following), written at the resource version read and read again where it changed
+        meanwhile, so that a phase another writer set, Terminating among them, stays. A copy that holds no
+        instance's generation, or whose AgentInstance is gone, changes nothing."""
+        spec = body.get("spec") or {}
+        instance, generation = spec.get("instance"), spec.get("generation")
+        if not isinstance(instance, str) or not isinstance(generation, int):
+            return
+        try:
+            name = generation_name(InstanceName.parse(instance), generation)
+        except ValueError:
+            return
+        cluster = self.host.cluster
+        for _ in range(ATTEMPTS):
+            copy = await cluster.get("AuthorityCopy", self.namespace, name)
+            current = await cluster.get("AgentInstance", self.namespace, name)
+            if copy is None or current is None:
+                return
+            change = following(current, str(copy["spec"]["state"]))
+            if not change:
+                return
+            try:
+                await cluster.status(
+                    "AgentInstance", self.namespace, name, change, current["metadata"]["resourceVersion"]
+                )
+            except Conflict:
+                continue
+            except LookupError:
+                return
+            return
+        logger.warning(
+            "the status of %s changed meanwhile, %d times; it follows its copy's next change", name, ATTEMPTS
+        )
+
     async def swept(self, body: Mapping[str, Any]) -> None:
         """A Failed AgentInstance: what its realization left is swept, and once nothing is left the
         AgentInstance goes."""
@@ -242,6 +310,8 @@ def registry_of(agent_host: AgentHost, login: Login) -> kopf.OperatorRegistry:
     async def copy_changed(event: kopf.RawEvent, **_: Any) -> None:
         agent_host.copies.seen(event)
         await agent_host.copies.notify()
+        if event.get("type") != "DELETED":
+            await agent_host.followed(event.get("object") or {})
 
     @kopf.on.event(GROUP, VERSION, "bindings", registry=registry)
     async def binding_changed(**_: Any) -> None:
