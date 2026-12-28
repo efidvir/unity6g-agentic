@@ -616,10 +616,25 @@ process. `run()` runs Kopf in the agents' namespace with these handlers:
 | `on.delete`, with the finalizer `agents.unity6g.io/agent-host` | an AgentInstance being deleted | a realized generation is terminated and its record goes; of anything else, what a realization left is swept; where something is left, the deletion waits and the handler runs again |
 | `on.create` and `on.resume` | an AgentInstance the operator finds, as it appears or as the operator starts | one still `Realizing` stopped with the agent host: it turns `Failed` (reason `agentHostStopped`), is reported failed, and what it created is swept ([FW] 3.5.20); one still `Terminating` is terminated again ([FW] 3.5.1) |
 | `timer`, while the phase is `Failed` | a Failed AgentInstance | what its realization left is swept at an interval; once nothing is left, the AgentInstance goes |
-| `on.event` | every change of an AuthorityCopy | the runtimes watching the copy read it again (`Copies.notify`), whoever changed it |
+| `on.event` | every change of an AuthorityCopy | the runtimes watching the copy read it again (`Copies.notify`), whoever changed it; and the status of its generation's AgentInstance follows the copy (`AgentHost.followed`, below) |
 | `on.event` | every change of a Binding | the runtimes watching their bindings read them again (`Realized.notify`), whoever changed it |
 | `on.create` and `on.resume` | a Hold the operator finds, as it appears or as the operator starts | applied, unless released (`Holds.apply`); one without its form is logged with every problem and left |
 | `on.delete`, with the finalizer | a Hold being deleted | released, each copy restored where no other standing hold withdraws the entry (`Holds.release`) |
+
+The status of an AgentInstance (Annex A.4) follows its generation's copy as both stand when the copy changes
+(`u6g_agenthost.operator.following`): its `authorityState` is the copy's state, and the phase of a generation
+in service whose gate has passed is `Running` while the copy holds authority above `admittedNotActive` and
+`Suspended` while the copy is suspended. A copy raised before the gate has passed changes the authority state
+alone, the phase staying `Gating`; the phases `Pending`, `Realizing`, `Terminating`, `Terminated` and `Failed`
+stay as the realization, the gate and the termination set them, and a generation `Terminated` or `Failed`
+keeps its status whole. The status is written at the resource version read (`Cluster.status` with the
+version, a merge patch that names it), and read again where it changed meanwhile, so that a phase another
+writer set in between, the switch's or the termination's `Terminating` among them, stays: no record raises
+the copy of a generation `Terminating` ([FW] 3.4.7). `tests/test_operator.py` follows an instance through its
+copy's changes as the operator sees them, with
+`test_the_status_of_a_generation_follows_its_copy_once_its_gate_has_passed` over generated statuses and
+states, and `test_fw_3_4_7_the_status_followed_while_a_termination_runs_stays_terminating` over generated
+interleavings with a termination.
 
 Kopf logs in as the agent host does, and keeps its state in annotations under `agents.unity6g.io`; it writes
 no status, which stays the agent host's alone. It watches the AgentInstances, the AuthorityCopies, the Bindings

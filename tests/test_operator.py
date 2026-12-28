@@ -2,8 +2,8 @@
 its operator (u6g_agenthost.operator), run by Kopf, against a stand-in of the API server (kube_standin).
 
 - The cluster over the API: server-side apply, replacement at the version read (Conflict), the status
-  subresource merged, deletion, lists by label in the namespaces the agent host acts in, a kind the cluster
-  does not serve, readiness, and a login renewed after 401.
+  subresource merged, and merged at the version read (Conflict), deletion, lists by label in the namespaces
+  the agent host acts in, a kind the cluster does not serve, readiness, and a login renewed after 401.
 - The reference agent realizes over the API object for object as against the stand-ins in memory, and its
   termination leaves its AgentInstance and its empty record.
 - The operator: an AgentInstance deleted is terminated and its record goes before the deletion finishes, while
@@ -12,26 +12,36 @@ its operator (u6g_agenthost.operator), run by Kopf, against a stand-in of the AP
   during turns Failed, is reported and swept when the operator starts; what a failed realization left is
   swept at an interval until the AgentInstance goes.
 - A failed instance realized again keeps its AgentInstance; an AgentInstance being removed is not realized
-  again until it is gone."""
+  again until it is gone.
+- The status of an AgentInstance follows its copy (Annex A.4): its authorityState the copy's state, and its
+  phase Running and Suspended once the gate has passed, as the operator sees the copy change; a status changed
+  meanwhile is read again and its change kept, and a phase another writer set meanwhile stays, Terminating
+  among them ([FW] 3.4.7, over generated interleavings); a copy followed once it or its AgentInstance is gone
+  changes nothing."""
 
 import asyncio
 import contextlib
 import dataclasses
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from copy import deepcopy
 from typing import Any
 
 import kopf
 import pytest
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
 from kube_standin import KubeStandin
 from test_agenthost import NAME, SITE
-from test_realization import GEN, KEYS, NOW, PLATFORM, REQUEST, RESOURCE, World, world
+from test_copies import Interleaved, record
+from test_realization import GEN, KEYS, NOW, PLATFORM, REQUEST, RESOURCE, World, found, world
+from u6g.authority.states import LADDER, rank
 from u6g.common.v1 import common_pb2
 from u6g_agenthost.copies import Copies
 from u6g_agenthost.kube import KubeCluster, Login, Namespaces
-from u6g_agenthost.memory import MemoryTransactions
+from u6g_agenthost.memory import Injected, MemoryTransactions
 from u6g_agenthost.objects import INSTANCE
-from u6g_agenthost.operator import FINALIZER, STOPPED, AgentHost, instance_of, run
+from u6g_agenthost.operator import FINALIZER, STOPPED, AgentHost, following, instance_of, run
 from u6g_agenthost.ports import Conflict, NotReady
 from u6g_agenthost.realization import RealizationFailed, Timeouts, realize, terminate
 
@@ -60,8 +70,13 @@ async def until(test: Callable[[], bool], what: str, within: float = 15.0) -> No
 
 
 def phase(server: KubeStandin) -> str | None:
-    found = server.find("AgentInstance", AGENTS, GEN)
-    return None if found is None else (found.get("status") or {}).get("phase")
+    held = server.find("AgentInstance", AGENTS, GEN)
+    return None if held is None else (held.get("status") or {}).get("phase")
+
+
+def authority(server: KubeStandin) -> str | None:
+    held = server.find("AgentInstance", AGENTS, GEN)
+    return None if held is None else (held.get("status") or {}).get("authorityState")
 
 
 def finalized(server: KubeStandin) -> bool:
@@ -123,9 +138,14 @@ def test_the_cluster_over_the_api_applies_replaces_patches_lists_and_deletes() -
             await cluster.status("AgentInstance", AGENTS, "i", {"phase": "Realizing", "ref": {"a": 1}})
             await cluster.status("AgentInstance", AGENTS, "i", {"phase": "Gating", "ref": {"b": 2}})
             await cluster.apply({**instance, "spec": {"generation": 2}})
-            found = await cluster.get("AgentInstance", AGENTS, "i")
-            assert found is not None and found["status"] == {"phase": "Gating", "ref": {"a": 1, "b": 2}}
-            assert found["spec"] == {"generation": 2} and found["metadata"]["generation"] == 2
+            read_i = await cluster.get("AgentInstance", AGENTS, "i")
+            assert read_i is not None and read_i["status"] == {"phase": "Gating", "ref": {"a": 1, "b": 2}}
+            assert read_i["spec"] == {"generation": 2} and read_i["metadata"]["generation"] == 2
+            at = read_i["metadata"]["resourceVersion"]
+            await cluster.status("AgentInstance", AGENTS, "i", {"phase": "Running"}, at)
+            with pytest.raises(Conflict):
+                await cluster.status("AgentInstance", AGENTS, "i", {"phase": "Suspended"}, at)
+            assert server.find("AgentInstance", AGENTS, "i")["status"]["phase"] == "Running"  # type: ignore[index]
 
             await cluster.apply(map_of("b", PLATFORM.stream_namespace, {}))
             await cluster.apply(map_of("c", "elsewhere", {}))
@@ -442,3 +462,213 @@ def test_an_agent_instance_holds_the_identity_and_the_generation_its_name_derive
     for name in ("tx-1-link-assurance-0043-1-g4", f"{RESOURCE}-g5", RESOURCE):
         with pytest.raises(ValueError, match="holds generation 4 of the instance"):
             instance_of({"metadata": {"name": name}, "spec": spec})
+
+
+# The status of an AgentInstance
+
+
+PHASES = [
+    None,
+    "Pending",
+    "Realizing",
+    "Gating",
+    "Running",
+    "Suspended",
+    "Terminating",
+    "Terminated",
+    "Failed",
+]
+GATES = [None, "failed", "full", "restricted", "advisory", "observationOnly"]
+
+
+@settings(max_examples=400, deadline=None)
+@given(
+    st.sampled_from(PHASES),
+    st.sampled_from([None, *LADDER]),
+    st.sampled_from(GATES),
+    st.sampled_from(LADDER),
+)
+def test_the_status_of_a_generation_follows_its_copy_once_its_gate_has_passed(
+    phase_held: str | None, held: str | None, outcome: str | None, state: str
+) -> None:
+    """Annex A.4's status: authorityState follows the copy's state while the generation is neither Terminated
+    nor Failed; the phase of a generation in service whose gate has passed is Suspended while the copy is
+    suspended and Running while the copy holds authority above admittedNotActive; any other phase stays, and
+    a change once applied asks for nothing more."""
+    given_status = {"phase": phase_held, "authorityState": held, "gate": outcome and {"outcome": outcome}}
+    status = {k: v for k, v in given_status.items() if v is not None}
+    change = following({"status": status}, state)
+    if phase_held in ("Terminated", "Failed"):
+        assert change == {}
+        return
+    assert change.get("authorityState", held) == state
+    assert ("authorityState" in change) == (held != state)
+    expected = phase_held
+    if phase_held in ("Gating", "Running", "Suspended") and outcome not in (None, "failed"):
+        if state == "suspended":
+            expected = "Suspended"
+        elif rank(state) > rank("admittedNotActive"):
+            expected = "Running"
+    assert change.get("phase", phase_held) == expected
+    assert ("phase" in change) == (expected != phase_held)
+    assert following({"status": {**status, **change}}, state) == {}
+
+
+def test_the_status_of_an_agent_instance_follows_its_copy_as_the_operator_sees_it() -> None:
+    """The copy raised before the gate has passed changes the authority state alone; with the gate passed the
+    generation turns Running, Suspended while its copy is suspended and Running again as a record raises it;
+    its termination's Terminating then stays, the authority state suspended, until Terminated."""
+
+    async def scenario() -> None:
+        server = KubeStandin(strimzi=True)
+        await server.start()
+        w = world()
+        settling = Settling(w)
+        agent_host, cluster, login = await operated(server, w)
+        agent_host.host = dataclasses.replace(agent_host.host, transactions=settling)
+        copies = agent_host.copies
+        try:
+            await agent_host.realize(REQUEST)
+            async with operator_of(agent_host, login):
+                await until(lambda: finalized(server), "the finalizer")
+                await copies.apply_record(await record(1, "monitoringOnly"))
+                await until(lambda: authority(server) == "monitoringOnly", "the state before the gate")
+                assert phase(server) == "Gating"
+                gate = {"outcome": "full", "at": "2026-11-30T00:53:20Z", "evidence": "trc-0042"}
+                await cluster.status("AgentInstance", AGENTS, GEN, {"gate": gate})
+                await copies.apply_record(await record(2, "advisory"))
+                await until(lambda: (phase(server), authority(server)) == ("Running", "advisory"), "Running")
+                await copies.lower(str(NAME), 4, "suspended", "DEM-FAULT-RATE")
+                await until(
+                    lambda: (phase(server), authority(server)) == ("Suspended", "suspended"), "Suspended"
+                )
+                await copies.apply_record(await record(3, "closedLoopReduced"))
+                await until(
+                    lambda: (phase(server), authority(server)) == ("Running", "closedLoopReduced"),
+                    "raised again",
+                )
+                await cluster.delete("AgentInstance", AGENTS, GEN)
+                await until(
+                    lambda: (phase(server), authority(server)) == ("Terminating", "suspended"),
+                    "the termination",
+                )
+                settling.released.set()
+                await until(lambda: server.find("AgentInstance", AGENTS, GEN) is None, "the deletion")
+            statuses = [
+                ((o.get("status") or {}).get("phase"), (o.get("status") or {}).get("authorityState"))
+                for _, event, _, o in server.events
+                if o["kind"] == "AgentInstance" and o["metadata"]["name"] == GEN and event != "DELETED"
+            ]
+            phases = [p for i, (p, _) in enumerate(statuses) if i == 0 or statuses[i - 1][0] != p]
+            assert phases == [
+                None,
+                "Realizing",
+                "Gating",
+                "Running",
+                "Suspended",
+                "Running",
+                "Terminating",
+                "Terminated",
+            ]
+            assert statuses[-1] == ("Terminated", "terminated")
+        finally:
+            await cluster.close()
+            await server.stop()
+
+    asyncio.run(scenario())
+
+
+@settings(max_examples=150, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+@given(
+    st.lists(st.integers(min_value=0, max_value=3), max_size=40),
+    st.sampled_from(["advisory", "closedLoopReduced", "closedLoopFull"]),
+)
+def test_fw_3_4_7_the_status_followed_while_a_termination_runs_stays_terminating(
+    plan: list[int], state: str
+) -> None:
+    """[FW] 3.4.7: once the instance is Terminating its copy only goes down, since no record raises the copy
+    of a generation Terminating. The status follower, at any interleaving with a termination, leaves the
+    phase Terminating once the termination has set it, and the authority state follows the suspended copy."""
+    w = world()
+    asyncio.run(realize(w.host, REQUEST))
+    w.faults.always.add("settle")
+    cluster = Interleaved(w.cluster, plan)
+    host = dataclasses.replace(w.host, cluster=cluster)
+    copies = Copies(w.cluster, SITE.namespace, KEYS, w.reports, lambda: NOW)
+    agent_host = AgentHost(host, copies, retry=0.2, sweep_interval=0.2)
+    gate = {"outcome": "full", "at": "2026-11-30T00:53:20Z", "evidence": "trc-0042"}
+    asyncio.run(w.cluster.status("AgentInstance", SITE.namespace, GEN, {"gate": gate}))
+    asyncio.run(copies.apply_record(asyncio.run(record(1, state))))
+    body = found(w, "AuthorityCopy", GEN)
+
+    async def run_both() -> tuple[object, object]:
+        return await asyncio.gather(
+            agent_host.followed(body), terminate(host, NAME, 4), return_exceptions=True
+        )
+
+    followed, terminated = asyncio.run(run_both())
+    assert followed is None and isinstance(terminated, Injected), (followed, terminated)
+    assert found(w, "AgentInstance", GEN)["status"]["phase"] == "Terminating"
+    asyncio.run(agent_host.followed(found(w, "AuthorityCopy", GEN)))
+    status = found(w, "AgentInstance", GEN)["status"]
+    assert (status["phase"], status["authorityState"]) == ("Terminating", "suspended")
+
+
+class StatusMeanwhile:
+    """The cluster of a world where another writer changes the AgentInstance's status once, between the
+    follower's read of it and the write that follows."""
+
+    def __init__(self, cluster: Any, change: dict[str, Any]) -> None:
+        self.cluster = cluster
+        self.change: dict[str, Any] | None = change
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.cluster, name)
+
+    async def status(
+        self, kind: str, namespace: str, name: str, status: Mapping[str, Any], at: str | None = None
+    ) -> None:
+        if self.change is not None:
+            change, self.change = self.change, None
+            await self.cluster.status(kind, namespace, name, change)
+        await self.cluster.status(kind, namespace, name, status, at)
+
+
+@pytest.mark.parametrize(
+    ("meanwhile", "expected"),
+    [
+        ({"conditions": [{"type": "BindingsHealthy", "status": "True"}]}, "Running"),
+        ({"phase": "Terminating"}, "Terminating"),
+    ],
+)
+def test_a_status_changed_meanwhile_is_read_again_and_its_change_kept(
+    meanwhile: dict[str, Any], expected: str
+) -> None:
+    w = world()
+    asyncio.run(realize(w.host, REQUEST))
+    copies = Copies(w.cluster, SITE.namespace, KEYS, w.reports, lambda: NOW)
+    gate = {"outcome": "full", "at": "2026-11-30T00:53:20Z", "evidence": "trc-0042"}
+    asyncio.run(w.cluster.status("AgentInstance", SITE.namespace, GEN, {"gate": gate}))
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "advisory"))))
+    host = dataclasses.replace(w.host, cluster=StatusMeanwhile(w.cluster, meanwhile))
+    agent_host = AgentHost(host, copies, retry=0.2, sweep_interval=0.2)
+    asyncio.run(agent_host.followed(found(w, "AuthorityCopy", GEN)))
+    status = found(w, "AgentInstance", GEN)["status"]
+    assert (status["phase"], status["authorityState"]) == (expected, "advisory")
+    assert all(status[k] == v for k, v in meanwhile.items() if k != "phase")
+
+
+@pytest.mark.parametrize("gone", ["AuthorityCopy", "AgentInstance"])
+def test_a_copy_followed_once_its_copy_or_its_agent_instance_is_gone_changes_nothing(gone: str) -> None:
+    w = world()
+    asyncio.run(realize(w.host, REQUEST))
+    copies = Copies(w.cluster, SITE.namespace, KEYS, w.reports, lambda: NOW)
+    asyncio.run(copies.apply_record(asyncio.run(record(1, "advisory"))))
+    body = found(w, "AuthorityCopy", GEN)
+    asyncio.run(w.cluster.delete(gone, SITE.namespace, GEN))
+    before = deepcopy(w.cluster.objects)
+    agent_host = AgentHost(w.host, copies, retry=0.2, sweep_interval=0.2)
+    asyncio.run(agent_host.followed(body))
+    asyncio.run(agent_host.followed({"spec": {"instance": "not an instance", "generation": 4}}))
+    asyncio.run(agent_host.followed({"spec": {}}))
+    assert w.cluster.objects == before

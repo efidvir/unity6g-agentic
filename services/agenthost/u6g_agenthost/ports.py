@@ -27,7 +27,8 @@ class ProbeFailed(Exception):
 
 
 class Conflict(Exception):
-    """A replacement refused because the object changed after it was read."""
+    """A replacement, or a change of a status at the resource version read, refused because the object
+    changed after it was read."""
 
 
 @dataclass(frozen=True)
@@ -81,8 +82,12 @@ class Cluster(Protocol):
         """Removes the object; an absent object is no error."""
         ...
 
-    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
-        """Merges the fields given into the status of a custom resource, through its status subresource."""
+    async def status(
+        self, kind: str, namespace: str, name: str, status: Mapping[str, Any], at: str | None = None
+    ) -> None:
+        """Merges the fields given into the status of a custom resource, through its status subresource;
+        with the resource version it was read at, only while the object holds that version: Conflict where
+        it changed since. LookupError where it is gone."""
         ...
 
     async def get(self, kind: str, namespace: str, name: str) -> dict[str, Any] | None: ...

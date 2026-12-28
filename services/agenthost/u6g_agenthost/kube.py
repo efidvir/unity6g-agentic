@@ -264,16 +264,23 @@ class KubeCluster:
             absent=True,
         )
 
-    async def status(self, kind: str, namespace: str, name: str, status: Mapping[str, Any]) -> None:
+    async def status(
+        self, kind: str, namespace: str, name: str, status: Mapping[str, Any], at: str | None = None
+    ) -> None:
+        body: dict[str, Any] = {"status": dict(status)}
+        if at is not None:  # the API server applies the patch only at this version, and answers 409 otherwise
+            body["metadata"] = {"resourceVersion": at}
         try:
             await self._call(
                 "PATCH",
                 resource_of(kind).path(namespace, name) + "/status",
-                body={"status": dict(status)},
+                body=body,
                 content_type="application/merge-patch+json",
                 params={"fieldManager": FIELD_MANAGER},
             )
         except ApiError as err:
+            if err.status == 409:
+                raise Conflict(str(err)) from err
             if err.status == 404:
                 raise LookupError(f"no {kind} {name} in {namespace}") from err
             raise
